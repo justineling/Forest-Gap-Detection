@@ -1,5 +1,5 @@
 /* ============================================================================
-   Rhine Lab 设计层（纸感档案终端）
+   Rhine Lab 设计层（档案终端 · 暗色一档）
    ----------------------------------------------------------------------------
    这一层**追加**在 styles.css 之后（main.tsx 里按顺序 import），只负责"气质"：
    配色、字阶、细线、编号、墨块。布局规则仍留在 styles.css 里。
@@ -11,13 +11,17 @@
 
    设计契约：depth = moderate（换外壳 + kicker/元信息对/细线/编号，布局不动）
    不做什么：不做三维、不做启动序列、不加第二强调色、不用图标、不用圆角。
+
+   ⚠️ 暗色一档：界面 70% 的时间在看深色航拍影像，浅色纸面会把地图变成一块亮斑。
+   暗色下"反相墨块"方向翻过来 —— 墨块 = 浅底(#e0e3dc) + 深字(#11181b)。
+   切主题要同时改三类写死的颜色，清单见 docs/08-桌面端/界面设计规范-RhineLab.md §3.2。
    ============================================================================ */
 
 /* ---------- 0. 基础 ---------- */
 
-/* 原生控件（滚动条、输入框、日期选择器）跟随浅色纸面 */
+/* 原生控件（滚动条、输入框、日期选择器）跟随主题 */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   accent-color: var(--rl-accent);
 }
 
@@ -442,7 +446,7 @@ kbd,
 }
 /* 过期警示：不用语义红，用"琥珀左沿 + 墨色加粗" */
 .sb-stale {
-  background: rgba(155, 114, 71, 0.1);
+  background: rgba(197, 161, 107, 0.1);
   border-left: 2px solid var(--rl-accent);
   color: var(--rl-ink);
 }
@@ -456,7 +460,7 @@ kbd,
 /* ---------- 9. 弹窗：纸面 + kicker + 遮罩 ---------- */
 
 .help-mask {
-  background: rgba(234, 229, 225, 0.62);
+  background: rgba(17, 24, 27, 0.62);
   backdrop-filter: blur(2px);
 }
 .help-dialog {
@@ -514,7 +518,7 @@ kbd,
   text-transform: uppercase;
 }
 .btn.primary .step-tag {
-  border-color: rgba(240, 238, 229, 0.35);
+  border-color: rgba(17, 24, 27, 0.4);
   color: var(--rl-on-solid-muted);
 }
 
@@ -583,7 +587,7 @@ kbd,
 /* ---------- 11. 提示条：琥珀细线，不是色块 ---------- */
 
 .notice-bar {
-  background: rgba(155, 114, 71, 0.08);
+  background: rgba(197, 161, 107, 0.08);
   border-bottom: 1px solid var(--rl-line);
   border-left: 2px solid var(--rl-accent);
   color: var(--rl-ink);
@@ -630,7 +634,7 @@ kbd,
   position: absolute;
   inset: 0;
   pointer-events: none;
-  outline: 1px solid rgba(8, 10, 8, 0.18);
+  outline: 1px solid rgba(224, 227, 220, 0.18);
   outline-offset: -1px;
   z-index: 5;
 }
@@ -716,11 +720,12 @@ textarea:focus {
   border-top: 1px solid var(--rl-line-soft);
 }
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: none;
-  opacity: 0.72;
+  /* MapLibre 的 +/- 是深灰 PNG：暗色下必须反相，否则等于隐形 */
+  filter: invert(1) brightness(0.9);
+  opacity: 0.7;
 }
 .maplibregl-ctrl-scale {
-  background: rgba(237, 235, 228, 0.82);
+  background: rgba(32, 42, 47, 0.82);
   border: 1px solid var(--rl-line);
   border-top: 0;
   color: var(--rl-muted-text);
@@ -748,7 +753,7 @@ input[type='radio'] {
 input[type='checkbox']:checked {
   background: var(--rl-solid)
     no-repeat center / 8px 8px
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 5.2 3.6 7.8 9 2' fill='none' stroke='%23f0eee5' stroke-width='1.7'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 5.2 3.6 7.8 9 2' fill='none' stroke='%2311181b' stroke-width='1.7'/%3E%3C/svg%3E");
   border-color: var(--rl-solid);
 }
 input[type='checkbox']:hover,

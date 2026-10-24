@@ -69,9 +69,9 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       style: {
         version: 8,
         sources: {},
-        // 空白底图用**纸色**（Rhine Lab 纸感）：没加载影像时读成"还没贴样本"，
-        // 而不是一块黑 —— 黑底会让左面板的浅色文字像浮在洞上。
-        layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eae5e1' } }],
+        // 空白底图用**暗色纸**（Rhine Lab 暗色一档）：没加载影像时读成"还没贴样本"，
+        // 而不是一块纯黑 —— 纯黑会让地图边界消失，看不出影像区在哪。
+        layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#11181b' } }],
       },
       center: FALLBACK_CENTER,
       zoom: FALLBACK_ZOOM,
@@ -136,13 +136,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         source: 'roi',
         // ROI 用唯一强调色（暖杏金）：它和类别色是两套语言 ——
         // 强调色只表达「你现在在操作这个范围」，不表达数据含义。
-        paint: { 'fill-color': '#9b7247', 'fill-opacity': 0.1 },
+        paint: { 'fill-color': '#c5a16b', 'fill-opacity': 0.1 },
       })
       map.addLayer({
         id: 'roi-line',
         type: 'line',
         source: 'roi',
-        paint: { 'line-color': '#9b7247', 'line-width': 2, 'line-dasharray': [3, 2] },
+        paint: { 'line-color': '#c5a16b', 'line-width': 2, 'line-dasharray': [3, 2] },
       })
 
       // 补种点位（需求 5）
@@ -156,8 +156,8 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         source: 'planting',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.6, 18, 4],
-          'circle-color': '#252820',
-          'circle-stroke-color': '#f0eee5',
+          'circle-color': '#e0e3dc',
+          'circle-stroke-color': '#11181b',
           'circle-stroke-width': 0.6,
           'circle-opacity': 0.9,
         },
