@@ -1,0 +1,785 @@
+/* ============================================================================
+   Rhine Lab 设计层（纸感档案终端）
+   ----------------------------------------------------------------------------
+   这一层**追加**在 styles.css 之后（main.tsx 里按顺序 import），只负责"气质"：
+   配色、字阶、细线、编号、墨块。布局规则仍留在 styles.css 里。
+
+   为什么分层而不是重写 styles.css：
+     · 3000 行里有大量布局/定位/响应式规则，重写等于把 171 项 e2e 断言全押上；
+     · 设计层只改"表面"，任何一条被删掉最多是"不好看"，不会让界面错位。
+   分层之后改配色只改这一处，不会和布局纠缠。
+
+   设计契约：depth = moderate（换外壳 + kicker/元信息对/细线/编号，布局不动）
+   不做什么：不做三维、不做启动序列、不加第二强调色、不用图标、不用圆角。
+   ============================================================================ */
+
+/* ---------- 0. 基础 ---------- */
+
+/* 原生控件（滚动条、输入框、日期选择器）跟随浅色纸面 */
+:root {
+  color-scheme: light;
+  accent-color: var(--rl-accent);
+}
+
+::selection {
+  background: var(--rl-accent);
+  color: var(--rl-on-solid);
+}
+
+/* 键盘可达：2px 琥珀环 + 3px 间距（鼠标点击不出现，避免"每个按钮都在发光"） */
+:focus-visible {
+  outline: 2px solid var(--rl-focus);
+  outline-offset: 3px;
+}
+
+/* 细滚动条，无圆角 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rl-line-soft) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--rl-line-soft);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 数字一律等宽：档案里最忌讳数字跳宽 */
+.mono,
+code,
+kbd,
+.sr-no,
+.sr-sub,
+.sb-left,
+.block-btn-label,
+.rl-kicker {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 1. 品牌块（三行字就是标识，不放 logo）---------- */
+
+.tb-brand {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1;
+  padding-right: 14px;
+  border-right: 1px solid var(--rl-line-soft);
+  margin-right: 2px;
+}
+.tb-brand b {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: 2.324px;
+  line-height: 1;
+  color: var(--rl-ink);
+}
+.tb-brand .tb-brand-sub {
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: var(--rl-muted);
+}
+
+/* ---------- 2. Kicker 元信息条（"内部系统"最快的一眼）---------- */
+
+.rl-kicker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 var(--rl-sp-4);
+  height: 24px;
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--rl-muted-text);
+  background: var(--rl-panel);
+  border-bottom: 1px solid var(--rl-line-soft);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rl-kicker .k-strong {
+  color: var(--rl-ink);
+  font-weight: 600;
+}
+.rl-kicker .k-accent {
+  color: var(--rl-accent);
+}
+.rl-kicker .k-sep {
+  width: 1px;
+  height: 9px;
+  background: var(--rl-line);
+  flex: 0 0 auto;
+}
+.rl-kicker .k-right {
+  margin-left: auto;
+  color: var(--rl-muted);
+}
+/* 刻度：5 根 1px 竖线表示走到第几步（视觉 1px，靠 gap 撑出热区观感） */
+.rl-ticks {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rl-ticks i {
+  display: block;
+  width: 1px;
+  height: 9px;
+  background: var(--rl-line);
+  transition: height var(--rl-t-line) var(--rl-ease), background var(--rl-t-line) var(--rl-ease);
+}
+.rl-ticks i.done {
+  background: var(--rl-ink);
+}
+.rl-ticks i.now {
+  height: 15px;
+  background: var(--rl-accent);
+}
+
+/* ---------- 3. 工具栏 ---------- */
+
+.toolbar {
+  background: var(--rl-panel);
+  border-bottom: 1px solid var(--rl-line);
+}
+
+/* ---------- 4. 步进器：编号 + 一屏一个墨块 ---------- */
+
+.step-rail {
+  gap: 0;
+  padding: 0 6px;
+}
+
+.sr-item {
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  gap: 7px;
+  transition: color var(--rl-t-fast) var(--rl-ease), background var(--rl-t-fast) var(--rl-ease);
+}
+.sr-no {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--rl-muted);
+  font-weight: 400;
+}
+.sr-label {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.sr-sub {
+  font-size: 10px;
+  letter-spacing: 0.4px;
+  color: var(--rl-muted);
+}
+
+/* 完成：墨色字 + 序号加深（不用打勾，编号本身就是"已归档"的证明） */
+.sr-item.done .sr-no {
+  color: var(--rl-ink);
+  font-weight: 600;
+}
+.sr-item.done .sr-label {
+  color: var(--rl-ink);
+}
+
+/* 当前步：全系统唯一允许的"反相墨块"（模态框内部不计） */
+.sr-item.active {
+  background: var(--rl-solid);
+  color: var(--rl-on-solid);
+  padding: 4px 10px;
+}
+.sr-item.active .sr-no {
+  color: var(--rl-accent);
+  font-weight: 600;
+}
+.sr-item.active .sr-label {
+  color: var(--rl-on-solid);
+  font-weight: 600;
+}
+.sr-item.active .sr-sub {
+  color: var(--rl-on-solid-muted);
+}
+
+/* 待办：降到装饰灰（可读但不抢） */
+.sr-item.todo .sr-label {
+  color: var(--rl-muted-text);
+}
+
+.sr-line {
+  width: 14px;
+  height: 1px;
+  background: var(--rl-line-soft);
+}
+.sr-line.done {
+  background: var(--rl-line);
+}
+
+/* ---------- 5. 按钮：浅底 + 细边；主操作是墨块 ---------- */
+
+.btn {
+  background: var(--rl-field);
+  border: 1px solid var(--rl-control-border);
+  color: var(--rl-ink);
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  padding: 6px 11px;
+  transition: color var(--rl-t-fast) var(--rl-ease),
+    border-color var(--rl-t-fast) var(--rl-ease),
+    background var(--rl-t-fast) var(--rl-ease);
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--rl-accent);
+  color: var(--rl-accent);
+}
+.btn:active:not(:disabled) {
+  background: var(--rl-line-soft);
+  transform: translateY(1px);
+}
+.btn:disabled {
+  background: transparent;
+  border-color: var(--rl-line-soft);
+  color: var(--rl-muted);
+  opacity: 1; /* 用颜色表达禁用，不用整体透明（透明会让文字掉到不可读） */
+}
+.btn:disabled:hover {
+  border-color: var(--rl-line-soft);
+  color: var(--rl-muted);
+}
+
+/* 一屏一个墨块：主操作 */
+.btn.primary {
+  background: var(--rl-solid);
+  border-color: var(--rl-solid);
+  color: var(--rl-on-solid);
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--rl-solid-hover);
+  border-color: var(--rl-solid-hover);
+  color: var(--rl-on-solid);
+}
+.btn.primary:active:not(:disabled) {
+  background: var(--rl-ink);
+}
+
+/* 文字型弱操作：无框无底 */
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--rl-muted-text);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--rl-accent);
+}
+
+/* 图标按钮：保持 30×30，去掉底色让它读成"工具"而不是"按钮" */
+.btn.icon {
+  background: transparent;
+  border-color: transparent;
+  color: var(--rl-muted-text);
+}
+.btn.icon:hover:not(:disabled) {
+  background: var(--rl-field);
+  border-color: var(--rl-control-border);
+  color: var(--rl-ink);
+}
+.btn.icon.active {
+  background: var(--rl-field);
+  border-color: var(--rl-accent);
+  color: var(--rl-accent);
+}
+.icon-n {
+  color: var(--rl-muted);
+}
+
+/* ---------- 6. 面板：分组靠留白，分隔靠 1px 线 ---------- */
+
+.panel {
+  background: var(--rl-paper);
+}
+.panel-head {
+  border-bottom: 1px solid var(--rl-line);
+  padding-bottom: 6px;
+}
+/* 面板小标题：10px 大写 + 1.4px 字距（≤12px 的拉丁标签必须加字距） */
+.panel-head h3,
+.panel-head .panel-title {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--rl-muted-text);
+  font-weight: 600;
+}
+
+/* 短黑线：段落签名（替代小标题的那根 72px 墨线） */
+.rl-rule {
+  border: 0;
+  border-top: 1px solid var(--rl-line);
+  margin: var(--rl-sp-3) 0;
+}
+.rl-rule--short {
+  width: 72px;
+  border-top-color: var(--rl-ink);
+  margin: var(--rl-sp-3) 0;
+}
+
+/* 类别列表 / 复核清单：细线行，悬停只改字色 */
+.cls-list li,
+.group {
+  border-bottom: 1px solid var(--rl-line-soft);
+}
+.cls-list li:hover,
+.group:hover {
+  background: transparent;
+}
+.group-head {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--rl-muted-text);
+}
+
+/* 元信息对：KEY 10px 大写灰 / VALUE 12px 等宽 —— 档案界面 60% 的内容该长这样 */
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--rl-sp-2);
+  padding: 3px 0;
+  border-bottom: 1px solid var(--rl-line-soft);
+}
+.kv dt,
+.kv .kv-k {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--rl-muted-text);
+}
+.kv dd,
+.kv .kv-v {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  color: var(--rl-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 7. 「下一步」卡片：kicker + 墨线 + 一个墨块 ---------- */
+
+.next-card {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+  padding: 12px 14px 13px;
+}
+.nc-step {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--rl-accent);
+}
+.nc-body {
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  line-height: 1.7;
+  color: var(--rl-muted-text);
+}
+.nc-warn {
+  border-left: 2px solid var(--rl-accent);
+  padding-left: 8px;
+  color: var(--rl-ink);
+}
+.nc-opt {
+  font-size: 11px;
+  letter-spacing: 0.2px;
+  color: var(--rl-muted-text);
+}
+.nc-opt:hover {
+  color: var(--rl-accent);
+}
+
+/* 折叠胶囊：同样用细线，不用投影 */
+.next-pill {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+  color: var(--rl-ink);
+}
+.np-dot {
+  /* 直角"指示灯"：这套体系里连状态点都不圆 —— 圆角一律为 0 */
+  background: var(--rl-accent);
+}
+
+/* ---------- 8. 状态栏：一条元信息带 ---------- */
+
+.statusbar {
+  background: var(--rl-panel);
+  border-top: 1px solid var(--rl-line);
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+.sb-left {
+  letter-spacing: 0.3px;
+  color: var(--rl-muted-text);
+}
+.sep {
+  width: 1px;
+  height: 10px;
+  background: var(--rl-line-soft);
+}
+.dot.ok {
+  background: var(--rl-accent);
+}
+.dot.bad {
+  background: var(--rl-muted);
+}
+/* 过期警示：不用语义红，用"琥珀左沿 + 墨色加粗" */
+.sb-stale {
+  background: rgba(155, 114, 71, 0.1);
+  border-left: 2px solid var(--rl-accent);
+  color: var(--rl-ink);
+}
+.sb-logs {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.2px;
+  color: var(--rl-muted-text);
+}
+
+/* ---------- 9. 弹窗：纸面 + kicker + 遮罩 ---------- */
+
+.help-mask {
+  background: rgba(234, 229, 225, 0.62);
+  backdrop-filter: blur(2px);
+}
+.help-dialog {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+  animation: rl-in var(--rl-t-in) var(--rl-ease);
+}
+@keyframes rl-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.help-head {
+  border-bottom: 1px solid var(--rl-line);
+}
+.help-head h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.help-intro {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--rl-muted-text);
+}
+.help-close {
+  border: 1px solid transparent;
+  color: var(--rl-muted-text);
+}
+.help-close:hover {
+  border-color: var(--rl-control-border);
+  color: var(--rl-ink);
+}
+.help-body {
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--rl-ink);
+}
+.help-foot {
+  border-top: 1px solid var(--rl-line-soft);
+}
+.step-tag {
+  background: transparent;
+  border: 1px solid var(--rl-line);
+  color: var(--rl-muted-text);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.btn.primary .step-tag {
+  border-color: rgba(240, 238, 229, 0.35);
+  color: var(--rl-on-solid-muted);
+}
+
+/* ---------- 10. 菜单（浮层）---------- */
+
+.more-menu,
+.block-menu {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+}
+.more-group-title {
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--rl-muted);
+}
+.more-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--rl-ink);
+  border-bottom: 1px solid var(--rl-line-soft);
+}
+.more-menu button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--rl-accent);
+}
+.more-menu button:disabled {
+  color: var(--rl-muted);
+}
+.more-item-desc {
+  color: var(--rl-muted-text);
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+.mm-note {
+  color: var(--rl-muted);
+  letter-spacing: 0.3px;
+}
+.block-btn {
+  background: var(--rl-field);
+  border: 1px solid var(--rl-control-border);
+  color: var(--rl-ink);
+  font-size: 11px;
+}
+.block-btn:hover:not(:disabled) {
+  border-color: var(--rl-accent);
+  color: var(--rl-accent);
+}
+.block-btn.active {
+  border-color: var(--rl-accent);
+  color: var(--rl-accent);
+}
+.block-tag {
+  background: transparent;
+  border: 1px solid var(--rl-accent);
+  color: var(--rl-ink);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.block-warn {
+  color: var(--rl-accent);
+  font-size: 10.5px;
+}
+
+/* ---------- 11. 提示条：琥珀细线，不是色块 ---------- */
+
+.notice-bar {
+  background: rgba(155, 114, 71, 0.08);
+  border-bottom: 1px solid var(--rl-line);
+  border-left: 2px solid var(--rl-accent);
+  color: var(--rl-ink);
+  font-size: 12px;
+}
+.notice-icon {
+  color: var(--rl-accent);
+}
+.notice-more {
+  color: var(--rl-muted-text);
+}
+
+/* ---------- 12. 检测进度：仪器感（1px 轨道 + 墨色填充）---------- */
+
+.detect-bar {
+  background: var(--rl-panel);
+  border-bottom: 1px solid var(--rl-line);
+}
+.db-track {
+  background: var(--rl-line-soft);
+}
+.db-fill {
+  background: var(--rl-solid);
+}
+.detect-bar.running .db-fill {
+  background: var(--rl-accent);
+}
+.db-head {
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--rl-muted-text);
+}
+
+/* ---------- 13. 地图：像一张钉在档案上的照片 ---------- */
+
+.map-cell {
+  border-left: 1px solid var(--rl-line);
+  border-right: 1px solid var(--rl-line);
+  background: var(--rl-paper);
+}
+/* 地图四角的内描边：让影像读成"被框住的样本"，而不是一块黑洞 */
+.map-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  outline: 1px solid rgba(8, 10, 8, 0.18);
+  outline-offset: -1px;
+  z-index: 5;
+}
+.ovr-banner {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+  color: var(--rl-ink);
+}
+.batch-bar {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+}
+
+/* ---------- 14. 输入 / 下拉 ---------- */
+
+input,
+select,
+textarea {
+  background: var(--rl-field);
+  border: 1px solid var(--rl-control-border);
+  color: var(--rl-ink);
+  font-family: var(--rl-font);
+  font-size: 13px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--rl-muted-text);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--rl-focus);
+  outline-offset: 1px;
+  border-color: var(--rl-accent);
+}
+
+/* ---------- 15. 动效与可访问性 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 全系统唯一允许的循环动画：状态点在呼吸（宣告"系统在运行"） */
+@keyframes rl-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.detect-bar.running .db-icon {
+  animation: rl-breathe 2.4s var(--rl-ease) infinite;
+}
+
+/* ---------- 16. MapLibre 控件：把默认的"网页地图"改成"仪器" ---------- */
+
+.maplibregl-ctrl-group {
+  background: var(--rl-panel);
+  border: 1px solid var(--rl-line);
+  border-radius: 0;
+}
+.maplibregl-ctrl-group button {
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  border-bottom: 1px solid var(--rl-line-soft);
+}
+.maplibregl-ctrl-group button:last-child {
+  border-bottom: 0;
+}
+.maplibregl-ctrl-group button:hover {
+  background: var(--rl-field);
+}
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--rl-line-soft);
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: none;
+  opacity: 0.72;
+}
+.maplibregl-ctrl-scale {
+  background: rgba(237, 235, 228, 0.82);
+  border: 1px solid var(--rl-line);
+  border-top: 0;
+  color: var(--rl-muted-text);
+  font-size: 10px;
+  letter-spacing: 1px;
+  padding: 0 4px;
+}
+
+/* ---------- 17. 复选框 / 单选：直角方块，选中填墨 ---------- */
+
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--rl-control-border);
+  background: var(--rl-field);
+  display: inline-block;
+  vertical-align: -2px;
+  cursor: pointer;
+  position: relative;
+  flex: 0 0 auto;
+}
+input[type='checkbox']:checked {
+  background: var(--rl-solid)
+    no-repeat center / 8px 8px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 5.2 3.6 7.8 9 2' fill='none' stroke='%23f0eee5' stroke-width='1.7'/%3E%3C/svg%3E");
+  border-color: var(--rl-solid);
+}
+input[type='checkbox']:hover,
+input[type='radio']:hover {
+  border-color: var(--rl-accent);
+}
+/* 单选是圆形 —— 全系统唯一的圆角例外：方形 radio 与方形 checkbox 分不清 */
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='radio']:checked {
+  border: 4px solid var(--rl-solid);
+  background: var(--rl-paper);
+}
+
+/* ---------- 18. 小字字距 ----------
+   规范原文：「≤12px 的**拉丁/数字**标签一律 1px 起并转大写；**中文小字不加字距**，
+   改用 --rl-muted 降权」。所以这里分两组：
+     · 拉丁/编号型（区块名、元信息、步骤角标）→ 1px，符合规范；
+     · 含中文的正文型（.dim / .notice-bar / .block-warn）→ 0.2px 微调，
+       加 1px 会让中文字面之间出现"散架"的空隙。
+   审计脚本按"字号 ≤12px 且无 1px 字距"统一报 warning，它分不出中英文 —— 这条是有意保留的。
+--------------------------------------------------------------------------- */
+
+.block-btn,
+.tb-meta,
+.step-tag {
+  letter-spacing: 1px;
+}
+.block-warn,
+.notice-bar,
+.dim {
+  letter-spacing: 0.2px;
+}

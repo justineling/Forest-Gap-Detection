@@ -88,8 +88,9 @@ export default function TopToolbar({
   return (
     <header className="toolbar">
       <div className="tb-brand" title="Forest Gap Detection · 油棕园空地智能检测">
-        <b>FGD</b>
-        <span className="dim">油棕园空地检测</span>
+        <b>FOREST GAP</b>
+        <span className="tb-brand-sub">Detection Archive</span>
+        <span className="tb-brand-sub">Archive OS</span>
       </div>
 
       <StepRail input={workflow} onJump={onJumpStep} />

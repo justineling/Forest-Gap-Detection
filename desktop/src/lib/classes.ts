@@ -16,15 +16,15 @@ export interface ClassStyle {
  * 这样前端预览和 ArcGIS 交付包里的颜色对得上，复核时不会错乱。
  */
 export const CLASS_STYLES: Record<GapClass, ClassStyle> = {
-  vacant_slot: { label: '株位空缺', color: '#e74c3c', group: 'definite_plant', defaultVisible: true },
-  open_patch: { label: '连片空地', color: '#e67e22', group: 'definite_plant', defaultVisible: true },
-  alley_gap: { label: '林间空隙', color: '#f1c40f', group: 'not_needed', defaultVisible: false },
-  uncertain: { label: '不确定', color: '#95a5a6', group: 'review', defaultVisible: false },
-  road: { label: '道路', color: '#8a8a8a', group: 'unplantable', defaultVisible: false },
-  water: { label: '水体', color: '#4a90d9', group: 'unplantable', defaultVisible: false },
-  office: { label: '办公生活区', color: '#c9a06a', group: 'unplantable', defaultVisible: false },
-  undeveloped: { label: '非种植区', color: '#9b59b6', group: 'unplantable', defaultVisible: false },
-  manual_add: { label: '人工新增', color: '#00b894', group: 'definite_plant', defaultVisible: true },
+  vacant_slot: { label: '株位空缺', color: '#a63d2f', group: 'definite_plant', defaultVisible: true },
+  open_patch: { label: '连片空地', color: '#b5722c', group: 'definite_plant', defaultVisible: true },
+  alley_gap: { label: '林间空隙', color: '#8f7a2e', group: 'not_needed', defaultVisible: false },
+  uncertain: { label: '不确定', color: '#8a8a80', group: 'review', defaultVisible: false },
+  road: { label: '道路', color: '#6f6a60', group: 'unplantable', defaultVisible: false },
+  water: { label: '水体', color: '#4f6f74', group: 'unplantable', defaultVisible: false },
+  office: { label: '办公生活区', color: '#a98a5c', group: 'unplantable', defaultVisible: false },
+  undeveloped: { label: '非种植区', color: '#7a5f74', group: 'unplantable', defaultVisible: false },
+  manual_add: { label: '人工新增', color: '#4f7a5a', group: 'definite_plant', defaultVisible: true },
 }
 
 export const ALL_CLASSES = Object.keys(CLASS_STYLES) as GapClass[]
@@ -48,7 +48,7 @@ export function labelOf(cls: GapClass): string {
 }
 
 export function colorOf(cls: GapClass): string {
-  return CLASS_STYLES[cls]?.color ?? '#888888'
+  return CLASS_STYLES[cls]?.color ?? '#7b776d'
 }
 
 /**
@@ -61,6 +61,6 @@ export function colorOf(cls: GapClass): string {
 export function classColorExpr(): unknown[] {
   const expr: unknown[] = ['match', ['get', 'class']]
   for (const c of ALL_CLASSES) expr.push(c, CLASS_STYLES[c].color)
-  expr.push('#888888')
+  expr.push('#7b776d')
   return expr
 }

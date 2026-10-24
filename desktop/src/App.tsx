@@ -32,7 +32,7 @@ import {
   waitBackend,
   type AppStatus,
 } from './api/backend'
-import { nextAction, toInput, type ActionKind, type StepKey } from './lib/workflow'
+import { computeSteps, nextAction, toInput, type ActionKind, type StepKey } from './lib/workflow'
 import { decideGapsLoad, shouldLoadAfterWizard, shouldLoadJobResultOnSwitch } from './lib/gapsLoad'
 import { shouldShowOverviewNotice } from './lib/overview'
 import OverviewNotice from './components/OverviewNotice'
@@ -1223,6 +1223,15 @@ export default function App() {
       }),
     [backendOnline, gaps, roi, detect.running, wfFlags, manualAdded, manualDeleted, manualEdited],
   )
+  /**
+   * 五步状态（给顶部 kicker 用）。
+   *
+   * 为什么要在这里再算一遍：`StepRail` 内部也算了一次 —— 那是刻意的，
+   * rail 需要每步的完整状态，而 kicker 只要"当前第几步"。
+   * 两个消费者各算各的，比把结果往下传一层 props 更省心（纯函数，没有副作用）。
+   */
+  const steps = useMemo(() => computeSteps(workflowInput), [workflowInput])
+  const curStep = steps.find((st) => st.status === 'active') ?? steps[steps.length - 1]
 
   /**
    * 「下一步」卡片的动作分发。
@@ -1386,6 +1395,35 @@ export default function App() {
             />
           </ErrorBoundary>
         )}
+      </div>
+
+      {/* Kicker 元信息条：一行大写拉丁 + 编号，是"这是内部系统"最快的一眼。
+          放在工具栏下沿、进度条上方 —— 它不参与交互，只负责"归档身份"。 */}
+      <div className="rl-kicker" aria-label="档案元信息">
+        <span className="k-strong">ARCHIVE OS</span>
+        <span className="k-sep" />
+        <span>ACCESS LEVEL 04</span>
+        <span className="k-sep" />
+        <span>
+          BLOCK <b className="k-accent">{appStatus?.job ?? '—'}</b>
+        </span>
+        <span className="k-sep" />
+        <span>
+          STEP {String(curStep.no).padStart(2, '0')}/05 · {curStep.label}
+        </span>
+        <span className="k-right">
+          <span className="rl-ticks" aria-hidden>
+            {steps.map((st) => (
+              <i
+                key={st.key}
+                className={st.status === 'done' ? 'done' : st.status === 'active' ? 'now' : ''}
+              />
+            ))}
+          </span>
+          <span style={{ marginLeft: 10 }}>
+            {workflowInput.gapCount.toLocaleString()} RECORDS
+          </span>
+        </span>
       </div>
 
       <ErrorBoundary area="检测进度">

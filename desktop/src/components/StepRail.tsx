@@ -44,7 +44,9 @@ export default function StepRail({ input, onJump }: Props) {
               }
               aria-current={s.status === 'active' ? 'step' : undefined}
             >
-              <span className="sr-no">{s.status === 'done' ? '✓' : s.no}</span>
+              {/* 编号而不是对勾：这套体系里"编号"就是"已归档"的证明，
+                  完成/当前/待办靠字色与墨块区分（见 rhine.css 的 .sr-item.*）。 */}
+              <span className="sr-no">{String(s.no).padStart(2, '0')}</span>
               <span className="sr-text">
                 <span className="sr-label">{s.label}</span>
                 {(s.summary || s.optional) && (
