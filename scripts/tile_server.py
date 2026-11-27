@@ -1347,49 +1347,75 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
         "blocks": [{"gaps": feats}],
     }
     features = EA.build_features(obj)
+    plantable = EA.filter_plantable(features)
     tr = EA.Transformer.from_crs(EA.WGS84, EA.UTM49N, always_xy=True)
 
     files: list[str] = []
+    generated_paths: list[Path] = []
     notes: list[str] = []
 
     def add(p: Path) -> None:
         if p.exists():
             files.append(str(p))
+            generated_paths.append(p)
 
-    # ---- 1) 双坐标系 GeoJSON ----
-    EA.write_geojson_wgs84(features, obj, outdir / "gaps-all-wgs84.geojson")
-    add(outdir / "gaps-all-wgs84.geojson")
-    EA.write_geojson_utm(features, tr, outdir / "gaps-all-utm49n.geojson")
-    add(outdir / "gaps-all-utm49n.geojson")
-
-    # ---- 2) Shapefile（ArcGIS 用）----
+    # ---- 0) ★ 仅可补种区（Planting Area Only：ArcGIS 零配置首选 + 兼容 JSON）----
+    EA.write_geojson_wgs84(
+        plantable, obj, outdir / EA.EXPORT_FILES["planting_area_geojson_wgs"],
+        strict_rfc7946=True,
+    )
+    add(outdir / EA.EXPORT_FILES["planting_area_geojson_wgs"])
+    EA.write_esri_json_utm(
+        plantable, tr, outdir / EA.EXPORT_FILES["planting_area_esri_utm"],
+    )
+    add(outdir / EA.EXPORT_FILES["planting_area_esri_utm"])
     try:
-        EA.write_shp_zip(features, outdir / "gaps-all-wgs84-shp.zip",
-                         projected=False, prj=EA.PRJ_WGS84)
-        add(outdir / "gaps-all-wgs84-shp.zip")
-        EA.write_shp_zip(features, outdir / "gaps-all-utm49n-shp.zip",
-                         projected=True, tr=tr, prj=EA.PRJ_UTM49N)
-        add(outdir / "gaps-all-utm49n-shp.zip")
+        EA.write_shp_zip(
+            plantable, outdir / EA.EXPORT_FILES["planting_area_shp_utm"],
+            projected=True, tr=tr, prj=EA.PRJ_UTM49N,
+            inner_stem="planting_area_utm49n",
+        )
+        add(outdir / EA.EXPORT_FILES["planting_area_shp_utm"])
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"仅可补种区 Shapefile 生成失败（其余交付物不受影响）：{e}")
+
+    # ---- 1) 全部地物双坐标系 GeoJSON ----
+    EA.write_geojson_wgs84(features, obj, outdir / EA.EXPORT_FILES["all_geojson_wgs"])
+    add(outdir / EA.EXPORT_FILES["all_geojson_wgs"])
+    EA.write_geojson_utm(features, tr, outdir / EA.EXPORT_FILES["all_geojson_utm"])
+    add(outdir / EA.EXPORT_FILES["all_geojson_utm"])
+
+    # ---- 2) 全部地物 Shapefile（ArcGIS 用）----
+    try:
+        EA.write_shp_zip(features, outdir / EA.EXPORT_FILES["all_shp_wgs"],
+                         projected=False, prj=EA.PRJ_WGS84,
+                         inner_stem="gaps_all_wgs84")
+        add(outdir / EA.EXPORT_FILES["all_shp_wgs"])
+        EA.write_shp_zip(features, outdir / EA.EXPORT_FILES["all_shp_utm"],
+                         projected=True, tr=tr, prj=EA.PRJ_UTM49N,
+                         inner_stem="gaps_all_utm49n")
+        add(outdir / EA.EXPORT_FILES["all_shp_utm"])
     except Exception as e:  # noqa: BLE001
         notes.append(f"Shapefile 生成失败（其余交付物不受影响）：{e}")
 
     # ---- 3) KML（Google Earth / 奥维）----
     try:
-        EA.write_kml(features, outdir / "gaps-all.kml")
-        add(outdir / "gaps-all.kml")
+        EA.write_kml(features, outdir / EA.EXPORT_FILES["all_kml"])
+        add(outdir / EA.EXPORT_FILES["all_kml"])
     except Exception as e:  # noqa: BLE001
         notes.append(f"KML 生成失败：{e}")
 
     # ---- 4) 按类别分包 ----
     try:
-        by_class_dir = outdir / "by-class"
+        by_class_dir = outdir / EA.EXPORT_FILES["by_class_dir"]
         by_class_dir.mkdir(exist_ok=True)
         buckets: dict[str, list] = {}
         for props, rings in features:
             buckets.setdefault(props["cls"], []).append((props, rings))
         for cls, sub in buckets.items():
-            z = by_class_dir / f"gaps-{cls}-utm49n-shp.zip"
-            EA.write_shp_zip(sub, z, projected=True, tr=tr, prj=EA.PRJ_UTM49N)
+            z = by_class_dir / EA.by_class_zip_name(cls)
+            EA.write_shp_zip(sub, z, projected=True, tr=tr, prj=EA.PRJ_UTM49N,
+                             inner_stem=f"gaps_{cls}_utm49n")
             add(z)
     except Exception as e:  # noqa: BLE001
         notes.append(f"按类别分包失败：{e}")
@@ -1399,22 +1425,22 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     if grid.get("plant_pitch_m"):
         try:
             points_res = EA.export_planting_points(obj, outdir, clearance_m=clearance)
-            for name in (
-                "planting-points-wgs84.geojson",
-                "planting-points-utm49n.geojson",
-                "planting-points-wgs84-shp.zip",
-                "planting-points-utm49n-shp.zip",
-                "planting-points.kml",
-                "planting-points.csv",
+            for key in (
+                "points_geojson_wgs",
+                "points_geojson_utm",
+                "points_shp_wgs",
+                "points_shp_utm",
+                "points_kml",
+                "points_csv",
             ):
-                add(outdir / name)
+                add(outdir / EA.EXPORT_FILES[key])
         except Exception as e:  # noqa: BLE001
             notes.append(f"补种点位生成失败（其余交付物不受影响）：{e}")
     else:
         notes.append("结果里缺少 planting_grid，已跳过放样点位（只有几何交付物）")
 
     # ---- 6) 表格（业务方直接看）----
-    csv_path = outdir / "gaps-edited.csv"
+    csv_path = outdir / EA.EXPORT_FILES["all_csv"]
     lines = ["gap_id,class,class_label,area_sqm,lon,lat,edited,source"]
     for f in feats:
         pr = f.get("properties", {}) or {}
@@ -1441,7 +1467,7 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     add(csv_path)
 
     # ---- 7) 一页汇总报告 ----
-    report_path = outdir / "补种勘察一页报告.html"
+    report_path = outdir / EA.EXPORT_FILES["report_html"]
     try:
         tier_acc: dict[str, dict] = {
             k: {"key": k, "label": _TIER_META[k][0], "hint": _TIER_META[k][1],
@@ -1569,6 +1595,31 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     except Exception as e:  # noqa: BLE001
         notes.append(f"报告生成失败：{e}")
 
+    # ---- 8) 文件用途说明（00-文件用途说明.md，最后写以便列出本次实际文件）----
+    try:
+        img_name = ""
+        req_img = (payload or {}).get("image") or {}
+        if req_img.get("name"):
+            img_name = str(req_img["name"])
+        elif base.get("source_image"):
+            img_name = Path(str(base.get("source_image"))).name
+        readme_path = EA.write_export_readme(
+            outdir,
+            all_features=features,
+            plantable_features=plantable,
+            generated_files=generated_paths,
+            points_total=len((points_res or {}).get("points") or []),
+            clearance_m=clearance,
+            image_name=img_name,
+        )
+        add(readme_path)
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"文件用途说明生成失败：{e}")
+
+    # 按文件名顺序返回（00-说明、01-报告、02-仅可补种区、03-放样点、04-全部地物、按类别分包）
+    files.sort(key=lambda p: Path(p).relative_to(outdir).as_posix()
+               if Path(p).is_relative_to(outdir) else p)
+
     return {
         "ok": True,
         "outdir": str(outdir),
@@ -1576,6 +1627,7 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
         "notes": notes,
         "counts": {
             "features": len(features),
+            "plantable_features": len(plantable),
             "planting_points": len((points_res or {}).get("points") or []),
         },
         "report": str(report_path) if report_path.exists() else None,

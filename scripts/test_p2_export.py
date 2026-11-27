@@ -19,11 +19,13 @@ import json
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import export_arcgis as EA  # noqa: E402
 import tile_server as TS  # noqa: E402
 
 FAILED = 0
@@ -108,46 +110,116 @@ def main() -> int:
             for n in res["notes"]:
                 print(f"  note: {n}")
 
-        print("\nA. 基础交付物")
+        print("\nA. 基础交付物（中文命名 + 00-文件用途说明.md）")
         check(res.get("ok") is True, "导出返回 ok")
-        for name in (
-            "gaps-all-wgs84.geojson",
-            "gaps-all-utm49n.geojson",
-            "gaps-all-wgs84-shp.zip",
-            "gaps-all-utm49n-shp.zip",
-            "gaps-all.kml",
-            "gaps-edited.csv",
+        for key in (
+            "readme_md",
+            "report_html",
+            "planting_area_geojson_wgs",
+            "planting_area_esri_utm",
+            "planting_area_shp_utm",
+            "all_geojson_wgs",
+            "all_geojson_utm",
+            "all_shp_wgs",
+            "all_shp_utm",
+            "all_kml",
+            "all_csv",
         ):
+            name = EA.EXPORT_FILES[key]
             check((outdir / name).exists(), f"{name} 已生成")
 
-        print("\nB. 按类别分包")
-        by_class = sorted((outdir / "by-class").glob("*.zip")) if (outdir / "by-class").exists() else []
-        check(len(by_class) > 0, "by-class/ 下有分包", f"{len(by_class)} 个")
+        # 00-文件用途说明.md 内容验证
+        readme_text = (outdir / EA.EXPORT_FILES["readme_md"]).read_text(encoding="utf-8")
         check(
-            any("undeveloped" in p.name for p in by_class),
-            "★ 人工改判出的 undeveloped 类有自己的分包",
+            EA.EXPORT_FILES["planting_area_esri_utm"] in readme_text
+            and EA.EXPORT_FILES["planting_area_geojson_wgs"] in readme_text,
+            "★ 00-文件用途说明.md 列出仅可补种区 JSON 文件",
+        )
+        check(
+            "ArcMap 10.x" in readme_text and "ArcGIS Pro" in readme_text,
+            "★ 00-文件用途说明.md 包含 ArcGIS Pro 与 ArcMap 10.x 兼容性说明",
+        )
+
+        print("\nA2. ★ 仅可补种区（Planting Area Only）内容与 ArcGIS 兼容性")
+        pa_gj = json.loads(
+            (outdir / EA.EXPORT_FILES["planting_area_geojson_wgs"]).read_text(encoding="utf-8")
+        )
+        pa_classes = {f["properties"]["cls"] for f in pa_gj.get("features", [])}
+        check("crs" not in pa_gj, "★ 仅可补种区 WGS84 GeoJSON 符合 RFC 7946（不含已废弃 crs）")
+        check(
+            pa_classes.issubset(set(EA.PLANTABLE_CLASSES)) and len(pa_gj["features"]) == 3,
+            "★ 仅可补种区 WGS84 GeoJSON 只含可补种类别（剔除 undeveloped/manual_exclude/其他）",
+            f"n={len(pa_gj['features'])}, classes={sorted(pa_classes)}",
+        )
+        # 验证外环闭合且逆时针（CCW）
+        pa_ring0 = pa_gj["features"][0]["geometry"]["coordinates"][0]
+        check(
+            pa_ring0[0] == pa_ring0[-1] and EA._signed_area(pa_ring0) > 0,
+            "★ 仅可补种区 WGS84 GeoJSON 外环闭合且逆时针（RFC 7946）",
+        )
+
+        pa_esri = json.loads(
+            (outdir / EA.EXPORT_FILES["planting_area_esri_utm"]).read_text(encoding="utf-8")
+        )
+        esri_classes = {f["attributes"]["cls"] for f in pa_esri.get("features", [])}
+        check(
+            pa_esri.get("geometryType") == "esriGeometryPolygon"
+            and (pa_esri.get("spatialReference") or {}).get("wkid") == 32649,
+            "★ 仅可补种区 Esri JSON 声明 esriGeometryPolygon + wkid=32649（兼容 ArcMap 10.x & Pro）",
+        )
+        check(
+            esri_classes.issubset(set(EA.PLANTABLE_CLASSES)) and len(pa_esri["features"]) == 3,
+            "★ 仅可补种区 Esri JSON 只含可补种类别",
+            f"n={len(pa_esri['features'])}, classes={sorted(esri_classes)}",
+        )
+        esri_ring0 = pa_esri["features"][0]["geometry"]["rings"][0]
+        check(
+            esri_ring0[0] == esri_ring0[-1] and EA._signed_area(esri_ring0) < 0,
+            "★ 仅可补种区 Esri JSON 外环闭合且顺时针（Esri 几何规范）",
+        )
+
+        with zipfile.ZipFile(outdir / EA.EXPORT_FILES["planting_area_shp_utm"]) as zf:
+            znames = zf.namelist()
+        check(
+            "planting_area_utm49n.shp" in znames
+            and "planting_area_utm49n.prj" in znames
+            and all(n.isascii() for n in znames),
+            "★ 仅可补种区 Shapefile 外层中文名、内层纯英文防 ArcMap 乱码",
+            ",".join(znames),
+        )
+
+        print("\nB. 按类别分包（中文目录与中文压缩包，内部纯英文 .shp）")
+        by_class_dir = outdir / EA.EXPORT_FILES["by_class_dir"]
+        by_class = sorted(by_class_dir.glob("*.zip")) if by_class_dir.exists() else []
+        check(len(by_class) > 0, "按类别分包/ 下有分包", f"{len(by_class)} 个")
+        check(
+            any("非种植区" in p.name for p in by_class),
+            "★ 人工改判出的非种植区（undeveloped）有自己的中文分包",
             ",".join(p.name for p in by_class)[:90],
         )
         check(
-            any("manual_exclude" in p.name for p in by_class),
-            "★ U4 验收：manual_exclude 类有自己的分包",
+            any("人工排除" in p.name for p in by_class),
+            "★ U4 验收：人工排除（manual_exclude）类有自己的中文分包",
             ",".join(p.name for p in by_class)[:90],
         )
 
         print("\nC. 补种点位")
-        for name in (
-            "planting-points-wgs84.geojson",
-            "planting-points-utm49n.geojson",
-            "planting-points-wgs84-shp.zip",
-            "planting-points-utm49n-shp.zip",
-            "planting-points.kml",
-            "planting-points.csv",
+        for key in (
+            "points_geojson_wgs",
+            "points_geojson_utm",
+            "points_shp_wgs",
+            "points_shp_utm",
+            "points_kml",
+            "points_csv",
         ):
+            name = EA.EXPORT_FILES[key]
             check((outdir / name).exists(), f"{name} 已生成")
         check((res.get("counts") or {}).get("planting_points", 0) > 0,
               "放样点位数 > 0", str((res.get("counts") or {}).get("planting_points")))
 
-        pts_gj = json.loads((outdir / "planting-points-wgs84.geojson").read_text(encoding="utf-8"))
+        pts_gj = json.loads(
+            (outdir / EA.EXPORT_FILES["points_geojson_wgs"]).read_text(encoding="utf-8")
+        )
         pts_gids = {p["properties"]["gap_id"] for p in pts_gj.get("features", [])}
         mex_id = feats[4]["properties"]["gap_id"]
         check(mex_id not in pts_gids, "★ U4 验收：manual_exclude 不生成放样点", f"excluded_id={mex_id}")
@@ -155,10 +227,12 @@ def main() -> int:
         check(rev_id in pts_gids, "★ U4 验收：只标了 reviewed（未改类别）的空地正常生成放样点", f"reviewed_id={rev_id}")
 
         print("\nD. ★ 人工编辑真的进了交付物")
-        gj = json.loads((outdir / "gaps-all-wgs84.geojson").read_text(encoding="utf-8"))
+        gj = json.loads(
+            (outdir / EA.EXPORT_FILES["all_geojson_wgs"]).read_text(encoding="utf-8")
+        )
         ids = {f["properties"]["gap_id"] for f in gj["features"]}
         edited_id = feats[0]["properties"]["gap_id"]
-        check(edited_id in ids, "改判的那块在 WGS84 交付物里")
+        check(edited_id in ids, "改判的那块在全部地物 WGS84 交付物里")
         got = next(f for f in gj["features"] if f["properties"]["gap_id"] == edited_id)
         check(got["properties"]["cls"] == "undeveloped",
               "★ 交付物里的类别 = 用户改判值（不是算法原判）",
@@ -166,7 +240,7 @@ def main() -> int:
         check(got["properties"]["cls_label"] == "非种植区", "中文标签同步")
 
         print("\nE. 一页报告")
-        rp = outdir / "补种勘察一页报告.html"
+        rp = outdir / EA.EXPORT_FILES["report_html"]
         check(rp.exists(), "报告已生成")
         if rp.exists():
             h = rp.read_text(encoding="utf-8")

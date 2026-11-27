@@ -367,44 +367,57 @@
   </p>
 </div>
 
-<h2>五、交付包：21 个文件</h2>
+<h2>五、交付包（编号中文命名，含仅可补种区与说明文档）</h2>
 
-<p>导出时选一个目录，程序生成下面这些文件。四组用途不同，别一股脑全发。</p>
+<p>导出时选一个目录，程序按编号 <span class="mono">00-</span> ~ <span class="mono">04-</span> 生成中文易懂命名的交付包（Shapefile 压缩包内 <span class="mono">.shp</span> 仍保留纯英文名，防老版 ArcMap 乱码）。最常用的排在最前面，别一股脑全发。</p>
 
 <div class="tree"><span class="c">输出目录\</span>
-├─ <span class="d">gaps-all-wgs84.geojson</span>            <span class="c">10.6 MB  全部要素 · 经纬度</span>
-├─ <span class="d">gaps-all-utm49n.geojson</span>           <span class="c"> 8.2 MB  全部要素 · UTM 49N 投影</span>
-├─ <span class="d">gaps-all-wgs84-shp.zip</span>            <span class="c"> 1.1 MB  Shapefile · 经纬度</span>
-├─ <span class="d">gaps-all-utm49n-shp.zip</span>           <span class="c">755 KB  Shapefile · UTM 49N（测绘制图用这个）</span>
-├─ <span class="d">gaps-all.kml</span>                       <span class="c"> 4.1 MB  Google Earth / 奥维 直接打开</span>
-├─ <span class="d">gaps-edited.csv</span>                    <span class="c">136 KB  人工复核留痕（新增/改判/剔除）</span>
-├─ <span class="d">planting-points-wgs84.geojson</span>      <span class="c">996 KB  放样点位 · 经纬度</span>
-├─ <span class="d">planting-points-utm49n.geojson</span>     <span class="c">981 KB  放样点位 · UTM</span>
-├─ <span class="d">planting-points-wgs84-shp.zip</span>      <span class="c">139 KB</span>
-├─ <span class="d">planting-points-utm49n-shp.zip</span>     <span class="c">119 KB</span>
-├─ <span class="d">planting-points.kml</span>                <span class="c">720 KB  手机/平板导航用</span>
-├─ <span class="d">planting-points.csv</span>                <span class="c">332 KB  3,691 个点 · 手簿/GPS 导入</span>
-├─ <span class="d">补种勘察一页报告.html</span>              <span class="c"> 12 KB  给主管签字（Ctrl+P 存 PDF）</span>
-└─ <span class="c">by-class\</span>                           <span class="c">← 8 个按类别分包的 Shapefile</span>
-   ├─ gaps-open_patch-utm49n-shp.zip    <span class="c">连片空地</span>
-   ├─ gaps-vacant_slot-utm49n-shp.zip   <span class="c">株位空缺</span>
-   ├─ gaps-uncertain-utm49n-shp.zip     <span class="c">待复核</span>
-   ├─ gaps-alley_gap-utm49n-shp.zip     <span class="c">林间空隙</span>
-   ├─ gaps-road-utm49n-shp.zip          <span class="c">道路</span>
-   ├─ gaps-water-utm49n-shp.zip         <span class="c">水体</span>
-   ├─ gaps-office-utm49n-shp.zip        <span class="c">办公生活区</span>
-   └─ gaps-undeveloped-utm49n-shp.zip   <span class="c">非种植区（未开发林）</span></div>
+├─ <span class="d">00-文件用途说明.md</span>                              <span class="c">先看这个：全部文件用途与 ArcGIS 避坑指南</span>
+├─ <span class="d">01-补种勘察一页报告.html</span>                         <span class="c">给主管签字（浏览器 Ctrl+P 存 A4 PDF）</span>
+├─ <span class="d">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">★ 仅可补种区 Shapefile（ArcGIS Pro / ArcMap 零配置首选）</span>
+├─ <span class="d">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span>         <span class="c">★ 仅可补种区 Esri JSON（ArcMap 10.x &amp; Pro 通用，内置 wkid=32649）</span>
+├─ <span class="d">02-仅可补种区-通用地图-WGS84.geojson</span>             <span class="c">★ 仅可补种区标准 GeoJSON（RFC 7946，ArcGIS Pro / QGIS 直读）</span>
+├─ <span class="d">03-补种放样点-GPS坐标表.csv</span>                      <span class="c">手持 GPS / Excel 直接导入</span>
+├─ <span class="d">03-补种放样点-GoogleEarth导航.kml</span>                <span class="c">手机奥维 / Google Earth 导航到每个坑位</span>
+├─ <span class="d">03-补种放样点-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">放样点 Shapefile（米制投影）</span>
+├─ <span class="d">03-补种放样点-ArcGIS矢量-WGS84-shp.zip</span>           <span class="c">放样点 Shapefile（经纬度）</span>
+├─ <span class="d">03-补种放样点-通用地图-WGS84.geojson</span>             <span class="c">放样点标准 GeoJSON（ArcGIS Pro / QGIS）</span>
+├─ <span class="d">03-补种放样点-米制坐标-UTM49N.geojson</span>            <span class="c">放样点米制 GeoJSON</span>
+├─ <span class="d">04-全部地物汇总表.csv</span>                            <span class="c">全部地块明细与人工复核留痕（Excel 可开）</span>
+├─ <span class="d">04-全部地物-GoogleEarth.kml</span>                      <span class="c">Google Earth / 奥维按类别分文件夹查看</span>
+├─ <span class="d">04-全部地物-ArcGIS矢量-UTM49N-shp.zip</span>            <span class="c">全部地物完整存档 Shapefile（UTM 49N）</span>
+├─ <span class="d">04-全部地物-ArcGIS矢量-WGS84-shp.zip</span>             <span class="c">全部地物完整存档 Shapefile（WGS84）</span>
+├─ <span class="d">04-全部地物-通用地图-WGS84.geojson</span>               <span class="c">全部地物标准 GeoJSON（经纬度）</span>
+├─ <span class="d">04-全部地物-米制坐标-UTM49N.geojson</span>              <span class="c">全部地物米制 GeoJSON（导入 ArcGIS 需手动指定 CRS）</span>
+└─ <span class="c">按类别分包\</span>                                      <span class="c">← 每个出现过的类别单独一个 UTM 49N Shapefile 压缩包</span>
+   ├─ 分类-连片空地-UTM49N-shp.zip
+   ├─ 分类-株位空缺-UTM49N-shp.zip
+   ├─ 分类-不确定-UTM49N-shp.zip
+   └─ …（其余类别同理，包内 .shp 为纯英文名）</div>
+
+<h3>ArcGIS 格式兼容性速查</h3>
+
+<table>
+  <thead><tr><th style="width:32%">文件类型</th><th style="width:16%">ArcGIS Pro / Online</th><th style="width:16%">ArcMap 10.x</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><span class="mono">*-UTM49N-shp.zip</span></td><td>✅ 最稳，零配置</td><td>✅ 最稳，零配置</td><td>自带 <span class="mono">.prj/.cpg</span>，解压后拖入即自动对齐影像</td></tr>
+    <tr><td><span class="mono">*-ArcGIS通用JSON-UTM49N.json</span></td><td>✅ 直接可用</td><td>✅ 直接可用</td><td>标准 Esri JSON，内置 <span class="mono">wkid=32649</span>，跑 <span class="mono">JSON To Features</span> 无需手动指定坐标系</td></tr>
+    <tr><td><span class="mono">*-WGS84.geojson</span></td><td>✅ 直接可用</td><td>❌ 默认不支持</td><td>标准 RFC 7946 GeoJSON（WGS84）；ArcMap 10.x 默认只认 Esri JSON</td></tr>
+    <tr><td><span class="mono">*-UTM49N.geojson</span></td><td>⚠️ 坐标会跑偏</td><td>❌ 不支持</td><td>ArcGIS 读 GeoJSON 时忽略 <span class="mono">crs</span> 字段，把米制坐标当经纬度；需手动 Define Projection</td></tr>
+    <tr><td><span class="mono">output/*-gaps.geojson</span>（内部结果）</td><td>❌ 不可用</td><td>❌ 不可用</td><td>要素嵌在 <span class="mono">blocks[].gaps</span>，顶层无 <span class="mono">features</span>，请勿直接导入 GIS</td></tr>
+  </tbody>
+</table>
 
 <h3>谁该拿哪个文件</h3>
 
 <table>
-  <thead><tr><th style="width:22%">给谁</th><th style="width:34%">发这个</th><th>为什么</th></tr></thead>
+  <thead><tr><th style="width:20%">给谁</th><th style="width:38%">发这个</th><th>为什么</th></tr></thead>
   <tbody>
-    <tr><td><b>主管 / 甲方</b></td><td><span class="mono">补种勘察一页报告.html</span></td><td>一页纸：口径、株数、Top 20 大斑块、人工留痕。可打印成 A4 PDF。</td></tr>
-    <tr><td><b>现场施工</b></td><td><span class="mono">planting-points.csv</span> 或 <span class="mono">.kml</span></td><td>3,691 个坑位坐标。CSV 进手簿/GPS；KML 进手机导航。</td></tr>
-    <tr><td><b>GIS / 测绘</b></td><td><span class="mono">gaps-all-utm49n-shp.zip</span></td><td>UTM 49N 投影，ArcGIS / QGIS 里量距、出图不会变形。</td></tr>
-    <tr><td><b>归档 / 审计</b></td><td><span class="mono">gaps-edited.csv</span></td><td>记录哪几块是人工改的、原判是什么，事后能追溯。</td></tr>
-    <tr><td><b>只想在地图上看</b></td><td><span class="mono">gaps-all.kml</span></td><td>拖进 Google Earth / 奥维即可，不用装 GIS。</td></tr>
+    <tr><td><b>首次打开交付包</b></td><td><span class="mono">00-文件用途说明.md</span></td><td>一眼看懂每个文件的用途、坐标系与 ArcGIS 导入避坑提醒。</td></tr>
+    <tr><td><b>主管 / 甲方</b></td><td><span class="mono">01-补种勘察一页报告.html</span></td><td>一页纸：口径、株数、Top 20 大斑块、人工留痕。可打印成 A4 PDF。</td></tr>
+    <tr><td><b>GIS / 测绘（只看可补种区）</b></td><td><span class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span> 或 <span class="mono">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span></td><td>已剔除道路、水体、办公区等不可种植地物，新旧版 ArcGIS 均可零配置打开。</td></tr>
+    <tr><td><b>现场施工</b></td><td><span class="mono">03-补种放样点-GPS坐标表.csv</span> 或 <span class="mono">.kml</span></td><td>补种坑位坐标。CSV 进手簿/GPS；KML 进手机奥维/Google Earth 导航。</td></tr>
+    <tr><td><b>归档 / 审计</b></td><td><span class="mono">04-全部地物汇总表.csv</span> 与 <span class="mono">04-全部地物-*</span></td><td>含全部类别与人工修改标记，事后可完整追溯。</td></tr>
   </tbody>
 </table>
 

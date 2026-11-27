@@ -217,44 +217,44 @@
 
 <p><b>屏幕上看到的</b>：1,762 块空地，按颜色分成 8 类（连片空地、株位空缺、道路、水体、待复核……）。</p>
 
-<p><b>点「导出交付包」之后</b>：得到 <span class="big">21 个文件</span>。数量看着吓人，其实只是<b>同一份数据换了几种格式</b>，因为不同的人要用不同的工具打开。</p>
+<p><b>点「导出交付包」之后</b>：文件夹里所有文件都用<b>编号 + 中文名字</b>排好了队，最上面还会附带一份 <code>00-文件用途说明.md</code>，打开就能看清每个文件是干嘛的。数量看着多，其实只是<b>同一份数据换了几种格式</b>，方便不同工具直接打开。</p>
 
 <table>
-  <thead><tr><th style="width:26%">给谁</th><th style="width:34%">发哪个</th><th>为什么</th></tr></thead>
+  <thead><tr><th style="width:24%">给谁</th><th style="width:38%">发哪个</th><th>为什么</th></tr></thead>
   <tbody>
     <tr>
+      <td><b>第一次打开不知道选谁</b></td>
+      <td><code>00-文件用途说明.md</code></td>
+      <td>一份中文速查表，写清每个文件给谁用、ArcGIS 怎么导入。</td>
+    </tr>
+    <tr>
       <td><b>给主管 / 甲方</b></td>
-      <td>一页报告（HTML）</td>
-      <td>一页纸讲清「要补多少、多少钱、最大的 20 块在哪」。打开后按 <code>Ctrl+P</code> 就能存成 PDF。</td>
+      <td><code>01-补种勘察一页报告.html</code></td>
+      <td>一页纸讲清「要补多少、最大的 20 块在哪」。打开后按 <code>Ctrl+P</code> 就能存成 PDF。</td>
+    </tr>
+    <tr>
+      <td><b>给画图的同事（只要可种空地）</b></td>
+      <td><code>02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</code> 或 <code>02-仅可补种区-ArcGIS通用JSON-UTM49N.json</code></td>
+      <td>已经把道路、水体、房子等不能种的都去掉了，新旧版 ArcGIS（Pro 和 ArcMap 10.x）都能直接打开对齐。</td>
     </tr>
     <tr>
       <td><b>给现场工人</b></td>
-      <td>点位表（CSV）或 点位地图（KML）</td>
-      <td>3,691 个坑的坐标。CSV 导进手持 GPS；KML 拖进手机地图就能导航到每个坑。</td>
+      <td><code>03-补种放样点-GPS坐标表.csv</code> 或 <code>-GoogleEarth导航.kml</code></td>
+      <td>每个补种坑的坐标。CSV 导进手持 GPS；KML 拖进手机地图就能导航到每个坑。</td>
     </tr>
     <tr>
-      <td><b>给画图的同事</b></td>
-      <td>Shapefile 压缩包</td>
-      <td>ArcGIS / QGIS 里能直接打开、量距离、出图。</td>
-    </tr>
-    <tr>
-      <td><b>留着自己查</b></td>
-      <td>复核记录（CSV）</td>
-      <td>记着哪几块是你手工改过的、原来判成什么。以后有人问「这块为什么改了」，翻它。</td>
-    </tr>
-    <tr>
-      <td><b>只想在地图上看</b></td>
-      <td>KML</td>
-      <td>拖进 Google Earth 或奥维就显示，不用装专业软件。</td>
+      <td><b>留着自己查全部记录</b></td>
+      <td><code>04-全部地物汇总表.csv</code> 与 <code>04-全部地物-*</code></td>
+      <td>保留道路、水体、不可种植等完整存档和手工改判记录，以后查账翻它。</td>
     </tr>
   </tbody>
 </table>
 
 <div class="card">
-  <h4>不用全发</h4>
+  <h4>不用全发，也别拿错内部文件</h4>
   <p style="margin:0">
-  21 个文件里，<b>真正要发出去的通常只有 2~3 个</b>：一页报告给主管、点位表给现场、
-  Shapefile 给画图的。其余的（按类别分的 8 个压缩包、两种坐标系各一份）是给专业用途留的。
+  真正要发出去的通常只有 <b>2~3 个文件</b>：<code>01</code> 一页报告给主管、<code>02</code> 仅可补种区给画图同事、<code>03</code> 放样点表给现场。
+  另外，软件自己目录里的 <code>output/*-gaps.geojson</code> 是内部半成品，ArcGIS 打不开，一定要拿交付包里的文件。
   </p>
 </div>
 

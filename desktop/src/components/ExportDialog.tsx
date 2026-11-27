@@ -134,8 +134,8 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         <div className="wizard-head">
           <h1>导出交付包</h1>
           <p className="dim">
-            生成 WGS84 / UTM49N 双坐标系 GeoJSON 与 Shapefile、8 分类 KML、按类别分包、
-            放样点位，以及一份可直接打印的汇总报告。
+            按中文易懂名称生成文件用途说明、一页汇总报告、仅可补种区（兼容 ArcGIS Pro 与 ArcMap
+            10.x）、放样点位，以及全部地物存档与按类别分包。
           </p>
         </div>
 
@@ -211,7 +211,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           )}
           <div className="exp-plan-where dim">
             全部写进：<span className="mono">{dir || 'output/desktop-export'}</span>
-            （按类别分包的在 <span className="mono">by-class</span> 子文件夹里）
+            （按类别分包的在 <span className="mono">按类别分包</span> 子文件夹里）
           </div>
         </div>
 

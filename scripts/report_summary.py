@@ -306,8 +306,8 @@ def build_report_html(d: dict) -> str:
 </div>
 <p class="sub" style="margin:2px 0 0">
   人工排除 {_n(audit.get("manual_exclude_count", 0))} 块 / {_n(audit.get("manual_exclude_sqm", 0.0), 1)} m²；以上为本交付包相对算法原始结果的净改动；改判与剔除的原始记录保存在交付包的
-  <span class="mono">gaps-all-wgs84.geojson</span> 属性字段中（<span class="mono">edited</span> /
-  <span class="mono">original_class</span> / <span class="mono">source</span>）。
+  <span class="mono">04-全部地物汇总表.csv</span> 中（<span class="mono">edited</span> /
+  <span class="mono">source</span> 字段），各文件用途见 <span class="mono">00-文件用途说明.md</span>。
 </p>
 
 <h2>五、重点连片空地 Top {len(top)}</h2>

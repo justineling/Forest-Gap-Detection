@@ -763,7 +763,7 @@ export interface ExportResponse {
   error?: string
   /** 后端附带的提醒（某类交付物生成失败时不影响其余） */
   notes?: string[]
-  counts?: { features: number; planting_points: number }
+  counts?: { features: number; plantable_features?: number; planting_points: number }
   /** 一页汇总报告路径 */
   report?: string | null
 }

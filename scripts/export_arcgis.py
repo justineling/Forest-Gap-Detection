@@ -1,20 +1,22 @@
 # -*- coding: utf-8 -*-
-"""ArcGIS 交付包生成器（重建版）。
+"""ArcGIS 交付包生成器。
 
-背景：本脚本原为 `.workbuddy-ai/tmp/make_arcgis_export3.py`，因 `.workbuddy-ai/`
-被 .gitignore 排除，在新机器克隆后丢失。此处重建并移入 `scripts/`，使其随 git 同步，
-以后不再丢。
+读取 `process_image.py` 产出的整幅 GeoJSON（**几何为 WGS84**）或桌面端人工复核后的
+FeatureCollection，生成一套文件名清晰易懂、可直接用于 ArcGIS Pro / ArcMap 10.x /
+QGIS / Google Earth / 手持 GPS 的中文命名交付包：
 
-读取 `process_image.py` 产出的整幅 GeoJSON（**几何为 WGS84**），生成一套可直接
-拖进 ArcGIS / Google Earth 的文件：
+    <输出目录>/
+      00-文件用途说明.md                           每个文件的用途与 ArcGIS 导入指南
+      01-补种勘察一页报告.html                      一页汇总报告（桌面端导出生成）
+      02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip       仅可补种区 Shapefile（ArcGIS 零配置首选）
+      02-仅可补种区-ArcGIS通用JSON-UTM49N.json     仅可补种区 Esri JSON（ArcMap 10.x & Pro 通用）
+      02-仅可补种区-通用地图-WGS84.geojson          仅可补种区 RFC 7946 GeoJSON（ArcGIS Pro / QGIS）
+      03-补种放样点-*                              补种放样点位（CSV / KML / SHP×2 / GeoJSON×2）
+      04-全部地物-*                                全部类别完整存档（含道路/水体/不可种植等）
+      按类别分包/分类-<中文名>-UTM49N-shp.zip       按类别拆分的单层 Shapefile
 
-    output/arcgis/
-      gaps-all-wgs84.geojson        原样（EPSG:4326）
-      gaps-all-utm49n.geojson       投影到 EPSG:32649（面积以米为单位）
-      gaps-all-wgs84-shp.zip        Shapefile（EPSG:4326）+ .prj + .cpg
-      gaps-all-utm49n-shp.zip       Shapefile（EPSG:32649）  ← ArcGIS 首选（.prj 必被识别）
-      gaps-all.kml                  Google Earth（WGS84 强制经纬度）
-      by-class/<class>-utm49n.zip   按类别拆分，含新增 road / water / office
+⚠️ Shapefile `.zip` 外部采用易懂的中文文件名，**压缩包内部的 `.shp/.dbf/.prj/.cpg`
+   仍保持纯英文 ASCII 文件名**，避免老版 ArcMap 10.x 或英文系统解压后乱码/打不开。
 
 用法：
     .venv/Scripts/python.exe scripts/export_arcgis.py
@@ -36,6 +38,10 @@ from pyproj import Transformer
 WGS84 = "EPSG:4326"
 UTM49N = "EPSG:32649"   # 马来西亚砂拉越在 UTM 49N（中央经线 111°E）
 
+# 仅可补种区（Planting Area Only）包含的类别 —— 与 planting_points.PLANTABLE_CLASSES
+# 及前端 classes.ts 的 definite_plant 分组保持完全一致。
+PLANTABLE_CLASSES = ("open_patch", "vacant_slot", "manual_add")
+
 # 类别顺序：需补种的在前，不可种植的在后
 CLASS_ORDER = [
     "vacant_slot", "alley_gap", "open_patch", "uncertain",
@@ -54,6 +60,39 @@ CLASS_LABEL_CN = {
     "manual_add": "人工新增",
     "manual_exclude": "人工排除",
 }
+
+# 交付包统一中文文件名表（按数字前缀排序，最常用的排在最前面）
+# ⚠️ `scripts/export_arcgis.py` 与 `scripts/tile_server.py::export_bundle()` 共用本表。
+EXPORT_FILES = {
+    "readme_md":                 "00-文件用途说明.md",
+    "report_html":               "01-补种勘察一页报告.html",
+    # 02: 仅可补种区（Planting Area Only）
+    "planting_area_shp_utm":     "02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip",
+    "planting_area_esri_utm":    "02-仅可补种区-ArcGIS通用JSON-UTM49N.json",
+    "planting_area_geojson_wgs": "02-仅可补种区-通用地图-WGS84.geojson",
+    # 03: 补种放样点位
+    "points_csv":                "03-补种放样点-GPS坐标表.csv",
+    "points_kml":                "03-补种放样点-GoogleEarth导航.kml",
+    "points_shp_utm":            "03-补种放样点-ArcGIS矢量-UTM49N-shp.zip",
+    "points_shp_wgs":            "03-补种放样点-ArcGIS矢量-WGS84-shp.zip",
+    "points_geojson_wgs":        "03-补种放样点-通用地图-WGS84.geojson",
+    "points_geojson_utm":        "03-补种放样点-米制坐标-UTM49N.geojson",
+    # 04: 全部地物（含道路/水体/不可种植等完整存档）
+    "all_csv":                   "04-全部地物汇总表.csv",
+    "all_kml":                   "04-全部地物-GoogleEarth.kml",
+    "all_shp_utm":               "04-全部地物-ArcGIS矢量-UTM49N-shp.zip",
+    "all_shp_wgs":               "04-全部地物-ArcGIS矢量-WGS84-shp.zip",
+    "all_geojson_wgs":           "04-全部地物-通用地图-WGS84.geojson",
+    "all_geojson_utm":           "04-全部地物-米制坐标-UTM49N.geojson",
+    # 按类别拆分子目录
+    "by_class_dir":              "按类别分包",
+}
+
+
+def by_class_zip_name(cls: str) -> str:
+    """按类别分包的中文压缩包名（压缩包内 .shp 仍为纯英文）。"""
+    label = CLASS_LABEL_CN.get(cls, cls)
+    return f"分类-{label}-UTM49N-shp.zip"
 
 # .prj 内容（ArcGIS 靠它识别坐标系，必须与几何真实 CRS 一致）
 PRJ_UTM49N = (
@@ -148,27 +187,143 @@ def load_features(path: Path):
     return obj, build_features(obj)
 
 
-def write_geojson_wgs84(features, src_obj: dict, out: Path) -> None:
+def filter_plantable(features):
+    """筛选「仅可补种区（Planting Area Only）」要素。
+
+    仅保留 `PLANTABLE_CLASSES`（连片空地 / 株位空缺 / 人工新增），
+    剔除道路、水体、办公区、非种植区、林间空隙、不确定、人工排除。
+    """
+    return [(props, rings) for props, rings in features
+            if props.get("cls") in PLANTABLE_CLASSES]
+
+
+def _close_ring(ring) -> list[list[float]]:
+    pts = [[float(x), float(y)] for x, y in ring]
+    if len(pts) >= 3 and pts[0] != pts[-1]:
+        pts.append(pts[0])
+    return pts
+
+
+def _signed_area(ring: list[list[float]]) -> float:
+    """Shoelace 有向面积：> 0 为逆时针（CCW），< 0 为顺时针（CW）。"""
+    area = 0.0
+    n = len(ring)
+    for i in range(n - 1):
+        x1, y1 = ring[i]
+        x2, y2 = ring[i + 1]
+        area += x1 * y2 - x2 * y1
+    return 0.5 * area
+
+
+def _orient_ring(ring, *, ccw: bool) -> list[list[float]]:
+    """确保环首尾闭合，并按目标绕向排列（RFC 7946 外环 CCW；Esri JSON 外环 CW）。"""
+    pts = _close_ring(ring)
+    area = _signed_area(pts)
+    if (ccw and area < 0) or ((not ccw) and area > 0):
+        pts.reverse()
+    return pts
+
+
+def write_geojson_wgs84(features, src_obj: dict, out: Path, *,
+                        strict_rfc7946: bool = False,
+                        scope: str | None = None) -> None:
     """WGS84 GeoJSON：输出标准 FeatureCollection（几何已是 WGS84）。
 
     ⚠️ 不能直接把源文件原样落盘 —— 整幅结果的要素藏在 blocks[*].gaps 下，
     ArcGIS 只认顶层 features，原样落盘会得到"0 个要素"。
+
+    当 `strict_rfc7946=True` 时（用于「仅可补种区」）：
+      - 省略 RFC 7946 已废弃的 `crs` 字段；
+      - 外环强制逆时针（CCW）且首尾闭合，ArcGIS Pro / QGIS / WebGIS 零警告直读。
     """
-    fc = {
-        "type": "FeatureCollection",
-        "crs": {"type": "name", "properties": {"name": WGS84}},
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "source_image": src_obj.get("source_image"),
-        "summary": src_obj.get("summary"),
-        "features": [],
-    }
+    if strict_rfc7946:
+        fc = {
+            "type": "FeatureCollection",
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "scope": scope or "planting_area_only",
+            "included_classes": list(PLANTABLE_CLASSES),
+            "features": [],
+        }
+    else:
+        fc = {
+            "type": "FeatureCollection",
+            "crs": {"type": "name", "properties": {"name": WGS84}},
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "source_image": src_obj.get("source_image"),
+            "summary": src_obj.get("summary"),
+            "features": [],
+        }
     for props, rings in features:
-        if len(rings) == 1:
-            geom = {"type": "Polygon", "coordinates": [rings[0]]}
+        norm = [_orient_ring(r, ccw=True) if strict_rfc7946 else _close_ring(r)
+                for r in rings]
+        if len(norm) == 1:
+            geom = {"type": "Polygon", "coordinates": [norm[0]]}
         else:
-            geom = {"type": "MultiPolygon", "coordinates": [[r] for r in rings]}
+            geom = {"type": "MultiPolygon", "coordinates": [[r] for r in norm]}
         fc["features"].append({"type": "Feature", "properties": props, "geometry": geom})
     out.write_text(json.dumps(fc, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def write_esri_json_utm(features, tr, out: Path) -> None:
+    """Esri Featureset JSON（UTM 49N，wkid=32649）。
+
+    为什么单独提供这份 JSON：
+      - ArcMap 10.x 的 `JSON To Features` 工具**不认 GeoJSON**，只认 Esri JSON；
+      - ArcGIS Pro 同样原生支持 Esri JSON，且会直接读取 `spatialReference.wkid = 32649`，
+        不像 UTM GeoJSON 那样忽略 `crs` 导致坐标跑偏；
+      - 外环按 Esri Geometry 规范排列为顺时针（CW）且首尾闭合。
+    """
+    esri_feats = []
+    for idx, (props, rings) in enumerate(features, start=1):
+        cw_rings = []
+        for ring in rings:
+            xs, ys = tr.transform([p[0] for p in ring], [p[1] for p in ring])
+            utm_ring = [[round(float(x), 2), round(float(y), 2)]
+                        for x, y in zip(xs, ys)]
+            cw_rings.append(_orient_ring(utm_ring, ccw=False))
+        esri_feats.append({
+            "attributes": {
+                "OBJECTID": idx,
+                "gap_id": props["gap_id"],
+                "cls": props["cls"],
+                "cls_label": props["cls_label"],
+                "area_sqm": round(float(props["area_sqm"]), 2),
+                "cls_conf": round(float(props["cls_conf"]), 3),
+                "cls_meth": props["cls_meth"],
+            },
+            "geometry": {
+                "rings": cw_rings,
+            },
+        })
+
+    doc = {
+        "displayFieldName": "gap_id",
+        "fieldAliases": {
+            "OBJECTID": "OBJECTID",
+            "gap_id": "空地编号",
+            "cls": "类别代码",
+            "cls_label": "类别名称",
+            "area_sqm": "面积(平方米)",
+            "cls_conf": "置信度",
+            "cls_meth": "判据方法",
+        },
+        "geometryType": "esriGeometryPolygon",
+        "spatialReference": {
+            "wkid": 32649,
+            "latestWkid": 32649,
+        },
+        "fields": [
+            {"name": "OBJECTID", "type": "esriFieldTypeOID", "alias": "OBJECTID"},
+            {"name": "gap_id", "type": "esriFieldTypeString", "alias": "空地编号", "length": 64},
+            {"name": "cls", "type": "esriFieldTypeString", "alias": "类别代码", "length": 32},
+            {"name": "cls_label", "type": "esriFieldTypeString", "alias": "类别名称", "length": 64},
+            {"name": "area_sqm", "type": "esriFieldTypeDouble", "alias": "面积(平方米)"},
+            {"name": "cls_conf", "type": "esriFieldTypeDouble", "alias": "置信度"},
+            {"name": "cls_meth", "type": "esriFieldTypeString", "alias": "判据方法", "length": 32},
+        ],
+        "features": esri_feats,
+    }
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def write_geojson_utm(features, tr, out: Path) -> None:
@@ -176,8 +331,8 @@ def write_geojson_utm(features, tr, out: Path) -> None:
         "type": "FeatureCollection",
         "crs": {"type": "name", "properties": {"name": UTM49N}},
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "note": "几何已投影到 UTM 49N（米）。ArcGIS 导入后若显示为直线，"
-                "请手动指定坐标系为 WGS 1984 UTM Zone 49N。",
+        "note": "几何已投影到 UTM 49N（米）。ArcGIS 导入 GeoJSON 时会忽略 crs，"
+                "如需在 ArcGIS 里直接叠加请改用 -shp.zip 或 ArcGIS通用JSON(.json)。",
         "features": [],
     }
     for props, rings in features:
@@ -200,14 +355,19 @@ def write_geojson_utm(features, tr, out: Path) -> None:
 
 
 def write_shp_zip(features, out_zip: Path, projected: bool, tr=None,
-                  prj: str = PRJ_UTM49N) -> int:
-    """写 Shapefile 并打包成 .zip（含 .prj / .cpg）。返回要素数。"""
-    stem = out_zip.with_suffix("").name  # 去掉 .zip
+                  prj: str = PRJ_UTM49N, inner_stem: str | None = None) -> int:
+    """写 Shapefile 并打包成 .zip（含 .prj / .cpg）。返回要素数。
+
+    `inner_stem` 指定压缩包内 `.shp/.shx/.dbf/.prj/.cpg` 的纯英文文件名，
+    让外层 `.zip` 可以用易懂的中文名，而解压后的 Shapefile 本体绝不因中文路径/
+    ZIP 编码在 ArcMap 10.x 或英文系统里乱码。
+    """
+    stem = inner_stem or out_zip.with_suffix("").name
     tmpdir = out_zip.parent / ("__shp_" + stem)
     tmpdir.mkdir(parents=True, exist_ok=True)
 
     shp = tmpdir / f"{stem}.shp"
-    w = shapefile.Writer(str(shp), encoding="utf-8")
+    w = shapefile.Writer(str(shp), shapeType=shapefile.POLYGON, encoding="utf-8")
     for fname, ftype, *rest in SHP_FIELDS:
         w.field(fname, ftype, *rest)
 
@@ -261,14 +421,15 @@ POINT_SHP_FIELDS = [
 
 
 def write_points_shp_zip(points, out_zip: Path, projected: bool,
-                         prj: str = PRJ_UTM49N) -> int:
+                         prj: str = PRJ_UTM49N,
+                         inner_stem: str | None = None) -> int:
     """写点位 Shapefile 并打包成 .zip。projected=True 用 UTM，否则经纬度。"""
-    stem = out_zip.with_suffix("").name
+    stem = inner_stem or out_zip.with_suffix("").name
     tmpdir = out_zip.parent / ("__shp_" + stem)
     tmpdir.mkdir(parents=True, exist_ok=True)
 
     shp = tmpdir / f"{stem}.shp"
-    w = shapefile.Writer(str(shp), encoding="utf-8")
+    w = shapefile.Writer(str(shp), shapeType=shapefile.POINT, encoding="utf-8")
     for fname, ftype, *rest in POINT_SHP_FIELDS:
         w.field(fname, ftype, *rest)
 
@@ -333,10 +494,9 @@ def export_planting_points(src_obj: dict, outdir: Path,
         log("  ⚠️ 没有生成任何补种点位（检查 planting_grid 与需补种类别）")
         return res
 
-    # 1) WGS84 GeoJSON
+    # 1) WGS84 GeoJSON（RFC 7946，ArcGIS Pro / QGIS / WebGIS 直接可用）
     gj_wgs = {
         "type": "FeatureCollection",
-        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
         "planting_points_meta": res["grid"],
         "features": [{
             "type": "Feature",
@@ -344,10 +504,10 @@ def export_planting_points(src_obj: dict, outdir: Path,
             "properties": {k: v for k, v in p.items() if k not in ("lon", "lat")},
         } for p in pts],
     }
-    (outdir / "planting-points-wgs84.geojson").write_text(
+    (outdir / EXPORT_FILES["points_geojson_wgs"]).write_text(
         json.dumps(gj_wgs, ensure_ascii=False), encoding="utf-8")
 
-    # 2) UTM 49N GeoJSON（现场放样优先用这个，单位是米）
+    # 2) UTM 49N GeoJSON（米制坐标，导入 ArcGIS 需手动指定 EPSG:32649）
     gj_utm = {
         "type": "FeatureCollection",
         "crs": {"type": "name", "properties": {
@@ -359,14 +519,16 @@ def export_planting_points(src_obj: dict, outdir: Path,
             "properties": {k: v for k, v in p.items() if k not in ("utm_x", "utm_y")},
         } for p in pts],
     }
-    (outdir / "planting-points-utm49n.geojson").write_text(
+    (outdir / EXPORT_FILES["points_geojson_utm"]).write_text(
         json.dumps(gj_utm, ensure_ascii=False), encoding="utf-8")
 
-    # 3) Shapefile ×2
-    write_points_shp_zip(pts, outdir / "planting-points-wgs84-shp.zip",
-                         projected=False, prj=PRJ_WGS84)
-    write_points_shp_zip(pts, outdir / "planting-points-utm49n-shp.zip",
-                         projected=True, prj=PRJ_UTM49N)
+    # 3) Shapefile ×2（外层中文名、内层纯英文 .shp 防 ArcMap 乱码）
+    write_points_shp_zip(pts, outdir / EXPORT_FILES["points_shp_wgs"],
+                         projected=False, prj=PRJ_WGS84,
+                         inner_stem="planting_points_wgs84")
+    write_points_shp_zip(pts, outdir / EXPORT_FILES["points_shp_utm"],
+                         projected=True, prj=PRJ_UTM49N,
+                         inner_stem="planting_points_utm49n")
 
     # 4) KML（独立 Folder，Google Earth 里可单独开关）
     kml = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -383,11 +545,11 @@ def export_planting_points(src_obj: dict, outdir: Path,
             f'<Point><coordinates>{p["lon"]:.8f},{p["lat"]:.8f},0'
             f'</coordinates></Point></Placemark>')
     kml += ['</Folder>', '</Document></kml>']
-    (outdir / "planting-points.kml").write_text("".join(kml), encoding="utf-8")
+    (outdir / EXPORT_FILES["points_kml"]).write_text("".join(kml), encoding="utf-8")
 
     # 5) CSV 放样坐标表（手持 GPS / 表格直接导入）
     rows = PP.points_to_csv_rows(pts)
-    (outdir / "planting-points.csv").write_text(
+    (outdir / EXPORT_FILES["points_csv"]).write_text(
         "\n".join(",".join(r) for r in rows), encoding="utf-8-sig")
 
     return res
@@ -454,6 +616,142 @@ def write_kml(features, out: Path) -> tuple[int, int]:
     return pm, folder
 
 
+# 文件用途说明表（用于生成 `00-文件用途说明.md`）
+# 字段：(文件名键, 坐标系, 包含范围, 适用软件与用途)
+_README_FILE_META = [
+    ("readme_md", "—", "说明文档", "本说明文件：快速查清每个文件给谁用、ArcGIS 怎么导入"),
+    ("report_html", "—", "全部汇总", "给主管审阅 / 签字：浏览器双击打开，按 Ctrl+P 打印或存为 A4 PDF"),
+    ("planting_area_shp_utm", "UTM 49N (米)", "★ 仅可补种区", "ArcGIS Pro / ArcMap 10.x 最稳首选：解压后拖入 .shp 零配置对齐影像（内含纯英文文件名防乱码）"),
+    ("planting_area_esri_utm", "UTM 49N (米)", "★ 仅可补种区", "ArcGIS 通用 Esri JSON：ArcMap 10.x 与 ArcGIS Pro 的「JSON To Features」工具均可零配置直读并自动识别 UTM 49N"),
+    ("planting_area_geojson_wgs", "WGS84 (经纬度)", "★ 仅可补种区", "标准 GeoJSON (RFC 7946)：ArcGIS Pro / ArcGIS Online / QGIS / 网页地图直接打开（旧版 ArcMap 10.x 请改用上面两份）"),
+    ("points_csv", "WGS84 + UTM 49N", "补种放样点", "现场施工首选：手持 GPS / 大疆遥控器 / Excel 直接导入，一行一个补种坑位"),
+    ("points_kml", "WGS84 (经纬度)", "补种放样点", "手机奥维互动地图 / Google Earth 打开，可直接导航到每个补种坑位"),
+    ("points_shp_utm", "UTM 49N (米)", "补种放样点", "ArcGIS 放样点图层（米制投影，自带 .prj，零配置叠加）"),
+    ("points_shp_wgs", "WGS84 (经纬度)", "补种放样点", "ArcGIS / QGIS 放样点图层（经纬度版，自带 .prj）"),
+    ("points_geojson_wgs", "WGS84 (经纬度)", "补种放样点", "放样点标准 GeoJSON（ArcGIS Pro / QGIS / WebGIS）"),
+    ("points_geojson_utm", "UTM 49N (米)", "补种放样点", "放样点米制 GeoJSON（⚠️ ArcGIS 导入会忽略 crs，请优先用 -shp.zip 或 WGS84 版）"),
+    ("all_csv", "WGS84 (中心点)", "全部地物", "全部地块明细表（含编号、类别、面积、中心坐标、人工修改标记），Excel 直接打开"),
+    ("all_kml", "WGS84 (经纬度)", "全部地物", "Google Earth / 奥维查看全部类别（按类别分好文件夹，可逐层开关）"),
+    ("all_shp_utm", "UTM 49N (米)", "全部地物", "全部类别完整存档 Shapefile（ArcGIS Pro / ArcMap 零配置打开）"),
+    ("all_shp_wgs", "WGS84 (经纬度)", "全部地物", "全部类别完整存档 Shapefile（WGS84 经纬度版）"),
+    ("all_geojson_wgs", "WGS84 (经纬度)", "全部地物", "全部类别标准 GeoJSON（ArcGIS Pro / QGIS 存档用；只看可补种区请用 02-仅可补种区-*）"),
+    ("all_geojson_utm", "UTM 49N (米)", "全部地物", "全部类别米制 GeoJSON（⚠️ ArcGIS 导入会忽略 crs，需手动 Define Projection 为 EPSG:32649）"),
+]
+
+
+def write_export_readme(
+    outdir: Path,
+    *,
+    all_features,
+    plantable_features,
+    generated_files: list[Path],
+    points_total: int = 0,
+    clearance_m: float = 0.5,
+    image_name: str = "",
+) -> Path:
+    """在交付包根目录生成 `00-文件用途说明.md`，让非技术人员一眼看懂每个文件怎么用。"""
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    all_area = sum(p["area_sqm"] for p, _ in all_features)
+    plant_area = sum(p["area_sqm"] for p, _ in plantable_features)
+
+    # 收集实际生成的文件（按相对路径）
+    rel_set = set()
+    by_class_files: list[str] = []
+    by_class_prefix = EXPORT_FILES["by_class_dir"] + "/"
+    for p in generated_files:
+        try:
+            rel = p.relative_to(outdir).as_posix()
+        except ValueError:
+            rel = p.name
+        rel_set.add(rel)
+        if rel.startswith(by_class_prefix):
+            by_class_files.append(rel)
+    rel_set.add(EXPORT_FILES["readme_md"])
+
+    lines: list[str] = [
+        "# 交付包文件用途说明",
+        "",
+        f"- **导出时间**：{now_str}",
+    ]
+    if image_name:
+        lines.append(f"- **源影像**：`{image_name}`")
+    lines += [
+        f"- **仅可补种区（Planting Area Only）**：**{len(plantable_features):,} 块 / {plant_area:,.1f} m²**"
+        "（仅含：株位空缺 + 连片空地 + 人工新增；已排除道路、水体、办公区、非种植区、林间空隙、不确定、人工排除）",
+        f"- **全部地物（完整存档）**：{len(all_features):,} 块 / {all_area:,.1f} m²",
+        f"- **补种放样点**：{points_total:,} 个（排坑退让距离 {clearance_m:g} m；现场施工前请确认附近无已种小树）",
+        "",
+        "---",
+        "",
+        "## 一、按角色快速拿文件（大部分情况只需拿 1~3 个）",
+        "",
+        "| 你想做什么 | 直接拿这个文件 |",
+        "|---|---|",
+    ]
+    if EXPORT_FILES["report_html"] in rel_set:
+        lines.append(
+            f"| **给主管汇报 / 签字打印** | `{EXPORT_FILES['report_html']}`（双击浏览器打开，`Ctrl+P` 存 PDF） |"
+        )
+    lines += [
+        f"| **ArcGIS（Pro 或 ArcMap 10.x）看可补种地块（最稳零配置）** | `{EXPORT_FILES['planting_area_shp_utm']}`（解压后把 `.shp` 拖进地图即可对齐影像） |",
+        f"| **ArcGIS 导入可补种 JSON（同时兼容 ArcMap 10.x 与 Pro）** | `{EXPORT_FILES['planting_area_esri_utm']}`（在 ArcGIS 跑 `JSON To Features`，自动识别 UTM 49N） |",
+        f"| **ArcGIS Pro / QGIS / 网页地图导入标准 GeoJSON** | `{EXPORT_FILES['planting_area_geojson_wgs']}`（标准 RFC 7946，WGS84 经纬度） |",
+    ]
+    if EXPORT_FILES["points_csv"] in rel_set:
+        lines.append(
+            f"| **下地施工 / 手持 GPS 找补种坑位** | `{EXPORT_FILES['points_csv']}`（Excel/GPS）或 `{EXPORT_FILES['points_kml']}`（手机奥维 / Google Earth） |"
+        )
+    lines += [
+        f"| **完整存档（包含道路、水体、不可种植等全部类别）** | `04-全部地物-*` 与 `{EXPORT_FILES['by_class_dir']}/` 目录 |",
+        "",
+        "---",
+        "",
+        "## 二、本次导出的全部文件清单",
+        "",
+        "| 文件名 | 坐标系 | 包含范围 | 用途与推荐软件 |",
+        "|---|---|---|---|",
+    ]
+
+    for key, crs_label, scope_label, desc in _README_FILE_META:
+        fname = EXPORT_FILES[key]
+        if fname in rel_set:
+            lines.append(f"| `{fname}` | {crs_label} | {scope_label} | {desc} |")
+
+    if by_class_files:
+        lines.append(
+            f"| `{EXPORT_FILES['by_class_dir']}/`（共 {len(by_class_files)} 个 `.zip`） | UTM 49N (米) | 按单类拆分 | "
+            "每个地物类别单独一个 ArcGIS Shapefile 压缩包（例如只看道路或只看连片空地），压缩包内 `.shp` 为纯英文名防乱码 |"
+        )
+
+    lines += [
+        "",
+        "---",
+        "",
+        "## 三、ArcGIS 导入避坑指南（重要）",
+        "",
+        "| 文件类型 | ArcGIS Pro / Online | 旧版 ArcMap 10.x | 注意事项 |",
+        "|---|---|---|---|",
+        "| `*-UTM49N-shp.zip`（Shapefile） | ✅ 直接可用 | ✅ 直接可用 | **最稳首选**。务必把压缩包里的 `.shp/.shx/.dbf/.prj/.cpg` 解压到同一文件夹再加载。包内文件名为纯英文，防止老版 ArcMap 乱码。 |",
+        "| `*-ArcGIS通用JSON-UTM49N.json`（Esri JSON） | ✅ 直接可用 | ✅ 直接可用 | 使用工具箱 `Conversion Tools → JSON → JSON To Features` 导入；文件内置 `wkid=32649`，**无需手动指定坐标系**。 |",
+        "| `*-WGS84.geojson`（标准 GeoJSON） | ✅ 直接可用 | ❌ 默认不支持 | 符合 RFC 7946（WGS84 经纬度）。ArcGIS Pro 可直接 Add Data 或用 `JSON To Features`（选 GeoJSON）；ArcMap 10.x 默认只认 Esri JSON，请改用上面两份。 |",
+        "| `*-UTM49N.geojson`（米制 GeoJSON） | ⚠️ 坐标会跑偏 | ❌ 不支持 | ArcGIS 读 GeoJSON 时会**忽略 `crs` 字段**，把米制坐标当经纬度处理。若导入后跑偏或挤成直线，需手动 `Define Projection` 为 `WGS 1984 UTM Zone 49N`；建议优先用 `-shp.zip` 或 `ArcGIS通用JSON`。 |",
+        "| 软件目录 `output/*-gaps.geojson`（内部结果） | ❌ 不可用 | ❌ 不可用 | 这是桌面端内部数据格式（要素嵌套在 `blocks[].gaps` 下，顶层无 `features`），**不要直接拿去导入 GIS**，请一律使用本交付包里的文件。 |",
+        "",
+        "### 字段说明（属性表）",
+        "",
+        "- `gap_id`：空地唯一编号",
+        "- `cls` / `cls_label`：类别代码与中文名（如 `open_patch`=连片空地、`vacant_slot`=株位空缺、`manual_add`=人工新增）",
+        "- `area_sqm`：面积（平方米，UTM 49N 精确计算）",
+        "- `cls_conf`：算法分类置信度（0~1）",
+        "- `cls_meth`：分类判据来源",
+        "",
+    ]
+
+    out = outdir / EXPORT_FILES["readme_md"]
+    out.write_text("\n".join(lines), encoding="utf-8")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成 ArcGIS / Google Earth 交付包")
     ap.add_argument("--input", default="output/wgr17-full-gaps.geojson",
@@ -476,33 +774,69 @@ def main() -> int:
     outdir.mkdir(parents=True, exist_ok=True)
 
     src_obj, features = load_features(src)
+    plantable = filter_plantable(features)
     total_area = sum(p["area_sqm"] for p, _ in features)
-    log(f"读取 {src}：{len(features)} 个要素，总面积 {total_area:,.1f} m²")
+    plant_area = sum(p["area_sqm"] for p, _ in plantable)
+    log(f"读取 {src}：共 {len(features)} 个要素（{total_area:,.1f} m²），"
+        f"其中仅可补种区 {len(plantable)} 块（{plant_area:,.1f} m²）")
 
     tr = Transformer.from_crs(WGS84, UTM49N, always_xy=True)
+    generated: list[Path] = []
 
-    # 1) WGS84 GeoJSON
-    write_geojson_wgs84(features, src_obj, outdir / "gaps-all-wgs84.geojson")
-    log("  ✓ gaps-all-wgs84.geojson")
+    def track(p: Path) -> Path:
+        if p.exists():
+            generated.append(p)
+        return p
 
-    # 2) UTM GeoJSON
-    write_geojson_utm(features, tr, outdir / "gaps-all-utm49n.geojson")
-    log("  ✓ gaps-all-utm49n.geojson")
+    # 0) ★ 仅可补种区（Planting Area Only）
+    p_gj = outdir / EXPORT_FILES["planting_area_geojson_wgs"]
+    write_geojson_wgs84(plantable, src_obj, p_gj, strict_rfc7946=True)
+    track(p_gj)
+    log(f"  ✓ {p_gj.name}（{len(plantable)} 要素，RFC 7946）")
 
-    # 3) Shapefile ×2
-    n1 = write_shp_zip(features, outdir / "gaps-all-wgs84-shp.zip",
-                       projected=False, prj=PRJ_WGS84)
-    log(f"  ✓ gaps-all-wgs84-shp.zip（{n1} 要素）")
-    n2 = write_shp_zip(features, outdir / "gaps-all-utm49n-shp.zip",
-                       projected=True, tr=tr, prj=PRJ_UTM49N)
-    log(f"  ✓ gaps-all-utm49n-shp.zip（{n2} 要素）")
+    p_esri = outdir / EXPORT_FILES["planting_area_esri_utm"]
+    write_esri_json_utm(plantable, tr, p_esri)
+    track(p_esri)
+    log(f"  ✓ {p_esri.name}（{len(plantable)} 要素，Esri JSON UTM49N）")
 
-    # 4) KML
-    pm, folder = write_kml(features, outdir / "gaps-all.kml")
-    log(f"  ✓ gaps-all.kml（{pm} Placemark / {folder} Folder）")
+    p_shp = outdir / EXPORT_FILES["planting_area_shp_utm"]
+    n_p = write_shp_zip(plantable, p_shp, projected=True, tr=tr,
+                        prj=PRJ_UTM49N, inner_stem="planting_area_utm49n")
+    track(p_shp)
+    log(f"  ✓ {p_shp.name}（{n_p} 要素）")
 
-    # 5) 按类别拆分
-    by_class_dir = outdir / "by-class"
+    # 1) 全量双坐标系 GeoJSON
+    p_all_wgs = outdir / EXPORT_FILES["all_geojson_wgs"]
+    write_geojson_wgs84(features, src_obj, p_all_wgs)
+    track(p_all_wgs)
+    log(f"  ✓ {p_all_wgs.name}")
+
+    p_all_utm = outdir / EXPORT_FILES["all_geojson_utm"]
+    write_geojson_utm(features, tr, p_all_utm)
+    track(p_all_utm)
+    log(f"  ✓ {p_all_utm.name}")
+
+    # 2) 全量 Shapefile ×2
+    p_shp_wgs = outdir / EXPORT_FILES["all_shp_wgs"]
+    n1 = write_shp_zip(features, p_shp_wgs, projected=False, prj=PRJ_WGS84,
+                       inner_stem="gaps_all_wgs84")
+    track(p_shp_wgs)
+    log(f"  ✓ {p_shp_wgs.name}（{n1} 要素）")
+
+    p_shp_utm = outdir / EXPORT_FILES["all_shp_utm"]
+    n2 = write_shp_zip(features, p_shp_utm, projected=True, tr=tr,
+                       prj=PRJ_UTM49N, inner_stem="gaps_all_utm49n")
+    track(p_shp_utm)
+    log(f"  ✓ {p_shp_utm.name}（{n2} 要素）")
+
+    # 3) KML
+    p_kml = outdir / EXPORT_FILES["all_kml"]
+    pm, folder = write_kml(features, p_kml)
+    track(p_kml)
+    log(f"  ✓ {p_kml.name}（{pm} Placemark / {folder} Folder）")
+
+    # 4) 按类别拆分
+    by_class_dir = outdir / EXPORT_FILES["by_class_dir"]
     by_class_dir.mkdir(exist_ok=True)
     by_class: dict[str, list] = {}
     for props, rings in features:
@@ -512,29 +846,47 @@ def main() -> int:
         if cls not in by_class:
             continue
         sub = by_class[cls]
-        # 命名与 docs/07-检测成果/ArcGIS导入指南-专业版.html 承诺的清单一致
-        z = by_class_dir / f"gaps-{cls}-utm49n-shp.zip"
-        m = write_shp_zip(sub, z, projected=True, tr=tr, prj=PRJ_UTM49N)
+        z = by_class_dir / by_class_zip_name(cls)
+        m = write_shp_zip(sub, z, projected=True, tr=tr, prj=PRJ_UTM49N,
+                          inner_stem=f"gaps_{cls}_utm49n")
+        track(z)
         area = sum(p["area_sqm"] for p, _ in sub)
-        log(f"    - {cls:<12} {m:>4} 要素  {area:>12,.1f} m²  → {z.name}")
+        log(f"    - {cls:<14} {m:>4} 要素  {area:>12,.1f} m²  → {z.name}")
 
-    # 6) 补种点位（R-P1-7，2026-10-17）
+    # 5) 补种点位（R-P1-7，2026-10-17）
+    points_total = 0
     if not args.no_points:
         log("  补种点位：")
         try:
             pr = export_planting_points(src_obj, outdir,
                                         clearance_m=args.clearance_m)
             if pr["points"]:
+                points_total = int(pr["total"])
+                for key in (
+                    "points_geojson_wgs", "points_geojson_utm",
+                    "points_shp_wgs", "points_shp_utm",
+                    "points_kml", "points_csv",
+                ):
+                    track(outdir / EXPORT_FILES[key])
                 log(f"    - 共 {pr['total']} 个点位"
                     f"（网格排坑 {pr['by_source']['grid']} + 株位 {pr['by_source']['slot']}）"
                     f"，退让 {args.clearance_m:g} m")
-                log("    - planting-points-wgs84.geojson / planting-points-utm49n.geojson")
-                log("    - planting-points-wgs84-shp.zip / planting-points-utm49n-shp.zip")
-                log("    - planting-points.kml / planting-points.csv")
                 if pr["skipped_narrow"]:
                     log(f"    - 窄条提示：{len(pr['skipped_narrow'])} 块空地退让后放不下格点")
         except Exception as e:  # noqa: BLE001
             log(f"    ⚠️ 补种点位生成失败（其余交付物不受影响）：{e}")
+
+    # 6) 文件用途说明 Markdown
+    readme = write_export_readme(
+        outdir,
+        all_features=features,
+        plantable_features=plantable,
+        generated_files=generated,
+        points_total=points_total,
+        clearance_m=args.clearance_m,
+        image_name=Path(str(src_obj.get("source_image") or "")).name,
+    )
+    log(f"  ✓ {readme.name}")
 
     log(f"\n完成。交付包目录：{outdir}")
     return 0

@@ -160,21 +160,25 @@ color:var(--sub);font-size:13px}
 这一步只是好看，不做也完全能用。
 </div>
 
-<h2>三、文件速查：哪个文件是干嘛的</h2>
+<h2>三、文件速查：哪个文件是干嘛的（已改为中文易懂命名）</h2>
 
-<p>文件夹里文件不少，但 99% 的情况你只用第一个。</p>
+<p>导出文件夹里已经按编号排好序，还自带一份 <span class="mono">00-文件用途说明.md</span>。<b>99% 的情况你只需要看 01 和 02 开头的文件</b>（只含可补种空地，不含道路、水体等杂项）。</p>
 
 <table>
-<thead><tr><th style="width:38%">文件</th><th style="width:22%">什么时候用</th><th>一句话说明</th></tr></thead>
+<thead><tr><th style="width:42%">文件</th><th style="width:20%">什么时候用</th><th>一句话说明</th></tr></thead>
 <tbody>
-<tr><td class="mono">gaps-all-utm49n-shp.zip</td><td><b>⭐ 就用这个</b></td>
-<td>自带"地址本"，拖进 ArcGIS 自动画好，最稳</td></tr>
-<tr><td class="mono">gaps-all.kml</td><td>没装 ArcGIS / 想快速看一眼</td>
-<td>双击就能用 Google Earth 打开，永远正确</td></tr>
-<tr><td class="mono">by-class/gaps-open_patch-utm49n-shp.zip</td><td>只想看「大片空地」</td>
-<td>380 块连片空地，单独一层，重点看它们</td></tr>
-<tr><td class="mono">gaps-all-wgs84.geojson 等</td><td>基本用不上</td>
-<td>就是惹出「一堆直线」的那类文件，交给技术人员</td></tr>
+<tr><td class="mono">00-文件用途说明.md</td><td><b>先看这个</b></td>
+<td>打开文件夹就能查清每个文件干嘛用</td></tr>
+<tr><td class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</td><td><b>⭐ ArcGIS 首选</b></td>
+<td>只含要补种的地块，自带"地址本"，新旧 ArcGIS 解压拖进去直接对齐（里面是英文文件名防止乱码）</td></tr>
+<tr><td class="mono">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</td><td>需要用 JSON 导 ArcGIS</td>
+<td>ArcGIS 专用 JSON，<b>老版 ArcMap 10.x 和新版 ArcGIS Pro 都认</b>，不用手动设坐标</td></tr>
+<tr><td class="mono">02-仅可补种区-通用地图-WGS84.geojson</td><td>ArcGIS Pro / QGIS</td>
+<td>标准 GeoJSON，新版 ArcGIS Pro 和 QGIS 直接认；<b>老版 ArcMap 10.x 不认它</b>，请用上面两份</td></tr>
+<tr><td class="mono">04-全部地物-GoogleEarth.kml</td><td>没装 ArcGIS / 快速看</td>
+<td>双击就能用 Google Earth 打开，按类别分好文件夹，永远正确</td></tr>
+<tr><td class="mono">04-全部地物-* 与 按类别分包/</td><td>查道路/水体等全部地物</td>
+<td>完整存档；想单独看某一类就进「按类别分包」文件夹</td></tr>
 </tbody>
 </table>
 
@@ -182,25 +186,24 @@ color:var(--sub);font-size:13px}
 
 <div class="warnbox">
 <b>⚠️ 弹窗提示「找不到位置信息 / unknown spatial reference」？</b><br>
-说明拖进去的是不带"地址本"的文件。<b>换回 <span class="mono">gaps-all-utm49n-shp.zip</span> 解压出来的
-<span class="mono">gapsutm.shp</span></b>，就不会再有这个提示。
+说明拖进去的是不带"地址本"的米制 GeoJSON，或者拿了软件内部的 <span class="mono">output/*-gaps.geojson</span>。<b>换回 <span class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span> 解压出来的
+<span class="mono">planting_area_utm49n.shp</span></b>，就不会再有这个提示。
 </div>
 
 <div class="warnbox">
-<b>⚠️ 图拖进去了，但空地和航拍图对不上、或者只有一小坨？</b><br>
-百分之百是用错了文件。换第一个 zip，重新拖 <span class="mono">gapsutm.shp</span>。
-如果还不对，让技术人员检查一下有没有选错"UTM Zone 49N"（中央经线 111°E 那一档）。
+<b>⚠️ 用老版 ArcMap 10.x 打不开 <code>.geojson</code>？</b><br>
+老版 ArcMap 默认不认识 GeoJSON。直接用 <span class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span>，或者在工具箱跑 <code>JSON To Features</code> 选 <span class="mono">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span> 就能秒开。
 </div>
 
 <div class="q">
-<b>💡 不想装/开 ArcGIS？</b>双击 <span class="mono">gaps-all.kml</span>，用 Google Earth 看。
+<b>💡 不想装/开 ArcGIS？</b>双击 <span class="mono">04-全部地物-GoogleEarth.kml</span>（看地块）或 <span class="mono">03-补种放样点-GoogleEarth导航.kml</span>（看点位），用 Google Earth 看。
 里面按类别分好了文件夹，点每块空地能看到面积。KML 这种文件"永远写对了地址"，不会出问题。
 </div>
 
 <div class="final">
 <div class="t1">—— 一句话结论 ——</div>
-<div class="t2">用 <span class="mono" style="font-size:19px">gaps-all-utm49n-shp.zip</span>：<br>
-解压 → 拖 <span class="mono" style="font-size:19px">WGR17.tif</span> → 拖 <span class="mono" style="font-size:19px">gapsutm.shp</span> → 好了。</div>
+<div class="t2">用 <span class="mono" style="font-size:18px">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span>：<br>
+解压 → 拖航拍图 <span class="mono" style="font-size:18px">.tif</span> → 拖 <span class="mono" style="font-size:18px">planting_area_utm49n.shp</span> → 好了。</div>
 </div>
 
 <footer>

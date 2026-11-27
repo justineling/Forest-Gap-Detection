@@ -208,87 +208,78 @@ ring 闭合、88 个顶点、宽高比 1:1、跨度 0.01315°×0.01318° ≈ 146
 </tbody>
 </table>
 
-<h2>四、交付文件矩阵</h2>
+<h2>四、交付文件矩阵与 ArcGIS 兼容性（2026-11-27 更新）</h2>
 
-<p>以下文件已全部生成在 <code>output/arcgis/</code>，共 9 个，覆盖 4 类格式需求。<b>第一行是 ArcGIS 首选。</b></p>
+<div class="warnbox"><b>★ 2026-11-27 重要更新与勘误：</b><br>
+① <b>新增「02-仅可补种区」专属交付</b>（仅含株位空缺 + 连片空地 + 人工新增，剔除道路/水体/办公区/非种植区/林间空隙/不确定/人工排除），
+提供 <b>Shapefile</b>、<b>ArcGIS 通用 Esri JSON（UTM49N，同时兼容 ArcMap 10.x 与 ArcGIS Pro）</b> 和 <b>标准 WGS84 GeoJSON（RFC 7946）</b> 三种格式；<br>
+② <b>全部交付文件已改为编号中文名</b>，并随包自动生成 <code>00-文件用途说明.md</code>；压缩包内部的 <code>.shp/.dbf/.prj/.cpg</code> 仍保持纯英文，防止旧版 ArcMap 乱码；<br>
+③ <b>勘误（原表与路线 C）</b>：<b>旧版 ArcMap 10.x（含 10.5~10.8）默认不支持直接拖入 <code>.geojson</code></b>，其 <code>JSON To Features</code> 只认 <b>Esri JSON</b>；ArcGIS Pro / Online 支持 RFC 7946（WGS84）GeoJSON，但同样会忽略 <code>utm49n.geojson</code> 的 <code>crs</code> 字段。</div>
 
 <table>
-<thead><tr><th style="width:34%">文件</th><th class="num" style="width:9%">大小</th>
-<th style="width:17%">坐标系</th><th>用途</th></tr></thead>
+<thead><tr><th style="width:36%">文件类型 / 文件名</th><th style="width:14%">ArcGIS Pro / Online</th>
+<th style="width:14%">旧版 ArcMap 10.x</th><th>用途与说明</th></tr></thead>
 <tbody>
-<tr><td class="mono">gaps-all-utm49n-shp.zip</td><td class="num">699 KB</td><td class="mono">EPSG:32649（米）</td>
-<td><span class="tag t-ok">ArcGIS 首选</span> 与 TIF 叠加最稳，.prj 必被识别，零手动指定</td></tr>
-<tr><td class="mono">gaps-all-wgs84-shp.zip</td><td class="num">1,051 KB</td><td class="mono">EPSG:4326</td>
-<td>ArcGIS 备选，与 TIF 同 CRS</td></tr>
-<tr><td class="mono">gaps-all-wgs84.geojson</td><td class="num">9,798 KB</td><td class="mono">EPSG:4326</td>
-<td>ArcGIS Pro / ArcMap 10.5+ 直接拖入</td></tr>
-<tr><td class="mono">gaps-all-utm49n.geojson</td><td class="num">7,560 KB</td><td class="mono">EPSG:32649</td>
-<td>导入后手动指定 CRS 用</td></tr>
-<tr><td class="mono">gaps-all.kml</td><td class="num">3,772 KB</td><td>WGS84（强制）</td>
-<td>Google Earth（已验证清晰），按 8 类分文件夹</td></tr>
-<tr><td colspan="4" style="padding-top:14px"><b>按类别拆分（共 8 类，UTM 49N，便于分层控制符号）</b></td></tr>
-<tr><td class="mono">by-class/gaps-open_patch-utm49n-shp.zip</td><td class="num">319 KB</td><td class="mono">EPSG:32649</td>
-<td>466 块连片空地单独成层（重点核查对象）</td></tr>
-<tr><td class="mono">by-class/gaps-road-utm49n-shp.zip</td><td class="num">193 KB</td><td class="mono">EPSG:32649</td>
-<td>180 块道路 <span class="tag t-info">不可种植</span></td></tr>
-<tr><td class="mono">by-class/gaps-uncertain-utm49n-shp.zip</td><td class="num">112 KB</td><td class="mono">EPSG:32649</td>
-<td>460 块不确定，需人工判读</td></tr>
-<tr><td class="mono">by-class/gaps-vacant_slot-utm49n-shp.zip</td><td class="num">56 KB</td><td class="mono">EPSG:32649</td>
-<td>277 个株位空缺</td></tr>
-<tr><td class="mono">by-class/gaps-alley_gap-utm49n-shp.zip</td><td class="num">43 KB</td><td class="mono">EPSG:32649</td>
-<td>225 个林间空隙</td></tr>
-<tr><td class="mono">by-class/gaps-undeveloped-utm49n-shp.zip</td><td class="num">20 KB</td><td class="mono">EPSG:32649</td><td><b>26 块「非种植区」</b>（南部未开发林内，不计入需补种，单独成层便于复核）</td></tr>
-<tr><td class="mono">by-class/gaps-office-utm49n-shp.zip</td><td class="num">6 KB</td><td class="mono">EPSG:32649</td>
-<td>4 块办公生活区 <span class="tag t-info">不可种植</span></td></tr>
-<tr><td class="mono">by-class/gaps-water-utm49n-shp.zip</td><td class="num">5 KB</td><td class="mono">EPSG:32649</td>
-<td>8 块水体 <span class="tag t-info">不可种植</span></td></tr>
+<tr><td class="mono">00-文件用途说明.md</td><td>—</td><td>—</td>
+<td>打开文件夹先看它：写清本次所有文件的用途与导入方式</td></tr>
+<tr><td class="mono">01-补种勘察一页报告.html</td><td>—</td><td>—</td>
+<td>给主管签字 / 浏览器 <code>Ctrl+P</code> 存 A4 PDF</td></tr>
+<tr><td class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</td><td><span class="tag t-ok">✅ 最稳首选</span></td><td><span class="tag t-ok">✅ 最稳首选</span></td>
+<td><b>仅可补种区</b> Shapefile（EPSG:32649），自带 <code>.prj/.cpg</code> 零配置对齐；包内 <code>planting_area_utm49n.shp</code> 为纯英文防乱码</td></tr>
+<tr><td class="mono">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</td><td><span class="tag t-ok">✅ 直接可用</span></td><td><span class="tag t-ok">✅ 直接可用</span></td>
+<td><b>仅可补种区 Esri JSON</b>，内嵌 <code>spatialReference.wkid = 32649</code>，跑 <code>JSON To Features</code> <b>无需手动指定坐标系</b></td></tr>
+<tr><td class="mono">02-仅可补种区-通用地图-WGS84.geojson</td><td><span class="tag t-ok">✅ 直接可用</span></td><td><span class="tag t-info">❌ 默认不支持</span></td>
+<td><b>仅可补种区</b>标准 RFC 7946 GeoJSON（WGS84 经纬度，外环逆时针闭合），ArcGIS Pro / QGIS / WebGIS 直读</td></tr>
+<tr><td class="mono">03-补种放样点-*</td><td><span class="tag t-ok">✅ SHP / WGS84</span></td><td><span class="tag t-ok">✅ SHP / CSV</span></td>
+<td>放样点位：GPS 表格（<code>.csv</code>）、导航（<code>.kml</code>）、双坐标系 Shapefile 与 GeoJSON</td></tr>
+<tr><td class="mono">04-全部地物-ArcGIS矢量-UTM49N-shp.zip</td><td><span class="tag t-ok">✅ 直接可用</span></td><td><span class="tag t-ok">✅ 直接可用</span></td>
+<td>全部类别完整存档（含道路/水体/办公/未开发林等），零配置叠加</td></tr>
+<tr><td class="mono">04-全部地物-通用地图-WGS84.geojson</td><td><span class="tag t-ok">✅ 直接可用</span></td><td><span class="tag t-info">❌ 默认不支持</span></td>
+<td>全部类别 WGS84 GeoJSON（ArcGIS Pro / QGIS 存档用）</td></tr>
+<tr><td class="mono">04-全部地物-米制坐标-UTM49N.geojson</td><td><span class="tag t-info">⚠️ 坐标会错</span></td><td><span class="tag t-info">❌ 不支持</span></td>
+<td>ArcGIS 导入 GeoJSON 会忽略 <code>crs</code>，米制坐标会跑偏；如需米制请改用 <code>-shp.zip</code> 或 <code>ArcGIS通用JSON</code></td></tr>
+<tr><td class="mono">按类别分包/分类-&lt;中文名&gt;-UTM49N-shp.zip</td><td><span class="tag t-ok">✅ 直接可用</span></td><td><span class="tag t-ok">✅ 直接可用</span></td>
+<td>每个类别单独一层 Shapefile（压缩包内仍为纯英文 <code>gaps_&lt;cls&gt;_utm49n.shp</code>）</td></tr>
+<tr><td class="mono">output/*-gaps.geojson（软件内部结果）</td><td><span class="tag t-info">❌ 不可用</span></td><td><span class="tag t-info">❌ 不可用</span></td>
+<td>桌面端内部格式（要素嵌在 <code>blocks[].gaps</code>，顶层无 <code>features</code>），请勿直接导入 GIS</td></tr>
 </tbody>
 </table>
 
 <h2>五、具体操作步骤（照着点鼠标即可）</h2>
 
 <div class="route route-a" id="routeA">
-<div class="route-h">🚀 路线 A · 最省事，零手动指定坐标系 <span class="tag t-ok">推荐</span></div>
+<div class="route-h">🚀 路线 A · 最省事，零手动指定坐标系 <span class="tag t-ok">Pro &amp; ArcMap 推荐</span></div>
 <div class="body">
 <ol>
-<li><b>解压</b> <code>gaps-all-utm49n-shp.zip</code>，把 <code>gapsutm.shp</code>
-连同 <code>.shx</code> / <code>.dbf</code> / <code>.prj</code> / <code>.cpg</code> 四个伴生文件解到<b>同一个文件夹</b>（缺一不可）。</li>
-<li><b>先加影像</b>：<code>Add Data</code> 选 <code>WGR17.tif</code>（3.5 GB，首次加载慢属正常，见 FAQ）。</li>
-<li><b>再加矢量</b>：<code>Add Data</code> 直接选 <code>gapsutm.shp</code>。</li>
-<li><b>符号化</b>：右键图层 → <b>Symbology</b> → 按 <code>gclass_cn</code> 字段分色
-（连片空地 = 橙、株位空缺 = 红、林间空隙 = 黄、不确定 = 灰）；
-右键 → <b>Labeling</b>，字段选 <code>gap_id</code>（或 <code>area_sqm</code>）。</li>
+<li><b>解压</b> <code>02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</code>（若要看含道路在内的全部地物，则解压 <code>04-全部地物-ArcGIS矢量-UTM49N-shp.zip</code>），把包里的 <code>.shp</code> 连同 <code>.shx</code> / <code>.dbf</code> / <code>.prj</code> / <code>.cpg</code> 四个伴生文件解到<b>同一个文件夹</b>（缺一不可）。</li>
+<li><b>先加影像</b>：<code>Add Data</code> 选正射影像 <code>.tif</code>。</li>
+<li><b>再加矢量</b>：<code>Add Data</code> 直接选解压出来的 <code>planting_area_utm49n.shp</code>（或 <code>gaps_all_utm49n.shp</code>）。</li>
+<li><b>符号化</b>：右键图层 → <b>Symbology</b> → 按 <code>cls_label</code> 字段分色；右键 → <b>Labeling</b>，字段选 <code>gap_id</code>（或 <code>area_sqm</code>）。</li>
 <li><b>人工核对</b>：右键 → Open Attribute Table，按 <code>area_sqm</code> 降序，从最大块逐块核对。</li>
 </ol>
 <div class="why"><b>为什么能自动对齐：</b>shp 的 <code>.prj</code> 声明 <b>WGS_1984 UTM Zone 49N</b>（EPSG:32649，单位米），
-TIF 的 <code>WGR17.prj</code> 声明 <b>WGS84</b>（EPSG:4326）。两者不同但都明确，
+TIF 声明 <b>WGS84</b>（EPSG:4326）。两者不同但都明确，
 ArcGIS 会自动执行 <b>on-the-fly 动态投影</b>，直接叠在一起——不需要你做任何坐标系操作。</div>
 </div>
 </div>
 
 <div class="route route-b">
-<div class="route-h">🅱️ 路线 B · ArcGIS Pro 导入 GeoJSON</div>
+<div class="route-h">🅱️ 路线 B · ArcGIS Pro 导入 JSON / GeoJSON</div>
 <div class="body">
 <ol>
-<li><b>Map → Add Data</b>，选 <code>gaps-all-utm49n.geojson</code>。</li>
-<li><b>关键一步</b>：若弹出坐标系选择框，选
-<code>Projected Coordinate Systems → UTM → WGS 1984 → UTM Zone 49N</code>。</li>
-<li>若已经加进来且位置不对：右键图层 → <b>Properties → Coordinate Systems</b> 手动指定。</li>
-<li>也可用 Geoprocessing 工具 <code>JSON To Features</code>，输出坐标系显式选择。</li>
+<li><b>推荐用标准 WGS84 GeoJSON</b>：<code>Map → Add Data</code> 或 <code>JSON To Features</code>（勾选 GeoJSON）选 <code>02-仅可补种区-通用地图-WGS84.geojson</code>（符合 RFC 7946，自动识别 WGS84）。</li>
+<li><b>或用 Esri JSON（UTM 49N）</b>：<code>Conversion Tools → JSON → JSON To Features</code> 选 <code>02-仅可补种区-ArcGIS通用JSON-UTM49N.json</code>，自动识别 EPSG:32649。</li>
 </ol>
-<div class="warnbox"><b>⚠️ 若跳过第 2 步（或没有指定坐标系），就会复现「一堆直线」</b>——
-这正是本次诊断出的根因。GeoJSON 方案不是不能用，而是<b>必须手动确认坐标系</b>。</div>
+<div class="warnbox"><b>⚠️ 不要把 <code>*-UTM49N.geojson</code> 直接拖进 ArcGIS Pro</b>——ArcGIS 读 GeoJSON 时忽略 <code>crs</code> 字段，会把米制坐标当经纬度导致跑偏或变成「一堆直线」。</div>
 </div>
 </div>
 
 <div class="route route-c">
-<div class="route-h">©️ 路线 C · ArcMap 10.x</div>
+<div class="route-h">©️ 路线 C · 旧版 ArcMap 10.x</div>
 <div class="body">
 <ul>
-<li><b>版本 ≥ 10.5</b>：<code>File → Add Data</code> 直接选 <code>gaps-all-utm49n.geojson</code>，同样注意指定坐标系。</li>
-<li><b>版本 &lt; 10.5</b>：不支持 GeoJSON，<b>必须用 shapefile</b>——
-解压 <code>gaps-all-wgs84-shp.zip</code> 或 <code>by-class/</code> 下的分类 zip。</li>
-<li>或用 <b>Conversion Tools → JSON → JSON To Features</b>，输出坐标系选 WGS84 或 UTM 49N。</li>
+<li><b>最省事</b>：走路线 A，直接用 <code>02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</code>（或 <code>按类别分包/</code> 下的分类 zip）。</li>
+<li><b>如果要导 JSON</b>：ArcMap 10.x 默认不认 <code>.geojson</code>，请用 <b>Conversion Tools → JSON → JSON To Features</b> 导入 <code>02-仅可补种区-ArcGIS通用JSON-UTM49N.json</code>（标准 Esri JSON，自带 <code>wkid=32649</code>，零手动设坐标系）。</li>
 </ul>
 </div>
 </div>
@@ -296,9 +287,8 @@ ArcGIS 会自动执行 <b>on-the-fly 动态投影</b>，直接叠在一起——
 <div class="route route-d">
 <div class="route-h">🌍 路线 D · 不想开 ArcGIS：双击 KML 用 Google Earth</div>
 <div class="body">
-<p style="margin-top:12px">直接双击 <code>gaps-all.kml</code> 即可。KML 按类别分好文件夹（可勾选显示/隐藏），
-点击每块空地可看到面积、长宽比等属性。<b>KML 规范强制 WGS84，永远正确</b>，
-适合快速扫一遍大块空地。</p>
+<p style="margin-top:12px">直接双击 <code>04-全部地物-GoogleEarth.kml</code>（看地块）或 <code>03-补种放样点-GoogleEarth导航.kml</code>（看放样点）即可。KML 按类别分好文件夹（可勾选显示/隐藏），
+点击每块空地可看到面积等属性。<b>KML 规范强制 WGS84，永远正确</b>，适合快速扫一遍大块空地。</p>
 </div>
 </div>
 

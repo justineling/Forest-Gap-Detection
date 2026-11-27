@@ -9,19 +9,20 @@
  *
  * ## 数字从哪来（可核对，别凭文档写死）
  *
- * 权威实现在 `scripts/tile_server.py` 的 `export_bundle()`，它逐个产出：
+ * 权威实现在 `scripts/tile_server.py` 的 `export_bundle()`，全部文件采用编号中文名，
+ * 打开文件夹最常用文件排在最前面：
  *
  * | # | 文件 | 数量 | 随数据变化 |
  * |---|---|---|---|
- * | 1 | `gaps-all-wgs84.geojson` | 1 | 否 |
- * | 2 | `gaps-all-utm49n.geojson` | 1 | 否 |
- * | 3 | `gaps-all-wgs84-shp.zip` | 1 | 否 |
- * | 4 | `gaps-all-utm49n-shp.zip` | 1 | 否 |
- * | 5 | `gaps-all.kml` | 1 | 否 |
- * | 6 | `by-class/gaps-<类别>-utm49n-shp.zip` | **每个类别一个** | **是** |
- * | 7 | `planting-points-*`（2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV） | 6 或 0 | 取决于有没有种植网格 |
- * | 8 | `gaps-edited.csv` | 1 | 否 |
- * | 9 | `补种勘察一页报告.html` | 1 | 否 |
+ * | 0 | `00-文件用途说明.md` | 1 | 否 |
+ * | 1 | `01-补种勘察一页报告.html` | 1 | 否 |
+ * | 2 | `02-仅可补种区-*`（ArcGIS 矢量 shp.zip + Esri JSON + RFC 7946 GeoJSON） | 3 | 否 |
+ * | 3 | `03-补种放样点-*`（2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV） | 6 或 0 | 取决于有没有种植网格 |
+ * | 4 | `04-全部地物-*` 双坐标系 GeoJSON（WGS84 + UTM49N） | 2 | 否 |
+ * | 5 | `04-全部地物-*` Shapefile 压缩包（WGS84 + UTM49N） | 2 | 否 |
+ * | 6 | `04-全部地物-GoogleEarth.kml` | 1 | 否 |
+ * | 7 | `按类别分包/分类-<中文名>-UTM49N-shp.zip` | **每个类别一个** | **是** |
+ * | 8 | `04-全部地物汇总表.csv` | 1 | 否 |
  *
  * 第 6 项的数量直接等于"结果里出现过几个类别" —— `export_bundle` 里就是
  * `buckets.setdefault(props["cls"], [])`，而 `props_row()` 把 `cls` 取成
@@ -86,14 +87,16 @@ function count(v: number): number {
 /**
  * 算出"这次导出会得到什么"。
  *
- * 规则（顺序即界面上的显示顺序：先给通用交付物，再给按数据变化的分包）：
- * 1. 双坐标系 GeoJSON —— 固定 2 个（WGS84 + UTM49N）
- * 2. Shapefile 组 —— 固定 2 个（同上两套坐标）
- * 3. KML —— 固定 1 个
- * 4. 按类别分包 —— 每个类别 1 个（**随数据变化**）
- * 5. 补种放样点位 —— 有种植网格时 6 个，否则 0 个并记进 `skipped`
- * 6. 表格 —— 固定 1 个（`gaps-edited.csv`）
- * 7. 一页汇总报告 —— 固定 1 个
+ * 规则（顺序即界面上的显示顺序，与文件夹 `00-` ~ `04-` 编号一致）：
+ * 0. 文件用途说明 —— 固定 1 个（`00-文件用途说明.md`）
+ * 1. 一页汇总报告 —— 固定 1 个（`01-补种勘察一页报告.html`）
+ * 2. 仅可补种区（不含道路/不可种植）—— 固定 3 个（UTM49N Shapefile + ArcMap/Pro 通用 Esri JSON + WGS84 GeoJSON）
+ * 3. 补种放样点位 —— 有种植网格时 6 个，否则 0 个并记进 `skipped`
+ * 4. 全部地物双坐标系 GeoJSON —— 固定 2 个（WGS84 + UTM49N）
+ * 5. 全部地物 Shapefile 压缩包 —— 固定 2 个（同上两套坐标）
+ * 6. 全部地物 KML —— 固定 1 个
+ * 7. 按类别分包 —— 每个类别 1 个（**随数据变化**）
+ * 8. 全部地物汇总表 —— 固定 1 个（`04-全部地物汇总表.csv`）
  *
  * ⚠️ 这些数字全部来自 `scripts/tile_server.py::export_bundle()` 的实际产出，
  *    改那边的产出清单时**必须同步改这里**（否则预览会骗人）。
@@ -105,25 +108,55 @@ export function describeExportPlan(input: ExportPlanInput): ExportPlan {
 
   const groups: ExportPlanGroup[] = [
     {
+      key: 'readme',
+      label: '文件用途说明（先看这个）',
+      files: 1,
+      variable: false,
+      detail: '00-文件用途说明.md：写清每个文件给谁用、ArcGIS Pro / ArcMap 10.x 怎么导入',
+    },
+    {
+      key: 'report',
+      label: '一页汇总报告',
+      files: 1,
+      variable: false,
+      detail: '01-补种勘察一页报告.html：双击用浏览器打开，可直接打印给主管',
+    },
+    {
+      key: 'planting-area',
+      label: '仅可补种区（不含道路/不可种植）',
+      files: 3,
+      variable: false,
+      detail: '02-仅可补种区-*：ArcGIS 矢量 shp.zip + ArcMap/Pro 通用 Esri JSON + 标准 WGS84 GeoJSON',
+    },
+    {
+      key: 'points',
+      label: '补种放样点位',
+      files: hasGrid ? 6 : 0,
+      variable: false,
+      detail: hasGrid
+        ? '03-补种放样点-*：GPS 坐标表 + 导航 KML + ArcGIS 矢量与 GeoJSON'
+        : '结果里没有种植规格，这一组会跳过',
+    },
+    {
       key: 'geojson',
-      label: '双坐标系地图文件',
+      label: '全部地物地图文件（GeoJSON）',
       files: 2,
       variable: false,
-      detail: '一份给 WGS84、一份给 UTM49N（现场放样用后者，单位是米）',
+      detail: '04-全部地物-*：含道路/水体/不可种植等完整存档（WGS84 与 UTM49N 各一份）',
     },
     {
       key: 'shapefile',
-      label: 'Shapefile 压缩包',
+      label: '全部地物 Shapefile 压缩包',
       files: 2,
       variable: false,
-      detail: 'ArcGIS 直接拖进去就能开，同样两套坐标各一个',
+      detail: '04-全部地物-*：ArcGIS 拖进去就能开（内含纯英文 .shp 防乱码），两套坐标各一个',
     },
     {
       key: 'kml',
-      label: 'KML',
+      label: '全部地物 KML',
       files: 1,
       variable: false,
-      detail: 'Google Earth / 奥维地图里能直接看',
+      detail: '04-全部地物-GoogleEarth.kml：Google Earth / 奥维地图按类别分文件夹查看',
     },
     {
       key: 'by-class',
@@ -133,31 +166,15 @@ export function describeExportPlan(input: ExportPlanInput): ExportPlan {
       variable: true,
       detail:
         classCount > 0
-          ? `每个类别单独一个压缩包（当前结果里有 ${classCount} 个类别）`
+          ? `每个类别单独一个中文命名的 ArcGIS 压缩包（当前结果里有 ${classCount} 个类别）`
           : '当前结果里没有类别，这一组不会生成',
     },
     {
-      key: 'points',
-      label: '补种放样点位',
-      files: hasGrid ? 6 : 0,
-      variable: false,
-      detail: hasGrid
-        ? '点位表 + 地图文件，现场照着栽（数量取决于空地面积与种植规格）'
-        : '结果里没有种植规格，这一组会跳过',
-    },
-    {
       key: 'csv',
-      label: '表格',
+      label: '全部地物汇总表',
       files: 1,
       variable: false,
-      detail: '每块空地一行（编号 / 类别 / 面积 / 经纬度 / 是否人工改过），Excel 可开',
-    },
-    {
-      key: 'report',
-      label: '一页汇总报告',
-      files: 1,
-      variable: false,
-      detail: '双击用浏览器打开，可直接打印给主管',
+      detail: '04-全部地物汇总表.csv：每块一行（编号 / 类别 / 面积 / 经纬度 / 人工修改），Excel 可开',
     },
   ]
 

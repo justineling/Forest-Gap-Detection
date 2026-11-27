@@ -6,17 +6,18 @@
  * 更糟的是它很容易被写成写死的数字（"共 21 个文件"），换一张影像就骗人。
  *
  * 判据（详见 src/lib/exportPreview.ts）：
- *  · 固定产出 2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV + 1 报告 = 7 个；
+ *  · 固定产出 1 说明 md + 1 报告 + 3 仅可补种区 + 2 全部 GeoJSON + 2 全部 Shapefile + 1 KML + 1 CSV = 11 个；
  *  · 「按类别分包」= 结果里出现过几个类别（随数据变化，必须标 variable）；
  *  · 「补种放样点位」有种植规格时 6 个，没有就 0 个并进 skipped；
- *  · 总数 = 7 + 类别数 + (6 或 0)。
+ *  · 总数 = 11 + 类别数 + (6 或 0)。
  *
  * 这些数字对着 `scripts/tile_server.py::export_bundle()` 的实际产出逐项核过：
- *   1) gaps-all-wgs84.geojson      2) gaps-all-utm49n.geojson
- *   3) gaps-all-wgs84-shp.zip      4) gaps-all-utm49n-shp.zip
- *   5) gaps-all.kml                6) by-class/gaps-<cls>-utm49n-shp.zip × 类别数
- *   7) planting-points-{wgs84,utm49n}.geojson + 两个 -shp.zip + .kml + .csv
- *   8) gaps-edited.csv             9) 补种勘察一页报告.html
+ *   0) 00-文件用途说明.md
+ *   1) 01-补种勘察一页报告.html
+ *   2) 02-仅可补种区-*（ArcGIS 矢量 shp.zip + Esri JSON + WGS84 GeoJSON，3 个）
+ *   3) 03-补种放样点-*（2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV，6 或 0 个）
+ *   4) 04-全部地物-*（2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV，6 个）
+ *   5) 按类别分包/分类-<中文名>-UTM49N-shp.zip × 类别数
  */
 import { countClasses, describeExportPlan } from '../src/lib/exportPreview'
 import type { ExportPlanGroup } from '../src/lib/exportPreview'
@@ -32,19 +33,21 @@ function group(groups: ExportPlanGroup[], key: string): ExportPlanGroup | undefi
   return groups.find((g) => g.key === key)
 }
 
-// ---------- A. 完整数据：7 + 类别数 + 6 ----------
+// ---------- A. 完整数据：11 + 类别数 + 6 ----------
 console.log('\nA. 完整数据（有种植规格）')
 {
   // 实测场景：1,762 块，类别数按 5 类算（open_patch / vacant_slot / road / water / uncertain）
   const p = describeExportPlan({ gapCount: 1762, classCount: 5, hasGrid: true })
-  check(p.totalFiles === 18, '★ 1,762 块 / 5 个类别 / 有种植规格 → 18 个文件', `${p.totalFiles}`)
-  check(group(p.groups, 'geojson')?.files === 2, '双坐标系地图文件 = 2')
-  check(group(p.groups, 'shapefile')?.files === 2, 'Shapefile 压缩包 = 2')
+  check(p.totalFiles === 22, '★ 1,762 块 / 5 个类别 / 有种植规格 → 22 个文件', `${p.totalFiles}`)
+  check(group(p.groups, 'readme')?.files === 1, '文件用途说明 = 1')
+  check(group(p.groups, 'report')?.files === 1, '一页汇总报告 = 1')
+  check(group(p.groups, 'planting-area')?.files === 3, '★ 仅可补种区 = 3（shp + Esri JSON + GeoJSON）')
+  check(group(p.groups, 'points')?.files === 6, '★ 补种放样点位 = 6')
+  check(group(p.groups, 'geojson')?.files === 2, '全部地物地图文件 = 2')
+  check(group(p.groups, 'shapefile')?.files === 2, '全部地物 Shapefile 压缩包 = 2')
   check(group(p.groups, 'kml')?.files === 1, 'KML = 1')
   check(group(p.groups, 'by-class')?.files === 5, '★ 按类别分包 = 类别数（5）')
-  check(group(p.groups, 'points')?.files === 6, '★ 补种放样点位 = 6')
-  check(group(p.groups, 'csv')?.files === 1, '表格 = 1')
-  check(group(p.groups, 'report')?.files === 1, '一页汇总报告 = 1')
+  check(group(p.groups, 'csv')?.files === 1, '汇总表 = 1')
   check(p.skipped.length === 0, '完整数据下没有要跳过的分组', p.skipped.join('；'))
 }
 
@@ -61,6 +64,7 @@ console.log('\nB. ★ 「按类别分包」随数据变化（不是写死的数�
   check(a.totalFiles !== b.totalFiles, '★ 两组数据的总文件数不同', `${a.totalFiles} vs ${b.totalFiles}`)
   check(group(a.groups, 'by-class')?.variable === true, '★ 这一组被标记为「随数据变化」（界面要显示提示）')
   // 固定产出那几组不能标成 variable，否则"随数据变化"这个提示就失去意义
+  check(group(a.groups, 'planting-area')?.variable === false, '固定产出的组不标「随数据变化」')
   check(group(a.groups, 'geojson')?.variable === false, '固定产出的组不标「随数据变化」')
   check(group(a.groups, 'points')?.variable === false, '放样点位不标（它取决于有没有种植规格，不是数据量）')
   // 规则描述里必须带上实际数字，否则用户不知道"为什么是 5 个"
@@ -75,7 +79,7 @@ console.log('\nB. ★ 「按类别分包」随数据变化（不是写死的数�
 console.log('\nC. 缺种植规格 → 少 6 个文件并明确告知')
 {
   const p = describeExportPlan({ gapCount: 1762, classCount: 5, hasGrid: false })
-  check(p.totalFiles === 12, '★ 没有种植规格 → 12 个文件（18 − 6）', `${p.totalFiles}`)
+  check(p.totalFiles === 16, '★ 没有种植规格 → 16 个文件（22 − 6）', `${p.totalFiles}`)
   check(group(p.groups, 'points')?.files === 0, '放样点位 = 0')
   check(
     p.skipped.some((s) => s.includes('放样点位')),
@@ -94,7 +98,7 @@ console.log('\nD. 脏输入不产生 NaN 或负数')
 {
   const p = describeExportPlan({ gapCount: NaN, classCount: -3, hasGrid: true })
   check(Number.isFinite(p.totalFiles), '总数是有限数（不是 NaN）', `${p.totalFiles}`)
-  check(p.totalFiles === 13, 'NaN 块数 + 负数类别 → 当 0 处理（7 + 0 + 6 = 13）', `${p.totalFiles}`)
+  check(p.totalFiles === 17, 'NaN 块数 + 负数类别 → 当 0 处理（11 + 0 + 6 = 17）', `${p.totalFiles}`)
   check(
     p.skipped.some((s) => s.includes('没有结果可导出')),
     '块数为 0 时明确提示"全部跳过"',
@@ -112,8 +116,18 @@ console.log('\nE. 分组清单与后端实际产出一一对应')
   const keys = p.groups.map((g) => g.key)
   check(
     JSON.stringify(keys) ===
-      JSON.stringify(['geojson', 'shapefile', 'kml', 'by-class', 'points', 'csv', 'report']),
-    '★ 分组顺序固定（顺序变了界面会跳动）',
+      JSON.stringify([
+        'readme',
+        'report',
+        'planting-area',
+        'points',
+        'geojson',
+        'shapefile',
+        'kml',
+        'by-class',
+        'csv',
+      ]),
+    '★ 分组顺序固定（与文件夹 00-~04- 编号一致）',
     keys.join(' → '),
   )
   // 每组都必须有一句人话说明 —— 只有标签没有说明等于没说
