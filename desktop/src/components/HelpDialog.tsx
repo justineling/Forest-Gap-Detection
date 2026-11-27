@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useI18n } from '../lib/useI18n'
 import type { HelpDoc } from '../lib/helpContent'
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
  * 再弹三个说明会直接把人劝退。帮助应该是**想不起来时能查**，不是拦路。
  */
 export default function HelpDialog({ doc, onClose }: Props) {
+  const { locale } = useI18n()
+  const isEn = locale === 'en'
   // Esc 关闭。capture + stopPropagation：别让 App 的全局 Esc 顺手清掉地图选中
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -46,7 +49,7 @@ export default function HelpDialog({ doc, onClose }: Props) {
             <h2>{doc.title}</h2>
             <p className="help-intro">{doc.intro}</p>
           </div>
-          <button type="button" className="help-close" onClick={onClose} aria-label="关闭">
+          <button type="button" className="help-close" onClick={onClose} aria-label={isEn ? 'Close' : '关闭'}>
             ×
           </button>
         </div>
@@ -69,10 +72,18 @@ export default function HelpDialog({ doc, onClose }: Props) {
 
         <div className="help-foot">
           <span className="dim">
-            按 <kbd>Esc</kbd> 或点空白处关闭
+            {isEn ? (
+              <>
+                Press <kbd>Esc</kbd> or click outside to close
+              </>
+            ) : (
+              <>
+                按 <kbd>Esc</kbd> 或点空白处关闭
+              </>
+            )}
           </span>
           <button type="button" className="btn primary" onClick={onClose}>
-            知道了
+            {isEn ? 'Got it' : '知道了'}
           </button>
         </div>
       </div>

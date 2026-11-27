@@ -5,7 +5,7 @@ import StepRail from './StepRail'
 import MoreMenu from './MoreMenu'
 import BlockSwitcher from './BlockSwitcher'
 import HelpDialog from './HelpDialog'
-import { HEADER_HELP } from '../lib/helpContent'
+import { getHelpDoc } from '../lib/helpContent'
 import { useI18n } from '../lib/useI18n'
 import type { StepKey, WorkflowInput } from '../lib/workflow'
 
@@ -224,7 +224,7 @@ export default function TopToolbar({
         />
       </div>
 
-      {help && <HelpDialog doc={HEADER_HELP} onClose={() => setHelp(false)} />}
+      {help && <HelpDialog doc={getHelpDoc('header', locale)} onClose={() => setHelp(false)} />}
     </header>
   )
 }

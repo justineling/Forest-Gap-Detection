@@ -1,4 +1,5 @@
 import { ALL_CLASSES, CLASS_STYLES, GROUP_META, GROUP_ORDER } from './classes'
+import { classLabel, groupHint, groupLabel, type Locale } from './i18n'
 import type { GapClass } from '../types'
 
 /**
@@ -364,4 +365,176 @@ export const HEADER_HELP: HelpDoc = {
       ],
     },
   ],
+}
+
+// ---------------------------------------------------------------------------
+// English Help Content
+// ---------------------------------------------------------------------------
+const CLASS_MEANING_EN: Record<GapClass, string> = {
+  vacant_slot:
+    'A single missing palm spot predicted by the planting lattice, typically a few dozen square meters.',
+  open_patch:
+    'Contiguous multi-palm bare area. Requires grid-based planting point layout and drives seedling demand.',
+  alley_gap:
+    'Normal inter-row / inter-palm spacing rather than a missing tree. Hidden by default.',
+  uncertain:
+    'Insufficient visual or height evidence (grass cover, blur, or missing CHM). Review manually before counting.',
+  road: 'Paved or dirt road. Unplantable and excluded from planting area totals.',
+  water: 'Ponds, ditches, and waterways. Unplantable; algae-covered water is filtered via CHM and segmentation.',
+  office: 'Buildings, yards, pump houses, and infrastructure. Unplantable.',
+  undeveloped: 'Natural or secondary forest outside the plantation block. Excluded from planting counts.',
+  manual_add: 'Manually drawn gap polygon added during visual review.',
+  manual_exclude: 'Manually excluded polygon (shortcut 2 in Quick mode). Omitted from planting area and stakeout points.',
+}
+
+const LEFT_HELP_EN: HelpDoc = {
+  title: 'Layers & Classes · Guide',
+  intro:
+    'Controls what is visible on the map without modifying data. Unchecking a class only hides it.',
+  sections: [
+    {
+      h: 'How to Use This Panel',
+      items: [
+        {
+          term: 'Checkboxes',
+          desc: 'Toggle visibility per group or class. Only "Definite Replant" is checked by default to keep the map readable.',
+        },
+        {
+          term: 'Counts & Area',
+          desc: 'Shown as "count · area" (e.g. 420 · 12.8 ha).',
+        },
+        {
+          term: 'Box Select Guard',
+          desc: 'Box selection only hits currently visible classes so hidden roads or water are never accidentally edited.',
+        },
+      ],
+    },
+    {
+      h: 'Four Business Tiers',
+      items: GROUP_ORDER.map((g) => ({
+        term: groupLabel(g, 'en'),
+        desc: groupHint(g, 'en'),
+      })),
+    },
+    {
+      h: 'Feature Classes',
+      items: ALL_CLASSES.map((c) => ({
+        term: classLabel(c, 'en'),
+        desc: CLASS_MEANING_EN[c] ?? '',
+      })),
+    },
+    {
+      h: 'Edge Clearance',
+      items: [
+        {
+          term: 'What it is',
+          desc: 'Minimum distance (meters) from the gap boundary when placing planting points. Only affects stakeout points, not gap polygons.',
+        },
+        {
+          term: '0.5 m (Default)',
+          desc: 'Recommended production setting. Gap polygons trace canopy edges rather than trunks, so 0.5 m preserves narrow single-row gaps.',
+        },
+        {
+          term: '1.0 m / 2.0 m',
+          desc: 'More conservative buffers that reduce total planting points; recalculates immediately without re-running detection.',
+        },
+      ],
+    },
+  ],
+}
+
+const RIGHT_HELP_EN: HelpDoc = {
+  title: 'Review & Inspector · Guide',
+  intro:
+    'Use "Review" to walk through gaps by area or proximity; use "Inspector" to view details and edit the selected polygon.',
+  sections: [
+    {
+      h: 'Review List',
+      items: [
+        {
+          term: 'Sort by Area / Nearest',
+          desc: 'Area-descending tackles the largest 20% of patches first; Nearest mode lets you press N to jump to the closest unreviewed gap.',
+        },
+        {
+          term: 'Filters',
+          desc: 'Filter by All, Needs Review, Edited, or Manual Added, plus a minimum area threshold.',
+        },
+        {
+          term: 'Click to Fly',
+          desc: 'Clicking a row flies the map to the polygon and automatically unhides its class if hidden.',
+        },
+      ],
+    },
+    {
+      h: 'Review Modes (Quick / Pro)',
+      items: [
+        {
+          term: 'Quick Mode (Default)',
+          desc: 'Three keys: 1 Plantable / 2 Exclude / 3 Uncertain. Automatically advances to the next unreviewed gap.',
+        },
+        {
+          term: 'Pro Mode',
+          desc: 'Keys 1–9 assign specific classes directly in left-panel order.',
+        },
+      ],
+    },
+    {
+      h: 'Editing & Undo',
+      items: [
+        {
+          term: 'Edit / Delete / Draw',
+          desc: 'Change class in Inspector, press Delete to remove false positives, drag vertices to refine boundaries, or draw missing gaps via "More → Draw Gap".',
+        },
+        {
+          term: 'Box Select & Batch',
+          desc: 'Drag a box on the map to select multiple visible polygons; Shift/Ctrl+click toggles items. Batch edits undo in a single Ctrl+Z.',
+        },
+        {
+          term: 'Undo / Redo (40 steps)',
+          desc: 'Ctrl+Z / Ctrl+Y steps backward or forward up to 40 actions.',
+        },
+      ],
+    },
+  ],
+}
+
+const HEADER_HELP_EN: HelpDoc = {
+  title: 'How to Use · Quick Guide',
+  intro:
+    'Follow the 5-step workflow. The bottom command bar always highlights the next recommended action.',
+  sections: [
+    {
+      h: '5-Step Workflow',
+      items: [
+        { term: '1. Select Imagery', desc: 'Pick a drone orthomosaic (.tif). Saved automatically for future sessions.' },
+        { term: '2. Set Range (Optional)', desc: 'Draw a target block or import KML/GeoJSON to halve runtime, or run the full image.' },
+        { term: '3. Run Detection', desc: 'Runs a quick preflight check, then detects gaps with a live progress bar.' },
+        { term: '4. Review Results', desc: 'Verify large or uncertain gaps, exclude false positives, or draw missed areas.' },
+        { term: '5. Export Bundle', desc: 'Generates ArcGIS Shapefiles, Esri JSON, GeoJSON, KML, GPS planting points, and a printable one-page report.' },
+      ],
+    },
+    {
+      h: 'Mouse & Keyboard Shortcuts',
+      items: [
+        { term: 'Right-click', desc: 'Cancels active drawing, or opens quick actions on a polygon.' },
+        { term: 'Esc', desc: 'Exits the current tool, clears selection, or closes dialogs.' },
+        { term: 'Ctrl+Z / Ctrl+Y', desc: 'Undo / Redo.' },
+        { term: 'Delete', desc: 'Deletes selected polygon(s).' },
+        { term: '1 / 2 / 3 (Quick) or 1–9 (Pro)', desc: 'Reclassify the selected polygon and advance.' },
+        { term: 'Hold H', desc: 'Temporarily hides all vector overlays to inspect the raw orthomosaic.' },
+        { term: 'N', desc: 'Jumps to the nearest unreviewed gap in Nearest sort mode.' },
+      ],
+    },
+  ],
+}
+
+export function getHelpDoc(kind: 'left' | 'right' | 'header', locale: Locale = 'zh'): HelpDoc {
+  if (locale === 'en') {
+    if (kind === 'left') return LEFT_HELP_EN
+    if (kind === 'right') return RIGHT_HELP_EN
+    return HEADER_HELP_EN
+  }
+  if (kind === 'left') return LEFT_HELP
+  if (kind === 'right') return RIGHT_HELP
+  return HEADER_HELP
 }

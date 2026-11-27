@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { describeResume } from '../lib/resume'
+import { useI18n } from '../lib/useI18n'
 
 /**
  * 「发现上次的检测结果」——启动时让用户选：继续上次的进度，还是重新开始。
@@ -81,6 +82,9 @@ export default function ResumeDialog({
   //    `stopImmediatePropagation` 能），于是会得到一个"看起来漏了全局 Esc"的假失败。
   //    真实键盘事件（CDP `Input.dispatchKeyEvent` / 手动按键）的 target 是聚焦元素，
   //    路径才是 window(capture) → … → window(bubble)，capture 的 stopPropagation 才生效。
+  const { locale } = useI18n()
+  const isEn = locale === 'en'
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -97,24 +101,27 @@ export default function ResumeDialog({
       className="help-mask"
       role="dialog"
       aria-modal="true"
-      aria-label="发现上次的检测结果"
+      aria-label={isEn ? 'Previous detection results found' : '发现上次的检测结果'}
       onMouseDown={(e) => {
-        // 点遮罩 = 继续（见文件头：保守方向，不丢数据）
         if (e.target === e.currentTarget) onContinue()
       }}
     >
       <div className="help-dialog resume-dialog">
         <div className="help-head">
           <div>
-            <h2>发现上次的检测结果</h2>
-            <p className="help-intro">这张影像之前已经跑过一次检测 —— {describeResume(count, generatedAt)}</p>
+            <h2>{isEn ? 'Previous Detection Results Found' : '发现上次的检测结果'}</h2>
+            <p className="help-intro">
+              {isEn
+                ? `This imagery already has detection results (${count.toLocaleString()} gaps${generatedAt ? ` · ${generatedAt}` : ''}).`
+                : `这张影像之前已经跑过一次检测 —— ${describeResume(count, generatedAt)}`}
+            </p>
           </div>
           <button
             type="button"
             className="help-close"
             onClick={onContinue}
-            title="关闭（继续使用上次的结果）"
-            aria-label="关闭"
+            title={isEn ? 'Close (continue with previous results)' : '关闭（继续使用上次的结果）'}
+            aria-label={isEn ? 'Close' : '关闭'}
           >
             ×
           </button>
@@ -122,39 +129,50 @@ export default function ResumeDialog({
 
         <div className="help-body">
           <p className="resume-note">
-            继续复核可以接着上次的进度；重新开始会清空界面上的结果与圈选范围，
-            从第 2 步重走一遍；要换成另一张航拍图就选第 1 步。
+            {isEn
+              ? 'Continue reviewing where you left off; Restart clears on-screen gaps and ROI to start from Step 2; or pick another orthomosaic in Step 1.'
+              : '继续复核可以接着上次的进度；重新开始会清空界面上的结果与圈选范围，从第 2 步重走一遍；要换成另一张航拍图就选第 1 步。'}
           </p>
           <p className="resume-note dim">
-            {/* ⚠️ 这里不能用 Markdown 的 `**加粗**`：JSX 不渲染 Markdown，
-                界面上会把星号原样显示出来（"都**不会删除**磁盘上的…"）。 */}
-            三个选项都<b>不会删除</b>磁盘上的结果文件 —— 想找回来随时可以再载入。
+            {isEn ? (
+              <>
+                None of these options <b>delete</b> result files on disk — you can reload them anytime.
+              </>
+            ) : (
+              <>
+                三个选项都<b>不会删除</b>磁盘上的结果文件 —— 想找回来随时可以再载入。
+              </>
+            )}
           </p>
           <p className="resume-note dim">
-            {/* × 的语义必须写在正文里：以前只写在 × 的 title 里，
-                用户是"点了 × 之后才发现"它是继续而不是取消。 */}
-            点右上角 × 或按 Esc = 继续使用上次的结果（什么都不变）。
+            {isEn
+              ? 'Clicking × or pressing Esc continues with the previous results unchanged.'
+              : '点右上角 × 或按 Esc = 继续使用上次的结果（什么都不变）。'}
           </p>
         </div>
 
         <div className="help-foot resume-foot">
-          <button className="btn" onClick={onPickNew} title="回到第 1 步，重新选择航拍影像（.tif）">
-            换一张影像 <span className="step-tag">第 1 步</span>
+          <button
+            className="btn"
+            onClick={onPickNew}
+            title={isEn ? 'Return to Step 1 and select another .tif' : '回到第 1 步，重新选择航拍影像（.tif）'}
+          >
+            {isEn ? 'Switch Imagery' : '换一张影像'} <span className="step-tag">{isEn ? 'Step 1' : '第 1 步'}</span>
           </button>
           <button
             className="btn"
             onClick={onRestart}
-            title="清空界面上的结果与圈选范围，回到第 2 步「确定范围」"
+            title={isEn ? 'Clear on-screen gaps and ROI, return to Step 2' : '清空界面上的结果与圈选范围，回到第 2 步「确定范围」'}
           >
-            重新开始 <span className="step-tag">第 2 步</span>
+            {isEn ? 'Start Over' : '重新开始'} <span className="step-tag">{isEn ? 'Step 2' : '第 2 步'}</span>
           </button>
           <button
             className="btn primary"
             onClick={onContinue}
             autoFocus
-            title="保留上次的结果，直接进入第 4 步「复核结果」"
+            title={isEn ? 'Keep previous results and go to Step 4 Review' : '保留上次的结果，直接进入第 4 步「复核结果」'}
           >
-            继续复核 <span className="step-tag">第 4 步</span>
+            {isEn ? 'Continue Review' : '继续复核'} <span className="step-tag">{isEn ? 'Step 4' : '第 4 步'}</span>
           </button>
         </div>
       </div>

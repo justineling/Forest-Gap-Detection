@@ -3,7 +3,7 @@ import { useAppStore } from '../store/useAppStore'
 import { fetchPlantingPoints } from '../api/backend'
 import ReviewList from './ReviewList'
 import HelpDialog from './HelpDialog'
-import { RIGHT_HELP } from '../lib/helpContent'
+import { getHelpDoc } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
 import { formatAreaBoth, formatHa } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
@@ -34,7 +34,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   const estimateResult = useAppStore((s) => s.estimateResult)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const validation = useAppStore((s) => s.validation)
-  const { t, clsLabel } = useI18n()
+  const { locale, t, clsLabel } = useI18n()
   const [help, setHelp] = useState(false)
   /**
    * 选中是不是**从清单里来的**（2026-10-25）。
@@ -386,7 +386,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
         </div>
       )}
 
-      {help && <HelpDialog doc={RIGHT_HELP} onClose={() => setHelp(false)} />}
+      {help && <HelpDialog doc={getHelpDoc('right', locale)} onClose={() => setHelp(false)} />}
     </aside>
   )
 }

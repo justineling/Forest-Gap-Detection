@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buildOverviews, overviewPlan } from '../api/backend'
 import { useAppStore } from '../store/useAppStore'
+import { useI18n } from '../lib/useI18n'
 import {
   canStartBuild,
   DEMO_FAIL_RAW,
@@ -75,6 +76,8 @@ export default function OverviewNotice({
   /** 已用秒数：只在 building 时由定时器递增 */
   const [elapsed, setElapsed] = useState(0)
   const pushLog = useAppStore((s) => s.pushLog)
+  const { locale } = useI18n()
+  const isEn = locale === 'en'
   const startedAt = useRef(0)
 
   // ---- 进行中：每秒 +1 ----
@@ -129,15 +132,19 @@ export default function OverviewNotice({
           ⚠️
         </span>
         <div className="ovr-banner-text">
-          <b>这张影像没有加速结构</b>
-          <span className="dim">缩放到远处会很慢（一屏可能要等 1 分钟以上）</span>
+          <b>{isEn ? 'Imagery has no overviews' : '这张影像没有加速结构'}</b>
+          <span className="dim">
+            {isEn
+              ? 'Zooming out will be slow (over 1 min per view)'
+              : '缩放到远处会很慢（一屏可能要等 1 分钟以上）'}
+          </span>
         </div>
         <div className="ovr-banner-actions">
           <button className="btn tiny primary" onClick={() => void openCheck()}>
-            建立加速结构
+            {isEn ? 'Build Overviews' : '建立加速结构'}
           </button>
           <button className="btn tiny" onClick={onDismiss}>
-            以后再说
+            {isEn ? 'Later' : '以后再说'}
           </button>
         </div>
       </div>
@@ -146,7 +153,6 @@ export default function OverviewNotice({
 
   const busy = phase === 'building'
   const canStart = canStartBuild(plan)
-  // 失败态的人话说明（后端原文只在下面当"技术细节"，不当主文案）
   const advice = explainBuildError(err ?? '')
 
   return (
@@ -154,18 +160,19 @@ export default function OverviewNotice({
       className="help-mask"
       role="dialog"
       aria-modal="true"
-      aria-label="建立加速结构"
+      aria-label={isEn ? 'Build Image Overviews' : '建立加速结构'}
       onMouseDown={(e) => {
-        // 只在"看确认框"时允许点遮罩关；进行中不允许（防止以为没反应而重复点）
         if (e.target === e.currentTarget && !busy) setPhase('idle')
       }}
     >
       <div className="help-dialog ovr-dialog">
         <div className="help-head">
           <div>
-            <h2>建立加速结构</h2>
+            <h2>{isEn ? 'Build Image Overviews' : '建立加速结构'}</h2>
             <p className="help-intro">
-              建好之后，缩放到远景看图会快约 100 倍。只需要做一次，以后打开直接可用。
+              {isEn
+                ? 'Speeds up zoomed-out map rendering by ~100×. One-time setup reused automatically.'
+                : '建好之后，缩放到远景看图会快约 100 倍。只需要做一次，以后打开直接可用。'}
             </p>
           </div>
           <button
@@ -173,15 +180,25 @@ export default function OverviewNotice({
             className="help-close"
             onClick={() => setPhase('idle')}
             disabled={busy}
-            title={busy ? '处理中，不能关闭' : '关闭'}
-            aria-label="关闭"
+            title={
+              busy
+                ? isEn
+                  ? 'Cannot close while building'
+                  : '处理中，不能关闭'
+                : isEn
+                  ? 'Close'
+                  : '关闭'
+            }
+            aria-label={isEn ? 'Close' : '关闭'}
           >
             ×
           </button>
         </div>
 
         <div className="help-body">
-          {phase === 'checking' && <p className="dim">正在检查这张影像…</p>}
+          {phase === 'checking' && (
+            <p className="dim">{isEn ? 'Checking imagery…' : '正在检查这张影像…'}</p>
+          )}
 
           {phase === 'ready' && plan && (
             <>
@@ -190,26 +207,32 @@ export default function OverviewNotice({
                 {describeSpace(plan)}
               </div>
               <div className="ovr-line dim">
-                预计 {describeEstimate(estimateBuildSeconds(plan.size_bytes))}
-                （按影像体积粗估，实际可能更久）
+                {isEn
+                  ? `Estimated ${describeEstimate(estimateBuildSeconds(plan.size_bytes))} (rough estimate by file size)`
+                  : `预计 ${describeEstimate(estimateBuildSeconds(plan.size_bytes))}（按影像体积粗估，实际可能更久）`}
               </div>
               {!plan.touches_source && (
-                <div className="ovr-note">不会修改你的原图。</div>
+                <div className="ovr-note">
+                  {isEn ? 'Your original imagery file will not be modified.' : '不会修改你的原图。'}
+                </div>
               )}
-              {/* 这里刻意**不解释**"为什么这次要复制一份"：
-                  原因（有没有装某个可选组件）是开发者视角，用户既看不懂也没法处理；
-                  他只需要知道"占多少盘、动不动原图"，那两句上面已经说了。 */}
               {plan.action === 'inplace' && (
                 <div className="ovr-note warn">
-                  这一项会直接写入原图，中途中断可能损坏文件。建议先备份原图。
+                  {isEn
+                    ? 'Writes directly into the source file; back up your imagery first.'
+                    : '这一项会直接写入原图，中途中断可能损坏文件。建议先备份原图。'}
                 </div>
               )}
               {plan.action === 'none' && (
-                <div className="ovr-note">这张影像已经处理过了，不需要再做一次。</div>
+                <div className="ovr-note">
+                  {isEn ? 'This imagery already has overviews.' : '这张影像已经处理过了，不需要再做一次。'}
+                </div>
               )}
               {!plan.enough_space && (
                 <div className="ovr-note warn">
-                  请先腾出空间（或把影像放到另一块盘上）再试。
+                  {isEn
+                    ? 'Free up disk space or move the imagery to another drive and retry.'
+                    : '请先腾出空间（或把影像放到另一块盘上）再试。'}
                 </div>
               )}
             </>
@@ -219,13 +242,16 @@ export default function OverviewNotice({
             <div className="ovr-building">
               <div className="ovr-spinner" aria-hidden="true" />
               <div className="ovr-building-text">
-                <b>正在建立加速结构…</b>
+                <b>{isEn ? 'Building overviews…' : '正在建立加速结构…'}</b>
                 <span className="dim">
-                  大影像首次约需 2~3 分钟，完成后看图快约 100 倍。已用 {elapsed} 秒。
+                  {isEn
+                    ? `Large imagery takes ~2–3 min. Elapsed ${elapsed}s.`
+                    : `大影像首次约需 2~3 分钟，完成后看图快约 100 倍。已用 ${elapsed} 秒。`}
                 </span>
                 <span className="dim">
-                  处理期间请不要关闭软件 —— 中途中断会留下半成品（下次会重新开始，
-                  不会损坏原图）。
+                  {isEn
+                    ? 'Please keep the app open while building (source imagery remains untouched).'
+                    : '处理期间请不要关闭软件 —— 中途中断会留下半成品（下次会重新开始，不会损坏原图）。'}
                 </span>
               </div>
             </div>
@@ -233,34 +259,41 @@ export default function OverviewNotice({
 
           {phase === 'failed' && (
             <div className="ds-err">
-              {/* 第一行必须是**人话**（后端原文里有 gdaladdo / 外置 .ovr 这类词，
-                  直接怼给用户等于什么都没说）。原文降级到下面，仅供复制反馈。 */}
               <b>{advice.title}</b>
               <div className="ovr-advice-hint">{advice.hint}</div>
-              <div className="ovr-raw-label">技术细节（反馈问题时可把这段发给技术支持）：</div>
-              {/* 用 pre 是为了让报错原文可选中复制 */}
-              <pre className="ovr-err-pre">{err ?? '未知原因'}</pre>
+              <div className="ovr-raw-label">
+                {isEn ? 'Technical details:' : '技术细节（反馈问题时可把这段发给技术支持）：'}
+              </div>
+              <pre className="ovr-err-pre">{err ?? (isEn ? 'Unknown error' : '未知原因')}</pre>
             </div>
           )}
         </div>
 
         <div className="help-foot">
           <span className="dim">
-            {busy ? '处理中，请稍候' : phase === 'failed' ? '可以重试，也可以先关掉' : ''}
+            {busy
+              ? isEn
+                ? 'Processing, please wait…'
+                : '处理中，请稍候'
+              : phase === 'failed'
+                ? isEn
+                  ? 'You can retry or close'
+                  : '可以重试，也可以先关掉'
+                : ''}
           </span>
           {phase === 'ready' && (
             <>
               <button className="btn primary" disabled={!canStart} onClick={() => void start()}>
-                开始
+                {isEn ? 'Start' : '开始'}
               </button>
               <button className="btn" onClick={() => setPhase('idle')}>
-                取消
+                {isEn ? 'Cancel' : '取消'}
               </button>
             </>
           )}
           {busy && (
             <button className="btn primary" disabled>
-              处理中…
+              {isEn ? 'Building…' : '处理中…'}
             </button>
           )}
           {phase === 'failed' && (
@@ -269,16 +302,16 @@ export default function OverviewNotice({
                 className="btn primary"
                 onClick={() => void (plan ? start() : openCheck())}
               >
-                重试
+                {isEn ? 'Retry' : '重试'}
               </button>
               <button className="btn" onClick={() => setPhase('idle')}>
-                关闭
+                {isEn ? 'Close' : '关闭'}
               </button>
             </>
           )}
           {phase === 'checking' && (
             <button className="btn" onClick={() => setPhase('idle')}>
-              取消
+              {isEn ? 'Cancel' : '取消'}
             </button>
           )}
         </div>

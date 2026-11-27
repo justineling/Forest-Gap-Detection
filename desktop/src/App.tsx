@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MapCanvas, { type DrawIntent } from './components/MapCanvas'
 import ErrorBoundary from './components/ErrorBoundary'
 import TopToolbar from './components/TopToolbar'
@@ -11,20 +11,22 @@ import BatchBar from './components/BatchBar'
 import ToastBar from './components/ToastBar'
 import NextStepCard from './components/NextStepCard'
 import HelpDialog from './components/HelpDialog'
-import { HEADER_HELP } from './lib/helpContent'
+import { getHelpDoc } from './lib/helpContent'
 import PreflightDialog from './components/PreflightDialog'
 import DerivedDialog from './components/DerivedDialog'
 import ExportDialog from './components/ExportDialog'
 import { parseKmlOrGeoJsonRoi } from './lib/roiImport'
-import { isPeepKey, shouldIgnorePeepHotkey } from './lib/hotkeys'
+import { useI18n } from './lib/useI18n'
 import { useAppStore } from './store/useAppStore'
+import { usePanelResize } from './hooks/usePanelResize'
+import { useHotkeys } from './hooks/useHotkeys'
+import { useSidecarEvents } from './hooks/useSidecarEvents'
+import { useDraftAutosave } from './hooks/useDraftAutosave'
 import WelcomeWizard from './components/WelcomeWizard'
 import {
   fetchGaps,
   getStatus,
   isTauri,
-  onSidecarEvent,
-  onSidecarLog,
   openPath,
   pickRoiFile,
   preflightDetect,
@@ -43,7 +45,6 @@ import {
   type ActionKind,
   type StepKey,
 } from './lib/workflow'
-import { baselineSwitchAction, persistDraft, removeDraft } from './lib/reviewDraft'
 import { decideGapsLoad, shouldLoadAfterWizard, shouldLoadJobResultOnSwitch } from './lib/gapsLoad'
 import { shouldShowOverviewNotice } from './lib/overview'
 import OverviewNotice from './components/OverviewNotice'
@@ -51,33 +52,15 @@ import ResumeDialog from './components/ResumeDialog'
 import Resizer from './components/Resizer'
 import NoticeBar from './components/NoticeBar'
 import { pickGeneratedAt, shouldAskResume } from './lib/resume'
-import {
-  LEFT_LIMIT,
-  LAYOUT_DEFAULT,
-  RIGHT_LIMIT,
-  STATUS_LIMIT,
-  clampLayoutWidths,
-  clampSize,
-  maxLeftW,
-  maxRightW,
-} from './lib/layout'
 import type {
-  DetectProgress,
   GapCollection,
   GapFeature,
   PlantingGrid,
   PreflightResult,
 } from './types'
 
-/**
- * 三个可拖拽尺寸的形状（左面板宽 / 右面板宽 / 状态栏高）。
- *
- * 单独起一个类型而不是让 `useRef` 从 `LAYOUT_DEFAULT` 推断 ——
- * 后者是 `as const`，推断出来是字面量类型 `288`，之后赋任何别的值都报错。
- */
-type LayoutSize = { leftW: number; rightW: number; statusH: number }
-
 export default function App() {
+  const { locale, stpLabel } = useI18n()
   const [drawIntent, setDrawIntent] = useState<DrawIntent>('none')
   /**
    * 绘制结束的回调。
@@ -235,143 +218,22 @@ export default function App() {
   /** 浏览器模式下 `?help=1` 直接预览帮助弹窗（截图 / 回归用，不进打包逻辑） */
   const [demoHelp, setDemoHelp] = useState(false)
 
-  // —— 布局尺寸（左右面板宽度 / 状态栏高度，可拖拽）——
-  //
-  // ⚠️ **刻意只放 React state，绝不写 localStorage / settings.json**。
-  //    用户明确要求：「这个高度 / width 是不记忆的，每次重新登入都会回到默认配置」。
-  //    下一个人请**不要**"顺手"补上持久化 —— 那会直接违背这条需求。
-  //    （项目里别的偏好确实会持久化：检测参数、导出目录、验证集进度。
-  //      唯独这三项不，因为它们是"这一次想怎么看"，不是"以后都这样"。）
-  const [leftW, setLeftW] = useState<number>(LAYOUT_DEFAULT.leftW)
-  const [rightW, setRightW] = useState<number>(LAYOUT_DEFAULT.rightW)
-  const [statusH, setStatusH] = useState<number>(LAYOUT_DEFAULT.statusH)
-
-  /**
-   * 侧栏折叠（2026-10-25 新增）。
-   *
-   * ## 为什么需要
-   *
-   * 窄窗（900×760，笔记本分屏就是这个尺寸）实测：288 + 300 两个固定侧栏把地图
-   * 挤到 312px，而地图是这个软件唯一的主舞台。用户看到的是一片"加载失败"的黑。
-   *
-   * ## 为什么是「自动 + 可覆盖」而不是纯手动
-   *
-   * 纯手动 → 用户永远不知道自己能折，窄窗下继续忍受一条缝；
-   * 纯自动 → 用户在大屏上折了图例，一改窗口大小就被强行展开，很烦。
-   * 所以：断点决定**默认值**，用户点过的选择作为 override 保留；
-   * 只有当断点本身变化时才清掉 override（那时"默认值"已经换了前提）。
-   */
-  const [viewportW, setViewportW] = useState<number>(() =>
-    typeof window === 'undefined' ? 1440 : window.innerWidth,
-  )
-  const [panelOverride, setPanelOverride] = useState<{ left?: boolean; right?: boolean }>({})
-  /** 左栏（图例/类别）在 1180px 以下默认收起：它不是决策数据，复核清单才是 */
-  const autoLeftOpen = viewportW >= 1180
-  /** 右栏（复核/属性）在 980px 以下默认收起：再窄就只能二选一看地图 */
-  const autoRightOpen = viewportW >= 980
-  useEffect(() => {
-    // 断点跨过 → 前提变了，把用户的手动选择作废，回到"这个宽度下的合理默认"
-    setPanelOverride({})
-  }, [autoLeftOpen, autoRightOpen])
-  const leftOpen = panelOverride.left ?? autoLeftOpen
-  const rightOpen = panelOverride.right ?? autoRightOpen
-  const toggleLeft = useCallback(() => setPanelOverride((o) => ({ ...o, left: !leftOpen })), [leftOpen])
-  const toggleRight = useCallback(
-    () => setPanelOverride((o) => ({ ...o, right: !rightOpen })),
-    [rightOpen],
-  )
-
-  /**
-   * 状态栏日志是否展开（2026-10-25）。
-   *
-   * 默认只留 1 行"最近一条"：日志是**排查工具**，不是常驻内容 ——
-   * 默认 120px 高度里有 4~5 行 10px 灰字常年在动，把"影像已就绪 / ROI / 分辨率"
-   * 这些真正的状态挤到左边一窄条。需要时展开，高度仍由拖拽手柄控制。
-   */
-  const [logOpen, setLogOpen] = useState(false)
-  /**
-   * 拖拽起点对应的"已提交尺寸"。
-   *
-   * `Resizer.onDrag` 给的是**相对按下时的位移**（不是增量），所以每次 move 都要
-   * 用"按下那一刻的尺寸 + 位移"重算 —— 用当前尺寸累加会随鼠标抖动漂移。
-   * 松手（或窗口缩放被重新钳制）时把当前尺寸记进来，作为下一次拖拽的基准。
-   */
-  const sizeBase = useRef<LayoutSize>({
-    leftW: LAYOUT_DEFAULT.leftW,
-    rightW: LAYOUT_DEFAULT.rightW,
-    statusH: LAYOUT_DEFAULT.statusH,
-  })
-  /** 当前尺寸的即时镜像（拖拽回调里要读"另一个面板现在多宽"，不能靠闭包快照） */
-  const sizeNow = useRef<LayoutSize>({
-    leftW: LAYOUT_DEFAULT.leftW,
-    rightW: LAYOUT_DEFAULT.rightW,
-    statusH: LAYOUT_DEFAULT.statusH,
-  })
-  useEffect(() => {
-    sizeNow.current = { leftW, rightW, statusH }
-  })
-
-  /** 拖动左面板右边框：向右拖 = 左面板变宽 */
-  const onDragLeft = useCallback((delta: number) => {
-    const limit = maxLeftW(sizeNow.current.rightW, window.innerWidth)
-    setLeftW(clampSize(sizeBase.current.leftW + delta, LEFT_LIMIT.min, limit))
-  }, [])
-  /** 拖动右面板左边框：向左拖（delta 为负）= 右面板变宽 */
-  const onDragRight = useCallback((delta: number) => {
-    const limit = maxRightW(sizeNow.current.leftW, window.innerWidth)
-    setRightW(clampSize(sizeBase.current.rightW - delta, RIGHT_LIMIT.min, limit))
-  }, [])
-  /** 拖动状态栏上边框：向上拖（delta 为负）= 状态栏变高 */
-  const onDragStatus = useCallback((delta: number) => {
-    // 手动拖高 = 明确表示"我要看日志"，顺手把日志区展开 ——
-    // 否则拖出一大片空白（日志被压在 1 行里），用户会以为拖拽坏了。
-    setLogOpen(true)
-    setStatusH(clampSize(sizeBase.current.statusH - delta, STATUS_LIMIT.min, STATUS_LIMIT.max))
-  }, [])
-
-  const onEndLeft = useCallback(() => {
-    sizeBase.current.leftW = sizeNow.current.leftW
-  }, [])
-  const onEndRight = useCallback(() => {
-    sizeBase.current.rightW = sizeNow.current.rightW
-  }, [])
-  const onEndStatus = useCallback(() => {
-    sizeBase.current.statusH = sizeNow.current.statusH
-  }, [])
-
-  /**
-   * 窗口变窄时把左右面板一起收回来。
-   *
-   * 拖拽时每次只钳制被拖的那一个（另一个不动），所以"两块加起来超过窗口"
-   * 只可能由改窗口大小引起 —— 不处理的话地图会被挤成一条竖缝，
-   * 用户会以为"地图加载失败了"。
-   */
-  useEffect(() => {
-    const onResize = (): void => {
-      setViewportW(window.innerWidth)
-      const r = clampLayoutWidths(sizeNow.current.leftW, sizeNow.current.rightW, window.innerWidth)
-      setLeftW(r.left)
-      setRightW(r.right)
-      // 基准同步：否则下一次拖拽会从"被收之前"的尺寸开始，一按就跳
-      sizeBase.current.leftW = r.left
-      sizeBase.current.rightW = r.right
-    }
-    window.addEventListener('resize', onResize)
-    onResize()
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  /**
-   * 三个尺寸以 CSS 变量的形式挂在根节点上（`--left-w` / `--right-w` / `--status-h`），
-   * 由 styles.css 的 `.body` / `.statusbar` 消费 —— 这样拖拽只改一个 style，
-   * 不用给每个面板单独传宽度 prop。
-   */
-  const layoutVars: CSSProperties &
-    Record<'--left-w' | '--right-w' | '--status-h', string> = {
-    '--left-w': `${leftW}px`,
-    '--right-w': `${rightW}px`,
-    '--status-h': `${statusH}px`,
-  }
+  // —— 布局尺寸、响应折叠与拖拽手柄（已拆至 hooks/usePanelResize.ts）——
+  const {
+    leftOpen,
+    rightOpen,
+    toggleLeft,
+    toggleRight,
+    logOpen,
+    setLogOpen,
+    onDragLeft,
+    onDragRight,
+    onDragStatus,
+    onEndLeft,
+    onEndRight,
+    onEndStatus,
+    layoutVars,
+  } = usePanelResize()
 
   const setBackend = useAppStore((s) => s.setBackend)
   const setGaps = useAppStore((s) => s.setGaps)
@@ -987,79 +849,9 @@ export default function App() {
     [absorbStatus, probeAndLoad, pushLog, pushNotice, setGaps, setRoi],
   )
 
-  // 检测事件：Tauri 宿主里 sidecar 的 NDJSON 事件流 → 进度条 / 日志 / 自动重载结果
-  // ⚠️ 浏览器模式（Headless Chrome）下 onSidecarEvent 直接返回空订阅，
-  //    不会碰 Tauri API —— 否则会抛错并卸载整棵 React 树（白屏）。
-  useEffect(() => {
-    let alive = true
-    let unEvent: (() => void) | undefined
-    let unLog: (() => void) | undefined
-
-    void onSidecarEvent((ev) => {
-      const t = String(ev.event ?? '')
-      if (t === 'started') {
-        detectBegin()
-      } else if (t === 'progress') {
-        detectProgress(ev as DetectProgress)
-        const m = String(ev.message ?? '')
-        if (m) pushLog(m)
-      } else if (t === 'result') {
-        const summary = (ev.summary ?? {}) as Record<string, unknown>
-        const n = Number(summary.total_gap_count ?? 0)
-        const area = Number(
-          summary.plantable_area_definite_sqm ?? summary.plantable_area_sqm ?? 0,
-        )
-        const el = Number(ev.elapsed_s ?? 0)
-        const fmt = (v: number) => v.toLocaleString()
-        detectFinish({
-          ok: true,
-          elapsedS: el,
-          gaps: n,
-          areaSqm: area,
-          message:
-            `${fmt(n)} 块空地 · ${fmt(Math.round(area))} m² · 用时 ` +
-            `${Math.floor(el / 60)} 分 ${Math.round(el % 60)} 秒 · 结果已载入`,
-        })
-        markWorkflow({ detected: true })
-        pushLog('检测完成，正在重新载入结果（合并人工编辑）…')
-        void loadGaps({ rerun: true })
-      } else if (t === 'error') {
-        const code = String(ev.code ?? '-')
-        const msg = String(ev.message ?? '')
-        detectFinish({
-          ok: false,
-          elapsedS: 0,
-          gaps: 0,
-          areaSqm: 0,
-          message: `[${code}] ${msg}`,
-        })
-        pushLog(`检测失败 [${code}] ${msg}`)
-      } else if (t === 'warn') {
-        // ⚠️ 以前**没有处理 warn** —— W1001（未知字段）/ W1004（CHM 缺失）
-        //    这些"会算偏但不会报错"的告警全部被丢掉，用户完全看不到。
-        pushLog(`⚠️ [${String(ev.code ?? '-')}] ${String(ev.message ?? '')}`)
-      } else if (t === 'log') {
-        const m = String(ev.message ?? '')
-        if (m) pushLog(m)
-      } else if (t === 'raw') {
-        pushLog(`[sidecar] ${String(ev.line ?? '')}`)
-      }
-    }).then((u) => {
-      if (alive) unEvent = u
-      else u()
-    })
-
-    void onSidecarLog((line) => pushLog(`[py] ${line}`)).then((u) => {
-      if (alive) unLog = u
-      else u()
-    })
-
-    return () => {
-      alive = false
-      unEvent?.()
-      unLog?.()
-    }
-  }, [loadGaps, pushLog, detectBegin, detectProgress, detectFinish, markWorkflow])
+  // 检测事件流订阅（已拆至 hooks/useSidecarEvents.ts）
+  const onReloadRerun = useCallback(() => loadGaps({ rerun: true }), [loadGaps])
+  useSidecarEvents(onReloadRerun)
 
   /**
    * 拼检测参数。
@@ -1202,78 +994,8 @@ export default function App() {
     openSettings('detect')
   }, [starting, detect.running, openSettings])
 
-  // 全局快捷键：Ctrl+Z 撤销 / Ctrl+Y(或 Ctrl+Shift+Z) 重做 / Delete 删除选中 / Esc 退出 / 按住 H 看底图（U1）
-  //
-  // ⚠️ 必须先判断焦点是否在输入控件里 —— 否则用户在搜索框里按 Ctrl+Z
-  //    会撤销多边形（数据没了），而输入框里的文字还留着，非常困惑。
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isPeepKey(e.key)) {
-        if (
-          shouldIgnorePeepHotkey({
-            target: e.target as HTMLElement | null,
-            hasDialog: !!document.querySelector('[role="dialog"]'),
-            hasModifier: e.ctrlKey || e.metaKey || e.altKey,
-          })
-        ) {
-          return
-        }
-        e.preventDefault()
-        useAppStore.getState().setPeepBase(true)
-        return
-      }
-
-      const el = e.target as HTMLElement | null
-      const typing =
-        !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)
-      const mod = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
-      const st = useAppStore.getState()
-
-      if (mod && k === 'z' && !e.shiftKey) {
-        if (typing) return
-        e.preventDefault()
-        st.undo()
-        return
-      }
-      if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) {
-        if (typing) return
-        e.preventDefault()
-        st.redo()
-        return
-      }
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (typing) return
-        if (st.selectedIds.length === 0) return
-        e.preventDefault()
-        st.batchDeleteGaps(st.selectedIds)
-        return
-      }
-      if (e.key === 'Escape') {
-        setDrawIntent('none')
-        st.clearSelection()
-      }
-    }
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (isPeepKey(e.key)) {
-        useAppStore.getState().setPeepBase(false)
-      }
-    }
-
-    const onBlur = () => {
-      useAppStore.getState().setPeepBase(false)
-    }
-
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
-    }
-  }, [])
+  // 全局快捷键（已拆至 hooks/useHotkeys.ts）
+  useHotkeys(onDrawDone)
 
   /**
    * 导入 KML / GeoJSON 作为 Target Block。
@@ -1318,13 +1040,16 @@ export default function App() {
         detected: wfFlags.detected,
         reviewed: wfFlags.reviewed,
         exported: wfFlags.exported,
-        exportStale: exportStaleReason({
-          exportSnap,
-          editRev,
-          clearanceM,
-          minPlantAreaSqm,
-          targetDensity: detectParams.targetDensity,
-        }),
+        exportStale: exportStaleReason(
+          {
+            exportSnap,
+            editRev,
+            clearanceM,
+            minPlantAreaSqm,
+            targetDensity: detectParams.targetDensity,
+          },
+          locale,
+        ),
         manualAdded,
         manualDeleted,
         manualEdited,
@@ -1340,60 +1065,15 @@ export default function App() {
       clearanceM,
       minPlantAreaSqm,
       detectParams.targetDensity,
+      locale,
       manualAdded,
       manualDeleted,
       manualEdited,
     ],
   )
 
-  /**
-   * 复核草稿自动保存（2026-11-03，缺陷台账 P1-10）。
-   *
-   * 结果一变就（防抖 800 ms）把"相对基线的差异"写进 localStorage；
-   * 下次载入**同一份**结果时 `setGaps` 会自动贴回来（见 `lib/reviewDraft.ts`）。
-   *
-   * · 订阅 store 而不是放 effect 依赖：拖顶点时 gaps 一秒变几十次，effect 会每帧重挂；
-   * · `pagehide` 时立刻落盘：防抖窗口里关窗，最后那一下修改也不能丢；
-   * · 写失败（配额满）只提示一次 —— 每次改动都刷一条警告等于没提示。
-   */
-  useEffect(() => {
-    let timer: number | null = null
-    let warned = false
-    const flush = (src = useAppStore.getState()): void => {
-      timer = null
-      if (persistDraft(src) === 'failed' && !warned) {
-        warned = true
-        useAppStore
-          .getState()
-          .pushLog('⚠️ 复核修改没能自动保存（本地存储已满或不可用）—— 关掉软件前请先导出一次')
-      }
-    }
-    const unsub = useAppStore.subscribe((s, prev) => {
-      if (s.gaps === prev.gaps && s.baseSig === prev.baseSig) return
-      if (timer !== null) window.clearTimeout(timer)
-      timer = null
-      // 基线换了：旧基线的草稿是"按旧基线立刻落盘"还是"删掉"，规则见 baselineSwitchAction
-      // （撤销跨过重跑合并 → 删，否则下次启动会恢复用户亲手撤销的状态；其余 → 立刻落盘，
-      //  等 800 ms 再读 getState() 就只剩新基线了）
-      const act = baselineSwitchAction(s, prev)
-      if (act === 'remove-prev') removeDraft(prev.baseSig)
-      else if (act === 'flush-prev') flush(prev)
-      timer = window.setTimeout(() => flush(), 800)
-    })
-    const onHide = (): void => {
-      if (timer === null) return
-      window.clearTimeout(timer)
-      flush()
-    }
-    window.addEventListener('pagehide', onHide)
-    window.addEventListener('beforeunload', onHide)
-    return () => {
-      unsub()
-      onHide()
-      window.removeEventListener('pagehide', onHide)
-      window.removeEventListener('beforeunload', onHide)
-    }
-  }, [])
+  // 复核草稿自动保存（已拆至 hooks/useDraftAutosave.ts）
+  useDraftAutosave()
   /** 当前步（给顶部索引条用；StepRail 内部自己也算一次，纯函数，各算各的最省心） */
   const steps = useMemo(() => computeSteps(workflowInput), [workflowInput])
   const curStep = steps.find((st) => st.status === 'active') ?? steps[steps.length - 1]
@@ -1571,7 +1251,7 @@ export default function App() {
         <span className="k-sep" />
         <span>
           STEP <b className="k-signal">{String(curStep.no).padStart(2, '0')}</b>
-          <b className="k-val">/05</b> <b className="k-val">{curStep.label}</b>
+          <b className="k-val">/05</b> <b className="k-val">{stpLabel(curStep.key)}</b>
         </span>
         <span className="k-sep" />
         <span>
@@ -1693,7 +1373,9 @@ export default function App() {
         </ErrorBoundary>
       </div>
 
-      {demoHelp && <HelpDialog doc={HEADER_HELP} onClose={() => setDemoHelp(false)} />}
+      {demoHelp && (
+        <HelpDialog doc={getHelpDoc('header', locale)} onClose={() => setDemoHelp(false)} />
+      )}
 
       {/* 首次使用引导：盖在最上层，选好影像后自动消失 */}
       {wizard && (

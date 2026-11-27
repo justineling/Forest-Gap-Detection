@@ -72,11 +72,15 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   )
   const plantableAreaSqm = plantableActive.reduce((acc, f) => acc + (f.properties.area_sqm ?? 0), 0)
 
-  const plan = describeExportPlan({
-    gapCount: gaps.length,
-    classCount: countClasses(gaps),
-    hasGrid: !!plantingGrid?.plant_pitch_m,
-  })
+  const isEn = locale === 'en'
+  const plan = describeExportPlan(
+    {
+      gapCount: gaps.length,
+      classCount: countClasses(gaps),
+      hasGrid: !!plantingGrid?.plant_pitch_m,
+    },
+    locale,
+  )
 
   const chooseDir = async () => {
     try {
@@ -156,8 +160,9 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         <div className="wizard-head">
           <h1>{t('exp.title')}</h1>
           <p className="dim">
-            按中文易懂名称生成文件用途说明、一页汇总报告、仅可补种区（兼容 ArcGIS Pro 与 ArcMap
-            10.x）、放样点位，以及全部地物存档与按类别分包。
+            {isEn
+              ? 'Generates a README guide, one-page HTML report, planting-area-only GIS layers (ArcGIS Pro & ArcMap 10.x), GPS planting points, and full per-class archives.'
+              : '按中文易懂名称生成文件用途说明、一页汇总报告、仅可补种区（兼容 ArcGIS Pro 与 ArcMap 10.x）、放样点位，以及全部地物存档与按类别分包。'}
           </p>
         </div>
 
@@ -167,7 +172,15 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <input
               className="mono"
               value={dir}
-              placeholder={isTauri() ? '点「选择」挑一个文件夹' : '留空 = 后端默认 output/desktop-export'}
+              placeholder={
+                isTauri()
+                  ? isEn
+                    ? 'Click "Choose" to pick a folder'
+                    : '点「选择」挑一个文件夹'
+                  : isEn
+                    ? 'Leave blank = default output/desktop-export'
+                    : '留空 = 后端默认 output/desktop-export'
+              }
               onChange={(e) => setDir(e.target.value)}
               spellCheck={false}
             />
@@ -176,49 +189,69 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <div className="exp-hint dim">
-            记住上次选择。留空则写到项目 <span className="mono">output/desktop-export/</span>。
+            {isEn ? (
+              <>
+                Remembers last choice. Blank writes to <span className="mono">output/desktop-export/</span>.
+              </>
+            ) : (
+              <>
+                记住上次选择。留空则写到项目 <span className="mono">output/desktop-export/</span>。
+              </>
+            )}
           </div>
         </div>
 
         <div className="exp-summary">
           <div>
-            <span className="k">可补种</span>
+            <span className="k">{isEn ? 'Plantable' : '可补种'}</span>
             <b>
-              {plantableActive.length.toLocaleString()} 块 · {formatHa(plantableAreaSqm)}
+              {plantableActive.length.toLocaleString()} {isEn ? 'gaps' : '块'} · {formatHa(plantableAreaSqm)}
             </b>
           </div>
           <div>
-            <span className="k">密度 / 退让</span>
+            <span className="k">{isEn ? 'Density / Clearance' : '密度 / 退让'}</span>
             <b>
-              {targetDensity} 株/ha · {clearanceM.toFixed(1)} m
+              {targetDensity} {isEn ? 'trees/ha' : '株/ha'} · {clearanceM.toFixed(1)} m
             </b>
           </div>
           <div>
-            <span className="k">起种门槛</span>
+            <span className="k">{isEn ? 'Min. Threshold' : '起种门槛'}</span>
             <b>
               {minPlantAreaSqm > 0
-                ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})`
-                : '不限(含单株)'}
+                ? `≥${minPlantTrees} ${isEn ? 'trees' : '株'} (${formatHa(minPlantAreaSqm)})`
+                : isEn
+                  ? 'No minimum'
+                  : '不限(含单株)'}
             </b>
           </div>
           <div>
-            <span className="k">范围 / 留痕</span>
+            <span className="k">{isEn ? 'Scope / Audit' : '范围 / 留痕'}</span>
             <b>
-              {roi ? `圈选 ${formatHa(polygonAreaM2(roi))}` : '整幅'} · +{manualAdded}/✎
-              {manualEdited}/−{manualDeleted}
+              {roi
+                ? `${isEn ? 'ROI' : '圈选'} ${formatHa(polygonAreaM2(roi))}`
+                : isEn
+                  ? 'Full'
+                  : '整幅'}{' '}
+              · +{manualAdded}/✎{manualEdited}/−{manualDeleted}
             </b>
           </div>
         </div>
 
-        {/* 「这次会生成什么」——必须在点导出**之前**就能看到。
-            以前只有导出完成之后才列文件名，用户不知道会得到几个、放在哪，
-            于是反复点了又点，每次都要等几十秒。 */}
         <div className="exp-plan">
           <div className="exp-plan-head">
-            <b>这次会生成什么</b>
+            <b>{isEn ? 'Files to be generated' : '这次会生成什么'}</b>
             <span className="dim">
-              共 <b className="exp-plan-total">{plan.totalFiles}</b> 个文件
-              {gaps.length > 0 ? ` · 基于当前 ${gaps.length.toLocaleString()} 块结果` : ''}
+              {isEn ? (
+                <>
+                  Total <b className="exp-plan-total">{plan.totalFiles}</b> files
+                  {gaps.length > 0 ? ` · from ${gaps.length.toLocaleString()} gaps` : ''}
+                </>
+              ) : (
+                <>
+                  共 <b className="exp-plan-total">{plan.totalFiles}</b> 个文件
+                  {gaps.length > 0 ? ` · 基于当前 ${gaps.length.toLocaleString()} 块结果` : ''}
+                </>
+              )}
             </span>
           </div>
           <ul className="exp-plan-list">
@@ -228,9 +261,9 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
                 <span className="exp-plan-body">
                   <span className="exp-plan-label">
                     {g.label}
-                    {/* 「随数据变化」这个标记很重要：不标的话用户会以为
-                        "按类别分包 5 个"是写死的，下次换张影像又变成 3 个就要来问。 */}
-                    {g.variable && <span className="exp-plan-var">随数据变化</span>}
+                    {g.variable && (
+                      <span className="exp-plan-var">{isEn ? 'varies by data' : '随数据变化'}</span>
+                    )}
                   </span>
                   <span className="exp-plan-detail dim">{g.detail}</span>
                 </span>
@@ -238,11 +271,23 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
           {plan.skipped.length > 0 && (
-            <div className="exp-plan-skip">⚠️ 会跳过：{plan.skipped.join('；')}</div>
+            <div className="exp-plan-skip">
+              ⚠️ {isEn ? 'Skipped: ' : '会跳过：'}
+              {plan.skipped.join(isEn ? '; ' : '；')}
+            </div>
           )}
           <div className="exp-plan-where dim">
-            全部写进：<span className="mono">{dir || 'output/desktop-export'}</span>
-            （按类别分包的在 <span className="mono">按类别分包</span> 子文件夹里）
+            {isEn ? (
+              <>
+                Output folder: <span className="mono">{dir || 'output/desktop-export'}</span> (per-class zips in{' '}
+                <span className="mono">by-class/</span>)
+              </>
+            ) : (
+              <>
+                全部写进：<span className="mono">{dir || 'output/desktop-export'}</span>（按类别分包的在{' '}
+                <span className="mono">按类别分包</span> 子文件夹里）
+              </>
+            )}
           </div>
         </div>
 

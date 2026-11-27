@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import HelpDialog from './HelpDialog'
-import { LEFT_HELP } from '../lib/helpContent'
+import { getHelpDoc } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_KEY_ORDER, CLASS_STYLES, GROUP_ORDER } from '../lib/classes'
 import { useI18n } from '../lib/useI18n'
 import {
@@ -35,7 +35,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
-  const { t, clsLabel, grpLabel, grpHint } = useI18n()
+  const { locale, t, clsLabel, grpLabel, grpHint } = useI18n()
 
   const stats = new Map<GapClass, { n: number; area: number }>()
   for (const c of ALL_CLASSES) stats.set(c, { n: 0, area: 0 })
@@ -355,7 +355,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         </button>
       </div>
 
-      {help && <HelpDialog doc={LEFT_HELP} onClose={() => setHelp(false)} />}
+      {help && <HelpDialog doc={getHelpDoc('left', locale)} onClose={() => setHelp(false)} />}
     </aside>
   )
 }

@@ -10,7 +10,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    // maplibre-gl 单包就 ~800 KB，属预期，别让警告淹没真正的体积问题
-    chunkSizeWarningLimit: 1500,
+    // maplibre-gl 单包约 800 KB，拆为独立缓存分包后主入口包保持轻量
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('maplibre-gl')) return 'vendor-maplibre'
+          if (id.includes('terra-draw')) return 'vendor-draw'
+          if (id.includes('react') || id.includes('scheduler') || id.includes('zustand')) {
+            return 'vendor-react'
+          }
+        },
+      },
+    },
   },
 })

@@ -64,8 +64,9 @@ export default function NextStepCard({
    * 参数窗强制折叠不该覆盖用户的手动选择 —— 关掉参数窗后要回到他的选择。
    */
   const [userCollapsed, setUserCollapsed] = useState(false)
-  const { t, stpLabel } = useI18n()
-  const action = nextAction(input, outputDir)
+  const { locale, t, stpLabel } = useI18n()
+  const isEn = locale === 'en'
+  const action = nextAction(input, outputDir, locale)
 
   // 「结果文件没找到」是**数据链路**异常，不是"这一步没做"。
   const abnormal = !!loadError
@@ -94,41 +95,36 @@ export default function NextStepCard({
   //    这里**不要再套一层"没找到…（$loadError）"** —— 会变成
   //    "没找到检测结果文件（未找到检测结果文件（已查找：…））"。
   const body = abnormal
-    ? `${loadError}。检测本身可能已经跑完了，只是结果写在了别的目录 —— ` +
-      '点右上角「⋯ 更多 → 更换影像或结果文件」指一下，或直接重新检测。' +
-      (input.gapCount > 0
-        ? `（界面上的 ${input.gapCount.toLocaleString()} 块是上一次的结果，已保留）`
-        : '')
+    ? isEn
+      ? `${loadError}. Detection may have succeeded in another folder — use "More → Switch Imagery / Results" or re-run detection.` +
+        (input.gapCount > 0 ? ` (${input.gapCount.toLocaleString()} previous gaps kept on screen)` : '')
+      : `${loadError}。检测本身可能已经跑完了，只是结果写在了别的目录 —— ` +
+        '点右上角「⋯ 更多 → 更换影像或结果文件」指一下，或直接重新检测。' +
+        (input.gapCount > 0
+          ? `（界面上的 ${input.gapCount.toLocaleString()} 块是上一次的结果，已保留）`
+          : '')
     : action.body
 
-  /**
-   * 最终是否折叠：**参数窗优先**（打开就一定折叠），否则看用户自己的选择。
-   *
-   * 用派生值而不是 `useEffect(() => setCollapsed(...))` 去同步：
-   * 上面那个"换步骤就展开"的 effect 与"参数窗一开就折叠"的 effect 会互相覆盖 ——
-   * 谁后跑谁生效，取决于 React 的调度顺序，这种"看起来能工作"的写法迟早出错。
-   */
   const collapsed = settingsOpen || userCollapsed
   const cls = `${action.finished ? ' done' : ''}${abnormal ? ' warn' : ''}`
-  /** 命令条左侧的大编号：完成态用 ✓，异常用 !，其余是步号 */
   const indexText = abnormal ? '!' : action.finished ? '✓' : String(step?.no ?? 0).padStart(2, '0')
 
   if (collapsed) {
-    // ⚠️ 折叠时**不能丢 pill 文案**：用户仍然要知道"现在停在第几步"，
-    //    否则折叠就成了"信息全没了"，比不折叠更糟。
-    const pillText = abnormal ? '结果文件未找到' : action.pill
+    const pillText = abnormal ? (isEn ? 'Results Not Found' : '结果文件未找到') : action.pill
     if (settingsOpen) {
-      // 参数窗打开时不能再提供「展开」—— 点了也展不开（那是个死按钮），
-      // 所以渲染成不可点的胶囊，并把尾部文案换成当前的实际状态。
       return (
         <div
           className={`next-pill np-locked${cls}`}
-          title="检测参数窗已打开 —— 关掉它就会展开「下一步」提示"
+          title={
+            isEn
+              ? 'Detection settings dialog is open — close it to expand next step'
+              : '检测参数窗已打开 —— 关掉它就会展开「下一步」提示'
+          }
         >
           <span className="np-dot" />
           <b className="np-no">{indexText}</b>
           {pillText}
-          <span className="np-more">参数窗已打开</span>
+          <span className="np-more">{isEn ? 'Settings open' : '参数窗已打开'}</span>
         </div>
       )
     }
@@ -137,7 +133,7 @@ export default function NextStepCard({
         type="button"
         className={`next-pill${cls}`}
         onClick={() => setUserCollapsed(false)}
-        title="展开「下一步」提示"
+        title={isEn ? 'Expand next step' : '展开「下一步」提示'}
       >
         <span className="np-dot" />
         <b className="np-no">{indexText}</b>

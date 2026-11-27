@@ -1,4 +1,5 @@
 import { useEscapeClose } from '../lib/dialogKeys'
+import { useI18n } from '../lib/useI18n'
 import type { PreflightResult } from '../types'
 
 interface Props {
@@ -36,6 +37,8 @@ export default function PreflightDialog({
   onOpenData,
   onBuildDerived,
 }: Props) {
+  const { locale } = useI18n()
+  const isEn = locale === 'en'
   // Esc = 取消（不开始检测）。检查中（busy）不响应，避免在启动瞬间关窗留下半启动状态。
   useEscapeClose(onCancel, !busy)
 
@@ -54,11 +57,23 @@ export default function PreflightDialog({
     <div className="wizard-mask">
       <div className="wizard preflight" role="dialog" aria-modal="true">
         <div className="wizard-head">
-          <h1>{blocked ? '还差一点，检测没法开始' : '这几项会让结果不准，确认一下'}</h1>
+          <h1>
+            {blocked
+              ? isEn
+                ? 'Cannot start detection yet'
+                : '还差一点，检测没法开始'
+              : isEn
+                ? 'Review these items before starting'
+                : '这几项会让结果不准，确认一下'}
+          </h1>
           <p className="dim">
             {blocked
-              ? '下面标红的必须先解决。其余项目是检测要用的辅助文件。'
-              : '不解决也能跑，但结果会偏 —— 建议先看一眼。'}
+              ? isEn
+                ? 'Resolve the red items below first. Other items are auxiliary inputs.'
+                : '下面标红的必须先解决。其余项目是检测要用的辅助文件。'
+              : isEn
+                ? 'Detection can still run, but accuracy may degrade — review before continuing.'
+                : '不解决也能跑，但结果会偏 —— 建议先看一眼。'}
           </p>
         </div>
 
@@ -80,27 +95,33 @@ export default function PreflightDialog({
         <div className="wizard-foot">
           <div className="wizard-hint dim">
             {blocked
-              ? `${errors.length} 项必须解决`
+              ? isEn
+                ? `${errors.length} blocking issue(s)`
+                : `${errors.length} 项必须解决`
               : warns.length > 0
-                ? `${warns.length} 项会影响结果（不会报错，只会算偏）`
-                : '全部就绪'}
+                ? isEn
+                  ? `${warns.length} warning(s) may affect accuracy`
+                  : `${warns.length} 项会影响结果（不会报错，只会算偏）`
+                : isEn
+                  ? 'All ready'
+                  : '全部就绪'}
           </div>
           <div className="wizard-actions">
             <button className="btn" onClick={onCancel} disabled={busy}>
-              取消
+              {isEn ? 'Cancel' : '取消'}
             </button>
             {canDerive && (
               <button className="btn" onClick={onBuildDerived} disabled={busy}>
-                去生成高度图 / 林地边界
+                {isEn ? 'Build CHM / Forest Mask' : '去生成高度图 / 林地边界'}
               </button>
             )}
             {blocked ? (
               <button className="btn primary big" onClick={onOpenData} disabled={busy}>
-                去选择数据
+                {isEn ? 'Select Data' : '去选择数据'}
               </button>
             ) : (
               <button className="btn primary big" onClick={onProceed} disabled={busy}>
-                {busy ? '启动中…' : '仍然开始'}
+                {busy ? (isEn ? 'Starting…' : '启动中…') : isEn ? 'Start Anyway' : '仍然开始'}
               </button>
             )}
           </div>

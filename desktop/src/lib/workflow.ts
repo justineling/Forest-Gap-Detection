@@ -81,26 +81,38 @@ export interface WorkflowInput {
  * 排坑退让变了（放样点位与株数随之变），目标密度或最小起种门槛变了（U5）。
  * 撤销或改回导出时的值 → 不算过期。
  */
-export function exportStaleReason(p: {
-  exportSnap: {
-    rev: number
-    clearance: number
+export function exportStaleReason(
+  p: {
+    exportSnap: {
+      rev: number
+      clearance: number
+      minPlantAreaSqm?: number
+      targetDensity?: number
+    } | null
+    editRev: number
+    clearanceM: number
     minPlantAreaSqm?: number
     targetDensity?: number
-  } | null
-  editRev: number
-  clearanceM: number
-  minPlantAreaSqm?: number
-  targetDensity?: number
-}): string | null {
+  },
+  locale: 'zh' | 'en' = 'zh',
+): string | null {
   const snap = p.exportSnap
   if (!snap) return null
+  const isEn = locale === 'en'
   const reasons: string[] = []
   if (snap.rev !== p.editRev) {
-    reasons.push('结果又改过（删除 / 改判 / 改边界 / 补画）')
+    reasons.push(
+      isEn
+        ? 'features were modified (deleted / reclassified / reshaped / added)'
+        : '结果又改过（删除 / 改判 / 改边界 / 补画）',
+    )
   }
   if (Math.abs(snap.clearance - p.clearanceM) > 1e-9) {
-    reasons.push(`排坑退让从 ${snap.clearance} m 改成了 ${p.clearanceM} m`)
+    reasons.push(
+      isEn
+        ? `edge clearance changed from ${snap.clearance} m to ${p.clearanceM} m`
+        : `排坑退让从 ${snap.clearance} m 改成了 ${p.clearanceM} m`,
+    )
   }
   if (
     snap.minPlantAreaSqm !== undefined &&
@@ -109,20 +121,30 @@ export function exportStaleReason(p: {
   ) {
     const oldHa = (snap.minPlantAreaSqm / 10000).toFixed(3)
     const newHa = (p.minPlantAreaSqm / 10000).toFixed(3)
-    reasons.push(`最小起种门槛从 ${oldHa} ha 改成了 ${newHa} ha`)
+    reasons.push(
+      isEn
+        ? `min. planting threshold changed from ${oldHa} ha to ${newHa} ha`
+        : `最小起种门槛从 ${oldHa} ha 改成了 ${newHa} ha`,
+    )
   }
   if (
     snap.targetDensity !== undefined &&
     p.targetDensity !== undefined &&
     Math.abs(snap.targetDensity - p.targetDensity) > 0.05
   ) {
-    reasons.push(`目标密度从 ${snap.targetDensity} 改成了 ${p.targetDensity} 株/ha`)
+    reasons.push(
+      isEn
+        ? `target density changed from ${snap.targetDensity} to ${p.targetDensity} trees/ha`
+        : `目标密度从 ${snap.targetDensity} 改成了 ${p.targetDensity} 株/ha`,
+    )
   }
   if (reasons.length === 0) return null
   if (reasons.length === 1 && snap.rev === p.editRev && Math.abs(snap.clearance - p.clearanceM) > 1e-9) {
-    return `${reasons[0]}，放样点位和株数都会变`
+    return isEn
+      ? `${reasons[0]}, which updates stakeout points and tree counts`
+      : `${reasons[0]}，放样点位和株数都会变`
   }
-  return reasons.join('，且')
+  return reasons.join(isEn ? '; and ' : '，且')
 }
 
 export interface Step {
@@ -298,15 +320,22 @@ export interface NextAction {
  * 文案原则：**说人话，不说术语**。
  * 「CHM 缺失」是给技术看的；用户需要知道的是"少了这个文件，水塘会被当成空地"。
  */
-export function nextAction(s: WorkflowInput, exportedDir?: string | null): NextAction {
+export function nextAction(
+  s: WorkflowInput,
+  exportedDir?: string | null,
+  locale: 'zh' | 'en' = 'zh',
+): NextAction {
+  const isEn = locale === 'en'
   if (!s.hasImage) {
     return {
       step: 'data',
       finished: false,
-      label: '选择正射影像',
+      label: isEn ? 'Select Imagery' : '选择正射影像',
       kind: 'openData',
-      pill: '先选影像',
-      body: '还没有载入影像。选一份航拍正射影像（.tif）就能开始。',
+      pill: isEn ? 'Select Imagery' : '先选影像',
+      body: isEn
+        ? 'No imagery loaded yet. Choose an orthomosaic (.tif) to get started.'
+        : '还没有载入影像。选一份航拍正射影像（.tif）就能开始。',
     }
   }
 
@@ -314,86 +343,70 @@ export function nextAction(s: WorkflowInput, exportedDir?: string | null): NextA
     return {
       step: 'detect',
       finished: false,
-      label: '检测中…',
+      label: isEn ? 'Detecting…' : '检测中…',
       kind: 'detect',
       disabled: true,
-      pill: '检测中',
-      body: '正在分析影像。上面有进度条 —— 全量约 6 分钟，可以先干别的。',
+      pill: isEn ? 'Detecting' : '检测中',
+      body: isEn
+        ? 'Analyzing imagery. Track live progress in the bar above (~6 min for full block).'
+        : '正在分析影像。上面有进度条 —— 全量约 6 分钟，可以先干别的。',
     }
   }
 
-  // ② 确定范围：还没圈选、也还没有结果 —— 卡片停在第 2 步。
-  //
-  // 主按钮 = 「开始检测」（直接跑整幅），圈范围降为**次按钮**。
-  // 为什么不是反过来（2026-10-24 用户反馈「默认高亮圈定范围不符合 UI 体验」）：
-  //   · 圈范围是**可选的加速手段**，不是必经动作 —— 把唯一的实心块给一个"进入绘制模式"
-  //     的动作，等于在暗示"你必须先画一个多边形"，而多数人手里没有现成的区块边界；
-  //   · 「开始检测」才是这一步真正的出口（进入第 3 步），把它做成主按钮，
-  //     卡片才符合"下一步该点什么"的语义。
-  // ⚠️ 但**不能**在主按钮是 detect 的同时再留一个同 kind 的「跳过，跑整幅」——
-  //    两个按钮行为完全一样（都只是打开参数窗），"跳过"没跳过任何东西，
-  //    比不给这个按钮更糟（QA 2026-10-22 穷举 16 组输入抓到的）。
   if (!s.hasRoi && !s.hasResult && !s.detected) {
     return {
       step: 'range',
       finished: false,
-      label: '开始检测',
+      label: isEn ? 'Start Detection' : '开始检测',
       kind: 'detect',
-      pill: '确定范围',
-      body:
-        '直接跑整幅（约 6 分钟）。想快一倍就先圈出这次要检测的区块 —— ' +
-        '只会分析圈内，圈完再点开始检测。',
+      pill: isEn ? 'Set Range' : '确定范围',
+      body: isEn
+        ? 'Run on the full image (~6 min), or draw/import a target block first to run twice as fast.'
+        : '直接跑整幅（约 6 分钟）。想快一倍就先圈出这次要检测的区块 —— 只会分析圈内，圈完再点开始检测。',
       secondaries: [
-        { label: '圈定范围', kind: 'drawRoi' },
-        { label: '导入 KML', kind: 'pickRoi' },
+        { label: isEn ? 'Draw Range' : '圈定范围', kind: 'drawRoi' },
+        { label: isEn ? 'Import KML' : '导入 KML', kind: 'pickRoi' },
       ],
     }
   }
 
   if (!s.hasResult && !s.detected) {
-    // 已经圈过了（否则会落进上面的分支）—— 直接开跑。
-    //
-    // ⚠️ 但必须留一条**反悔**的路（2026-10-24 用户反馈）：
-    //    「我选了固定范围、画了 polygon，然后又反悔了，打算跑整幅，却无法跳回第二步」。
-    //    圈选之后 `isStepDone('range')` 立刻为 true → 卡片进第 3 步 → 上面那个
-    //    「跳过，跑整幅」的入口**消失了**，用户被自己 30 秒前的操作锁死。
-    //    所以这里给一个次按钮「清除圈选，改跑整幅」：它调 `setRoi(null)`，
-    //    `hasRoi` 变 false → 第 2 步重新成为 active（卡片自动跳回第 2 步，
-    //    「圈定范围 / 导入 KML / 跳过，跑整幅」三个入口全部回来）。
-    //
-    //    为什么不在检测前"临时忽略 roi"：那会让界面上的圈选与实际执行的范围不一致 ——
-    //    用户看到框还在，结果却是整幅的，比多点一次糟得多。
     return {
       step: 'detect',
       finished: false,
-      label: '开始检测',
+      label: isEn ? 'Start Detection' : '开始检测',
       kind: 'detect',
-      pill: '开始检测',
-      body: '只分析圈定的范围，会快很多。开始前会自动检查数据是否齐全。',
-      secondaries: [{ label: '清除圈选，改跑整幅', kind: 'clearRoi' }],
+      pill: isEn ? 'Start Detection' : '开始检测',
+      body: isEn
+        ? 'Only the selected ROI will be analyzed (much faster). Inputs are preflight-checked automatically.'
+        : '只分析圈定的范围，会快很多。开始前会自动检查数据是否齐全。',
+      secondaries: [{ label: isEn ? 'Clear ROI & Run Full' : '清除圈选，改跑整幅', kind: 'clearRoi' }],
     }
   }
 
   if (!s.reviewed && !s.edited && !s.exported) {
     if (s.gapCount === 0) {
-      // 全删光了：不能说"共 0 块，快速扫一遍"，那是死路
       return {
         step: 'review',
         finished: false,
-        label: '重新检测',
+        label: isEn ? 'Run Again' : '重新检测',
         kind: 'detect',
-        pill: '结果为空',
-        body: '当前结果里已经没有空地块了。如果是误删，按 Ctrl+Z 可以撤回；也可以重新检测一次。',
+        pill: isEn ? 'No Gaps' : '结果为空',
+        body: isEn
+          ? 'No gap polygons remain. Press Ctrl+Z to undo deletions, or run detection again.'
+          : '当前结果里已经没有空地块了。如果是误删，按 Ctrl+Z 可以撤回；也可以重新检测一次。',
       }
     }
     return {
       step: 'review',
       finished: false,
-      label: '复核完成，去导出',
+      label: isEn ? 'Done Reviewing · Export' : '复核完成，去导出',
       kind: 'goExport',
-      pill: '复核结果',
-      body: `共 ${s.gapCount.toLocaleString()} 块空地。快速扫一遍删掉明显误报 —— 「框选多选」一次能处理一片。不改也可以直接导出。`,
-      secondaries: [{ label: '框选多选', kind: 'boxSelect' }],
+      pill: isEn ? 'Review' : '复核结果',
+      body: isEn
+        ? `${s.gapCount.toLocaleString()} gaps detected. Quickly remove obvious false positives (Box Select edits groups at once), or export directly.`
+        : `共 ${s.gapCount.toLocaleString()} 块空地。快速扫一遍删掉明显误报 —— 「框选多选」一次能处理一片。不改也可以直接导出。`,
+      secondaries: [{ label: isEn ? 'Box Select' : '框选多选', kind: 'boxSelect' }],
     }
   }
 
@@ -401,12 +414,12 @@ export function nextAction(s: WorkflowInput, exportedDir?: string | null): NextA
     return {
       step: 'export',
       finished: false,
-      label: '导出交付包',
+      label: isEn ? 'Export Bundle' : '导出交付包',
       kind: 'export',
-      pill: '导出交付',
-      // ⚠️ 不写死文件数：按类别分包的件数随数据变（10~20 个），写 21 就是在说谎
-      //    （帮助与导出窗早已改掉，这里是漏网的最后一处，2026-11-03）
-      body: '生成 Shapefile / KML / 放样点位 / 一页报告 —— 件数按当前数据定，导出前会在窗里逐项列出。',
+      pill: isEn ? 'Export' : '导出交付',
+      body: isEn
+        ? 'Generates Shapefiles, Esri JSON, GeoJSON, KML, GPS planting points, and a one-page report — exact files listed before export.'
+        : '生成 Shapefile / KML / 放样点位 / 一页报告 —— 件数按当前数据定，导出前会在窗里逐项列出。',
     }
   }
 
@@ -414,22 +427,28 @@ export function nextAction(s: WorkflowInput, exportedDir?: string | null): NextA
     return {
       step: 'export',
       finished: false,
-      label: '重新导出',
+      label: isEn ? 'Re-export' : '重新导出',
       kind: 'export',
-      pill: '需重导',
-      body: `导出之后${s.exportStale} —— 磁盘上那份交付包还是旧的，重新导出一次再拿去用。`,
+      pill: isEn ? 'Re-export' : '需重导',
+      body: isEn
+        ? `Since last export, ${s.exportStale} — the files on disk are outdated. Re-export before delivery.`
+        : `导出之后${s.exportStale} —— 磁盘上那份交付包还是旧的，重新导出一次再拿去用。`,
     }
   }
 
   return {
     step: 'export',
     finished: true,
-    label: '打开输出文件夹',
+    label: isEn ? 'Open Output Folder' : '打开输出文件夹',
     kind: 'openOutput',
-    pill: '已完成',
-    body: exportedDir
-      ? `已导出到 ${exportedDir}。可直接拷走，或点按钮打开文件夹。`
-      : '已导出。可以直接拷走交付包。',
+    pill: isEn ? 'Done' : '已完成',
+    body: isEn
+      ? exportedDir
+        ? `Exported to ${exportedDir}. Ready for delivery or click to open folder.`
+        : 'Exported and ready for delivery.'
+      : exportedDir
+        ? `已导出到 ${exportedDir}。可直接拷走，或点按钮打开文件夹。`
+        : '已导出。可以直接拷走交付包。',
   }
 }
 

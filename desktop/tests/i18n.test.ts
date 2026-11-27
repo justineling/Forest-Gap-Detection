@@ -2,6 +2,8 @@
  * 中英双语（i18n）与用户语言偏好持久化测试。
  */
 import { ALL_CLASSES } from '../src/lib/classes'
+import { describeExportPlan } from '../src/lib/exportPreview'
+import { getHelpDoc } from '../src/lib/helpContent'
 import {
   DEFAULT_LOCALE,
   LOCALE_KEY,
@@ -14,6 +16,7 @@ import {
   stepLabel,
   t,
 } from '../src/lib/i18n'
+import { exportStaleReason, nextAction, toInput } from '../src/lib/workflow'
 import { useAppStore } from '../src/store/useAppStore'
 
 let failures = 0
@@ -82,6 +85,46 @@ console.log('\nB. 用户语言偏好持久化（localStorage + store）')
   )
 
   delete (globalThis as unknown as { localStorage?: unknown }).localStorage
+}
+
+console.log('\nC. 帮助正文、工作流引导与导出预览双语支持')
+{
+  check(
+    getHelpDoc('left', 'en').title.includes('Layers') &&
+      getHelpDoc('right', 'en').title.includes('Review') &&
+      getHelpDoc('header', 'en').title.includes('How to Use'),
+    'helpContent 三份帮助文档支持英文',
+  )
+  const actEn = nextAction(
+    toInput({
+      backendOnline: true,
+      gaps: [{}, {}],
+      roi: null,
+      detectRunning: false,
+      detected: true,
+      reviewed: false,
+      exported: false,
+      manualAdded: 0,
+      manualDeleted: 0,
+      manualEdited: 0,
+    }),
+    null,
+    'en',
+  )
+  check(
+    actEn.label.includes('Export') && actEn.body.includes('gaps detected'),
+    'workflow.nextAction 支持英文引导文案',
+  )
+  const staleEn = exportStaleReason(
+    { exportSnap: { rev: 1, clearance: 0.5 }, editRev: 2, clearanceM: 0.5 },
+    'en',
+  )
+  check(!!staleEn && staleEn.includes('modified'), 'workflow.exportStaleReason 支持英文过期说明')
+  const planEn = describeExportPlan({ gapCount: 10, classCount: 4, hasGrid: true }, 'en')
+  check(
+    planEn.totalFiles === 21 && planEn.groups[0].detail.includes('00-README.md'),
+    'exportPreview.describeExportPlan 支持英文文件说明',
+  )
 }
 
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
