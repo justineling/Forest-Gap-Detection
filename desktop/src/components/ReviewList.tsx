@@ -155,6 +155,19 @@ export default function ReviewList({ mode }: Props) {
   const counts = reviewCounts(reviewPool)
   const list = filterReviewGaps(reviewPool, { kind, minArea, order }, selectedId)
 
+  // U6：正式复核进度统计（已审块数 / 总块数 / 剩余待核公顷数）
+  const reviewProgress = useMemo(() => {
+    const total = reviewPool.length
+    let done = 0
+    let remainArea = 0
+    for (const f of reviewPool) {
+      if (!isUnreviewed(f)) done++
+      else remainArea += f.properties.area_sqm ?? 0
+    }
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0
+    return { total, done, pct, remainArea }
+  }, [reviewPool])
+
   /** 抽检已标注总数（U3） */
   const valLabeledCount = useMemo(() => {
     return Object.values(validation.records).filter((r) => r.gt != null || r.confirmed).length
@@ -664,6 +677,29 @@ export default function ReviewList({ mode }: Props) {
               </button>
             </div>
           )}
+          {/* U6：正式复核线性进度条与剩余待核公顷数 */}
+          {reviewProgress.total > 0 && (
+            <div className="rv-progress" aria-label="复核进度">
+              <div className="rv-progress-head">
+                <span>
+                  复核进度{' '}
+                  <b className="mono">
+                    {reviewProgress.done} / {reviewProgress.total}
+                  </b>{' '}
+                  <span className="dim">({reviewProgress.pct}%)</span>
+                </span>
+                <span className="dim mono">
+                  {reviewProgress.done >= reviewProgress.total
+                    ? '✓ 已全部复核'
+                    : `待核 ${formatHa(reviewProgress.remainArea)}`}
+                </span>
+              </div>
+              <div className="rv-progress-track" role="progressbar" aria-valuenow={reviewProgress.pct} aria-valuemin={0} aria-valuemax={100}>
+                <div className="rv-progress-fill" style={{ width: `${reviewProgress.pct}%` }} />
+              </div>
+            </div>
+          )}
+
           {minPlantAreaSqm > 0 && belowThresholdCount > 0 && (
             <div className="rv-threshold-bar" role="status">
               <span>
@@ -815,19 +851,33 @@ export default function ReviewList({ mode }: Props) {
           </div>
 
           <div className="rv-row-filter">
-            {/* 单位必须写出来：复核时最常用的筛选，用户不该先猜 ≥100 是 m² 还是块 */}
-            <span className="fld-label">面积</span>
-            <div className="seg" role="group" aria-label="最小面积档位（m²）">
-              {AREAS.map((a) => (
-                <button
-                  key={a.v}
-                  className={!usingCustom && minArea === a.v ? 'seg-btn active' : 'seg-btn'}
-                  onClick={() => setReviewFilter({ minArea: a.v, customArea: '' })}
-                  title={a.v === 0 ? '不按面积过滤' : `只显示 ≥ ${a.v} m² 的块`}
-                >
-                  {a.label}
-                </button>
-              ))}
+            {/* U6：与左栏全局「最小起种门槛」区分，此处仅用于当前列表临时聚焦浏览 */}
+            <span className="fld-label" title="仅控制当前清单的浏览范围，不影响地图、放样点与导出">
+              聚焦
+            </span>
+            <div className="seg" role="group" aria-label="列表最小面积聚焦（m²）">
+              {AREAS.map((a) => {
+                const shadowed =
+                  a.v > 0 && minPlantAreaSqm > 0 && !showBelowThreshold && a.v < minPlantAreaSqm
+                return (
+                  <button
+                    key={a.v}
+                    type="button"
+                    disabled={shadowed}
+                    className={!usingCustom && minArea === a.v ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setReviewFilter({ minArea: a.v, customArea: '' })}
+                    title={
+                      shadowed
+                        ? `已被左栏起种门槛（≥${Math.round(minPlantAreaSqm)} m²）覆盖`
+                        : a.v === 0
+                          ? '不按列表面积额外过滤'
+                          : `仅在列表中聚焦 ≥ ${a.v} m²（${formatHa(a.v)}）的块`
+                    }
+                  >
+                    {a.label}
+                  </button>
+                )
+              })}
             </div>
             {/* 自定义面积：档位是"常见值"，但地块差异大，必须允许任意值 */}
             <input

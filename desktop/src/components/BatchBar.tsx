@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
+import { formatAreaBoth } from '../lib/estimate'
 import type { GapClass } from '../types'
 
 /**
@@ -20,6 +21,7 @@ export default function BatchBar() {
   const batchSetClass = useAppStore((s) => s.batchSetClass)
   const batchDeleteGaps = useAppStore((s) => s.batchDeleteGaps)
   const clearSelection = useAppStore((s) => s.clearSelection)
+  const reviewStyle = useAppStore((s) => s.reviewStyle)
   const [cls, setCls] = useState<GapClass>('undeveloped')
 
   if (selectedIds.length === 0) return null
@@ -36,7 +38,7 @@ export default function BatchBar() {
     <div className="batch-bar" role="toolbar" aria-label="批量操作">
       <div className="bb-info">
         <b>已选 {picked.length} 块</b>
-        <span className="dim">合计 {Math.round(area).toLocaleString()} m²</span>
+        <span className="dim">合计 {formatAreaBoth(area)}</span>
         {byClass.size > 1 && (
           <span className="bb-mix">
             {[...byClass.entries()]
@@ -47,17 +49,48 @@ export default function BatchBar() {
       </div>
 
       <div className="bb-actions">
-        <span className="dim">改为</span>
-        <select value={cls} onChange={(e) => setCls(e.target.value as GapClass)}>
-          {ALL_CLASSES.map((c) => (
-            <option key={c} value={c}>
-              {CLASS_STYLES[c].label}
-            </option>
-          ))}
-        </select>
-        <button className="btn primary" onClick={() => batchSetClass(selectedIds, cls)}>
-          应用改判
-        </button>
+        {reviewStyle === 'simple' ? (
+          <>
+            <button
+              type="button"
+              className="btn tiny bb-plant"
+              onClick={() => batchSetClass(selectedIds, 'open_patch')}
+              title="将选中项批量设为连片空地（可种）"
+            >
+              批量可种
+            </button>
+            <button
+              type="button"
+              className="btn tiny bb-exclude"
+              onClick={() => batchSetClass(selectedIds, 'manual_exclude')}
+              title="将选中项批量设为人工排除（不可种）"
+            >
+              批量不可种
+            </button>
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => batchSetClass(selectedIds, 'uncertain')}
+              title="将选中项批量设为不确定"
+            >
+              不确定
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="dim">改为</span>
+            <select value={cls} onChange={(e) => setCls(e.target.value as GapClass)}>
+              {ALL_CLASSES.map((c) => (
+                <option key={c} value={c}>
+                  {CLASS_STYLES[c].label}
+                </option>
+              ))}
+            </select>
+            <button className="btn primary" onClick={() => batchSetClass(selectedIds, cls)}>
+              应用改判
+            </button>
+          </>
+        )}
         <button
           className="btn danger"
           onClick={() => batchDeleteGaps(selectedIds)}

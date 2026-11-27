@@ -84,6 +84,8 @@ export default function TopToolbar({
   const redo = useAppStore((s) => s.redo)
   const peepBase = useAppStore((s) => s.peepBase)
   const togglePeepBase = useAppStore((s) => s.togglePeepBase)
+  const outlineOnly = useAppStore((s) => s.outlineOnly)
+  const toggleOutlineOnly = useAppStore((s) => s.toggleOutlineOnly)
 
   const reconnect = async () => {
     pushLog('正在探测影像服务…')
@@ -145,6 +147,16 @@ export default function TopToolbar({
           aria-pressed={peepBase}
         >
           看底图
+        </button>
+
+        <button
+          type="button"
+          className={outlineOnly ? 'btn tiny active' : 'btn tiny'}
+          onClick={toggleOutlineOnly}
+          title="仅显示多边形轮廓（空心描边），透出内部正射影像纹理，适合复核幼树/杂草"
+          aria-pressed={outlineOnly}
+        >
+          仅描边
         </button>
 
         {/* 悬停直接说出**这一下撤的是什么**（缺陷台账 P2-3：只看到「↶ 3」不敢按）。

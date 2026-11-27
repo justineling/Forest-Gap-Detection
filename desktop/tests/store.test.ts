@@ -630,6 +630,41 @@ console.log('\nU5 最小起种门槛 · 株数/公顷联动与可见性过滤')
   S.getState().setGaps([], null)
 }
 
+// ---------- U6 空心描边模式与带撤销 Snackbar 状态测试 ----------
+console.log('\nU6 空心描边模式与带撤销 Snackbar')
+{
+  const S = useAppStore
+  check(S.getState().outlineOnly === false, 'outlineOnly 默认关闭')
+  S.getState().toggleOutlineOnly()
+  check(S.getState().outlineOnly === true, 'toggleOutlineOnly 切换为开启')
+  S.getState().setOutlineOnly(false)
+  check(S.getState().outlineOnly === false, 'setOutlineOnly(false) 恢复关闭')
+
+  const g1 = feat('T1', 'open_patch', 111.2, 1.18)
+  const g2 = feat('T2', 'open_patch', 111.21, 1.18)
+  S.getState().setGaps([g1, g2], null)
+
+  S.getState().deleteGap('T1')
+  check(
+    !!S.getState().toast && S.getState().toast?.canUndo === true && S.getState().toast!.text.includes('T1'),
+    '★ 删除单块触发带撤销的 Snackbar toast',
+    S.getState().toast?.text,
+  )
+
+  S.getState().undo()
+  check(S.getState().toast === null && S.getState().gaps.length === 2, '★ 撤销后 toast 清空且要素恢复')
+
+  S.getState().batchDeleteGaps(['T1', 'T2'])
+  check(
+    !!S.getState().toast && S.getState().toast?.canUndo === true && S.getState().toast!.text.includes('2 块'),
+    '★ 批量删除触发带撤销的 Snackbar toast',
+    S.getState().toast?.text,
+  )
+  S.getState().dismissToast()
+  check(S.getState().toast === null, 'dismissToast 可手动关闭')
+  S.getState().setGaps([], null)
+}
+
 // ---------- 汇总 ----------
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
 process.exit(failures === 0 ? 0 : 1)

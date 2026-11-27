@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useFocusTrap } from '../lib/dialogKeys'
 import {
   isTauri,
   pickFile,
@@ -115,6 +116,8 @@ export default function WelcomeWizard({
   const [diag, setDiag] = useState<TileDiag | null>(null)
 
   const tauri = isTauri()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(dialogRef, true)
 
   // Esc 关闭。
   // ⚠️ 用 capture 阶段并 stopPropagation：App 里有个全局 Esc（退出绘制 / 清选中），
@@ -219,7 +222,7 @@ export default function WelcomeWizard({
         if (e.target === e.currentTarget && onCancel && !busy) onCancel()
       }}
     >
-      <div className="wizard">
+      <div className="wizard" ref={dialogRef} role="dialog" aria-modal="true" aria-label="开始使用">
         <div className="wizard-head">
           {onCancel && (
             <button
@@ -276,21 +279,25 @@ export default function WelcomeWizard({
                 </ul>
               </div>
 
-              <div className="wiz-prep-group">
-                <span className="wiz-prep-tag opt">可选</span>
-                <ul className="wiz-prep-list">
-                  {PREPARE_OPTIONAL.map((it) => (
-                    <li key={it.name} className="wiz-prep-item">
-                      <span className="wiz-prep-name">{it.name}</span>
-                      <span className="wiz-prep-why">{it.why}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="wiz-prep-foot dim">
-                可选的那几个不选也能用，只是结果会差一些 —— 先点下面「开始使用」照样能跑。
-              </div>
+              <details className="wiz-prep-more">
+                <summary className="wiz-prep-summary">
+                  <span className="wiz-prep-tag opt">可选</span>
+                  <span>还有 DSM / 分类图 / 树木清单？展开查看它们的作用（不给也能先跑）</span>
+                </summary>
+                <div className="wiz-prep-group">
+                  <ul className="wiz-prep-list">
+                    {PREPARE_OPTIONAL.map((it) => (
+                      <li key={it.name} className="wiz-prep-item">
+                        <span className="wiz-prep-name">{it.name}</span>
+                        <span className="wiz-prep-why">{it.why}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="wiz-prep-foot dim">
+                  可选的那几个不选也能用，只是结果会差一些 —— 先点下面「开始使用」照样能跑。
+                </div>
+              </details>
             </div>
           </div>
         </div>

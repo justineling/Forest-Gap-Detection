@@ -8,6 +8,7 @@ import StatusBar from './components/StatusBar'
 import DetectBar from './components/DetectBar'
 import DetectSettings from './components/DetectSettings'
 import BatchBar from './components/BatchBar'
+import ToastBar from './components/ToastBar'
 import NextStepCard from './components/NextStepCard'
 import HelpDialog from './components/HelpDialog'
 import { HEADER_HELP } from './lib/helpContent'
@@ -1637,6 +1638,9 @@ export default function App() {
               用户判断"这块是不是真空地"时唯一要看的东西；而且和批量操作栏
               抢同一块空间（靠 `raised` 上移 58px 硬躲）。现在两者都是
               `.map-cell` 这个 flex 列里的普通行，谁也不会盖住谁。 */}
+          <ErrorBoundary area="轻提示">
+            <ToastBar />
+          </ErrorBoundary>
           <ErrorBoundary area="批量操作">
             <BatchBar />
           </ErrorBoundary>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { recommendWorkers, useAppStore } from '../store/useAppStore'
+import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import {
   CHM_CORE_MAX,
   CHM_CORE_MIN,
@@ -105,6 +106,9 @@ export default function DetectSettings({
    */
   const [flash, setFlash] = useState(false)
   const flashTimer = useRef<number | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useEscapeClose(onClose, true)
+  useFocusTrap(dialogRef, true)
 
   /** 清掉待触发的定时器（重复点击 / 卸载时必须清，否则会对已卸载组件 setState） */
   const clearFlashTimer = (): void => {
@@ -187,6 +191,7 @@ export default function DetectSettings({
       }}
     >
       <div
+        ref={dialogRef}
         className="detect-settings"
         role="dialog"
         aria-modal="true"
@@ -256,80 +261,88 @@ export default function DetectSettings({
         <DefaultHint>不确定就保持「成熟林」—— 只有换到中龄 / 幼龄园区才需要改。</DefaultHint>
       </div>
 
-      {/* ---------- 两条阈值滑块 ---------- */}
-      <div className="ds-row">
-        <div className="ds-slider-head">
-          <span className="ds-slider-label">
-            CHM 救援线
-            <span className="ds-sub">≥ 这个高度 → 判为树</span>
+      {/* ---------- 高级参数：CHM 双滑块微调 + 并行进程数（渐进式披露，非默认 CHM 时自动展开） ---------- */}
+      <details className="ds-advanced" open={nonDefault || !!err}>
+        <summary className="ds-adv-summary">
+          <span>高级参数（CHM 阈值微调 · 并行进程数）</span>
+          <span className="mono dim">
+            {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m · {p.workers} 进程
           </span>
-          <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
-        </div>
-        <input
-          type="range"
-          className="ds-range"
-          min={CHM_CORE_MIN}
-          max={CHM_CORE_MAX}
-          step={CHM_STEP}
-          value={p.chmCore}
-          onChange={(e) => onCore(Number(e.target.value))}
-          aria-label="CHM 救援线（米）"
-        />
+        </summary>
 
-        <div className="ds-slider-head" style={{ marginTop: 10 }}>
-          <span className="ds-slider-label">
-            CHM 否决线
-            <span className="ds-sub">&lt; 这个高度 → 判为非树</span>
-          </span>
-          <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
-        </div>
-        <input
-          type="range"
-          className="ds-range"
-          min={CHM_MIN_VETO}
-          max={Math.max(CHM_MIN_VETO, p.chmCore - 0.5)}
-          step={CHM_STEP}
-          value={p.chmVeto}
-          onChange={(e) => onVeto(Number(e.target.value))}
-          aria-label="CHM 否决线（米）"
-        />
-
-        {err && <div className="ds-err">{err}</div>}
-
-        {nonDefault && !err && (
-          <div className="ds-note">
-            非当前基线。改阈值会让已算好的分块结果失效 —— <b>需要重跑</b>
-            （全量约 6 分钟），旧的分块结果不再复用。
+        <div className="ds-row">
+          <div className="ds-slider-head">
+            <span className="ds-slider-label">
+              CHM 救援线
+              <span className="ds-sub">≥ 这个高度 → 判为树</span>
+            </span>
+            <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
           </div>
-        )}
+          <input
+            type="range"
+            className="ds-range"
+            min={CHM_CORE_MIN}
+            max={CHM_CORE_MAX}
+            step={CHM_STEP}
+            value={p.chmCore}
+            onChange={(e) => onCore(Number(e.target.value))}
+            aria-label="CHM 救援线（米）"
+          />
 
-        <DefaultHint>
-          不确定就别动这两条线：救援 {CHM_DEFAULT.core.toFixed(1)} m / 否决{' '}
-          {CHM_DEFAULT.veto.toFixed(1)} m 是标定过的基线。
-        </DefaultHint>
-      </div>
+          <div className="ds-slider-head" style={{ marginTop: 10 }}>
+            <span className="ds-slider-label">
+              CHM 否决线
+              <span className="ds-sub">&lt; 这个高度 → 判为非树</span>
+            </span>
+            <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
+          </div>
+          <input
+            type="range"
+            className="ds-range"
+            min={CHM_MIN_VETO}
+            max={Math.max(CHM_MIN_VETO, p.chmCore - 0.5)}
+            step={CHM_STEP}
+            value={p.chmVeto}
+            onChange={(e) => onVeto(Number(e.target.value))}
+            aria-label="CHM 否决线（米）"
+          />
 
-      {/* ---------- 并行与密度 ---------- */}
-      <div className="ds-row">
-        <span className="ds-label">并行进程数</span>
-        <div className="seg">
-          {WORKERS.map((w) => (
-            <button
-              key={w.v}
-              className={p.workers === w.v ? 'seg-btn active' : 'seg-btn'}
-              onClick={() => setParam({ workers: w.v })}
-              title={w.hint}
-            >
-              {w.label}
-            </button>
-          ))}
+          {err && <div className="ds-err">{err}</div>}
+
+          {nonDefault && !err && (
+            <div className="ds-note">
+              非当前基线。改阈值会让已算好的分块结果失效 —— <b>需要重跑</b>
+              （全量约 6 分钟），旧的分块结果不再复用。
+            </div>
+          )}
+
+          <DefaultHint>
+            不确定就别动这两条线：救援 {CHM_DEFAULT.core.toFixed(1)} m / 否决{' '}
+            {CHM_DEFAULT.veto.toFixed(1)} m 是标定过的基线。
+          </DefaultHint>
         </div>
-        <div className="ds-hint">
-          {curWorkers.hint}
-          {workersRecommended ? '（已按你的电脑推荐）' : ''}
+
+        <div className="ds-row">
+          <span className="ds-label">并行进程数</span>
+          <div className="seg">
+            {WORKERS.map((w) => (
+              <button
+                key={w.v}
+                className={p.workers === w.v ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setParam({ workers: w.v })}
+                title={w.hint}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
+          <div className="ds-hint">
+            {curWorkers.hint}
+            {workersRecommended ? '（已按你的电脑推荐）' : ''}
+          </div>
+          <DefaultHint>不确定就保持默认：软件按你这台电脑的核数挑过了。</DefaultHint>
         </div>
-        <DefaultHint>不确定就保持默认：软件按你这台电脑的核数挑过了。</DefaultHint>
-      </div>
+      </details>
 
       <div className="ds-row">
         <span className="ds-label">

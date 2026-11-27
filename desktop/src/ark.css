@@ -1953,3 +1953,23 @@ kbd {
   letter-spacing: 0.02em;
   color: var(--ark-paper);
 }
+
+/* U6：公制动态比例尺（暗底高对比，圆角 0） */
+.maplibregl-ctrl-scale {
+  background: rgba(14, 18, 21, 0.85) !important;
+  border: 1px solid var(--ark-line) !important;
+  border-top: none !important;
+  color: var(--ark-paper) !important;
+  font-family: var(--ark-font-mono) !important;
+  font-size: 10px !important;
+  padding: 0 6px !important;
+}
+
+/* U6：无障碍键盘焦点环（MD3 Focus Indicator） */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--ark-signal);
+  outline-offset: 1px;
+}

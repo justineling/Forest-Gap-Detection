@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { exportBundle, isTauri, openPath, pickOutputDir, type ExportResponse } from '../api/backend'
 import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
 import { formatHa, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
-import { useEscapeClose } from '../lib/dialogKeys'
+import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import type { GapCollection } from '../types'
 
 function baseName(p: string): string {
@@ -42,8 +42,10 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<ExportResponse | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   // Esc = 关闭。导出中（busy）不响应：文件正在写盘，中途关窗会让人以为没导出。
   useEscapeClose(onClose, !busy)
+  useFocusTrap(dialogRef, true)
 
   /**
    * 「点导出之前」的预览。
@@ -135,7 +137,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="wizard-mask">
-      <div className="wizard export-dialog" role="dialog" aria-modal="true">
+      <div className="wizard export-dialog" ref={dialogRef} role="dialog" aria-modal="true">
         <div className="wizard-head">
           <h1>导出交付包</h1>
           <p className="dim">

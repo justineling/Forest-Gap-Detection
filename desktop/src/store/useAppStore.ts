@@ -471,6 +471,14 @@ export interface AppState {
   setPeepBase: (v: boolean) => void
   togglePeepBase: () => void
 
+  // —— U6：空心描边模式（透出底图纹理 + 色弱友好）与带撤销轻提示 Snackbar ——
+  outlineOnly: boolean
+  setOutlineOnly: (v: boolean) => void
+  toggleOutlineOnly: () => void
+  toast: { id: number; text: string; canUndo?: boolean } | null
+  showToast: (text: string, canUndo?: boolean) => void
+  dismissToast: () => void
+
   // —— 复核模式（U4 简化 / 专业）——
   reviewStyle: ReviewStyle
   setReviewStyle: (style: ReviewStyle) => void
@@ -590,6 +598,8 @@ export interface AppState {
 let manualSeq = 0
 /** 数据版本号发号器：只增不减，保证每次新操作拿到的号都没出现过（见 `editRev`） */
 let revSeq = 0
+/** Snackbar 轻提示自增序号 */
+let toastSeq = 0
 
 /**
  * 上一次几何编辑（用于合并连续拖拽）。
@@ -741,6 +751,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
   peepBase: false,
   setPeepBase: (v) => set({ peepBase: v }),
   togglePeepBase: () => set((s) => ({ peepBase: !s.peepBase })),
+
+  outlineOnly: false,
+  setOutlineOnly: (v) => set({ outlineOnly: v }),
+  toggleOutlineOnly: () => set((s) => ({ outlineOnly: !s.outlineOnly })),
+  toast: null,
+  showToast: (text, canUndo = false) => set({ toast: { id: ++toastSeq, text, canUndo } }),
+  dismissToast: () => set({ toast: null }),
 
   reviewStyle: loadReviewStyle(),
   setReviewStyle: (style) => {
@@ -944,6 +961,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         past: s.past.slice(0, -1),
         future: [cur, ...s.future].slice(0, HISTORY_LIMIT),
         estimateResult: null,
+        toast: null,
         baseSwitchedByHistory: prev.baseSig !== s.baseSig,
         logs: appendLog(
           s.logs,
@@ -995,9 +1013,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
         deletedFeatures: [...s.deletedFeatures, ...removed],
         ...sel([]),
         manualDeleted: s.manualDeleted + removed.length,
+        toast: {
+          id: ++toastSeq,
+          text: `已删除 ${removed.length} 块（${formatHa(area)}）`,
+          canUndo: true,
+        },
         logs: appendLog(
           s.logs,
-          `批量删除 ${removed.length} 块（合计 ${Math.round(area).toLocaleString()} m²）`,
+          `批量删除 ${removed.length} 块（合计 ${formatHa(area)} / ${Math.round(area).toLocaleString()} m²）`,
         ),
       })
     }),
@@ -1027,6 +1050,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return commit(s, `批量改判 ${n} 块为${CLASS_STYLES[cls].label}`, {
         gaps,
         manualEdited: s.manualEdited + n,
+        toast: {
+          id: ++toastSeq,
+          text: `已将 ${n} 块改为「${CLASS_STYLES[cls].label}」`,
+          canUndo: true,
+        },
         logs: appendLog(s.logs, `批量改判 ${n} 块为 ${CLASS_STYLES[cls].label}`),
       })
     }),
@@ -1081,6 +1109,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
         deletedFeatures: [...s.deletedFeatures, feat],
         ...sel(s.selectedIds.filter((x) => x !== id)),
         manualDeleted: s.manualDeleted + 1,
+        toast: {
+          id: ++toastSeq,
+          text: `已删除 ${id.split('-').pop() ?? id}（${formatHa(feat.properties.area_sqm ?? 0)}）`,
+          canUndo: true,
+        },
         logs: appendLog(
           s.logs,
           `删除 ${id}（原类别 ${feat.properties.class_label ?? feat.properties.class}，` +

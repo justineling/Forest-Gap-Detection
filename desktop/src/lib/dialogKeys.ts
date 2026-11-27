@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 
 /**
  * 弹窗的统一键盘语义：**Esc = 关闭**。
@@ -35,4 +35,55 @@ export function useEscapeClose(onClose: () => void, enabled = true): void {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose, enabled])
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+/**
+ * U6：模态对话框轻量焦点锁定（Focus Trap，对齐 WAI-ARIA Dialog / MD3 无障碍规范）。
+ *
+ * 将 Tab / Shift+Tab 约束在弹窗容器内部循环，防止焦点逃逸到背景地图或侧栏；
+ * 弹窗关闭时将焦点归还给打开前的触发元素。
+ */
+export function useFocusTrap(
+  ref: RefObject<HTMLElement | null>,
+  enabled = true,
+): void {
+  useEffect(() => {
+    if (!enabled) return
+    const prev = document.activeElement as HTMLElement | null
+    const el = ref.current
+    if (!el) return
+
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Tab') return
+      const nodes = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (n) => n.offsetParent !== null,
+      )
+      if (nodes.length === 0) return
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      const cur = document.activeElement as HTMLElement | null
+      if (e.shiftKey) {
+        if (!cur || cur === first || !el.contains(cur)) {
+          e.preventDefault()
+          last.focus()
+        }
+      } else {
+        if (!cur || cur === last || !el.contains(cur)) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+        prev.focus()
+      }
+    }
+  }, [ref, enabled])
 }

@@ -42,6 +42,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const peepBase = useAppStore((s) => s.peepBase)
+  const setPeepBase = useAppStore((s) => s.setPeepBase)
+  const outlineOnly = useAppStore((s) => s.outlineOnly)
+  const reviewStyle = useAppStore((s) => s.reviewStyle)
+  const applySimplifiedReviewAction = useAppStore((s) => s.applySimplifiedReviewAction)
+  const deleteGap = useAppStore((s) => s.deleteGap)
+  const focusGap = useAppStore((s) => s.focusGap)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; gapId: string } | null>(null)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const focus = useAppStore((s) => s.focus)
   /**
@@ -260,6 +267,8 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
           'circle-opacity': 0.9,
         },
       })
+      // U6：左下角公制动态比例尺，辅助判断空地实际米数与株距
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
 
       // —— 交互 ——
       map.on('click', 'gaps-fill', (e) => {
@@ -413,6 +422,60 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       /* 忽略 */
     }
   }, [peepBase, mapReady])
+
+  // ---------- 3c. 空心描边模式（U6：透出内部底图纹理 + 色弱友好） ----------
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    if (map.getLayer('gaps-fill')) {
+      map.setPaintProperty(
+        'gaps-fill',
+        'fill-opacity',
+        outlineOnly ? 0 : ['case', ['boolean', ['get', 'edited'], false], 0.55, 0.42],
+      )
+    }
+    if (map.getLayer('gaps-line')) {
+      map.setPaintProperty(
+        'gaps-line',
+        'line-width',
+        outlineOnly ? 2.2 : ['case', ['boolean', ['get', 'edited'], false], 1.6, 0.8],
+      )
+    }
+  }, [outlineOnly, mapReady])
+
+  // ---------- 3d. 非绘制态右键多边形上下文菜单（U6） ----------
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || drawIntent !== 'none') {
+      setCtxMenu(null)
+      return
+    }
+    const onCtx = (e: maplibregl.MapMouseEvent) => {
+      const hits = map.queryRenderedFeatures(e.point, { layers: ['gaps-fill', 'gaps-line'] })
+      const gid = hits[0]?.properties?.gap_id
+      if (typeof gid !== 'string' || !gid) {
+        setCtxMenu(null)
+        return
+      }
+      e.originalEvent.preventDefault()
+      select(gid)
+      setCtxMenu({ x: e.point.x, y: e.point.y, gapId: gid })
+    }
+    const close = () => setCtxMenu(null)
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setCtxMenu(null)
+    }
+    map.on('contextmenu', onCtx)
+    map.on('click', close)
+    map.on('movestart', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      map.off('contextmenu', onCtx)
+      map.off('click', close)
+      map.off('movestart', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [drawIntent, mapReady, select])
 
   // ---------- 4. 选中高亮（支持多选） ----------
   useEffect(() => {
@@ -700,6 +763,82 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     <div className={`map-wrap${showStageHint ? ' is-empty' : ''}`}>
       <div ref={containerRef} className="map-container" />
       <div ref={boxRef} className="box-select-rect" />
+      {peepBase && (
+        <button
+          type="button"
+          className="map-peep-banner"
+          onClick={() => setPeepBase(false)}
+          title="点击或松开 H 键恢复矢量图层"
+        >
+          正在透视底图（矢量已隐藏） · 松开 H 或点此恢复
+        </button>
+      )}
+      {ctxMenu && (
+        <div
+          className="map-ctx-menu"
+          role="menu"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="map-ctx-head mono">{ctxMenu.gapId.split('-').pop()}</div>
+          {reviewStyle === 'simple' && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  applySimplifiedReviewAction(ctxMenu.gapId, 1)
+                  setCtxMenu(null)
+                }}
+              >
+                <kbd>1</kbd> 设为可种
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  applySimplifiedReviewAction(ctxMenu.gapId, 2)
+                  setCtxMenu(null)
+                }}
+              >
+                <kbd>2</kbd> 设为不可种（排除）
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  applySimplifiedReviewAction(ctxMenu.gapId, 3)
+                  setCtxMenu(null)
+                }}
+              >
+                <kbd>3</kbd> 设为不确定
+              </button>
+              <div className="map-ctx-sep" />
+            </>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              focusGap(ctxMenu.gapId)
+              setCtxMenu(null)
+            }}
+          >
+            缩放到此块
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="danger"
+            onClick={() => {
+              deleteGap(ctxMenu.gapId)
+              setCtxMenu(null)
+            }}
+          >
+            删除此块
+          </button>
+        </div>
+      )}
       {showStageHint && (
         <div className={tilesFailed ? 'map-hint is-degraded' : 'map-hint'}>
           <b>{tilesFailed ? '影像已连接，但瓦片读不出来' : '影像瓦片服务未连接'}</b>
