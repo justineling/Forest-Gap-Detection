@@ -187,14 +187,24 @@ def load_features(path: Path):
     return obj, build_features(obj)
 
 
-def filter_plantable(features):
+def filter_plantable(features, min_area_sqm: float = 0.0):
     """筛选「仅可补种区（Planting Area Only）」要素。
 
     仅保留 `PLANTABLE_CLASSES`（连片空地 / 株位空缺 / 人工新增），
     剔除道路、水体、办公区、非种植区、林间空隙、不确定、人工排除。
+    当 `min_area_sqm > 0` 时，同时跳过面积小于起种门槛的非人工新增要素（U5）。
     """
-    return [(props, rings) for props, rings in features
-            if props.get("cls") in PLANTABLE_CLASSES]
+    thr = max(0.0, float(min_area_sqm or 0.0))
+    out = []
+    for props, rings in features:
+        cls = props.get("cls")
+        if cls not in PLANTABLE_CLASSES:
+            continue
+        if thr > 0.0 and cls != "manual_add" and props.get("source") != "manual":
+            if float(props.get("area_sqm") or 0.0) < thr:
+                continue
+        out.append((props, rings))
+    return out
 
 
 def _close_ring(ring) -> list[list[float]]:
@@ -461,7 +471,8 @@ def write_points_shp_zip(points, out_zip: Path, projected: bool,
 
 
 def export_planting_points(src_obj: dict, outdir: Path,
-                           clearance_m: float = 0.5) -> dict:
+                           clearance_m: float = 0.5,
+                           min_area_sqm: float = 0.0) -> dict:
     """生成补种点位交付物：GeoJSON(×2) / Shapefile(×2) / KML / CSV。
 
     返回 `planting_points.generate_planting_points` 的结果字典。
@@ -488,7 +499,9 @@ def export_planting_points(src_obj: dict, outdir: Path,
     )
 
     feats = [f for b in src_obj.get("blocks", []) for f in b.get("gaps", [])]
-    res = PP.generate_planting_points(feats, grid, clearance_m=clearance_m)
+    res = PP.generate_planting_points(
+        feats, grid, clearance_m=clearance_m, min_area_sqm=min_area_sqm,
+    )
     pts = res["points"]
     if not pts:
         log("  ⚠️ 没有生成任何补种点位（检查 planting_grid 与需补种类别）")
@@ -639,6 +652,13 @@ _README_FILE_META = [
 ]
 
 
+def _fmt_ha(area_sqm: float) -> str:
+    ha = max(0.0, float(area_sqm)) / 10000.0
+    if ha <= 0.0:
+        return "0.00 ha"
+    return f"{ha:.3f} ha" if ha < 0.1 else f"{ha:.2f} ha"
+
+
 def write_export_readme(
     outdir: Path,
     *,
@@ -648,11 +668,18 @@ def write_export_readme(
     points_total: int = 0,
     clearance_m: float = 0.5,
     image_name: str = "",
+    target_density: float = 150.0,
+    min_plant_area_sqm: float = 0.0,
+    below_threshold_count: int = 0,
+    below_threshold_sqm: float = 0.0,
 ) -> Path:
     """在交付包根目录生成 `00-文件用途说明.md`，让非技术人员一眼看懂每个文件怎么用。"""
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     all_area = sum(p["area_sqm"] for p, _ in all_features)
     plant_area = sum(p["area_sqm"] for p, _ in plantable_features)
+    density = max(50.0, min(300.0, float(target_density or 150.0)))
+    min_area = max(0.0, float(min_plant_area_sqm or 0.0))
+    min_trees = max(1, round((min_area / 10000.0) * density)) if min_area > 0 else 1
 
     # 收集实际生成的文件（按相对路径）
     rel_set = set()
@@ -675,10 +702,24 @@ def write_export_readme(
     ]
     if image_name:
         lines.append(f"- **源影像**：`{image_name}`")
+    threshold_desc = (
+        f"≥ {min_trees} 株 / {_fmt_ha(min_area)}（{min_area:,.1f} m²）"
+        if min_area > 0
+        else "不限（含单株空缺）"
+    )
     lines += [
-        f"- **仅可补种区（Planting Area Only）**：**{len(plantable_features):,} 块 / {plant_area:,.1f} m²**"
+        f"- **设计种植密度**：1 ha = {density:g} 株（单株理论占地 {10000.0 / density:.2f} m²）",
+        f"- **最小起种门槛**：{threshold_desc}",
+        f"- **仅可补种区（Planting Area Only）**：**{len(plantable_features):,} 块 / {_fmt_ha(plant_area)}（{plant_area:,.1f} m²）**"
         "（仅含：株位空缺 + 连片空地 + 人工新增；已排除道路、水体、办公区、非种植区、林间空隙、不确定、人工排除）",
-        f"- **全部地物（完整存档）**：{len(all_features):,} 块 / {all_area:,.1f} m²",
+    ]
+    if min_area > 0 and below_threshold_count > 0:
+        lines.append(
+            f"- **低于起种规模（未计入本次补种）**：{below_threshold_count:,} 块 / "
+            f"{_fmt_ha(below_threshold_sqm)}（{below_threshold_sqm:,.1f} m²；仍完整保留在 `04-全部地物-*` 中）"
+        )
+    lines += [
+        f"- **全部地物（完整存档）**：{len(all_features):,} 块 / {_fmt_ha(all_area)}（{all_area:,.1f} m²）",
         f"- **补种放样点**：{points_total:,} 个（排坑退让距离 {clearance_m:g} m；现场施工前请确认附近无已种小树）",
         "",
         "---",
@@ -761,6 +802,10 @@ def main() -> int:
                     help="补种点位的排坑退让距离（米）。默认 0.5 —— 依据见 "
                          "desktop/src/lib/estimate.ts 的 DEFAULT_GRID 注释"
                          "（open_patch 边界是树冠叶尖外缘，已距树干约 4.2 m）")
+    ap.add_argument("--min-plant-area", type=float, default=0.0,
+                    help="最小起种门槛面积（m²，默认 0 不筛小块），仅作用于 02-仅可补种区 与 03-补种放样点")
+    ap.add_argument("--target-density", type=float, default=150.0,
+                    help="目标种植密度（株/公顷，默认 150）")
     ap.add_argument("--no-points", action="store_true", help="不生成补种点位图层")
     args = ap.parse_args()
 
@@ -774,7 +819,11 @@ def main() -> int:
     outdir.mkdir(parents=True, exist_ok=True)
 
     src_obj, features = load_features(src)
-    plantable = filter_plantable(features)
+    min_plant_area = max(0.0, float(args.min_plant_area or 0.0))
+    plantable_all = filter_plantable(features, min_area_sqm=0.0)
+    plantable = filter_plantable(features, min_area_sqm=min_plant_area)
+    below_count = max(0, len(plantable_all) - len(plantable))
+    below_sqm = max(0.0, sum(p["area_sqm"] for p, _ in plantable_all) - sum(p["area_sqm"] for p, _ in plantable))
     total_area = sum(p["area_sqm"] for p, _ in features)
     plant_area = sum(p["area_sqm"] for p, _ in plantable)
     log(f"读取 {src}：共 {len(features)} 个要素（{total_area:,.1f} m²），"
@@ -859,7 +908,8 @@ def main() -> int:
         log("  补种点位：")
         try:
             pr = export_planting_points(src_obj, outdir,
-                                        clearance_m=args.clearance_m)
+                                        clearance_m=args.clearance_m,
+                                        min_area_sqm=min_plant_area)
             if pr["points"]:
                 points_total = int(pr["total"])
                 for key in (
@@ -885,6 +935,10 @@ def main() -> int:
         points_total=points_total,
         clearance_m=args.clearance_m,
         image_name=Path(str(src_obj.get("source_image") or "")).name,
+        target_density=float(args.target_density or 150.0),
+        min_plant_area_sqm=min_plant_area,
+        below_threshold_count=below_count,
+        below_threshold_sqm=below_sqm,
     )
     log(f"  ✓ {readme.name}")
 

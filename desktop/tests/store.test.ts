@@ -570,6 +570,66 @@ console.log('\nU4 简化复核 · 自动跳转与撤销恢复')
   S.getState().setGaps([], null)
 }
 
+// ---------- U5 最小起种门槛与密度联动测试 ----------
+console.log('\nU5 最小起种门槛 · 株数/公顷联动与可见性过滤')
+{
+  const S = useAppStore
+  S.getState().resetDetectParams()
+  check(S.getState().minPlantTrees === 1 && S.getState().minPlantAreaSqm === 0, '默认不限（1 株 / 0 m²）')
+
+  S.getState().setMinPlantTrees(5)
+  check(
+    S.getState().minPlantTrees === 5 && Math.abs(S.getState().minPlantAreaSqm - 333.33) < 0.05,
+    '★ 设 ≥5 株 @ 150 株/ha → 门槛面积 333.33 m²',
+    `${S.getState().minPlantTrees} 株 / ${S.getState().minPlantAreaSqm} m²`,
+  )
+
+  // 改密度为 100 株/ha → 株数锚定模式下自动重算面积为 500 m²
+  S.getState().setDetectParam({ targetDensity: 100 })
+  check(
+    S.getState().detectParams.targetDensity === 100 && Math.abs(S.getState().minPlantAreaSqm - 500) < 0.05,
+    '★ 改密度 150→100 株/ha 联动门槛面积 333.33→500 m²',
+    `${S.getState().minPlantAreaSqm} m²`,
+  )
+
+  // 按公顷反设 0.03 ha → 面积 300 m²，按 100 株/ha 反算 3 株
+  S.getState().setMinPlantAreaHa(0.03)
+  check(
+    Math.abs(S.getState().minPlantAreaSqm - 300) < 0.05 && S.getState().minPlantTrees === 3,
+    '★ 按公顷设 0.03 ha @ 100 株/ha → 300 m² / 3 株',
+    `${S.getState().minPlantTrees} 株 / ${S.getState().minPlantAreaSqm} m²`,
+  )
+
+  // 可见要素过滤：小块被过滤、大块保留、manual_add 豁免
+  const fBig = { ...feat('B1', 'open_patch', 111.2, 1.18), properties: { ...feat('B1', 'open_patch', 111.2, 1.18).properties, area_sqm: 600 } }
+  const fSmall = { ...feat('S1', 'vacant_slot', 111.21, 1.18), properties: { ...feat('S1', 'vacant_slot', 111.21, 1.18).properties, area_sqm: 50 } }
+  const fManual = { ...feat('M1', 'manual_add', 111.22, 1.18), properties: { ...feat('M1', 'manual_add', 111.22, 1.18).properties, area_sqm: 50, source: 'manual' as const } }
+  S.getState().setGaps([fBig, fSmall, fManual], null)
+  const visHidden = selectVisibleGaps({
+    gaps: S.getState().gaps,
+    visibleClasses: S.getState().visibleClasses,
+    minPlantAreaSqm: 300,
+    showBelowThreshold: false,
+  }).map((f) => f.properties.gap_id)
+  check(
+    visHidden.includes('B1') && !visHidden.includes('S1') && visHidden.includes('M1'),
+    '★ 地图可见过滤：隐藏 <300 m² 零星块，保留大块与人工新增',
+    visHidden.join(','),
+  )
+
+  const visShown = selectVisibleGaps({
+    gaps: S.getState().gaps,
+    visibleClasses: S.getState().visibleClasses,
+    minPlantAreaSqm: 300,
+    showBelowThreshold: true,
+  }).map((f) => f.properties.gap_id)
+  check(visShown.includes('S1'), '打开「显示小块」后可见 S1', visShown.join(','))
+
+  // 恢复默认，避免污染后续状态
+  S.getState().resetDetectParams()
+  S.getState().setGaps([], null)
+}
+
 // ---------- 汇总 ----------
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
 process.exit(failures === 0 ? 0 : 1)

@@ -396,6 +396,7 @@ export default function App() {
   const editRev = useAppStore((s) => s.editRev)
   const exportSnap = useAppStore((s) => s.exportSnap)
   const clearanceM = useAppStore((s) => s.clearanceM)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const detectBegin = useAppStore((s) => s.detectBegin)
   const detectProgress = useAppStore((s) => s.detectProgress)
   const detectFinish = useAppStore((s) => s.detectFinish)
@@ -1316,7 +1317,13 @@ export default function App() {
         detected: wfFlags.detected,
         reviewed: wfFlags.reviewed,
         exported: wfFlags.exported,
-        exportStale: exportStaleReason({ exportSnap, editRev, clearanceM }),
+        exportStale: exportStaleReason({
+          exportSnap,
+          editRev,
+          clearanceM,
+          minPlantAreaSqm,
+          targetDensity: detectParams.targetDensity,
+        }),
         manualAdded,
         manualDeleted,
         manualEdited,
@@ -1330,6 +1337,8 @@ export default function App() {
       exportSnap,
       editRev,
       clearanceM,
+      minPlantAreaSqm,
+      detectParams.targetDensity,
       manualAdded,
       manualDeleted,
       manualEdited,

@@ -267,6 +267,77 @@ def main() -> int:
         r2 = TS.export_bundle({"gaps": {"features": []}}, outdir / "empty", base_obj)
         check(r2.get("ok") is False and "没有可导出" in (r2.get("error") or ""),
               "空要素返回可读错误而不是抛异常")
+
+        print("\nG. ★ U5 验收：自定义密度与最小起种门槛（min_plant_area_sqm=333.33）")
+        # 构造测试集：保留原 feats，并把 feats[3] 改成 200 m² 的小连片空地（低于 333.33 门槛），
+        # feats[1] 保持大块（> 333.33），feats[2] 是人工新增（默认豁免门槛）。
+        u5_feats = [json.loads(json.dumps(f)) for f in feats]
+        u5_feats[1]["properties"]["area_sqm"] = 800.0
+        u5_feats[3]["properties"]["area_sqm"] = 200.0
+        u5_feats[3]["properties"]["class"] = "open_patch"
+        u5_feats[3]["properties"]["class_label"] = "连片空地"
+        u5_small_id = u5_feats[3]["properties"]["gap_id"]
+        u5_big_id = u5_feats[1]["properties"]["gap_id"]
+        u5_dir = outdir / "u5-threshold"
+        r3 = TS.export_bundle(
+            {
+                "gaps": {"type": "FeatureCollection", "features": u5_feats},
+                "clearance_m": 0.5,
+                "min_plant_area_sqm": 333.33,
+                "target_density": 136,
+                "audit": {"added": 1, "edited": 1, "deleted": 0},
+                "image": {"name": "WGR17-002.tif", "width": 47130, "height": 44686, "res_m": 0.033},
+                "roi": {"has_roi": False},
+            },
+            u5_dir,
+            base_obj,
+        )
+        check(r3.get("ok") is True, "U5 带门槛导出成功")
+        u5_pa_gj = json.loads(
+            (u5_dir / EA.EXPORT_FILES["planting_area_geojson_wgs"]).read_text(encoding="utf-8")
+        )
+        u5_pa_ids = {f["properties"]["gap_id"] for f in u5_pa_gj["features"]}
+        check(
+            u5_small_id not in u5_pa_ids and u5_big_id in u5_pa_ids,
+            "★ U5：02-仅可补种区 GeoJSON 严格剔除 < 333.33 m² 小块并保留大块",
+            f"pa_ids={sorted(u5_pa_ids)}",
+        )
+        u5_pa_esri = json.loads(
+            (u5_dir / EA.EXPORT_FILES["planting_area_esri_utm"]).read_text(encoding="utf-8")
+        )
+        u5_esri_ids = {f["attributes"]["gap_id"] for f in u5_pa_esri["features"]}
+        check(
+            u5_small_id not in u5_esri_ids and u5_big_id in u5_esri_ids,
+            "★ U5：02-仅可补种区 Esri JSON 同步剔除小块",
+        )
+        u5_all_gj = json.loads(
+            (u5_dir / EA.EXPORT_FILES["all_geojson_wgs"]).read_text(encoding="utf-8")
+        )
+        u5_all_ids = {f["properties"]["gap_id"] for f in u5_all_gj["features"]}
+        check(
+            u5_small_id in u5_all_ids and len(u5_all_ids) == len(u5_feats),
+            "★ U5：04-全部地物仍完整保留全量要素（不丢数据）",
+            f"all={len(u5_all_ids)}",
+        )
+        u5_pts_gj = json.loads(
+            (u5_dir / EA.EXPORT_FILES["points_geojson_wgs"]).read_text(encoding="utf-8")
+        )
+        u5_pts_gids = {p["properties"]["gap_id"] for p in u5_pts_gj.get("features", [])}
+        check(
+            u5_small_id not in u5_pts_gids,
+            "★ U5：03-补种放样点跳过 < 333.33 m² 的小块",
+            f"pts_gids={sorted(u5_pts_gids)}",
+        )
+        u5_html = (u5_dir / EA.EXPORT_FILES["report_html"]).read_text(encoding="utf-8")
+        check(
+            "1 ha = 136 株" in u5_html and "最小起种门槛" in u5_html and "低于起种规模" in u5_html,
+            "★ U5：一页汇总报告包含密度与最小起种门槛信息",
+        )
+        u5_readme = (u5_dir / EA.EXPORT_FILES["readme_md"]).read_text(encoding="utf-8")
+        check(
+            "1 ha = 136 株" in u5_readme and "最小起种门槛" in u5_readme and "ha" in u5_readme,
+            "★ U5：00-文件用途说明.md 包含公顷、密度与最小起种门槛信息",
+        )
     finally:
         shutil.rmtree(outdir, ignore_errors=True)
 

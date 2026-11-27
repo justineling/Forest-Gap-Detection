@@ -300,6 +300,7 @@ def generate_planting_points(
     features: Iterable[dict],
     grid,
     clearance_m: float = 0.5,
+    min_area_sqm: float = 0.0,
 ) -> dict[str, Any]:
     """生成补种点位。
 
@@ -309,6 +310,8 @@ def generate_planting_points(
     grid     : `grid_prior.GridModel`（UTM 49N 米制，含绝对原点）
     clearance_m : 距多边形边界的退让距离（默认 0.5 m，依据见
                   `desktop/src/lib/estimate.ts` 的 DEFAULT_GRID 注释）
+    min_area_sqm : 最小起种门槛面积（m²，默认 0.0 不筛小块；U5 新增）。
+                   人工新增（manual_add / source=manual）默认豁免，与前端口径一致。
 
     返回
     ----
@@ -324,6 +327,7 @@ def generate_planting_points(
     """
     import dataclasses as _dc
 
+    min_area = max(0.0, float(min_area_sqm or 0.0))
     tr_to_utm = Transformer.from_crs(WGS84, TARGET_CRS, always_xy=True)
     tr_to_wgs = Transformer.from_crs(TARGET_CRS, WGS84, always_xy=True)
 
@@ -348,6 +352,11 @@ def generate_planting_points(
         cls = pr.get("class")
         if cls not in PLANTABLE_CLASSES:
             continue
+        is_manual = cls == "manual_add" or pr.get("source") == "manual"
+        if min_area > 0.0 and not is_manual:
+            prop_area = pr.get("area_sqm")
+            if prop_area is not None and float(prop_area) < min_area:
+                continue
         gap_id = str(pr.get("gap_id") or "")
         try:
             poly_wgs = shape(f["geometry"])
@@ -356,6 +365,9 @@ def generate_planting_points(
         if poly_wgs.is_empty:
             continue
         poly_utm = shp_transform(tr_to_utm.transform, poly_wgs)
+        if min_area > 0.0 and not is_manual and pr.get("area_sqm") is None:
+            if float(poly_utm.area) < min_area:
+                continue
 
         # 这块空地自己的格网相位（finalize 时按周围树冠顶点定的，2026-11-04）；没有就用全局原点
         g_here = grid
@@ -692,6 +704,22 @@ def _selftest() -> None:
     chk(len(rows[0]) == 8 and rows[0][-1] == "clearance_m",
         "U0：CSV 恢复标准 8 列坐标格式（无每行重复的 field_note 列）")
     chk(all(len(row) == len(rows[0]) for row in rows), "CSV 每行列数一致")
+
+    # U5：min_area_sqm 最小起种门槛（过滤小块，保留大块与 manual_add）
+    f_u5_small = {
+        "type": "Feature",
+        "geometry": f_slot["geometry"],
+        "properties": {"gap_id": "U5_SMALL", "class": "vacant_slot", "area_sqm": 60.0},
+    }
+    f_u5_manual = {
+        "type": "Feature",
+        "geometry": f_patch["geometry"],
+        "properties": {"gap_id": "U5_MANUAL", "class": "manual_add", "source": "manual", "area_sqm": 60.0},
+    }
+    r_u5 = generate_planting_points([f_u5_small, f_u5_manual], g, clearance_m=0.5, min_area_sqm=333.33)
+    u5_gids = {p["gap_id"] for p in r_u5["points"]}
+    chk("U5_SMALL" not in u5_gids and "U5_MANUAL" in u5_gids,
+        "U5：min_area_sqm 跳过低于门槛的普通块，豁免 manual_add")
 
     print(f"\n自测结果：{ok} 通过 / {fail} 失败")
     if fail:

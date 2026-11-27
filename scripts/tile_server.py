@@ -540,6 +540,15 @@ class TileServer:
             span_lon = max(e - w, 1e-9)
             z = math.log2(360.0 / span_lon * 1000.0 / 256.0)
             zoom = float(max(10.0, min(19.0, round(z, 2))))
+            # U5：估算影像覆盖面积（公顷，ha），投影坐标系直接米制算，地理坐标系用经纬度余弦换算
+            if ds.crs and ds.crs.is_projected:
+                res_m = float(abs(ds.res[0]))
+                area_sqm = abs(ds.bounds.right - ds.bounds.left) * abs(ds.bounds.top - ds.bounds.bottom)
+            else:
+                res_m = abs(ds.res[0]) * 111320.0
+                dx_m = abs(e - w) * 111320.0 * math.cos(math.radians(cy))
+                dy_m = abs(n - s) * 110540.0
+                area_sqm = dx_m * dy_m
             self._meta = {
                 # ⚠️ 身份标识：桌面端外壳用它判断"8765 上应答的是不是自己人"。
                 #    端口被别的软件占住时，`port_open()` 只能看到"有人在听"，
@@ -552,7 +561,8 @@ class TileServer:
                 "height": ds.height,
                 "bands": ds.count,
                 "crs": str(ds.crs),
-                "res_m": abs(ds.res[0]) * 111320.0,
+                "res_m": res_m,
+                "area_ha": round(area_sqm / 10000.0, 2),
                 "bounds_wgs84": [w, s, e, n],
                 "center": [cx, cy],
                 "zoom": zoom,
@@ -849,23 +859,26 @@ class TileServer:
                 self._gaps_obj_sig = self._gaps_sig
             return self._gaps_obj
 
-    def planting_points_json(self, clearance_m: float = 0.5) -> bytes:
-        """按退让距离生成补种点位（GeoJSON FeatureCollection）。
+    def planting_points_json(self, clearance_m: float = 0.5,
+                             min_area_sqm: float = 0.0) -> bytes:
+        """按退让距离与最小起种门槛生成补种点位（GeoJSON FeatureCollection）。
 
         为什么放在服务端：前端 TS 用局部等距圆柱近似，与 Python 的 UTM 结算
         在 0.5 m 档已实测**完全一致**（3,691 vs 3,691），但 1.0/2.0 m 档仍差
         0.6~0.9%（GEOS buffer 与逐点距离的数值精度）。**对外报数与放样一律以
         本端点为准**，前端自算只用于拖动时的即时反馈。
 
-        结果按退让距离缓存（同一档位重复请求不再重算）。
+        结果按 (退让距离, 最小起种面积) 缓存（同一档位重复请求不再重算）。
         """
-        key = round(float(clearance_m), 3)
+        clr = round(float(clearance_m), 3)
+        min_area = round(max(0.0, float(min_area_sqm or 0.0)), 2)
+        cache_key = (clr, min_area)
         # ⚠️ 先取数据再查缓存：`_gaps_data()` 会顺带做"结果文件是否已更新"的
         #    校验，文件变了会把 _pp_cache 清空。反过来先查缓存的话，检测刚跑完
         #    时会返回上一轮的点位（数字对不上，且没有任何报错）。
         obj = self._gaps_data()
-        if key in self._pp_cache:
-            return self._pp_cache[key]
+        if cache_key in self._pp_cache:
+            return self._pp_cache[cache_key]
 
         import planting_points as PP
         from grid_prior import GridModel
@@ -891,7 +904,9 @@ class TileServer:
             method=grid.get("method", ""),
             density_per_ha=grid.get("density_per_ha", 0.0),
         )
-        res = PP.generate_planting_points(feats, gm, clearance_m=key)
+        res = PP.generate_planting_points(
+            feats, gm, clearance_m=clr, min_area_sqm=min_area,
+        )
         out = {
             "type": "FeatureCollection",
             "features": [
@@ -914,13 +929,14 @@ class TileServer:
                 "total": res["total"],
                 "by_class": res["by_class"],
                 "by_source": res["by_source"],
-                "clearance_m": key,
+                "clearance_m": clr,
+                "min_area_sqm": min_area,
                 "crs": "EPSG:4326",
                 "authority": "python/planting_points.py（UTM 49N 结算）",
             },
         }
         raw = json.dumps(out, ensure_ascii=False).encode("utf-8")
-        self._pp_cache[key] = raw
+        self._pp_cache[cache_key] = raw
         return raw
 
 
@@ -1338,6 +1354,10 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     # 网格：磁盘上的算法结果优先（含 UTM 原点），前端只作兜底
     grid = base.get("planting_grid") or (payload or {}).get("planting_grid") or {}
     clearance = float((payload or {}).get("clearance_m") or 0.5)
+    min_plant_area = max(0.0, float((payload or {}).get("min_plant_area_sqm") or 0.0))
+    raw_density = float((payload or {}).get("target_density") or 150.0)
+    target_density = max(50.0, min(300.0, raw_density))
+    single_tree_sqm = 10000.0 / target_density
 
     # 组装：顶层 features 给 export_arcgis，blocks 给 planting_points
     obj = {
@@ -1347,7 +1367,13 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
         "blocks": [{"gaps": feats}],
     }
     features = EA.build_features(obj)
-    plantable = EA.filter_plantable(features)
+    plantable_all = EA.filter_plantable(features, min_area_sqm=0.0)
+    plantable = EA.filter_plantable(features, min_area_sqm=min_plant_area)
+    below_count = max(0, len(plantable_all) - len(plantable))
+    below_sqm = max(
+        0.0,
+        sum(p["area_sqm"] for p, _ in plantable_all) - sum(p["area_sqm"] for p, _ in plantable),
+    )
     tr = EA.Transformer.from_crs(EA.WGS84, EA.UTM49N, always_xy=True)
 
     files: list[str] = []
@@ -1424,7 +1450,9 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     points_res = None
     if grid.get("plant_pitch_m"):
         try:
-            points_res = EA.export_planting_points(obj, outdir, clearance_m=clearance)
+            points_res = EA.export_planting_points(
+                obj, outdir, clearance_m=clearance, min_area_sqm=min_plant_area,
+            )
             for key in (
                 "points_geojson_wgs",
                 "points_geojson_utm",
@@ -1486,8 +1514,11 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
             for p in points_res["points"]:
                 per_gap_plants[p["gap_id"]] = per_gap_plants.get(p["gap_id"], 0) + 1
 
+        plantable_id_set = {p["gap_id"] for p, _ in plantable}
         top = sorted(
-            (f for f in feats if _tier_of(str(f.get("properties", {}).get("class", ""))) == "definite_plant"),
+            (f for f in feats
+             if _tier_of(str(f.get("properties", {}).get("class", ""))) == "definite_plant"
+             and (min_plant_area <= 0.0 or str(f.get("properties", {}).get("gap_id", "")) in plantable_id_set)),
             key=lambda f: float(f.get("properties", {}).get("area_sqm") or 0),
             reverse=True,
         )[:20]
@@ -1508,7 +1539,7 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
                 lat = sum(pt[1] for pt in ring[:-1]) / max(1, len(ring) - 1)
             plants = per_gap_plants.get(gid)
             if plants is None:
-                plants = int(float(pr.get("area_sqm") or 0) / 66.67)
+                plants = int(float(pr.get("area_sqm") or 0) / single_tree_sqm)
             top_rows.append({
                 "gap_id": gid,
                 "cls_label": str(pr.get("class_label") or EA.CLASS_LABEL_CN.get(
@@ -1550,6 +1581,11 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
 
         pts = (points_res or {}).get("points") or []
         by_src = (points_res or {}).get("by_source") or {}
+        active_def_area = (
+            sum(p["area_sqm"] for p, _ in plantable)
+            if min_plant_area > 0.0
+            else sum(float(t["area_sqm"]) for t in (tier_acc["definite_plant"],))
+        )
         report_html = build_report_html({
             "project": (payload or {}).get("project") or "Forest Gap Detection · 补种勘察",
             "generated_at": time.strftime("%Y-%m-%d %H:%M"),
@@ -1562,14 +1598,20 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
                 "density_per_ha": grid.get("density_per_ha"),
             },
             "clearance_m": clearance,
+            "target_density": target_density,
+            "min_plant_area_sqm": min_plant_area,
+            "below_threshold": {
+                "count": below_count,
+                "area_sqm": below_sqm,
+            },
             "tiers": [tier_acc[k] for k in _TIER_ORDER],
             "estimate": {
                 "by_grid": (points_res or {}).get("total") or 0,
-                "by_area": int(sum(float(t["area_sqm"]) for t in
-                                   (tier_acc["definite_plant"],)) / 66.67),
+                "by_area": int(active_def_area / single_tree_sqm),
                 "divergence_pct": _divergence(
                     (points_res or {}).get("total") or 0,
-                    sum(float(t["area_sqm"]) for t in (tier_acc["definite_plant"],)),
+                    active_def_area,
+                    single_tree_sqm=single_tree_sqm,
                 ),
                 "points_total": len(pts),
                 "points_grid": by_src.get("grid", 0),
@@ -1611,6 +1653,10 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
             points_total=len((points_res or {}).get("points") or []),
             clearance_m=clearance,
             image_name=img_name,
+            target_density=target_density,
+            min_plant_area_sqm=min_plant_area,
+            below_threshold_count=below_count,
+            below_threshold_sqm=below_sqm,
         )
         add(readme_path)
     except Exception as e:  # noqa: BLE001
@@ -1634,9 +1680,11 @@ def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> 
     }
 
 
-def _divergence(points_total: int, definite_area_sqm: float) -> float:
-    """排坑法 vs 面积法的差异百分比（面积法按 66.67 m²/株）。"""
-    by_area = definite_area_sqm / 66.67 if definite_area_sqm else 0.0
+def _divergence(points_total: int, definite_area_sqm: float,
+                single_tree_sqm: float = 66.67) -> float:
+    """排坑法 vs 面积法的差异百分比（面积法按 10000 / target_density 折算）。"""
+    per_tree = single_tree_sqm if single_tree_sqm > 0 else 66.67
+    by_area = definite_area_sqm / per_tree if definite_area_sqm else 0.0
     if by_area <= 0:
         return 0.0
     return abs(points_total - by_area) / by_area * 100.0
@@ -1700,7 +1748,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "clearance 应在 0~10 m"}, 400)
                 return
             try:
-                body = self.tile_server.planting_points_json(clr)
+                min_area = float((qs.get("min_area_sqm") or ["0"])[0])
+            except ValueError:
+                self._json({"ok": False, "error": "min_area_sqm 必须是数字"}, 400)
+                return
+            if not (0.0 <= min_area <= 1_000_000.0):
+                self._json({"ok": False, "error": "min_area_sqm 应在 0~1000000 m²"}, 400)
+                return
+            try:
+                body = self.tile_server.planting_points_json(clr, min_area)
             except Exception as e:  # noqa: BLE001
                 self._json({"ok": False, "error": f"点位生成失败：{e}"}, 500)
                 return

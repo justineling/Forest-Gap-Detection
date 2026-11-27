@@ -13,7 +13,15 @@ import type {
   DetectFinished,
 } from '../types'
 import { ALL_CLASSES, CLASS_STYLES, GROUP_META } from '../lib/classes'
-import { estimate, DEFAULT_GRID } from '../lib/estimate'
+import {
+  estimate,
+  DEFAULT_GRID,
+  clampDensity,
+  isBelowPlantThreshold,
+  minAreaSqmFromTrees,
+  treesFromMinAreaSqm,
+  formatHa,
+} from '../lib/estimate'
 import { centroid, polygonAreaM2 } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, type ChmPreset } from '../lib/chm'
@@ -58,6 +66,48 @@ const MAX_LOGS = 300
 // 换台机器重新选一次也合理，而且不需要跨 Rust 边界。
 const DETECT_PARAMS_KEY = 'fgd.detectParams'
 const OUTPUT_DIR_KEY = 'fgd.outputDir'
+const THRESHOLD_KEY = 'fgd.plantingThreshold'
+
+export type ThresholdMode = 'trees' | 'ha'
+
+interface PersistedThreshold {
+  trees: number
+  areaSqm: number
+  mode: ThresholdMode
+}
+
+function loadPlantingThreshold(density: number): PersistedThreshold {
+  if (typeof localStorage === 'undefined') return { trees: 1, areaSqm: 0, mode: 'trees' }
+  try {
+    const raw = localStorage.getItem(THRESHOLD_KEY)
+    if (!raw) return { trees: 1, areaSqm: 0, mode: 'trees' }
+    const o = JSON.parse(raw) as Partial<PersistedThreshold>
+    const mode: ThresholdMode = o.mode === 'ha' ? 'ha' : 'trees'
+    if (mode === 'ha') {
+      const areaSqm =
+        typeof o.areaSqm === 'number' && Number.isFinite(o.areaSqm) && o.areaSqm > 0
+          ? Math.round(o.areaSqm * 100) / 100
+          : 0
+      return { trees: treesFromMinAreaSqm(areaSqm, density), areaSqm, mode: 'ha' }
+    }
+    const trees =
+      typeof o.trees === 'number' && Number.isFinite(o.trees) && o.trees >= 2
+        ? Math.round(o.trees)
+        : 1
+    return { trees, areaSqm: minAreaSqmFromTrees(trees, density), mode: 'trees' }
+  } catch {
+    return { trees: 1, areaSqm: 0, mode: 'trees' }
+  }
+}
+
+function savePlantingThreshold(t: PersistedThreshold): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(THRESHOLD_KEY, JSON.stringify(t))
+  } catch {
+    /* 隐私模式：只在本次会话有效 */
+  }
+}
 /**
  * 按本机核数推荐进程数 —— 用户不需要知道"几个进程合适"。
  *
@@ -374,8 +424,13 @@ export interface AppState {
    * （否则"撤销 → 改别的"可能撞回导出时的号，把不同的数据误判成没变）。
    */
   editRev: number
-  /** 上次成功导出时的版本号与退让距离；两者任一变了 = 磁盘上的交付包已过期 */
-  exportSnap: { rev: number; clearance: number } | null
+  /** 上次成功导出时的版本号、退让距离、起种门槛与密度；任一变了 = 磁盘上的交付包已过期 */
+  exportSnap: {
+    rev: number
+    clearance: number
+    minPlantAreaSqm?: number
+    targetDensity?: number
+  } | null
 
   // —— ROI（需求 2）——
   roi: PolygonGeometry | null
@@ -385,6 +440,16 @@ export interface AppState {
   estimating: boolean
   /** 排坑退让距离（m）。默认 0.5 —— 依据见 lib/estimate.ts 的 DEFAULT_GRID 注释 */
   clearanceM: number
+
+  // —— U5 最小起种门槛（即时业务门槛，0 秒生效，不改底层检测）——
+  /** 最小起种株数（1 = 不限，含单株空缺） */
+  minPlantTrees: number
+  /** 最小起种面积（m²，0 = 不限） */
+  minPlantAreaSqm: number
+  /** 用户最后一次按株数还是按公顷输入（密度变更时决定哪一侧作为锚） */
+  thresholdMode: ThresholdMode
+  /** 是否在地图与复核清单中临时显示低于门槛的小块（默认 false：隐藏） */
+  showBelowThreshold: boolean
 
   // —— 编辑计数（需求 4 留痕）——
   manualAdded: number
@@ -432,7 +497,12 @@ export interface AppState {
    * 导出成功：置 `workflow.exported` 并记下**发起导出那一刻**的版本号与退让。
    * 版本号要在 await 之前取 —— 导出期间若有改动，交付包里是改动前的数据。
    */
-  markExported: (snap: { rev: number; clearance: number }) => void
+  markExported: (snap: {
+    rev: number
+    clearance: number
+    minPlantAreaSqm?: number
+    targetDensity?: number
+  }) => void
   /** 收起"已恢复上次修改"的说明条 */
   dismissDraftNotice: () => void
   /** 改复核筛选条件（一次传齐，避免中间态出现"预设和自定义同时生效"） */
@@ -470,6 +540,12 @@ export interface AppState {
   setGapClass: (id: string, cls: GapClass) => void
   setRoi: (geom: PolygonGeometry | null) => void
   setClearance: (m: number) => void
+  /** U5：按最小株数设置起种门槛（<=1 视为不限、门槛面积 0） */
+  setMinPlantTrees: (trees: number) => void
+  /** U5：按最小公顷（ha）设置起种门槛（<=0 视为不限） */
+  setMinPlantAreaHa: (ha: number) => void
+  /** U5：切换是否显示低于起种门槛的小块 */
+  setShowBelowThreshold: (show: boolean) => void
   runEstimate: () => void
   /**
    * 算法重跑后合并新结果（PRD 附录 C · R-P1-8）。
@@ -620,6 +696,9 @@ function setGapsFresh(
   }
 }
 
+const _initDetectParams = loadDetectParams()
+const _initThreshold = loadPlantingThreshold(_initDetectParams.targetDensity)
+
 export const useAppStore = create<AppState>()((set, get) => ({
   backendOnline: false,
   backendError: null,
@@ -645,6 +724,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
   estimating: false,
   clearanceM: DEFAULT_GRID.clearance_m,
 
+  minPlantTrees: _initThreshold.trees,
+  minPlantAreaSqm: _initThreshold.areaSqm,
+  thresholdMode: _initThreshold.mode,
+  showBelowThreshold: false,
+
   manualAdded: 0,
   manualDeleted: 0,
   manualEdited: 0,
@@ -664,7 +748,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set({ reviewStyle: style })
   },
 
-  detectParams: loadDetectParams(),
+  detectParams: _initDetectParams,
   detect: { ...IDLE_DETECT },
   outputDir: loadOutputDir(),
   workflow: { ...WORKFLOW_INIT },
@@ -969,14 +1053,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
         centroid_utm: [c[0], c[1]],
       },
     }
-    set((s) =>
-      commit(s, `新增 ${id}`, {
+    set((s) => {
+      const belowNote =
+        s.minPlantAreaSqm > 0 && feat.properties.area_sqm < s.minPlantAreaSqm
+          ? `（小于当前起种门槛 ${formatHa(s.minPlantAreaSqm)}，人工新增已保留）`
+          : ''
+      return commit(s, `新增 ${id}`, {
         gaps: [feat, ...s.gaps],
         manualAdded: s.manualAdded + 1,
         ...sel([id]),
-        logs: appendLog(s.logs, `人工新增 ${id}（${feat.properties.area_sqm} m²）`),
-      }),
-    )
+        logs: appendLog(
+          s.logs,
+          `人工新增 ${id}（${formatHa(feat.properties.area_sqm)} / ${feat.properties.area_sqm} m²）${belowNote}`,
+        ),
+      })
+    })
     return id
   },
 
@@ -1117,14 +1208,66 @@ export const useAppStore = create<AppState>()((set, get) => ({
       logs: appendLog(s.logs, `排坑退让距离改为 ${m} m`),
     })),
 
+  setMinPlantTrees: (rawTrees) =>
+    set((s) => {
+      const density = clampDensity(s.detectParams.targetDensity)
+      const trees = Number.isFinite(rawTrees) && rawTrees >= 2 ? Math.round(rawTrees) : 1
+      const areaSqm = minAreaSqmFromTrees(trees, density)
+      savePlantingThreshold({ trees, areaSqm, mode: 'trees' })
+      return {
+        minPlantTrees: trees,
+        minPlantAreaSqm: areaSqm,
+        thresholdMode: 'trees' as ThresholdMode,
+        estimateResult: null,
+        logs: appendLog(
+          s.logs,
+          trees <= 1
+            ? '最小起种门槛设为：不限（含单株空缺）'
+            : `最小起种门槛设为：≥ ${trees} 株（${formatHa(areaSqm)} / ${Math.round(areaSqm)} m²）`,
+        ),
+      }
+    }),
+
+  setMinPlantAreaHa: (rawHa) =>
+    set((s) => {
+      const density = clampDensity(s.detectParams.targetDensity)
+      if (!Number.isFinite(rawHa) || rawHa <= 0) {
+        savePlantingThreshold({ trees: 1, areaSqm: 0, mode: 'ha' })
+        return {
+          minPlantTrees: 1,
+          minPlantAreaSqm: 0,
+          thresholdMode: 'ha' as ThresholdMode,
+          estimateResult: null,
+          logs: appendLog(s.logs, '最小起种门槛设为：不限（0 ha）'),
+        }
+      }
+      const areaSqm = Math.round(rawHa * 10000 * 100) / 100
+      const trees = treesFromMinAreaSqm(areaSqm, density)
+      savePlantingThreshold({ trees, areaSqm, mode: 'ha' })
+      return {
+        minPlantTrees: trees,
+        minPlantAreaSqm: areaSqm,
+        thresholdMode: 'ha' as ThresholdMode,
+        estimateResult: null,
+        logs: appendLog(
+          s.logs,
+          `最小起种门槛设为：≥ ${formatHa(areaSqm)}（约 ${trees} 株 / ${Math.round(areaSqm)} m²）`,
+        ),
+      }
+    }),
+
+  setShowBelowThreshold: (show) => set({ showBelowThreshold: show }),
+
   runEstimate: () => {
-    const { gaps, clearanceM, plantingGrid } = get()
+    const { gaps, clearanceM, plantingGrid, detectParams, minPlantAreaSqm } = get()
     set({ estimating: true })
     // 同步计算（前端原型）：1,726 个多边形、几千个候选点，实测 < 400 ms
     const t0 = performance.now()
     const res = estimate(gaps, {
       clearance_m: clearanceM,
       planting_grid: plantingGrid ?? undefined,
+      target_density: detectParams.targetDensity,
+      min_plant_area_sqm: minPlantAreaSqm,
     })
     const ms = Math.round(performance.now() - t0)
     set((s) => ({
@@ -1188,9 +1331,34 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   setDetectParam: (patch) =>
     set((s) => {
-      const next = { ...s.detectParams, ...patch }
+      const normalizedPatch =
+        patch.targetDensity !== undefined
+          ? { ...patch, targetDensity: clampDensity(patch.targetDensity) }
+          : patch
+      const next = { ...s.detectParams, ...normalizedPatch }
       saveDetectParams(next)
-      return { detectParams: next }
+      const densityChanged =
+        normalizedPatch.targetDensity !== undefined &&
+        Math.abs(next.targetDensity - s.detectParams.targetDensity) > 1e-9
+      if (!densityChanged) return { detectParams: next }
+
+      // 密度变了：按当前锚定模式联动起种门槛，并失效旧估算
+      let nextTrees = s.minPlantTrees
+      let nextArea = s.minPlantAreaSqm
+      if (s.minPlantAreaSqm > 0) {
+        if (s.thresholdMode === 'ha') {
+          nextTrees = treesFromMinAreaSqm(s.minPlantAreaSqm, next.targetDensity)
+        } else {
+          nextArea = minAreaSqmFromTrees(s.minPlantTrees, next.targetDensity)
+        }
+        savePlantingThreshold({ trees: nextTrees, areaSqm: nextArea, mode: s.thresholdMode })
+      }
+      return {
+        detectParams: next,
+        minPlantTrees: nextTrees,
+        minPlantAreaSqm: nextArea,
+        estimateResult: null,
+      }
     }),
 
   resetDetectParams: () =>
@@ -1198,7 +1366,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
       // workers 重新算：常量是模块加载时算的，换机器 / 换分辨率后就不准了
       const next: DetectParams = { ...DEFAULT_DETECT_PARAMS, workers: recommendWorkers() }
       saveDetectParams(next)
-      return { detectParams: next }
+      savePlantingThreshold({ trees: 1, areaSqm: 0, mode: 'trees' })
+      return {
+        detectParams: next,
+        minPlantTrees: 1,
+        minPlantAreaSqm: 0,
+        thresholdMode: 'trees' as ThresholdMode,
+        estimateResult: null,
+      }
     }),
 
   setChmPreset: (preset) =>
@@ -1266,9 +1441,18 @@ function appendLog(logs: string[], msg: string): string[] {
 
 /** 当前可见（地图上会渲染）的要素 */
 export function selectVisibleGaps(
-  s: Pick<AppState, 'gaps' | 'visibleClasses'>,
+  s: Pick<AppState, 'gaps' | 'visibleClasses'> & {
+    minPlantAreaSqm?: number
+    showBelowThreshold?: boolean
+  },
 ): GapFeature[] {
-  return s.gaps.filter((f) => s.visibleClasses[f.properties.class])
+  const minArea = s.minPlantAreaSqm ?? 0
+  const showBelow = s.showBelowThreshold ?? false
+  return s.gaps.filter((f) => {
+    if (!s.visibleClasses[f.properties.class]) return false
+    if (!showBelow && minArea > 0 && isBelowPlantThreshold(f, minArea)) return false
+    return true
+  })
 }
 
 export { GROUP_META }

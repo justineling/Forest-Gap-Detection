@@ -3,6 +3,7 @@ import { useAppStore } from '../store/useAppStore'
 import { exportBundle, isTauri, openPath, pickOutputDir, type ExportResponse } from '../api/backend'
 import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
+import { formatHa, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
 import { useEscapeClose } from '../lib/dialogKeys'
 import type { GapCollection } from '../types'
 
@@ -23,6 +24,9 @@ function baseName(p: string): string {
 export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const gaps = useAppStore((s) => s.gaps)
   const clearanceM = useAppStore((s) => s.clearanceM)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
   const plantingGrid = useAppStore((s) => s.plantingGrid)
   const manualAdded = useAppStore((s) => s.manualAdded)
   const manualEdited = useAppStore((s) => s.manualEdited)
@@ -51,6 +55,11 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
    * 计算放在渲染里而不是 `useMemo`：`gaps` 变化本来就整块重渲染，
    * 而且这里没有昂贵运算（一次 Set 去重）。**注意：不能加在任何 early return 之后。**
    */
+  const plantableActive = gaps.filter(
+    (f) => isPlantable(f.properties.class) && !isBelowPlantThreshold(f, minPlantAreaSqm),
+  )
+  const plantableAreaSqm = plantableActive.reduce((acc, f) => acc + (f.properties.area_sqm ?? 0), 0)
+
   const plan = describeExportPlan({
     gapCount: gaps.length,
     classCount: countClasses(gaps),
@@ -83,8 +92,10 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
       const out = await exportBundle({
         gaps: collection,
         outdir: dir || undefined,
-        // ⚠️ 退让距离必须与界面档位一致，否则报告里的株数对不上
+        // ⚠️ 退让距离、起种门槛与密度必须与界面一致，否则报告里的株数与面积对不上
         clearance_m: clearanceM,
+        min_plant_area_sqm: minPlantAreaSqm,
+        target_density: targetDensity,
         planting_grid: plantingGrid ?? undefined,
         audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },
         image: meta
@@ -103,19 +114,13 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
       })
       if (out.ok === false) throw new Error(out.error || '后端返回失败')
       setRes(out)
-      // ★ 第 ⑤ 步的完成位就在这里置上 —— 而且**只能**在这里。
-      //
-      // 为什么不能放在"点了导出按钮"那一刻：导出会失败（目录没权限、磁盘满、
-      // 后端没起来），失败的导出不能算"已交付"。所以它必须待在
-      // `out.ok !== false` 之后 —— 也就是后端确认文件已经落盘之后。
-      //
-      // 为什么必须有这一句：`workflow.exported` 以前**从来没有上游**，
-      // 于是第 ⑤ 步永远不算完成、卡片永远停在「导出交付包」，
-      // 而 `lib/workflow.ts` 里 `isStepDone('review')` 的 `|| exported`
-      // 也是一条永远走不到的死分支。判定逻辑本身是对的，缺的是喂值。
-      //
-      // 同时记下版本号与退让（2026-11-03）：之后再改结果或退让，第 ⑤ 步要退回「需重导」。
-      markExported({ rev, clearance: clearanceM })
+      // 同时记下版本号、退让、起种门槛与密度：之后再改任一项，第 ⑤ 步要退回「需重导」。
+      markExported({
+        rev,
+        clearance: clearanceM,
+        minPlantAreaSqm,
+        targetDensity,
+      })
       pushLog(`导出完成 → ${out.outdir}（${out.files.length} 个文件）`)
       for (const f of out.files) pushLog(`  · ${baseName(f)}`)
       for (const n of out.notes ?? []) pushLog(`  ⚠️ ${n}`)
@@ -160,22 +165,31 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
 
         <div className="exp-summary">
           <div>
-            <span className="k">要素</span>
-            <b>{gaps.length.toLocaleString()} 块</b>
-          </div>
-          <div>
-            <span className="k">退让</span>
-            <b>{clearanceM.toFixed(1)} m</b>
-          </div>
-          <div>
-            <span className="k">人工痕迹</span>
+            <span className="k">可补种</span>
             <b>
-              +{manualAdded} / ✎{manualEdited} / −{manualDeleted}
+              {plantableActive.length.toLocaleString()} 块 · {formatHa(plantableAreaSqm)}
             </b>
           </div>
           <div>
-            <span className="k">范围</span>
-            <b>{roi ? '圈选' : '整幅'}</b>
+            <span className="k">密度 / 退让</span>
+            <b>
+              {targetDensity} 株/ha · {clearanceM.toFixed(1)} m
+            </b>
+          </div>
+          <div>
+            <span className="k">起种门槛</span>
+            <b>
+              {minPlantAreaSqm > 0
+                ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})`
+                : '不限(含单株)'}
+            </b>
+          </div>
+          <div>
+            <span className="k">范围 / 留痕</span>
+            <b>
+              {roi ? `圈选 ${formatHa(polygonAreaM2(roi))}` : '整幅'} · +{manualAdded}/✎
+              {manualEdited}/−{manualDeleted}
+            </b>
           </div>
         </div>
 

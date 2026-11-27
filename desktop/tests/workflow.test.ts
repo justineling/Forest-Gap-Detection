@@ -429,6 +429,43 @@ console.log('\n导出后再改动：第 ⑤ 步退回「需重导」')
 
   const toExport = nextAction({ ...withGaps, edited: true })
   check(!/\d+ 个文件/.test(toExport.body), '★ 导出卡片不再写死「共 21 个文件」', toExport.body)
+
+  // U5：改最小起种门槛或目标密度后，已导出的第 ⑤ 步必须退回「需重导」
+  const snapU5 = { rev: 7, clearance: 0.5, minPlantAreaSqm: 0, targetDensity: 150 }
+  check(
+    exportStaleReason({
+      exportSnap: snapU5,
+      editRev: 7,
+      clearanceM: 0.5,
+      minPlantAreaSqm: 0,
+      targetDensity: 150,
+    }) === null,
+    'U5：门槛与密度均未变 → 不过期',
+  )
+  const thrChanged = exportStaleReason({
+    exportSnap: snapU5,
+    editRev: 7,
+    clearanceM: 0.5,
+    minPlantAreaSqm: 333.33,
+    targetDensity: 150,
+  })
+  check(
+    !!thrChanged && thrChanged.includes('起种门槛'),
+    '★ U5：改最小起种门槛 → 触发需重导',
+    String(thrChanged),
+  )
+  const denChanged = exportStaleReason({
+    exportSnap: snapU5,
+    editRev: 7,
+    clearanceM: 0.5,
+    minPlantAreaSqm: 0,
+    targetDensity: 136,
+  })
+  check(
+    !!denChanged && denChanged.includes('目标密度'),
+    '★ U5：改目标密度 → 触发需重导',
+    String(denChanged),
+  )
 }
 
 // ---------- 汇总 ----------

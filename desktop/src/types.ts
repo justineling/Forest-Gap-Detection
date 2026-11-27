@@ -165,6 +165,8 @@ export interface RasterMeta {
   height: number
   crs: string
   res_m: number
+  /** 影像覆盖面积（公顷，ha），由后端 /meta 计算；老后端缺失时前端可按宽高×分辨率兜底 */
+  area_ha?: number
   bounds_wgs84: [number, number, number, number] // west, south, east, north
   center: [number, number]
   zoom: number

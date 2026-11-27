@@ -33,8 +33,102 @@ import {
  * （见 `docs/01-需求与架构/桌面端交互需求与实现映射.md` §2.2）。
  */
 
-/** 单株净占地（m²）= 10000 / 150 */
+/** 默认目标种植密度（株/公顷） */
+export const DEFAULT_TARGET_DENSITY = 150
+export const MIN_TARGET_DENSITY = 50
+export const MAX_TARGET_DENSITY = 300
+
+/** 快捷密度预设（株/公顷） */
+export const DENSITY_PRESETS: Array<{ value: number; label: string; hint: string }> = [
+  { value: 120, label: '120', hint: '偏稀（单株占地 83.33 m²）' },
+  { value: 136, label: '136', hint: '常见油棕设计密度（单株占地 73.53 m²）' },
+  { value: 150, label: '150', hint: '默认：本项目实测密度取整口径（单株占地 66.67 m²）' },
+  { value: 180, label: '180', hint: '偏密（单株占地 55.56 m²）' },
+]
+
+/** 最小起种门槛快捷株数预设（1 表示不限/含单株空缺） */
+export const MIN_TREES_PRESETS: Array<{ value: number; label: string; hint: string }> = [
+  { value: 1, label: '不限(含单株)', hint: '保留所有可补种块，包含单株空缺' },
+  { value: 3, label: '≥3 株', hint: '过滤 1~2 株零星小块' },
+  { value: 5, label: '≥5 株', hint: '只补成片空地（砍掉大量零星碎块）' },
+  { value: 10, label: '≥10 株', hint: '仅保留较大连片空地' },
+]
+
+/** 单株净占地（m²）= 10000 / 150（保留旧常量兼容既有调用方） */
 export const SINGLE_TREE_AREA_M2 = 66.67
+
+/** 钳制密度至合法范围 [50, 300]，非法值回退 150 */
+export function clampDensity(densityPerHa: number): number {
+  if (!Number.isFinite(densityPerHa) || densityPerHa <= 0) return DEFAULT_TARGET_DENSITY
+  const clamped = Math.max(MIN_TARGET_DENSITY, Math.min(MAX_TARGET_DENSITY, densityPerHa))
+  return Math.round(clamped * 10) / 10
+}
+
+/** 按目标密度计算单株理论占地面积（m²）：10,000 / density */
+export function singleTreeAreaSqm(densityPerHa = DEFAULT_TARGET_DENSITY): number {
+  return 10000 / clampDensity(densityPerHa)
+}
+
+/**
+ * 最小起种株数 → 最小面积门槛（m²）。
+ *
+ * ⚠️ 关键边界：`minTrees <= 1`（含 0 或不限）返回 `0`，不滤掉单株空缺 `vacant_slot`
+ *    （实测单株空缺面积可能在 30~65 m²，略小于理论单株占地 66.67 m²）。
+ */
+export function minAreaSqmFromTrees(
+  minTrees: number,
+  densityPerHa = DEFAULT_TARGET_DENSITY,
+): number {
+  if (!Number.isFinite(minTrees) || minTrees <= 1) return 0
+  return Math.round((minTrees / clampDensity(densityPerHa)) * 10000 * 100) / 100
+}
+
+/** 最小面积门槛（m²）→ 对应起种株数（四舍五入，至少 1 株） */
+export function treesFromMinAreaSqm(
+  minAreaSqm: number,
+  densityPerHa = DEFAULT_TARGET_DENSITY,
+): number {
+  if (!Number.isFinite(minAreaSqm) || minAreaSqm <= 0) return 1
+  return Math.max(1, Math.round((minAreaSqm / 10000) * clampDensity(densityPerHa)))
+}
+
+/** 平方米 → 公顷 */
+export function sqmToHa(areaSqm: number): number {
+  if (!Number.isFinite(areaSqm) || areaSqm <= 0) return 0
+  return areaSqm / 10000
+}
+
+/** 格式化公顷数：小块 (< 0.1 ha) 保留 3 位小数，大面积保留 2 位小数 */
+export function formatHa(areaSqm: number): string {
+  const ha = sqmToHa(areaSqm)
+  if (ha <= 0) return '0.00 ha'
+  return ha < 0.1 ? `${ha.toFixed(3)} ha` : `${ha.toFixed(2)} ha`
+}
+
+/** 同时格式化公顷与平方米，例如 `26.02 ha（260,200 m²）` */
+export function formatAreaBoth(areaSqm: number): string {
+  const safe = Number.isFinite(areaSqm) && areaSqm > 0 ? areaSqm : 0
+  return `${formatHa(safe)}（${Math.round(safe).toLocaleString()} m²）`
+}
+
+/**
+ * 判断一块空地是否因「低于最小起种门槛」被归入零星小块。
+ *
+ * 规则（U5）：
+ * 1. `minPlantAreaSqm <= 0` → 不筛，一律返回 false；
+ * 2. 人工手画的新增块（`manual_add` / `source === 'manual'`）默认保留，避免刚画完就消失；
+ * 3. 只作用于「确需补种（definite_plant）」与「待复核（review）」两类补种候选；
+ *    道路/水体/林间空隙等非补种类别由用户自己的图层开关控制。
+ */
+export function isBelowPlantThreshold(f: GapFeature, minPlantAreaSqm: number): boolean {
+  if (!Number.isFinite(minPlantAreaSqm) || minPlantAreaSqm <= 0) return false
+  const cls = f.properties.class
+  if (cls === 'manual_add' || f.properties.source === 'manual') return false
+  const grp = CLASS_STYLES[cls]?.group
+  if (grp !== 'definite_plant' && grp !== 'review') return false
+  const area = f.properties.area_sqm ?? 0
+  return area < minPlantAreaSqm
+}
 
 export interface GridSpec {
   plant_pitch_m: number
@@ -89,8 +183,15 @@ export function isPlantable(cls: GapClass): boolean {
   return CLASS_STYLES[cls]?.group === 'definite_plant'
 }
 
-export function estimateByArea(areaSqm: number): number {
-  return Math.floor(areaSqm / SINGLE_TREE_AREA_M2)
+export function estimateByArea(
+  areaSqm: number,
+  targetDensity = DEFAULT_TARGET_DENSITY,
+): number {
+  const perTree =
+    Math.abs(targetDensity - DEFAULT_TARGET_DENSITY) < 1e-9
+      ? SINGLE_TREE_AREA_M2
+      : singleTreeAreaSqm(targetDensity)
+  return Math.floor(areaSqm / perTree)
 }
 
 /** 单个多边形的网格排坑（返回经纬度点位） */
@@ -313,6 +414,10 @@ export interface EstimateOptions extends GridSpec {
   planting_grid?: PlantingGrid
   /** 显式指定原点（经纬度）；优先级最高 */
   origin?: [number, number]
+  /** 目标种植密度（株/公顷，默认 150），影响面积折算口径 */
+  target_density?: number
+  /** 最小起种门槛面积（m²，默认 0 不筛小块） */
+  min_plant_area_sqm?: number
 }
 
 export function estimate(
@@ -320,6 +425,8 @@ export function estimate(
   opts: Partial<EstimateOptions> = {},
 ): EstimateResult {
   const pg = opts.planting_grid
+  const targetDensity = clampDensity(opts.target_density ?? DEFAULT_TARGET_DENSITY)
+  const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
   const grid: GridSpec = {
     plant_pitch_m: opts.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
     row_pitch_m: opts.row_pitch_m ?? pg?.row_pitch_m ?? DEFAULT_GRID.row_pitch_m,
@@ -331,7 +438,10 @@ export function estimate(
 
   const target = features
     .filter(
-      (f) => isPlantable(f.properties.class) && (!opts.onlyIds || opts.onlyIds.has(f.properties.gap_id)),
+      (f) =>
+        isPlantable(f.properties.class) &&
+        !isBelowPlantThreshold(f, minPlantAreaSqm) &&
+        (!opts.onlyIds || opts.onlyIds.has(f.properties.gap_id)),
     )
     // R3a：排序键 = (相位可信度, 株位优先)；Array.sort 稳定，同级保持输入顺序
     .sort((a, b) => {
@@ -385,7 +495,7 @@ export function estimate(
     // 因此株位空缺两个口径都记 1（点位取质心）；连片空地/人工新增走网格排坑。
     // ⚠️ 质心落在面外（U 形 / 环形缺口，实测 24/253 块）时退回面内点 ——
     //    与 Python `planting_points._slot_point` 同一规则，否则地图上的株位点与交付包对不上。
-    const byArea = isSlot ? 1 : estimateByArea(area)
+    const byArea = isSlot ? 1 : estimateByArea(area, targetDensity)
 
     let pts: PlantingPoint[]
     // 这块空地自己的格网相位（有就用，否则用全局原点）—— 与 Python planting_points 同一规则

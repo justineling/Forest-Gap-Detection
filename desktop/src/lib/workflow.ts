@@ -77,24 +77,52 @@ export interface WorkflowInput {
 /**
  * 交付包是否过期、为什么（纯函数，可单测）。
  *
- * 判据只有两条，都是"会改变交付内容"的：数据版本号变了（删 / 改判 / 改边界 / 补画 / 重跑合并），
- * 或排坑退让变了（放样点位与株数随之变）。撤销回导出时的版本 → 不算过期。
+ * 判据都是"会改变交付内容"的：数据版本号变了（删 / 改判 / 改边界 / 补画 / 重跑合并），
+ * 排坑退让变了（放样点位与株数随之变），目标密度或最小起种门槛变了（U5）。
+ * 撤销或改回导出时的值 → 不算过期。
  */
 export function exportStaleReason(p: {
-  exportSnap: { rev: number; clearance: number } | null
+  exportSnap: {
+    rev: number
+    clearance: number
+    minPlantAreaSqm?: number
+    targetDensity?: number
+  } | null
   editRev: number
   clearanceM: number
+  minPlantAreaSqm?: number
+  targetDensity?: number
 }): string | null {
   const snap = p.exportSnap
   if (!snap) return null
-  const dataChanged = snap.rev !== p.editRev
-  const clrChanged = Math.abs(snap.clearance - p.clearanceM) > 1e-9
-  if (dataChanged && clrChanged) {
-    return `结果又改过，排坑退让也从 ${snap.clearance} m 改成了 ${p.clearanceM} m`
+  const reasons: string[] = []
+  if (snap.rev !== p.editRev) {
+    reasons.push('结果又改过（删除 / 改判 / 改边界 / 补画）')
   }
-  if (dataChanged) return '结果又改过（删除 / 改判 / 改边界 / 补画）'
-  if (clrChanged) return `排坑退让从 ${snap.clearance} m 改成了 ${p.clearanceM} m，放样点位和株数都会变`
-  return null
+  if (Math.abs(snap.clearance - p.clearanceM) > 1e-9) {
+    reasons.push(`排坑退让从 ${snap.clearance} m 改成了 ${p.clearanceM} m`)
+  }
+  if (
+    snap.minPlantAreaSqm !== undefined &&
+    p.minPlantAreaSqm !== undefined &&
+    Math.abs(snap.minPlantAreaSqm - p.minPlantAreaSqm) > 0.05
+  ) {
+    const oldHa = (snap.minPlantAreaSqm / 10000).toFixed(3)
+    const newHa = (p.minPlantAreaSqm / 10000).toFixed(3)
+    reasons.push(`最小起种门槛从 ${oldHa} ha 改成了 ${newHa} ha`)
+  }
+  if (
+    snap.targetDensity !== undefined &&
+    p.targetDensity !== undefined &&
+    Math.abs(snap.targetDensity - p.targetDensity) > 0.05
+  ) {
+    reasons.push(`目标密度从 ${snap.targetDensity} 改成了 ${p.targetDensity} 株/ha`)
+  }
+  if (reasons.length === 0) return null
+  if (reasons.length === 1 && snap.rev === p.editRev && Math.abs(snap.clearance - p.clearanceM) > 1e-9) {
+    return `${reasons[0]}，放样点位和株数都会变`
+  }
+  return reasons.join('，且')
 }
 
 export interface Step {

@@ -5,6 +5,7 @@ import ReviewList from './ReviewList'
 import HelpDialog from './HelpDialog'
 import { RIGHT_HELP } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
+import { formatAreaBoth, formatHa } from '../lib/estimate'
 import { labeledCount } from '../lib/validation'
 import type { GapClass } from '../types'
 
@@ -212,7 +213,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           <div className="multi-head">
             <b>{multi.n} 块</b>
             <span className="mono">
-              {Math.round(multi.total).toLocaleString()} <i>m²</i>
+              {formatHa(multi.total)} · {Math.round(multi.total).toLocaleString()} <i>m²</i>
             </span>
           </div>
           <div className="multi-stats">
@@ -278,7 +279,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           </div>
           <div className="kv">
             <span>面积</span>
-            <b>{(feat.properties.area_sqm ?? 0).toLocaleString()} m²</b>
+            <b>{formatAreaBoth(feat.properties.area_sqm ?? 0)}</b>
           </div>
           <div className="kv">
             <span>质心</span>
@@ -360,7 +361,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           </div>
           <div className="kv">
             <span>参与面积</span>
-            <b>{estimateResult.area_sqm.toLocaleString()} m²</b>
+            <b>{formatAreaBoth(estimateResult.area_sqm)}</b>
           </div>
           <div className="kv">
             <span>差异</span>
@@ -395,6 +396,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
  */
 function PointExport({ clearance }: { clearance: number }) {
   const pushLog = useAppStore((s) => s.pushLog)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const [busy, setBusy] = useState(false)
   const [total, setTotal] = useState<number | null>(null)
 
@@ -410,7 +412,7 @@ function PointExport({ clearance }: { clearance: number }) {
   const run = async (fmt: 'geojson' | 'csv') => {
     setBusy(true)
     try {
-      const res = await fetchPlantingPoints(clearance)
+      const res = await fetchPlantingPoints(clearance, minPlantAreaSqm)
       if (res.error) throw new Error(res.error)
       setTotal(res.meta?.total ?? res.features.length)
       if (fmt === 'geojson') {

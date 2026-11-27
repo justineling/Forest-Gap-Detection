@@ -11,6 +11,7 @@ import {
   type ReviewKind,
 } from '../lib/selection'
 import { centroid } from '../lib/geometry'
+import { formatAreaBoth, formatHa, isBelowPlantThreshold } from '../lib/estimate'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
   DEFAULT_SEED,
@@ -80,6 +81,10 @@ export default function ReviewList({ mode }: Props) {
   const undo = useAppStore((s) => s.undo)
   const reviewStyle = useAppStore((s) => s.reviewStyle)
   const setReviewStyle = useAppStore((s) => s.setReviewStyle)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
+  const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const canUndoRestore = useAppStore(
     (s) => s.past.length > 0 && s.past[s.past.length - 1].label === RESTORE_LABEL,
   )
@@ -136,8 +141,19 @@ export default function ReviewList({ mode }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, scope, gaps.length, validation.scope, validation.samples.length])
 
-  const counts = reviewCounts(gaps)
-  const list = filterReviewGaps(gaps, { kind, minArea, order }, selectedId)
+  // U5：复核模式下按最小起种门槛过滤零星小块（验证集模式绝对不受影响）
+  const belowThresholdCount = useMemo(() => {
+    if (minPlantAreaSqm <= 0) return 0
+    return gaps.filter((f) => isBelowPlantThreshold(f, minPlantAreaSqm)).length
+  }, [gaps, minPlantAreaSqm])
+
+  const reviewPool = useMemo(() => {
+    if (minPlantAreaSqm <= 0 || showBelowThreshold) return gaps
+    return gaps.filter((f) => !isBelowPlantThreshold(f, minPlantAreaSqm))
+  }, [gaps, minPlantAreaSqm, showBelowThreshold])
+
+  const counts = reviewCounts(reviewPool)
+  const list = filterReviewGaps(reviewPool, { kind, minArea, order }, selectedId)
 
   /** 抽检已标注总数（U3） */
   const valLabeledCount = useMemo(() => {
@@ -257,7 +273,11 @@ export default function ReviewList({ mode }: Props) {
       // 改完自动走下一块未复核的，顺序跟随当前排序（按面积 / 就近，U2）
       window.setTimeout(() => {
         const freshSt = useAppStore.getState()
-        const freshList = filterReviewGaps(freshSt.gaps, { kind, minArea, order }, cur)
+        const freshPool =
+          freshSt.minPlantAreaSqm > 0 && !freshSt.showBelowThreshold
+            ? freshSt.gaps.filter((f) => !isBelowPlantThreshold(f, freshSt.minPlantAreaSqm))
+            : freshSt.gaps
+        const freshList = filterReviewGaps(freshPool, { kind, minArea, order }, cur)
         if (order === 'nearest') {
           const next = findNextNearestUnreviewed(freshList, cur)
           if (next) {
@@ -644,6 +664,22 @@ export default function ReviewList({ mode }: Props) {
               </button>
             </div>
           )}
+          {minPlantAreaSqm > 0 && belowThresholdCount > 0 && (
+            <div className="rv-threshold-bar" role="status">
+              <span>
+                已按 ≥ {minPlantTrees} 株（{formatHa(minPlantAreaSqm)}）
+                {showBelowThreshold ? '标出' : '过滤'} {belowThresholdCount} 块零星小块
+              </span>
+              <button
+                type="button"
+                className="btn tiny"
+                onClick={() => setShowBelowThreshold(!showBelowThreshold)}
+              >
+                {showBelowThreshold ? '重新隐藏' : '临时查看'}
+              </button>
+            </div>
+          )}
+
           {/* 四片「仪表片」而不是胶囊：计数是这批筛选片唯一的决策数据
               （40 块待复核 → 今天做不做得完），双行排布让 4 个数字落在同一条基线上，
               可以直接比大小；胶囊横排会把它读成 4 个按钮。 */}
@@ -851,9 +887,8 @@ export default function ReviewList({ mode }: Props) {
                         竖条的长宽比天然不像控件，且沿整行高度标注类别 ——
                         扫视时眼睛沿左沿就能分块。 */}
                     <span className="rv-bar" style={{ background: st.color }} aria-hidden />
-                    <span className="rv-area">
-                      {(p.area_sqm ?? 0).toLocaleString()}
-                      <i>m²</i>
+                    <span className="rv-area" title={formatAreaBoth(p.area_sqm ?? 0)}>
+                      {formatHa(p.area_sqm ?? 0)}
                     </span>
                     <span className="rv-cls">
                       <span className="rv-cls-name">{st.label}</span>

@@ -14,18 +14,21 @@ import {
   presetByKey,
 } from '../lib/chm'
 import type { ChmPreset } from '../lib/chm'
+import {
+  DENSITY_PRESETS,
+  MAX_TARGET_DENSITY,
+  MIN_TARGET_DENSITY,
+  MIN_TREES_PRESETS,
+  formatHa,
+  singleTreeAreaSqm,
+  sqmToHa,
+} from '../lib/estimate'
 
 const WORKERS = [
   { v: 1, label: '1', hint: '串行，最稳但最慢' },
   { v: 2, label: '2', hint: '低配机器推荐' },
   { v: 4, label: '4', hint: '默认，8 核机器约 2.4×' },
   { v: 6, label: '6', hint: '最快，内存要 8 GB 以上' },
-]
-
-const DENSITY = [
-  { v: 120, label: '120', hint: '偏稀，株位空缺判得更严' },
-  { v: 150, label: '150', hint: '本项目实测密度 161.7，取整口径' },
-  { v: 180, label: '180', hint: '偏密，会把零星缺株也标出来' },
 ]
 
 /**
@@ -68,8 +71,30 @@ export default function DetectSettings({
   const setParam = useAppStore((s) => s.setDetectParam)
   const setChmPreset = useAppStore((s) => s.setChmPreset)
   const resetDetectParams = useAppStore((s) => s.resetDetectParams)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const setMinPlantTrees = useAppStore((s) => s.setMinPlantTrees)
+  const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
   const pushLog = useAppStore((s) => s.pushLog)
   const roi = useAppStore((s) => s.roi)
+
+  const [densityText, setDensityText] = useState(() => String(p.targetDensity))
+  const [treesText, setTreesText] = useState(() => String(minPlantTrees))
+  const [haText, setHaText] = useState(() =>
+    minPlantAreaSqm > 0 ? sqmToHa(minPlantAreaSqm).toFixed(3) : '0',
+  )
+
+  useEffect(() => {
+    setDensityText(String(p.targetDensity))
+  }, [p.targetDensity])
+
+  useEffect(() => {
+    setTreesText(String(minPlantTrees))
+  }, [minPlantTrees])
+
+  useEffect(() => {
+    setHaText(minPlantAreaSqm > 0 ? sqmToHa(minPlantAreaSqm).toFixed(3) : '0')
+  }, [minPlantAreaSqm])
 
   /**
    * 「已恢复推荐值」的轻量反馈。
@@ -104,9 +129,34 @@ export default function DetectSettings({
   }
 
   const curWorkers = WORKERS.find((w) => w.v === p.workers) ?? WORKERS[2]
-  const curDensity = DENSITY.find((d) => d.v === p.targetDensity) ?? DENSITY[1]
+  const perTreeSqm = singleTreeAreaSqm(p.targetDensity)
+  const perTreeHa = perTreeSqm / 10000
   /** 当前档位就是这台电脑的推荐档 → hint 里点明"已经帮你选好了" */
   const workersRecommended = p.workers === recommendWorkers()
+
+  const onDensityInput = (raw: string) => {
+    setDensityText(raw)
+    const v = Number(raw.trim())
+    if (Number.isFinite(v) && v >= MIN_TARGET_DENSITY && v <= MAX_TARGET_DENSITY) {
+      setParam({ targetDensity: v })
+    }
+  }
+
+  const onTreesInput = (raw: string) => {
+    setTreesText(raw)
+    const t = raw.trim()
+    if (t === '') return
+    const v = Number(t)
+    if (Number.isFinite(v) && v >= 0) setMinPlantTrees(v)
+  }
+
+  const onHaInput = (raw: string) => {
+    setHaText(raw)
+    const t = raw.trim()
+    if (t === '') return
+    const v = Number(t)
+    if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
+  }
 
   const activePreset = matchPreset(p.chmCore, p.chmVeto)
   const activeSpec = presetByKey(activePreset)
@@ -175,8 +225,9 @@ export default function DetectSettings({
         检测参数」进来时用户的心理是"上次那套还在不在"。
       */}
       <div className="ds-current" title="参数会记住，所以这就是这次检测会用的值">
-        上次使用：{p.workers} 进程 · 密度 {p.targetDensity} · CHM 核心{' '}
-        {p.chmCore.toFixed(1)} / 否决 {p.chmVeto.toFixed(1)}
+        上次使用：{p.workers} 进程 · 密度 {p.targetDensity} 株/ha · 起种门槛{' '}
+        {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'} ·
+        CHM {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}
       </div>
 
       {/* ---------- 林龄档位 ---------- */}
@@ -281,21 +332,110 @@ export default function DetectSettings({
       </div>
 
       <div className="ds-row">
-        <span className="ds-label">目标密度（株/公顷）</span>
-        <div className="seg">
-          {DENSITY.map((d) => (
-            <button
-              key={d.v}
-              className={p.targetDensity === d.v ? 'seg-btn active' : 'seg-btn'}
-              onClick={() => setParam({ targetDensity: d.v })}
-              title={d.hint}
-            >
-              {d.label}
-            </button>
-          ))}
+        <span className="ds-label">
+          目标密度（1 ha = xx 株）
+          <span className="ds-sub">自由输入 {MIN_TARGET_DENSITY}~{MAX_TARGET_DENSITY}</span>
+        </span>
+        <div className="ds-inline-group">
+          <div className="seg">
+            {DENSITY_PRESETS.map((d) => (
+              <button
+                key={d.value}
+                type="button"
+                className={Math.abs(p.targetDensity - d.value) < 0.05 ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setParam({ targetDensity: d.value })}
+                title={d.hint}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <label className="ds-num-box" title="自由输入 1 公顷种植株数（50 ~ 300）">
+            <input
+              type="number"
+              min={MIN_TARGET_DENSITY}
+              max={MAX_TARGET_DENSITY}
+              step={1}
+              value={densityText}
+              onChange={(e) => onDensityInput(e.target.value)}
+              onBlur={() => setDensityText(String(p.targetDensity))}
+              aria-label="自定义目标密度（株/公顷）"
+            />
+            <span className="ds-unit">株/ha</span>
+          </label>
         </div>
-        <div className="ds-hint">{curDensity.hint}</div>
+        <div className="ds-hint mono">
+          单株占地 = 10,000 ÷ {p.targetDensity} = {perTreeSqm.toFixed(2)} m²（{perTreeHa.toFixed(4)} ha）
+        </div>
         <DefaultHint>不确定就保持 150：这是本项目实测密度取整后的口径。</DefaultHint>
+      </div>
+
+      {/* ---------- U5 最小起种门槛（即时业务门槛，0 秒生效） ---------- */}
+      <div className="ds-row">
+        <span className="ds-label">
+          最小起种门槛
+          <span className="ds-sub">过滤零星碎块，不删底层结果，复核/导出随时可调</span>
+        </span>
+        <div className="seg">
+          {MIN_TREES_PRESETS.map((t) => {
+            const active =
+              t.value === 1
+                ? minPlantAreaSqm <= 0
+                : minPlantAreaSqm > 0 && minPlantTrees === t.value
+            return (
+              <button
+                key={t.value}
+                type="button"
+                className={active ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setMinPlantTrees(t.value)}
+                title={t.hint}
+              >
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="ds-threshold-pair">
+          <label className="ds-num-box" title="按最小补种株数设置（设 0 或 1 表示不限）">
+            <span className="ds-prefix">≥</span>
+            <input
+              type="number"
+              min={0}
+              max={500}
+              step={1}
+              value={treesText}
+              onChange={(e) => onTreesInput(e.target.value)}
+              onBlur={() => setTreesText(String(minPlantTrees))}
+              aria-label="最小起种株数"
+            />
+            <span className="ds-unit">株</span>
+          </label>
+          <span className="ds-link-arrow" aria-hidden>
+            ↔
+          </span>
+          <label className="ds-num-box" title="按最小面积公顷（ha）设置，与株数双向联动">
+            <span className="ds-prefix">≥</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={haText}
+              onChange={(e) => onHaInput(e.target.value)}
+              onBlur={() =>
+                setHaText(minPlantAreaSqm > 0 ? sqmToHa(minPlantAreaSqm).toFixed(3) : '0')
+              }
+              aria-label="最小起种面积（公顷）"
+            />
+            <span className="ds-unit">ha</span>
+          </label>
+        </div>
+        <div className="ds-hint">
+          {minPlantAreaSqm > 0
+            ? `当前门槛：≥ ${minPlantTrees} 株 = ${formatHa(minPlantAreaSqm)}（${Math.round(minPlantAreaSqm).toLocaleString()} m²），小于此面积的零星小块将在地图/复核/放样中自动过滤。`
+            : '当前不限（含单株空缺）：全部可补种空地均参与复核与放样。'}
+        </div>
+        <DefaultHint>只补成片空地时可设 ≥ 5 株（约 0.033 ha）；想看全量随时调回「不限」，无需重跑检测。</DefaultHint>
       </div>
 
       <div className="ds-row">

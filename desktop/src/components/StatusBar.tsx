@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { overviewPlan } from '../api/backend'
 import type { OverviewPlan } from '../lib/overview'
+import { polygonAreaM2 } from '../lib/geometry'
+import { formatHa } from '../lib/estimate'
 
 interface Props {
   staleWarnings?: string[]
@@ -85,11 +87,17 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
                 : '影像已连接 · 正在载入'}
         </span>
         <span className="sep sb-opt" />
-        <span className="dim sb-opt">ROI：{roi ? '已圈选' : '未圈选（将处理整幅）'}</span>
+        <span className="dim sb-opt">
+          ROI：{roi ? `已圈选（${formatHa(polygonAreaM2(roi))}）` : '未圈选（将处理整幅）'}
+        </span>
         {meta && (
           <>
             <span className="sep sb-opt" />
             <span className="mono dim">
+              {typeof meta.area_ha === 'number' && meta.area_ha > 0
+                ? `${meta.area_ha.toFixed(2)} ha`
+                : formatHa(meta.width * meta.height * meta.res_m * meta.res_m)}
+              {' · '}
               {meta.res_m.toFixed(2)} m/px
               <span className="sb-opt">
                 {' '}

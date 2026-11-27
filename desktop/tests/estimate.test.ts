@@ -13,7 +13,19 @@
  * 数据：默认读 output/wgr17-final-gaps.geojson（真实结果）。
  * 该文件不入库（output/ 走 Google Drive），缺失时自动跳过并说明。
  */import { existsSync, readFileSync } from 'node:fs'
-import { estimate, dedupRadius, SINGLE_TREE_AREA_M2, DEFAULT_GRID } from '../src/lib/estimate'
+import {
+  estimate,
+  dedupRadius,
+  SINGLE_TREE_AREA_M2,
+  DEFAULT_GRID,
+  estimateByArea,
+  singleTreeAreaSqm,
+  minAreaSqmFromTrees,
+  treesFromMinAreaSqm,
+  formatHa,
+  formatAreaBoth,
+  isBelowPlantThreshold,
+} from '../src/lib/estimate'
 import { pointInGeometry, polygonAreaM2, metersPerDeg } from '../src/lib/geometry'
 import type { GapFeature, PlantingGrid } from '../src/types'
 
@@ -41,10 +53,74 @@ function check(ok: boolean, label: string, detail = ''): void {
   if (!ok) failures++
 }
 
+// ---------- 0. U5 纯函数单测（不依赖外部 output 文件，始终执行） ----------
+console.log('\n0. U5 密度 / 公顷 / 最小起种门槛纯函数')
+{
+  check(
+    Math.abs(singleTreeAreaSqm(150) - 66.6667) < 0.01,
+    '150 株/ha → 单株占地 66.67 m²',
+    singleTreeAreaSqm(150).toFixed(2),
+  )
+  check(
+    Math.abs(singleTreeAreaSqm(136) - 73.5294) < 0.01,
+    '136 株/ha → 单株占地 73.53 m²',
+    singleTreeAreaSqm(136).toFixed(2),
+  )
+  check(
+    Math.abs(minAreaSqmFromTrees(5, 150) - 333.33) < 0.01,
+    '150 株/ha + 5 株 → 333.33 m²（0.0333 ha）',
+    String(minAreaSqmFromTrees(5, 150)),
+  )
+  check(
+    treesFromMinAreaSqm(300, 150) === 5,
+    '反向 0.03 ha (300 m²) @ 150 株/ha → 5 株',
+    String(treesFromMinAreaSqm(300, 150)),
+  )
+  check(
+    minAreaSqmFromTrees(1, 150) === 0 && minAreaSqmFromTrees(0, 150) === 0,
+    '★ minTrees <= 1 时门槛面积为 0（不误杀单株空缺 vacant_slot）',
+    `1→${minAreaSqmFromTrees(1, 150)}, 0→${minAreaSqmFromTrees(0, 150)}`,
+  )
+  check(
+    estimateByArea(1000, 100) === 10 && estimateByArea(1000, 200) === 20,
+    'estimateByArea 支持自定义目标密度',
+    `100→${estimateByArea(1000, 100)}, 200→${estimateByArea(1000, 200)}`,
+  )
+  check(
+    formatHa(80) === '0.008 ha' && formatHa(260200) === '26.02 ha',
+    'formatHa 小块 3 位小数、大块 2 位小数',
+    `${formatHa(80)} / ${formatHa(260200)}`,
+  )
+  check(
+    formatAreaBoth(333).includes('0.033 ha') && formatAreaBoth(333).includes('333 m²'),
+    'formatAreaBoth 同时含 ha 与 m²',
+    formatAreaBoth(333),
+  )
+
+  const mkFeat = (id: string, cls: GapFeature['properties']['class'], area: number): GapFeature => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[111.2, 1.18], [111.201, 1.18], [111.201, 1.181], [111.2, 1.181], [111.2, 1.18]]],
+    },
+    properties: { gap_id: id, class: cls, area_sqm: area },
+  })
+  const smallSlot = mkFeat('G-slot', 'vacant_slot', 45)
+  const smallManual = mkFeat('M-1', 'manual_add', 45)
+  const smallRoad = mkFeat('G-road', 'road', 45)
+  const bigPatch = mkFeat('G-big', 'open_patch', 600)
+
+  check(!isBelowPlantThreshold(smallSlot, 0), '门槛=0 时单株空缺不被过滤')
+  check(isBelowPlantThreshold(smallSlot, 333.33), '门槛=333.33 时 45 m² 株位空缺被判为低于门槛')
+  check(!isBelowPlantThreshold(smallManual, 333.33), '★ 人工新增 manual_add 默认豁免起种门槛')
+  check(!isBelowPlantThreshold(smallRoad, 333.33), '非补种类别（道路）不归入起种门槛过滤')
+  check(!isBelowPlantThreshold(bigPatch, 333.33), '600 m² 连片空地满足门槛')
+}
+
 if (!GAPS_FILE) {
-  console.log(`⚠️  跳过：找不到检测结果（试过 ${GAPS_CANDIDATES.join(' / ')}）`)
+  console.log(`⚠️  跳过真图部分：找不到检测结果（试过 ${GAPS_CANDIDATES.join(' / ')}）`)
   console.log('   （output/ 不入库，需先跑 scripts/process_image.py 生成结果）')
-  process.exit(0)
+  process.exit(failures === 0 ? 0 : 1)
 }
 
 const raw = JSON.parse(readFileSync(GAPS_FILE, 'utf8')) as {

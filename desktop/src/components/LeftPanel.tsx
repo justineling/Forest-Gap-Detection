@@ -3,7 +3,13 @@ import { useAppStore } from '../store/useAppStore'
 import HelpDialog from './HelpDialog'
 import { LEFT_HELP } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_KEY_ORDER, CLASS_STYLES, GROUP_META, GROUP_ORDER } from '../lib/classes'
-import { CLEARANCE_PRESETS } from '../lib/estimate'
+import {
+  CLEARANCE_PRESETS,
+  MIN_TREES_PRESETS,
+  formatHa,
+  isBelowPlantThreshold,
+  sqmToHa,
+} from '../lib/estimate'
 import type { GapClass, PriorityGroup } from '../types'
 
 interface Props {
@@ -21,14 +27,35 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
   const select = useAppStore((s) => s.select)
   const clearanceM = useAppStore((s) => s.clearanceM)
   const setClearance = useAppStore((s) => s.setClearance)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const setMinPlantTrees = useAppStore((s) => s.setMinPlantTrees)
+  const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
+  const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
+  const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
+  const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
 
   const stats = new Map<GapClass, { n: number; area: number }>()
   for (const c of ALL_CLASSES) stats.set(c, { n: 0, area: 0 })
+  let belowCount = 0
+  let belowArea = 0
+  let activeDefiniteN = 0
+  let activeDefiniteArea = 0
   for (const f of gaps) {
-    const s = stats.get(f.properties.class)
+    const cls = f.properties.class
+    const s = stats.get(cls)
     if (!s) continue
+    const area = f.properties.area_sqm ?? 0
     s.n += 1
-    s.area += f.properties.area_sqm ?? 0
+    s.area += area
+    const below = isBelowPlantThreshold(f, minPlantAreaSqm)
+    if (below) {
+      belowCount += 1
+      belowArea += area
+    } else if (CLASS_STYLES[cls]?.group === 'definite_plant') {
+      activeDefiniteN += 1
+      activeDefiniteArea += area
+    }
   }
 
   const byGroup = (g: PriorityGroup) =>
@@ -40,7 +67,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
       { n: 0, area: 0 },
     )
 
-  const definite = byGroup('definite_plant')
+  const definite = { n: activeDefiniteN, area: activeDefiniteArea }
   /**
    * 还没有结果（检测前 / 刚换影像）。
    *
@@ -128,12 +155,28 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         </div>
         <div className="kpi-row">
           <span>面积</span>
-          <b>
-            {Math.round(definite.area).toLocaleString()} <i>m²</i>
+          <b title={`${Math.round(definite.area).toLocaleString()} m²`}>
+            {formatHa(definite.area)}{' '}
+            <i>（{Math.round(definite.area).toLocaleString()} m²）</i>
           </b>
         </div>
+        {minPlantAreaSqm > 0 && belowCount > 0 && (
+          <div className="kpi-threshold-note">
+            <span>
+              已按 ≥ {minPlantTrees} 株（{formatHa(minPlantAreaSqm)}）过滤 {belowCount} 块零星小块（
+              {formatHa(belowArea)}）
+            </span>
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => setShowBelowThreshold(!showBelowThreshold)}
+            >
+              {showBelowThreshold ? '隐藏小块' : '显示小块'}
+            </button>
+          </div>
+        )}
         <div className="kpi-hint">
-          默认只勾选「连片空地 + 株位空缺」—— 这是可直接用于苗木量的口径
+          默认只勾选「连片空地 + 株位空缺」—— 当前口径 1 ha = {targetDensity} 株
         </div>
       </div>
       )}
@@ -240,6 +283,72 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
           ))}
         </div>
         <div className="kpi-hint">{CLEARANCE_PRESETS.find((p) => p.value === clearanceM)?.hint}</div>
+
+        <div className="est-params-head" style={{ marginTop: 10 }}>
+          <b>最小起种门槛</b>
+          <span className="mono accent">
+            {minPlantAreaSqm > 0
+              ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})`
+              : '不限'}
+          </span>
+        </div>
+        <div className="seg">
+          {MIN_TREES_PRESETS.map((t) => {
+            const active =
+              t.value === 1
+                ? minPlantAreaSqm <= 0
+                : minPlantAreaSqm > 0 && minPlantTrees === t.value
+            return (
+              <button
+                key={t.value}
+                type="button"
+                className={active ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setMinPlantTrees(t.value)}
+                title={t.hint}
+              >
+                {t.value === 1 ? '不限' : `≥${t.value}株`}
+              </button>
+            )
+          })}
+        </div>
+        <div className="lp-threshold-inputs">
+          <label className="ds-num-box" title="按最小株数即时调整（0/1=不限）">
+            <input
+              type="number"
+              min={0}
+              max={500}
+              step={1}
+              value={minPlantTrees}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                if (Number.isFinite(v) && v >= 0) setMinPlantTrees(v)
+              }}
+              aria-label="左侧栏最小起种株数"
+            />
+            <span className="ds-unit">株</span>
+          </label>
+          <span className="ds-link-arrow" aria-hidden>
+            ↔
+          </span>
+          <label className="ds-num-box" title="按最小公顷即时调整">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={minPlantAreaSqm > 0 ? Number(sqmToHa(minPlantAreaSqm).toFixed(3)) : 0}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
+              }}
+              aria-label="左侧栏最小起种面积（公顷）"
+            />
+            <span className="ds-unit">ha</span>
+          </label>
+        </div>
+        <div className="kpi-hint">
+          即时生效（0 秒过滤地图/复核/放样），不删底层检测结果。
+        </div>
       </div>
 
       <div className="panel-foot">

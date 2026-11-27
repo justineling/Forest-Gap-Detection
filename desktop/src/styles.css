@@ -3612,3 +3612,69 @@ kbd {
 /* ⚠️ 品牌块与 kicker 的隐藏规则不在这里 —— 它们要和 ark.css 的 `display`
    声明抢同一层叠序，写在布局层会被后 import 的设计层覆盖（踩过：写了
    `display:none` 但品牌照常显示）。见 ark.css 的「窄窗顶栏」。 */
+
+/* U5：自定义密度 / 最小起种门槛（圆角 0，等宽数字，沿用工业信息系统风格） */
+.ds-inline-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-threshold-pair,
+.lp-threshold-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ds-num-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: var(--ark-font-mono, monospace);
+  font-size: 12px;
+}
+.ds-num-box input {
+  width: 64px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: right;
+  outline: none;
+}
+.lp-threshold-inputs .ds-num-box {
+  flex: 1;
+  min-width: 0;
+}
+.lp-threshold-inputs .ds-num-box input {
+  width: 100%;
+  min-width: 36px;
+}
+.ds-prefix,
+.ds-unit,
+.ds-link-arrow {
+  font-size: 11px;
+  color: var(--dim);
+  user-select: none;
+}
+.kpi-threshold-note,
+.rv-threshold-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  font-size: 11px;
+  color: var(--accent);
+  background: rgba(24, 209, 255, 0.08);
+  border-left: 2px solid var(--accent);
+}
+.rv-threshold-bar {
+  margin: 0 10px 6px;
+}

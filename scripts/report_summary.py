@@ -44,6 +44,16 @@ def _n(v: Any, nd: int = 0) -> str:
         return "—"
 
 
+def _ha(area_sqm: Any) -> str:
+    try:
+        ha = max(0.0, float(area_sqm)) / 10000.0
+    except (TypeError, ValueError):
+        return "—"
+    if ha <= 0.0:
+        return "0.00 ha"
+    return f"{ha:.3f} ha" if ha < 0.1 else f"{ha:.2f} ha"
+
+
 def _bar_svg(tiers: list[dict]) -> str:
     """横向条形图：每档一行，宽度按面积占比。纯 SVG，无外部依赖。"""
     if not tiers:
@@ -134,6 +144,21 @@ def build_report_html(d: dict) -> str:
     chm_label = chm.get("label") or ""
     chm_default = bool(chm.get("is_default", True))
 
+    target_density = float(d.get("target_density") or 150.0)
+    if target_density <= 0:
+        target_density = 150.0
+    single_tree_sqm = 10000.0 / target_density
+    min_plant_area = max(0.0, float(d.get("min_plant_area_sqm") or 0.0))
+    min_plant_trees = max(1, round((min_plant_area / 10000.0) * target_density)) if min_plant_area > 0 else 1
+    below = d.get("below_threshold") or {}
+    below_count = int(below.get("count") or 0)
+    below_sqm = float(below.get("area_sqm") or 0.0)
+    threshold_label = (
+        f"≥ {min_plant_trees} 株 / {_ha(min_plant_area)}"
+        if min_plant_area > 0
+        else "不限（含单株）"
+    )
+
     total_area = sum(float(t.get("area_sqm") or 0) for t in tiers)
     total_count = sum(int(t.get("count") or 0) for t in tiers)
     definite = next((t for t in tiers if t.get("key") == "definite_plant"), {})
@@ -145,7 +170,7 @@ def build_report_html(d: dict) -> str:
         f'<td><span class="sw" style="background:{TIER_COLORS.get(str(t.get("key")), "#6b7280")}"></span>'
         f'{_e(t.get("label"))}</td>'
         f'<td class="num">{int(t.get("count") or 0):,}</td>'
-        f'<td class="num">{_n(t.get("area_sqm"))}</td>'
+        f'<td class="num">{_ha(t.get("area_sqm"))}<span class="s">({_n(t.get("area_sqm"))} m²)</span></td>'
         f'<td class="num">{(float(t.get("area_sqm") or 0) / total_area * 100) if total_area else 0:.1f}%</td>'
         f'<td class="hint">{_e(t.get("hint", ""))}</td>'
         "</tr>"
@@ -157,7 +182,7 @@ def build_report_html(d: dict) -> str:
         f'<td class="num">{i + 1}</td>'
         f'<td class="mono">{_e(r.get("gap_id"))}</td>'
         f'<td>{_e(r.get("cls_label"))}</td>'
-        f'<td class="num">{_n(r.get("area_sqm"))}</td>'
+        f'<td class="num">{_ha(r.get("area_sqm"))} <span class="s">({_n(r.get("area_sqm"))} m²)</span></td>'
         f'<td class="num"><b>{_n(r.get("plants"))}</b></td>'
         f'<td class="mono">{float(r.get("lon") or 0):.6f}, {float(r.get("lat") or 0):.6f}</td>'
         "</tr>"
@@ -172,7 +197,7 @@ def build_report_html(d: dict) -> str:
     )
 
     scope = (
-        f'圈选范围（{_n(roi.get("area_sqm"))} m²）'
+        f'圈选范围（{_ha(roi.get("area_sqm"))} / {_n(roi.get("area_sqm"))} m²）'
         if roi.get("has_roi")
         else "整幅影像"
     )
@@ -269,6 +294,8 @@ def build_report_html(d: dict) -> str:
   <div class="card"><div class="k">株距 × 行距</div><div class="v">{_n(grid.get("plant_pitch_m"), 2)} × {_n(grid.get("row_pitch_m"), 2)} m</div></div>
   <div class="card"><div class="k">行向方位角</div><div class="v">{_n(grid.get("azimuth_deg"), 2)}°</div></div>
   <div class="card"><div class="k">排坑退让</div><div class="v">{_n(d.get("clearance_m"), 1)} m</div></div>
+  <div class="card"><div class="k">设计密度</div><div class="v">1 ha = {target_density:g} 株<span class="s">{single_tree_sqm:.2f} m²/株</span></div></div>
+  <div class="card"><div class="k">最小起种门槛</div><div class="v" style="font-size:12.5px">{_e(threshold_label)}</div></div>
   <div class="card{' warn-card' if not chm_default else ''}">
     <div class="k">CHM 高度阈值{' · 非默认' if not chm_default else ''}</div>
     <div class="v">{_n(chm_core, 1)} / {_n(chm_veto, 1)} m<span class="s">{_e(chm_label)}</span></div>
@@ -278,11 +305,12 @@ def build_report_html(d: dict) -> str:
 
 <h2>二、业务口径汇总</h2>
 {_stack_svg(tiers, total_area)}
-<p class="sub" style="margin:6px 0 10px">全园共 <b>{total_count:,}</b> 个多边形，合计 <b>{_n(total_area)}</b> m²；
+<p class="sub" style="margin:6px 0 10px">全园共 <b>{total_count:,}</b> 个多边形，合计 <b>{_ha(total_area)}</b>（{_n(total_area)} m²）；
 其中可直接用于苗木量的「确定需补种」为 <b class="ok">{int(definite.get("count") or 0):,}</b> 块 /
-<b class="ok">{_n(def_area)}</b> m²，占 <b>{share:.1f}%</b>。</p>
+<b class="ok">{_ha(def_area)}</b>（{_n(def_area)} m²），占 <b>{share:.1f}%</b>。
+{f'按最小起种门槛（{_e(threshold_label)}），另有 <b>{below_count:,}</b> 块 / <b>{_ha(below_sqm)}</b>（{_n(below_sqm)} m²）归入「低于起种规模」，未计入本次仅可补种区与放样点。' if min_plant_area > 0 and below_count > 0 else ''}</p>
 <table>
-  <thead><tr><th>口径</th><th class="num">块数</th><th class="num">面积 (m²)</th><th class="num">占比</th><th>说明</th></tr></thead>
+  <thead><tr><th>口径</th><th class="num">块数</th><th class="num">面积 (ha / m²)</th><th class="num">占比</th><th>说明</th></tr></thead>
   <tbody>{tier_rows}</tbody>
 </table>
 
@@ -322,7 +350,7 @@ def build_report_html(d: dict) -> str:
   「无需补种」为林间空隙（正常行间缝隙）；「不可种植」为道路 / 水体 / 办公生活区 / 未开发林，已按像素扣除。<br>
   ② 排坑法按 <span class="mono">{_n(grid.get("plant_pitch_m"), 2)} m × {_n(grid.get("row_pitch_m"), 2)} m</span>
   三角种植网格逐格判定，退让 <span class="mono">{_n(d.get("clearance_m"), 1)} m</span>；
-  面积法按 66.67 m²/株折算（150 株/公顷）。两者差异大于 30% 时说明斑块形状破碎，应以排坑法为准。<br>
+  面积法按 <span class="mono">{single_tree_sqm:.2f} m²/株</span>折算（<span class="mono">1 ha = {target_density:g} 株</span>），最小起种门槛为 <span class="mono">{_e(threshold_label)}</span>。两者差异大于 30% 时说明斑块形状破碎，应以排坑法为准。<br>
   ③ 放样点现场施工提醒：附近可能有小树，现场确认。<br>
   ④ CHM 高度阈值（救援 <span class="mono">{_n(chm_core, 1)} m</span> / 否决 <span class="mono">{_n(chm_veto, 1)} m</span>，
   {_e(chm_label)}档）决定「多高才算树」。大疆 DSM 平滑会让树高被低估约 40%，
@@ -412,6 +440,23 @@ def _selftest() -> int:
         ("非默认档写出实际阈值", "2.2 / 0.5 m" in out2),
     ]
     for label, ok in checks2:
+        print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
+        if not ok:
+            bad += 1
+
+    # U5：自定义密度 + 最小起种门槛 + 公顷（ha）展示
+    sample3 = dict(sample)
+    sample3["target_density"] = 136
+    sample3["min_plant_area_sqm"] = 367.65
+    sample3["below_threshold"] = {"count": 120, "area_sqm": 18500.0}
+    out3 = build_report_html(sample3)
+    checks3 = [
+        ("U5 含公顷单位（ha）", "30.91 ha" in out3),
+        ("U5 含自定义密度（1 ha = 136 株）", "1 ha = 136 株" in out3 and "73.53 m²/株" in out3),
+        ("U5 含最小起种门槛卡片", "最小起种门槛" in out3 and "≥ 5 株 / 0.037 ha" in out3),
+        ("U5 含低于起种规模统计", "低于起种规模" in out3 and "1.85 ha" in out3),
+    ]
+    for label, ok in checks3:
         print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
         if not ok:
             bad += 1

@@ -39,6 +39,8 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const backendOnline = useAppStore((s) => s.backendOnline)
   const gaps = useAppStore((s) => s.gaps)
   const visibleClasses = useAppStore((s) => s.visibleClasses)
+  const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const peepBase = useAppStore((s) => s.peepBase)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const focus = useAppStore((s) => s.focus)
@@ -371,9 +373,14 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     if (!src) return
     src.setData({
       type: 'FeatureCollection',
-      features: selectVisibleGaps({ gaps, visibleClasses }),
+      features: selectVisibleGaps({
+        gaps,
+        visibleClasses,
+        minPlantAreaSqm,
+        showBelowThreshold,
+      }),
     } as never)
-  }, [gaps, visibleClasses, mapReady])
+  }, [gaps, visibleClasses, minPlantAreaSqm, showBelowThreshold, mapReady])
 
   // ---------- 3b. 透视底图（U1：按住 H 键临时隐藏所有矢量图层） ----------
   useEffect(() => {
@@ -599,7 +606,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       const bbox = normalizeBBox([pa.lng, pa.lat], [pb.lng, pb.lat])
       if (isDegenerateBox(bbox)) return
       const st = useAppStore.getState()
-      const ids = selectGapsInBox(st.gaps, bbox, st.visibleClasses)
+      const visible = selectVisibleGaps({
+        gaps: st.gaps,
+        visibleClasses: st.visibleClasses,
+        minPlantAreaSqm: st.minPlantAreaSqm,
+        showBelowThreshold: st.showBelowThreshold,
+      })
+      const ids = selectGapsInBox(visible, bbox, st.visibleClasses)
       st.selectMany(ids)
       st.pushLog(
         ids.length > 0
