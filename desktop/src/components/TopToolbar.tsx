@@ -6,6 +6,7 @@ import MoreMenu from './MoreMenu'
 import BlockSwitcher from './BlockSwitcher'
 import HelpDialog from './HelpDialog'
 import { HEADER_HELP } from '../lib/helpContent'
+import { useI18n } from '../lib/useI18n'
 import type { StepKey, WorkflowInput } from '../lib/workflow'
 
 interface Props {
@@ -86,6 +87,7 @@ export default function TopToolbar({
   const togglePeepBase = useAppStore((s) => s.togglePeepBase)
   const outlineOnly = useAppStore((s) => s.outlineOnly)
   const toggleOutlineOnly = useAppStore((s) => s.toggleOutlineOnly)
+  const { locale, toggleLocale, t } = useI18n()
 
   const reconnect = async () => {
     pushLog('正在探测影像服务…')
@@ -143,20 +145,30 @@ export default function TopToolbar({
           type="button"
           className={peepBase ? 'btn tiny active' : 'btn tiny'}
           onClick={togglePeepBase}
-          title="临时隐藏所有矢量图层，看清底图正射影像（快捷键：按住 H 键，松开恢复）"
+          title={t('tb.peepBaseTitle')}
           aria-pressed={peepBase}
         >
-          看底图
+          {t('tb.peepBase')}
         </button>
 
         <button
           type="button"
           className={outlineOnly ? 'btn tiny active' : 'btn tiny'}
           onClick={toggleOutlineOnly}
-          title="仅显示多边形轮廓（空心描边），透出内部正射影像纹理，适合复核幼树/杂草"
+          title={t('tb.outlineOnlyTitle')}
           aria-pressed={outlineOnly}
         >
-          仅描边
+          {t('tb.outlineOnly')}
+        </button>
+
+        <button
+          type="button"
+          className="btn tiny mono"
+          onClick={toggleLocale}
+          title={t('tb.langTitle')}
+          aria-label={t('tb.langTitle')}
+        >
+          {locale === 'zh' ? 'EN' : '中文'}
         </button>
 
         {/* 悬停直接说出**这一下撤的是什么**（缺陷台账 P2-3：只看到「↶ 3」不敢按）。

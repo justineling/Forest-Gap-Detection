@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 import { useAppStore, selectVisibleGaps } from '../store/useAppStore'
+import { useI18n } from '../lib/useI18n'
 import { classColorExpr } from '../lib/classes'
 import { tileUrlTemplate } from '../api/backend'
 import {
@@ -48,6 +49,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const applySimplifiedReviewAction = useAppStore((s) => s.applySimplifiedReviewAction)
   const deleteGap = useAppStore((s) => s.deleteGap)
   const focusGap = useAppStore((s) => s.focusGap)
+  const { t } = useI18n()
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; gapId: string } | null>(null)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const focus = useAppStore((s) => s.focus)
@@ -768,9 +770,9 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
           type="button"
           className="map-peep-banner"
           onClick={() => setPeepBase(false)}
-          title="点击或松开 H 键恢复矢量图层"
+          title={t('map.peepBanner')}
         >
-          正在透视底图（矢量已隐藏） · 松开 H 或点此恢复
+          {t('map.peepBanner')}
         </button>
       )}
       {ctxMenu && (
@@ -791,7 +793,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
                   setCtxMenu(null)
                 }}
               >
-                <kbd>1</kbd> 设为可种
+                <kbd>1</kbd> {t('map.ctxPlant')}
               </button>
               <button
                 type="button"
@@ -801,7 +803,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
                   setCtxMenu(null)
                 }}
               >
-                <kbd>2</kbd> 设为不可种（排除）
+                <kbd>2</kbd> {t('map.ctxExclude')}
               </button>
               <button
                 type="button"
@@ -811,7 +813,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
                   setCtxMenu(null)
                 }}
               >
-                <kbd>3</kbd> 设为不确定
+                <kbd>3</kbd> {t('map.ctxUncertain')}
               </button>
               <div className="map-ctx-sep" />
             </>
@@ -824,7 +826,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
               setCtxMenu(null)
             }}
           >
-            缩放到此块
+            {t('map.ctxZoom')}
           </button>
           <button
             type="button"
@@ -835,7 +837,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
               setCtxMenu(null)
             }}
           >
-            删除此块
+            {t('map.ctxDelete')}
           </button>
         </div>
       )}

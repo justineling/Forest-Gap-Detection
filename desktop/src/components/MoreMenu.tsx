@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../lib/useI18n'
 
 interface Props {
   gapCount: number
@@ -71,6 +72,7 @@ export default function MoreMenu({
     () => !('__TAURI_INTERNALS__' in window) && new URLSearchParams(location.search).has('more'),
   )
   const boxRef = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
 
   // 点外面 / 按 Esc 关闭。⚠️ 必须用 capture 之外的普通监听，
   // 且要在菜单内部的点击里 stopPropagation，否则点菜单项会立刻被关掉。
@@ -105,69 +107,66 @@ export default function MoreMenu({
    */
   const groups: { title: string; items: MenuItem[]; extra?: JSX.Element }[] = [
     {
-      title: '数据',
+      title: t('mm.groupData'),
       items: [
         {
-          label: '更换影像或结果文件…',
-          desc: '换一张航拍图，或指定已有的检测结果',
+          label: t('mm.changeData'),
+          desc: t('mm.changeDataDesc'),
           onSelect: run(onChangeData),
         },
         {
-          label: '重新载入检测结果',
-          desc: '从磁盘重新读一次（结果文件被外部更新时用）',
+          label: t('mm.reloadGaps'),
+          desc: t('mm.reloadGapsDesc'),
           onSelect: run(onReloadGaps),
           disabled: !hasImage,
         },
       ],
     },
     {
-      title: '工具',
+      title: t('mm.groupTools'),
       items: [
         {
-          label: '检测参数…',
-          desc: '目标密度、并行进程数、林龄档位（影响判定松紧）',
+          label: t('mm.settings'),
+          desc: t('mm.settingsDesc'),
           onSelect: run(onOpenSettings),
         },
         {
-          // 放在「工具」而不是「数据」：它产出的是检测的**输入**，
-          // 用户的心智是"我要准备检测用的东西"
-          label: '生成高度图与林地边界…',
-          desc: '换园区 / 换航拍批次必做',
+          label: t('mm.buildDerived'),
+          desc: t('mm.buildDerivedDesc'),
           onSelect: run(onBuildDerived),
         },
         {
-          label: '手工补画一块空地',
-          desc: '算法漏掉的地方，自己画一块',
+          label: t('mm.addGap'),
+          desc: t('mm.addGapDesc'),
           onSelect: run(onAddGap),
           disabled: gapCount === 0,
         },
         {
-          label: '框选多选',
-          desc: '一次选中一片，批量改类别',
+          label: t('mm.boxSelect'),
+          desc: t('mm.boxSelectDesc'),
           onSelect: run(onBoxSelect),
           disabled: gapCount === 0,
         },
         {
-          label: '估算可种植数量',
-          desc: '按当前多边形算能种多少株',
+          label: t('mm.estimate'),
+          desc: t('mm.estimateDesc'),
           onSelect: run(onEstimate),
           disabled: gapCount === 0,
         },
       ],
     },
     {
-      title: '帮助',
+      title: t('mm.groupHelp'),
       items: [
         {
-          label: '打开输出目录',
-          desc: '交付包和排障日志都在这里；出错时把日志内容发给开发者',
+          label: t('mm.openLog'),
+          desc: t('mm.openLogDesc'),
           onSelect: run(onOpenLog),
         },
       ],
-      // 快捷键不算"功能"，是查表 —— 折叠着不占地方
       extra: (
         <details className="mm-help">
-          <summary>快捷键</summary>
+          <summary>{t('mm.shortcuts')}</summary>
           <dl>
             <dt>
               <kbd>Ctrl</kbd>+<kbd>Z</kbd>

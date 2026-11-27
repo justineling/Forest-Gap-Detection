@@ -6,6 +6,7 @@ import HelpDialog from './HelpDialog'
 import { RIGHT_HELP } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
 import { formatAreaBoth, formatHa } from '../lib/estimate'
+import { useI18n } from '../lib/useI18n'
 import { labeledCount } from '../lib/validation'
 import type { GapClass } from '../types'
 
@@ -33,6 +34,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   const estimateResult = useAppStore((s) => s.estimateResult)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const validation = useAppStore((s) => s.validation)
+  const { t, clsLabel } = useI18n()
   const [help, setHelp] = useState(false)
   /**
    * 选中是不是**从清单里来的**（2026-10-25）。
@@ -154,7 +156,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
         {/* 三档平级视图：清单（改结果）/ 验证集（标真相）/ 属性（看单块）。
             计数只在"有意义"时显示：清单给总数，验证集给进度，属性没有计数。 */}
         <button className={tab === 'review' ? 'tab active' : 'tab'} onClick={() => setTab('review')}>
-          清单
+          {t('rp.tabReview')}
           <span className="tab-n">{gaps.length}</span>
         </button>
         <button
@@ -162,13 +164,11 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           onClick={() => setTab('validation')}
           title="给 150 块打地面真值，用来考核算法 —— 不会改动检测结果"
         >
-          验证集
-          {/* 没抽样就写「未抽样」，不写「0/—」：没有分母的进度条是假读数 ——
-              用户会以为"抽样坏了"，而真相是"还没进这个模式"（抽样在首次进入时才生成）。 */}
+          {t('rp.tabValidation')}
           <span className="tab-n">
             {validation.samples.length
               ? `${labeledCount(validation.samples, validation.records)}/${validation.samples.length}`
-              : '未抽样'}
+              : t('rp.unsampled')}
           </span>
         </button>
         {hasSelection && (
@@ -176,7 +176,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
             className={tab === 'props' ? 'tab active' : 'tab'}
             onClick={() => setTab('props')}
           >
-            属性
+            {t('rp.tabProps')}
           </button>
         )}
         {tab === 'props' && feat && (
@@ -265,30 +265,30 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
       {tab === 'props' && feat && (
         <div className="props">
           <div className="kv">
-            <span>类别</span>
+            <span>{t('rp.class')}</span>
             <select
               value={feat.properties.class}
               onChange={(e) => setGapClass(feat.properties.gap_id, e.target.value as GapClass)}
             >
               {ALL_CLASSES.map((c) => (
                 <option key={c} value={c}>
-                  {CLASS_STYLES[c].label}
+                  {clsLabel(c)}
                 </option>
               ))}
             </select>
           </div>
           <div className="kv">
-            <span>面积</span>
+            <span>{t('rp.area')}</span>
             <b>{formatAreaBoth(feat.properties.area_sqm ?? 0)}</b>
           </div>
           <div className="kv">
-            <span>质心</span>
+            <span>{t('rp.centroid')}</span>
             <span className="mono">
               {(feat.properties.centroid_utm ?? []).map((v) => v.toFixed(5)).join(', ')}
             </span>
           </div>
           <div className="kv">
-            <span>距最近格点</span>
+            <span>{t('rp.nodeDist')}</span>
             <span className="mono">
               {feat.properties.node_distance_m == null
                 ? '—'
@@ -296,7 +296,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
             </span>
           </div>
           <div className="kv">
-            <span>置信度</span>
+            <span>{t('rp.confidence')}</span>
             <span className="mono">
               {feat.properties.class_confidence == null
                 ? '—'
@@ -304,7 +304,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
             </span>
           </div>
           <div className="kv">
-            <span>判据来源</span>
+            <span>{t('rp.method')}</span>
             <span className="mono">{feat.properties.class_method ?? '—'}</span>
           </div>
           {feat.properties.class_reason && (
@@ -342,7 +342,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
 
           <div className="prop-actions">
             <button className="btn danger" onClick={() => deleteGap(feat.properties.gap_id)}>
-              删除此多边形
+              {t('rp.deletePoly')}
             </button>
           </div>
         </div>
@@ -350,21 +350,25 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
 
       {tab === 'props' && estimateResult && (
         <div className="panel-est-summary">
-          <h4>全园估算</h4>
+          <h4>{t('rp.fullEst')}</h4>
           <div className="kv">
-            <span>面积口径</span>
-            <b>{estimateResult.by_area.toLocaleString()} 株</b>
+            <span>{t('rp.byArea')}</span>
+            <b>
+              {estimateResult.by_area.toLocaleString()} {t('rp.treesUnit')}
+            </b>
           </div>
           <div className="kv">
-            <span>排坑口径</span>
-            <b>{estimateResult.by_grid.toLocaleString()} 株</b>
+            <span>{t('rp.byGrid')}</span>
+            <b>
+              {estimateResult.by_grid.toLocaleString()} {t('rp.treesUnit')}
+            </b>
           </div>
           <div className="kv">
-            <span>参与面积</span>
+            <span>{t('rp.activeArea')}</span>
             <b>{formatAreaBoth(estimateResult.area_sqm)}</b>
           </div>
           <div className="kv">
-            <span>差异</span>
+            <span>{t('rp.divergence')}</span>
             <b>{estimateResult.divergence_pct}%</b>
           </div>
           <div className="dim">

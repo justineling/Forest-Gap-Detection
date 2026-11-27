@@ -5,6 +5,7 @@ import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
 import { formatHa, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
+import { useI18n } from '../lib/useI18n'
 import type { GapCollection } from '../types'
 
 function baseName(p: string): string {
@@ -37,6 +38,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const setOutputDir = useAppStore((s) => s.setOutputDir)
   const markExported = useAppStore((s) => s.markExported)
   const pushLog = useAppStore((s) => s.pushLog)
+  const { t } = useI18n()
 
   const [dir, setDir] = useState(outputDir)
   const [busy, setBusy] = useState(false)
@@ -139,7 +141,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     <div className="wizard-mask">
       <div className="wizard export-dialog" ref={dialogRef} role="dialog" aria-modal="true">
         <div className="wizard-head">
-          <h1>导出交付包</h1>
+          <h1>{t('exp.title')}</h1>
           <p className="dim">
             按中文易懂名称生成文件用途说明、一页汇总报告、仅可补种区（兼容 ArcGIS Pro 与 ArcMap
             10.x）、放样点位，以及全部地物存档与按类别分包。
@@ -147,7 +149,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="exp-row">
-          <span className="exp-label">输出目录</span>
+          <span className="exp-label">{t('exp.outdir')}</span>
           <div className="exp-path">
             <input
               className="mono"
@@ -157,7 +159,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
               spellCheck={false}
             />
             <button className="btn" onClick={chooseDir} disabled={busy}>
-              选择…
+              {t('exp.choose')}
             </button>
           </div>
           <div className="exp-hint dim">
@@ -270,7 +272,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="wizard-actions">
             <button className="btn" onClick={onClose} disabled={busy}>
-              关闭
+              {t('exp.close')}
             </button>
             {res && (
               <button
@@ -279,11 +281,11 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
                 disabled={!isTauri()}
                 title={isTauri() ? '在资源管理器里打开' : '浏览器模式不支持'}
               >
-                📂 打开文件夹
+                {t('exp.openFolder')}
               </button>
             )}
             <button className="btn primary big" onClick={run} disabled={busy || gaps.length === 0}>
-              {busy ? '导出中…' : res ? '重新导出' : '开始导出'}
+              {busy ? t('exp.busy') : res ? t('exp.reexport') : t('exp.start')}
             </button>
           </div>
         </div>

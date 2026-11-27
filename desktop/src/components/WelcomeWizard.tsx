@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFocusTrap } from '../lib/dialogKeys'
+import { useI18n } from '../lib/useI18n'
 import {
   isTauri,
   pickFile,
@@ -117,6 +118,7 @@ export default function WelcomeWizard({
 
   const tauri = isTauri()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
   useFocusTrap(dialogRef, true)
 
   // Esc 关闭。
@@ -236,8 +238,8 @@ export default function WelcomeWizard({
               ×
             </button>
           )}
-          <h1>开始使用</h1>
-          <p className="dim">油棕园空地智能检测 · 先告诉软件你的数据在哪</p>
+          <h1>{t('wiz.title')}</h1>
+          <p className="dim">{t('wiz.subtitle')}</p>
         </div>
 
         <div className="wizard-step">
@@ -374,11 +376,11 @@ export default function WelcomeWizard({
             {busy && <span className="dim">{stage}</span>}
             {onCancel && (
               <button className="btn" onClick={onCancel} disabled={busy}>
-                取消
+                {t('wiz.cancel')}
               </button>
             )}
             <button className="btn primary big" onClick={start} disabled={!image || busy}>
-              {busy ? '正在启动…' : '开始使用 →'}
+              {busy ? t('wiz.starting') : t('wiz.start')}
             </button>
           </div>
         </div>

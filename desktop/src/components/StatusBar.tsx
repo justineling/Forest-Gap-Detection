@@ -4,6 +4,7 @@ import { overviewPlan } from '../api/backend'
 import type { OverviewPlan } from '../lib/overview'
 import { polygonAreaM2 } from '../lib/geometry'
 import { formatHa } from '../lib/estimate'
+import { useI18n } from '../lib/useI18n'
 
 interface Props {
   staleWarnings?: string[]
@@ -27,6 +28,7 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
   const manualEdited = useAppStore((s) => s.manualEdited)
   const roi = useAppStore((s) => s.roi)
   const meta = useAppStore((s) => s.meta)
+  const { t } = useI18n()
   const boxRef = useRef<HTMLDivElement>(null)
   // 当前影像的加速结构（内部金字塔 / 外置 .ovr / 无）。
   // 为什么放状态栏：用户最常问的就是"为什么缩到远处这么慢"，
@@ -79,16 +81,16 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
             它是唯一告诉你"影像到底能不能看"的一句话，比分辨率和 ROI 都重要。 */}
         <span className="dim sb-opt sb-state">
           {!backendOnline
-            ? '影像未连接 —— 点右上角「⋯ 更多 → 更换影像」'
+            ? t('sb.offline')
             : tilesState === 'failed'
-              ? '影像读不出来（瓦片失败）—— 点右上角「⋯ 更多 → 更换影像」'
+              ? t('sb.tileFail')
               : tilesState === 'ok'
-                ? '影像已载入'
-                : '影像已连接 · 正在载入'}
+                ? t('sb.loaded')
+                : t('sb.loading')}
         </span>
         <span className="sep sb-opt" />
         <span className="dim sb-opt">
-          ROI：{roi ? `已圈选（${formatHa(polygonAreaM2(roi))}）` : '未圈选（将处理整幅）'}
+          ROI：{roi ? t('sb.roiYes', { ha: formatHa(polygonAreaM2(roi)) }) : t('sb.roiNo')}
         </span>
         {meta && (
           <>
@@ -127,7 +129,7 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
         )}
         <span className="sep sb-opt" />
         <span className="dim sb-opt">
-          人工编辑：+{manualAdded} / −{manualDeleted} / ✎{manualEdited}
+          {t('sb.edits')}：+{manualAdded} / −{manualDeleted} / ✎{manualEdited}
         </span>
       </div>
       <div className={`sb-logs${logOpen ? '' : ' is-1line'}`} ref={boxRef}>

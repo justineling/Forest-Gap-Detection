@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { recommendWorkers, useAppStore } from '../store/useAppStore'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
+import { useI18n } from '../lib/useI18n'
 import {
   CHM_CORE_MAX,
   CHM_CORE_MIN,
@@ -78,6 +79,7 @@ export default function DetectSettings({
   const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
   const pushLog = useAppStore((s) => s.pushLog)
   const roi = useAppStore((s) => s.roi)
+  const { t } = useI18n()
 
   const [densityText, setDensityText] = useState(() => String(p.targetDensity))
   const [treesText, setTreesText] = useState(() => String(minPlantTrees))
@@ -198,18 +200,16 @@ export default function DetectSettings({
         aria-label="检测参数"
       >
       <div className="ds-head">
-        <b>检测参数</b>
+        <b>{t('ds.title')}</b>
         <div className="ds-head-actions">
-          {/* 「恢复推荐值」是次要动作：调乱了才用得上，所以放标题行右侧、用 tiny 按钮，
-              不占正文的视觉重量。点击后不弹确认（随时能再改回去）。 */}
           <button
             className="btn tiny"
             onClick={onReset}
             title="把下面所有参数恢复成软件为这台电脑推荐的值"
           >
-            恢复推荐值
+            {t('ds.reset')}
           </button>
-          <button className="btn tiny" onClick={onClose} title="关闭">
+          <button className="btn tiny" onClick={onClose} title={t('ds.close')}>
             ✕
           </button>
         </div>
@@ -218,7 +218,7 @@ export default function DetectSettings({
       {/* 恢复后的轻量反馈：2 秒后自动消失，不打断操作（aria-live 让读屏也能听到） */}
       {flash && (
         <div className="ds-flash" role="status" aria-live="polite">
-          已恢复推荐值
+          {t('ds.resetDone')}
         </div>
       )}
 
@@ -484,10 +484,10 @@ export default function DetectSettings({
       {onStart && (
         <div className="ds-actions">
           <button className="btn" onClick={onClose} title="关闭（改动已生效，不需要确认）">
-            关闭
+            {t('ds.close')}
           </button>
           <button className="btn primary" onClick={onStart}>
-            开始检测
+            {t('ds.start')}
           </button>
         </div>
       )}

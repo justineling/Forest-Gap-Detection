@@ -1,4 +1,5 @@
 import { computeSteps, type Step, type WorkflowInput } from '../lib/workflow'
+import { useI18n } from '../lib/useI18n'
 
 interface Props {
   input: WorkflowInput
@@ -22,6 +23,7 @@ interface Props {
  */
 export default function StepRail({ input, onJump }: Props) {
   const steps = computeSteps(input)
+  const { stpLabel } = useI18n()
 
   return (
     <nav className="step-rail" aria-label="工作流程">
@@ -48,7 +50,7 @@ export default function StepRail({ input, onJump }: Props) {
                   靠字色与那条青色下划线区分（见 ark.css 的 .sr-item.*）。 */}
               <span className="sr-no">{String(s.no).padStart(2, '0')}</span>
               <span className="sr-text">
-                <span className="sr-label">{s.label}</span>
+                <span className="sr-label">{stpLabel(s.key)}</span>
                 {/* 副标只放**真实读数**（"280 块"这种）。原来 todo/active 的
                     可选步会在这里回退成「可选」，于是当前步下面写着"可选"、
                     上面还亮着青色下划线 —— 一个词在同一处表达两种状态。

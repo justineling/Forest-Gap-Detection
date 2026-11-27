@@ -12,6 +12,7 @@ import {
 } from '../lib/selection'
 import { centroid } from '../lib/geometry'
 import { formatAreaBoth, formatHa, isBelowPlantThreshold } from '../lib/estimate'
+import { useI18n } from '../lib/useI18n'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
   DEFAULT_SEED,
@@ -85,6 +86,7 @@ export default function ReviewList({ mode }: Props) {
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
+  const { t, clsLabel } = useI18n()
   const canUndoRestore = useAppStore(
     (s) => s.past.length > 0 && s.past[s.past.length - 1].label === RESTORE_LABEL,
   )
@@ -592,7 +594,7 @@ export default function ReviewList({ mode }: Props) {
           {/* 抽检进度与当前估计准确率（U3） */}
           <div className="rv-val-header">
             <div className="rv-val-progress">
-              <span className="rv-val-title">抽检进度</span>
+              <span className="rv-val-title">{t('rv.valProgress')}</span>
               <b className="rv-val-ratio">
                 {valLabeledCount} / {validation.samples.length}
               </b>
@@ -639,7 +641,7 @@ export default function ReviewList({ mode }: Props) {
 
           <div className="rv-actions">
             <button className="btn tiny" onClick={exportValidation}>
-              导出标注结果
+              {t('rv.exportVal')}
             </button>
             <button
               className="btn tiny"
@@ -650,7 +652,7 @@ export default function ReviewList({ mode }: Props) {
                 }
               }}
             >
-              重来
+              {t('rv.resetVal')}
             </button>
             {flash && <span className="rv-flash">{flash}</span>}
           </div>
@@ -682,7 +684,7 @@ export default function ReviewList({ mode }: Props) {
             <div className="rv-progress" aria-label="复核进度">
               <div className="rv-progress-head">
                 <span>
-                  复核进度{' '}
+                  {t('rv.progress')}{' '}
                   <b className="mono">
                     {reviewProgress.done} / {reviewProgress.total}
                   </b>{' '}
@@ -690,8 +692,8 @@ export default function ReviewList({ mode }: Props) {
                 </span>
                 <span className="dim mono">
                   {reviewProgress.done >= reviewProgress.total
-                    ? '✓ 已全部复核'
-                    : `待核 ${formatHa(reviewProgress.remainArea)}`}
+                    ? t('rv.allDone')
+                    : t('rv.remain', { ha: formatHa(reviewProgress.remainArea) })}
                 </span>
               </div>
               <div className="rv-progress-track" role="progressbar" aria-valuenow={reviewProgress.pct} aria-valuemin={0} aria-valuemax={100}>
@@ -746,7 +748,7 @@ export default function ReviewList({ mode }: Props) {
               "最小面积" 四个字 + 5 个档位 + 输入框 + 单位，单独占列就会挤成竖排。 */}
           {/* 模式切换（U4 简化 / 专业） */}
           <div className="rv-row-filter">
-            <span className="fld-label">模式</span>
+            <span className="fld-label">{t('rv.mode')}</span>
             <div className="seg" role="group" aria-label="复核模式切换">
               <button
                 type="button"
@@ -754,7 +756,7 @@ export default function ReviewList({ mode }: Props) {
                 onClick={() => setReviewStyle('simple')}
                 title="简化模式：3键快速复核（1可种 / 2不可种 / 3不确定），按完自动跳下一块"
               >
-                简化
+                {t('rv.modeSimple')}
               </button>
               <button
                 type="button"
@@ -762,7 +764,7 @@ export default function ReviewList({ mode }: Props) {
                 onClick={() => setReviewStyle('pro')}
                 title="专业模式：数字键 1–9 细分改判，保留全部具体类别"
               >
-                专业
+                {t('rv.modePro')}
               </button>
             </div>
           </div>
@@ -778,8 +780,8 @@ export default function ReviewList({ mode }: Props) {
               >
                 <kbd>1</kbd>
                 <div className="btn-simple-text">
-                  <b>可种</b>
-                  <span>确需补种</span>
+                  <b>{t('rv.btnPlant')}</b>
+                  <span>{t('rv.btnPlantSub')}</span>
                 </div>
               </button>
               <button
@@ -790,8 +792,8 @@ export default function ReviewList({ mode }: Props) {
               >
                 <kbd>2</kbd>
                 <div className="btn-simple-text">
-                  <b>不可种</b>
-                  <span>人工排除</span>
+                  <b>{t('rv.btnExclude')}</b>
+                  <span>{t('rv.btnExcludeSub')}</span>
                 </div>
               </button>
               <button
@@ -802,8 +804,8 @@ export default function ReviewList({ mode }: Props) {
               >
                 <kbd>3</kbd>
                 <div className="btn-simple-text">
-                  <b>不确定</b>
-                  <span>存疑待核</span>
+                  <b>{t('rv.btnUncertain')}</b>
+                  <span>{t('rv.btnUncertainSub')}</span>
                 </div>
               </button>
             </div>
@@ -826,7 +828,7 @@ export default function ReviewList({ mode }: Props) {
 
           <div className="rv-row-filter">
             {/* 排序方式切换（U2） */}
-            <span className="fld-label">排序</span>
+            <span className="fld-label">{t('rv.order')}</span>
             <div className="seg" role="group" aria-label="复核清单排序方式">
               <button
                 type="button"
@@ -834,7 +836,7 @@ export default function ReviewList({ mode }: Props) {
                 onClick={() => setReviewFilter({ order: 'area' })}
                 title="按面积降序：优先清查大斑块（二八定律）"
               >
-                按面积
+                {t('rv.orderArea')}
               </button>
               <button
                 type="button"
@@ -842,7 +844,7 @@ export default function ReviewList({ mode }: Props) {
                 onClick={() => setReviewFilter({ order: 'nearest' })}
                 title="就近排序：减少地图来回飞，按 N 键直接跳至离当前最近的未复核地块"
               >
-                就近
+                {t('rv.orderNearest')}
               </button>
             </div>
             {order === 'nearest' && (
@@ -853,7 +855,7 @@ export default function ReviewList({ mode }: Props) {
           <div className="rv-row-filter">
             {/* U6：与左栏全局「最小起种门槛」区分，此处仅用于当前列表临时聚焦浏览 */}
             <span className="fld-label" title="仅控制当前清单的浏览范围，不影响地图、放样点与导出">
-              聚焦
+              {t('rv.focus')}
             </span>
             <div className="seg" role="group" aria-label="列表最小面积聚焦（m²）">
               {AREAS.map((a) => {
@@ -941,7 +943,7 @@ export default function ReviewList({ mode }: Props) {
                       {formatHa(p.area_sqm ?? 0)}
                     </span>
                     <span className="rv-cls">
-                      <span className="rv-cls-name">{st.label}</span>
+                      <span className="rv-cls-name">{clsLabel(p.class)}</span>
                       {hidden && <span className="rv-hidden">隐藏</span>}
                     </span>
                     {/* 空态也渲染：grid 的列数必须恒定，否则最后两列的宽度会在
@@ -967,8 +969,8 @@ export default function ReviewList({ mode }: Props) {
                       }
                     >
                       {mode === 'validation'
-                        ? (gtText || '未标')
-                        : (p.reviewed ? '已审' : p.edited ? '已改' : '')}
+                        ? (gtText || t('rv.unlabeledTag'))
+                        : (p.reviewed ? t('rv.reviewedTag') : p.edited ? t('rv.editedTag') : '')}
                     </span>
                     {/* 算法 id 形如 r038912_c020480-G0001，全显示会把类别名挤没。
                         只留尾段，完整 id 放进 title */}

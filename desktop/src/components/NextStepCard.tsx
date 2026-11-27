@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { computeSteps, nextAction, type ActionKind, type WorkflowInput } from '../lib/workflow'
+import { useI18n } from '../lib/useI18n'
 
 interface Props {
   input: WorkflowInput
@@ -63,6 +64,7 @@ export default function NextStepCard({
    * 参数窗强制折叠不该覆盖用户的手动选择 —— 关掉参数窗后要回到他的选择。
    */
   const [userCollapsed, setUserCollapsed] = useState(false)
+  const { t, stpLabel } = useI18n()
   const action = nextAction(input, outputDir)
 
   // 「结果文件没找到」是**数据链路**异常，不是"这一步没做"。
@@ -140,7 +142,7 @@ export default function NextStepCard({
         <span className="np-dot" />
         <b className="np-no">{indexText}</b>
         {pillText}
-        <span className="np-more">展开 ⌃</span>
+        <span className="np-more">{t('nc.expand')}</span>
       </button>
     )
   }
@@ -163,12 +165,15 @@ export default function NextStepCard({
               </>
             ) : action.finished ? (
               <>
-                <b className="nc-check">✓</b> 全部完成
+                <b className="nc-check">✓</b> {t('nc.allDone')}
               </>
             ) : (
               <>
-                第 {step?.no ?? '?'} 步 · {step?.label ?? ''}
-                {step?.optional && <em className="nc-opt">可选</em>}
+                {t('nc.stepOf', {
+                  no: step?.no ?? '?',
+                  label: step ? stpLabel(step.key) : '',
+                })}
+                {step?.optional && <em className="nc-opt">{t('nc.optional')}</em>}
               </>
             )}
           </span>

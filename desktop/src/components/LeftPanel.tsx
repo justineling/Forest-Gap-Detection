@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import HelpDialog from './HelpDialog'
 import { LEFT_HELP } from '../lib/helpContent'
-import { ALL_CLASSES, CLASS_KEY_ORDER, CLASS_STYLES, GROUP_META, GROUP_ORDER } from '../lib/classes'
+import { ALL_CLASSES, CLASS_KEY_ORDER, CLASS_STYLES, GROUP_ORDER } from '../lib/classes'
+import { useI18n } from '../lib/useI18n'
 import {
   CLEARANCE_PRESETS,
   MIN_TREES_PRESETS,
@@ -34,6 +35,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
+  const { t, clsLabel, grpLabel, grpHint } = useI18n()
 
   const stats = new Map<GapClass, { n: number; area: number }>()
   for (const c of ALL_CLASSES) stats.set(c, { n: 0, area: 0 })
@@ -114,7 +116,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
     <aside className="panel left">
       <div className="panel-head">
         <span className="ph-idx">01</span>
-        <h3 className="ph-title">图层与类别</h3>
+        <h3 className="ph-title">{t('lp.title')}</h3>
         {/* 空态不显示 0：与下面收起的计数同一个判据，避免"标题旁边一个孤零零的 0" */}
         {!empty && <span className="ph-n mono">{gaps.length}</span>}
         <button
@@ -142,19 +144,19 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
           不做卡片、不做四边框 —— 它和下面 4 个分组是同一张读数表的不同行。 */}
       {empty ? (
         <div className="kpi-empty">
-          <b>还没有检测结果</b>
-          <span>跑完检测后，这里显示需补种的块数与面积；下面的勾选决定跑完之后哪些类别显示在地图上。</span>
+          <b>{t('lp.emptyTitle')}</b>
+          <span>{t('lp.emptyDesc')}</span>
         </div>
       ) : (
       <div className="card kpi-card">
         <div className="kpi-row">
-          <span>确定需补种</span>
+          <span>{t('lp.definite')}</span>
           <b>
-            {definite.n} <i>块</i>
+            {definite.n} <i>{t('lp.blocks')}</i>
           </b>
         </div>
         <div className="kpi-row">
-          <span>面积</span>
+          <span>{t('lp.area')}</span>
           <b title={`${Math.round(definite.area).toLocaleString()} m²`}>
             {formatHa(definite.area)}{' '}
             <i>（{Math.round(definite.area).toLocaleString()} m²）</i>
@@ -163,21 +165,23 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         {minPlantAreaSqm > 0 && belowCount > 0 && (
           <div className="kpi-threshold-note">
             <span>
-              已按 ≥ {minPlantTrees} 株（{formatHa(minPlantAreaSqm)}）过滤 {belowCount} 块零星小块（
-              {formatHa(belowArea)}）
+              {t('lp.filteredHint', {
+                trees: minPlantTrees,
+                ha: formatHa(minPlantAreaSqm),
+                count: belowCount,
+                area: formatHa(belowArea),
+              })}
             </span>
             <button
               type="button"
               className="btn tiny"
               onClick={() => setShowBelowThreshold(!showBelowThreshold)}
             >
-              {showBelowThreshold ? '隐藏小块' : '显示小块'}
+              {showBelowThreshold ? t('lp.hideSmall') : t('lp.showSmall')}
             </button>
           </div>
         )}
-        <div className="kpi-hint">
-          默认只勾选「连片空地 + 株位空缺」—— 当前口径 1 ha = {targetDensity} 株
-        </div>
+        <div className="kpi-hint">{t('lp.kpiFoot', { density: targetDensity })}</div>
       </div>
       )}
 
@@ -200,19 +204,15 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
                     onChange={(e) => setGroupVisible(g, e.target.checked)}
                   />
                   <span className="gh-idx">{String.fromCharCode(65 + gi)}</span>
-                  <b>{GROUP_META[g].label}</b>
+                  <b>{grpLabel(g)}</b>
                 </label>
-                {/* 「确定需补种」这一组**就是**上面读数块统计的那一组（同一个
-                    口径、同一批数字）。这里再写一遍 80 块 / 88,014 m²，等于
-                    同一个数据在 100px 内出现两次 —— 用户会怀疑哪个才是准的。
-                    所以：KPI 组不重复计数，也不重复那句口径说明。 */}
                 {!isKpiGroup && !empty && (
                   <span className="gh-sum mono">
-                    {sum.n} <i>块</i> · {Math.round(sum.area).toLocaleString()} <i>m²</i>
+                    {sum.n} <i>{t('lp.blocks')}</i> · {Math.round(sum.area).toLocaleString()} <i>m²</i>
                   </span>
                 )}
               </div>
-              {!isKpiGroup && <div className="group-hint">{GROUP_META[g].hint}</div>}
+              {!isKpiGroup && <div className="group-hint">{grpHint(g)}</div>}
               <ul className="cls-list">
                 {classes.map((c) => {
                   const s = stats.get(c)!
@@ -242,7 +242,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
                             {CLASS_KEY_ORDER.indexOf(c) + 1}
                           </span>
                         )}
-                        <span className="cls-label">{CLASS_STYLES[c].label}</span>
+                        <span className="cls-label">{clsLabel(c)}</span>
                       </label>
                       {/* 检测前不显示一串 0：那一列全是 0 的时候，它在视觉上就是噪声 */}
                       {!empty && (
@@ -267,7 +267,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
 
       <div className="card est-params">
         <div className="est-params-head">
-          <b>排坑退让距离</b>
+          <b>{t('lp.clearance')}</b>
           <span className="mono accent">{clearanceM.toFixed(1)} m</span>
         </div>
         <div className="seg">
@@ -285,28 +285,28 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         <div className="kpi-hint">{CLEARANCE_PRESETS.find((p) => p.value === clearanceM)?.hint}</div>
 
         <div className="est-params-head" style={{ marginTop: 10 }}>
-          <b>最小起种门槛</b>
+          <b>{t('lp.minThreshold')}</b>
           <span className="mono accent">
             {minPlantAreaSqm > 0
-              ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})`
-              : '不限'}
+              ? `≥${minPlantTrees} (${formatHa(minPlantAreaSqm)})`
+              : t('lp.unlimited')}
           </span>
         </div>
         <div className="seg">
-          {MIN_TREES_PRESETS.map((t) => {
+          {MIN_TREES_PRESETS.map((p) => {
             const active =
-              t.value === 1
+              p.value === 1
                 ? minPlantAreaSqm <= 0
-                : minPlantAreaSqm > 0 && minPlantTrees === t.value
+                : minPlantAreaSqm > 0 && minPlantTrees === p.value
             return (
               <button
-                key={t.value}
+                key={p.value}
                 type="button"
                 className={active ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setMinPlantTrees(t.value)}
-                title={t.hint}
+                onClick={() => setMinPlantTrees(p.value)}
+                title={p.hint}
               >
-                {t.value === 1 ? '不限' : `≥${t.value}株`}
+                {p.value === 1 ? t('lp.unlimited') : `≥${p.value}`}
               </button>
             )
           })}
@@ -325,7 +325,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
               }}
               aria-label="左侧栏最小起种株数"
             />
-            <span className="ds-unit">株</span>
+            <span className="ds-unit">{t('rp.treesUnit')}</span>
           </label>
           <span className="ds-link-arrow" aria-hidden>
             ↔
@@ -346,14 +346,12 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
             <span className="ds-unit">ha</span>
           </label>
         </div>
-        <div className="kpi-hint">
-          即时生效（0 秒过滤地图/复核/放样），不删底层检测结果。
-        </div>
+        <div className="kpi-hint">{t('lp.thresholdFoot')}</div>
       </div>
 
       <div className="panel-foot">
         <button className="btn tiny" onClick={() => select(null)}>
-          取消选中
+          {t('lp.clearSel')}
         </button>
       </div>
 

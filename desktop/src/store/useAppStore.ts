@@ -33,6 +33,7 @@ import {
 } from '../lib/selection'
 import type { GtLabel, GtRecord, GtSample } from '../lib/validation'
 import { applyDraft, baselineSig, loadDraft, maxManualSeq, type DraftStats } from '../lib/reviewDraft'
+import { loadLocale, saveLocale, type Locale } from '../lib/i18n'
 
 export type ReviewStyle = 'simple' | 'pro'
 const REVIEW_STYLE_KEY = 'fgd.reviewStyle'
@@ -484,6 +485,10 @@ export interface AppState {
   setReviewStyle: (style: ReviewStyle) => void
   applySimplifiedReviewAction: (id: string, action: SimplifiedAction) => void
 
+  // —— 界面语言（中 / 英双语，持久化到 localStorage['fgd.locale']）——
+  locale: Locale
+  setLocale: (locale: Locale) => void
+
   // —— 检测（P0 检测面板）——
   /** 用户可调的检测参数（持久化） */
   detectParams: DetectParams
@@ -763,6 +768,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setReviewStyle: (style) => {
     saveReviewStyle(style)
     set({ reviewStyle: style })
+  },
+
+  locale: loadLocale(),
+  setLocale: (locale) => {
+    saveLocale(locale)
+    set({ locale })
   },
 
   detectParams: _initDetectParams,

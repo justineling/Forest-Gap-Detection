@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
+import { useI18n } from '../lib/useI18n'
 
 const AUTO_DISMISS_MS = 5000
 
@@ -14,6 +15,7 @@ export default function ToastBar() {
   const dismissToast = useAppStore((s) => s.dismissToast)
   const undo = useAppStore((s) => s.undo)
   const pastLen = useAppStore((s) => s.past.length)
+  const { t } = useI18n()
   const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function ToastBar() {
               dismissToast()
             }}
           >
-            撤销 (Ctrl+Z)
+            {t('toast.undo')}
           </button>
         )}
         <button
