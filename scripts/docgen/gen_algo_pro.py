@@ -7,7 +7,7 @@ from common import shell, svg_pipeline, svg_evidence
 
 # 项目根 = 本文件的上两级（scripts/docgen/ → scripts/ → 项目根）
 ROOT = Path(__file__).resolve().parent.parent.parent
-OUT = ROOT / "docs" / "03-算法教学" / "算法说明与演进史.html"
+OUT = ROOT / "docs" / "算法与实测" / "算法说明与演进史.html"
 
 BODY = f"""
 <div class="lead">

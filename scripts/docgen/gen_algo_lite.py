@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from common import shell, svg_pipeline
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-OUT = ROOT / "docs" / "03-算法教学" / "算法说明与演进史-小白版.html"
+OUT = ROOT / "docs" / "算法与实测" / "算法说明与演进史-小白版.html"
 
 BODY = f"""
 <div class="lead">

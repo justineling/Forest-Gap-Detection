@@ -24,8 +24,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# 只查这套规范之后写的文档（见文件头）
-DIRS = ["docs/08-桌面端", "docs/09-数据与产物", "docs/10-项目评审"]
+# 只查这套规范之后写的文档（见文件头；2026-11-27 目录重组后同步）
+DIRS = ["docs/桌面端", "docs/数据与交付", "docs/项目评审"]
 
 # 需要配平的块级标签
 TAGS = ["div", "table", "thead", "tbody", "tr", "td", "th", "ul", "ol", "li",

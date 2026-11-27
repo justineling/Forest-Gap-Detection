@@ -4,9 +4,9 @@
     python scripts/docgen/build_all.py
 
 默认生成三份：
-  1. docs/03-算法教学/算法说明与演进史.html            （专业版）
-  2. docs/03-算法教学/算法说明与演进史-小白版.html      （小白版）
-  3. docs/05-环境与部署/跨机器协同-GoogleDrive放置清单.html
+  1. docs/算法与实测/算法说明与演进史.html            （专业版）
+  2. docs/算法与实测/算法说明与演进史-小白版.html      （小白版）
+  3. docs/环境与部署/跨机器协同-GoogleDrive放置清单.html
 
 生成完自动做一次校验：检查所有 docs/ 下的 HTML 有无
 **外部相对引用**（项目约定必须内联）与 **f-string 占位符残留**。
@@ -37,9 +37,9 @@ GENERATORS = {
 
 # 生成物路径（用于校验时定位与展示）
 OUTPUTS = {
-    "algo":   ROOT / "docs" / "03-算法教学" / "算法说明与演进史.html",
-    "lite":   ROOT / "docs" / "03-算法教学" / "算法说明与演进史-小白版.html",
-    "gdrive": ROOT / "docs" / "05-环境与部署" / "跨机器协同-GoogleDrive放置清单.html",
+    "algo":   ROOT / "docs" / "算法与实测" / "算法说明与演进史.html",
+    "lite":   ROOT / "docs" / "算法与实测" / "算法说明与演进史-小白版.html",
+    "gdrive": ROOT / "docs" / "环境与部署" / "跨机器协同-GoogleDrive放置清单.html",
 }
 
 

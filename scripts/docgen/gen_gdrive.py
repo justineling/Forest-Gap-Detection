@@ -202,7 +202,7 @@ BODY = f"""
 </footer>
 """
 
-OUT = ROOT / "docs" / "05-环境与部署" / "跨机器协同-GoogleDrive放置清单.html"
+OUT = ROOT / "docs" / "环境与部署" / "跨机器协同-GoogleDrive放置清单.html"
 OUT.write_text(shell(
     "跨机器协同：Google Drive 放置清单",
     "公司机 ↔ 家用机 · 什么走 git、什么走网盘、放之前注意什么 &nbsp;·&nbsp; 2026-10-15",
