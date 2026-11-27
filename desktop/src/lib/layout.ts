@@ -113,3 +113,38 @@ export function clampLayoutWidths(
   }
   return { left, right }
 }
+
+/**
+ * 地图右键菜单视口边缘钳制：防止在地图最右侧或最底部右键时菜单被画布裁切。
+ *
+ * 规则：
+ *  · 若右侧放不下（x + menuW + pad > containerW），钳制到 containerW - menuW - pad；
+ *  · 若底部放不下（y + menuH + pad > containerH），钳制到 containerH - menuH - pad；
+ *  · 始终不小于 pad（极端小容器时兜底 0），脏输入 NaN 退回 pad。
+ */
+export function clampContextMenuPos(
+  x: number,
+  y: number,
+  containerW: number,
+  containerH: number,
+  menuW: number,
+  menuH: number,
+  pad = 8,
+): { x: number; y: number } {
+  const safePad = Number.isFinite(pad) && pad >= 0 ? pad : 8
+  const cw = Number.isFinite(containerW) && containerW > 0 ? containerW : 0
+  const ch = Number.isFinite(containerH) && containerH > 0 ? containerH : 0
+  const mw = Number.isFinite(menuW) && menuW > 0 ? menuW : 0
+  const mh = Number.isFinite(menuH) && menuH > 0 ? menuH : 0
+  const rawX = Number.isFinite(x) ? x : safePad
+  const rawY = Number.isFinite(y) ? y : safePad
+
+  const maxX = Math.max(0, cw - mw - safePad)
+  const maxY = Math.max(0, ch - mh - safePad)
+  const clampedX = cw > 0 ? Math.min(Math.max(safePad, rawX), Math.max(safePad, maxX)) : Math.max(0, rawX)
+  const clampedY = ch > 0 ? Math.min(Math.max(safePad, rawY), Math.max(safePad, maxY)) : Math.max(0, rawY)
+  return {
+    x: cw > 0 && mw + safePad * 2 > cw ? Math.max(0, cw - mw) : clampedX,
+    y: ch > 0 && mh + safePad * 2 > ch ? Math.max(0, ch - mh) : clampedY,
+  }
+}

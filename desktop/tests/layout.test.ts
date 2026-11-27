@@ -14,6 +14,7 @@ import {
   MAP_MIN_W,
   RIGHT_LIMIT,
   STATUS_LIMIT,
+  clampContextMenuPos,
   clampLayoutWidths,
   clampSize,
   maxLeftW,
@@ -120,6 +121,33 @@ console.log('\nD. clampLayoutWidths（改窗口大小是唯一能让两块一起
   const dirty = clampLayoutWidths(Number.NaN, 520, 1200)
   check(dirty.left === LEFT_LIMIT.min, 'NaN 宽度 → 退回 min')
   check(Number.isFinite(dirty.right), '★ 结果里不许出现 NaN（会写进 CSS 变量）')
+}
+
+// ---------- E. 右键菜单视口边缘防溢出 ----------
+console.log('\nE. clampContextMenuPos（地图右键菜单边缘钳制）')
+{
+  const okCenter = clampContextMenuPos(200, 150, 800, 600, 190, 210)
+  check(okCenter.x === 200 && okCenter.y === 150, '正常区域原样定位')
+
+  const rightEdge = clampContextMenuPos(760, 120, 800, 600, 190, 210, 8)
+  check(
+    rightEdge.x === 800 - 190 - 8 && rightEdge.y === 120,
+    '★ 右边缘防溢出：自动左移留 8px 安全边距',
+    `x=${rightEdge.x}`,
+  )
+
+  const bottomRight = clampContextMenuPos(790, 580, 800, 600, 190, 210, 8)
+  check(
+    bottomRight.x === 602 && bottomRight.y === 382,
+    '★ 右下角防溢出：x/y 同步钳制不裁切',
+    `(${bottomRight.x}, ${bottomRight.y})`,
+  )
+
+  const topLeft = clampContextMenuPos(-20, -10, 800, 600, 190, 210, 8)
+  check(topLeft.x === 8 && topLeft.y === 8, '负坐标钳制到安全边距 8px')
+
+  const nanPos = clampContextMenuPos(Number.NaN, Number.NaN, 800, 600, 190, 210, 8)
+  check(nanPos.x === 8 && nanPos.y === 8, 'NaN 坐标退回安全边距')
 }
 
 // ---------- 汇总 ----------

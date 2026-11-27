@@ -33,6 +33,7 @@ import {
 } from '../lib/selection'
 import type { GtLabel, GtRecord, GtSample } from '../lib/validation'
 import { applyDraft, baselineSig, loadDraft, maxManualSeq, type DraftStats } from '../lib/reviewDraft'
+import { loadBlockPrefs, saveBlockPrefs } from '../lib/blockPrefs'
 import { loadLocale, saveLocale, type Locale } from '../lib/i18n'
 
 export type ReviewStyle = 'simple' | 'pro'
@@ -597,6 +598,10 @@ export interface AppState {
   /** 关掉完成提示 / 清掉失败态 */
   detectReset: () => void
   setOutputDir: (dir: string) => void
+  /** 当前激活区块名（用于按园区/区块隔离密度、起种门槛、排坑退让） */
+  activeBlockJob: string | null
+  /** 切换或初始化区块时同步该区块独立的业务参数 */
+  syncBlockPrefs: (job: string | null) => void
   pushLog: (msg: string) => void
 }
 
@@ -743,6 +748,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   minPlantAreaSqm: _initThreshold.areaSqm,
   thresholdMode: _initThreshold.mode,
   showBelowThreshold: false,
+  activeBlockJob: null,
 
   manualAdded: 0,
   manualDeleted: 0,
@@ -1245,12 +1251,23 @@ export const useAppStore = create<AppState>()((set, get) => ({
     })),
 
   setClearance: (m) =>
-    set((s) => ({
-      clearanceM: m,
-      // 退让变了，旧估算结果立刻失效（避免界面显示过期株数）
-      estimateResult: null,
-      logs: appendLog(s.logs, `排坑退让距离改为 ${m} m`),
-    })),
+    set((s) => {
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: m,
+          minPlantTrees: s.minPlantTrees,
+          minPlantAreaSqm: s.minPlantAreaSqm,
+          thresholdMode: s.thresholdMode,
+          targetDensity: s.detectParams.targetDensity,
+        })
+      }
+      return {
+        clearanceM: m,
+        // 退让变了，旧估算结果立刻失效（避免界面显示过期株数）
+        estimateResult: null,
+        logs: appendLog(s.logs, `排坑退让距离改为 ${m} m`),
+      }
+    }),
 
   setMinPlantTrees: (rawTrees) =>
     set((s) => {
@@ -1258,6 +1275,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const trees = Number.isFinite(rawTrees) && rawTrees >= 2 ? Math.round(rawTrees) : 1
       const areaSqm = minAreaSqmFromTrees(trees, density)
       savePlantingThreshold({ trees, areaSqm, mode: 'trees' })
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: trees,
+          minPlantAreaSqm: areaSqm,
+          thresholdMode: 'trees',
+          targetDensity: density,
+        })
+      }
       return {
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
@@ -1277,6 +1303,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const density = clampDensity(s.detectParams.targetDensity)
       if (!Number.isFinite(rawHa) || rawHa <= 0) {
         savePlantingThreshold({ trees: 1, areaSqm: 0, mode: 'ha' })
+        if (s.activeBlockJob) {
+          saveBlockPrefs(s.activeBlockJob, {
+            clearanceM: s.clearanceM,
+            minPlantTrees: 1,
+            minPlantAreaSqm: 0,
+            thresholdMode: 'ha',
+            targetDensity: density,
+          })
+        }
         return {
           minPlantTrees: 1,
           minPlantAreaSqm: 0,
@@ -1288,6 +1323,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const areaSqm = Math.round(rawHa * 10000 * 100) / 100
       const trees = treesFromMinAreaSqm(areaSqm, density)
       savePlantingThreshold({ trees, areaSqm, mode: 'ha' })
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: trees,
+          minPlantAreaSqm: areaSqm,
+          thresholdMode: 'ha',
+          targetDensity: density,
+        })
+      }
       return {
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
@@ -1397,11 +1441,71 @@ export const useAppStore = create<AppState>()((set, get) => ({
         }
         savePlantingThreshold({ trees: nextTrees, areaSqm: nextArea, mode: s.thresholdMode })
       }
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: nextTrees,
+          minPlantAreaSqm: nextArea,
+          thresholdMode: s.thresholdMode,
+          targetDensity: next.targetDensity,
+        })
+      }
       return {
         detectParams: next,
         minPlantTrees: nextTrees,
         minPlantAreaSqm: nextArea,
         estimateResult: null,
+      }
+    }),
+
+  syncBlockPrefs: (job) =>
+    set((s) => {
+      const nextJob = typeof job === 'string' && job.trim() ? job.trim() : null
+      if (nextJob === s.activeBlockJob) return {}
+      // 离开前先保存上一个区块的参数
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: s.minPlantTrees,
+          minPlantAreaSqm: s.minPlantAreaSqm,
+          thresholdMode: s.thresholdMode,
+          targetDensity: s.detectParams.targetDensity,
+        })
+      }
+      if (!nextJob) return { activeBlockJob: null }
+      const saved = loadBlockPrefs(nextJob)
+      if (!saved) {
+        saveBlockPrefs(nextJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: s.minPlantTrees,
+          minPlantAreaSqm: s.minPlantAreaSqm,
+          thresholdMode: s.thresholdMode,
+          targetDensity: s.detectParams.targetDensity,
+        })
+        return { activeBlockJob: nextJob }
+      }
+      const nextDetect: DetectParams = {
+        ...s.detectParams,
+        targetDensity: clampDensity(saved.targetDensity),
+      }
+      saveDetectParams(nextDetect)
+      savePlantingThreshold({
+        trees: saved.minPlantTrees,
+        areaSqm: saved.minPlantAreaSqm,
+        mode: saved.thresholdMode,
+      })
+      return {
+        activeBlockJob: nextJob,
+        clearanceM: saved.clearanceM,
+        minPlantTrees: saved.minPlantTrees,
+        minPlantAreaSqm: saved.minPlantAreaSqm,
+        thresholdMode: saved.thresholdMode,
+        detectParams: nextDetect,
+        estimateResult: null,
+        logs: appendLog(
+          s.logs,
+          `已载入区块 ${nextJob} 独立参数（密度 ${nextDetect.targetDensity} 株/ha · 退让 ${saved.clearanceM} m）`,
+        ),
       }
     }),
 

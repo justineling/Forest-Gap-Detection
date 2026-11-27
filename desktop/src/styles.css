@@ -3855,3 +3855,17 @@ kbd {
   background: var(--accent);
   transition: width 0.2s ease;
 }
+
+/* 英文模式窄侧栏防挤压与右键菜单不换行 */
+.map-ctx-menu button {
+  white-space: nowrap;
+}
+.lp-head h2,
+.rv-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-filters {
+  flex-wrap: wrap;
+}

@@ -106,6 +106,7 @@ export default function App() {
   const absorbStatus = useCallback(
     (st: AppStatus) => {
       setAppStatus(st)
+      useAppStore.getState().syncBlockPrefs(st.job ?? null)
       for (const m of st.notices ?? []) pushNotice(m)
     },
     [pushNotice],

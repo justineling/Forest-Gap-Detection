@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
@@ -6,6 +6,7 @@ import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 import { useAppStore, selectVisibleGaps } from '../store/useAppStore'
 import { useI18n } from '../lib/useI18n'
 import { classColorExpr } from '../lib/classes'
+import { clampContextMenuPos } from '../lib/layout'
 import { tileUrlTemplate } from '../api/backend'
 import {
   featureBBox,
@@ -51,6 +52,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const focusGap = useAppStore((s) => s.focusGap)
   const { t } = useI18n()
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; gapId: string } | null>(null)
+  const ctxMenuRef = useRef<HTMLDivElement>(null)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const focus = useAppStore((s) => s.focus)
   /**
@@ -440,12 +442,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       map.setPaintProperty(
         'gaps-line',
         'line-width',
-        outlineOnly ? 2.2 : ['case', ['boolean', ['get', 'edited'], false], 1.6, 0.8],
+        outlineOnly ? 2.5 : ['case', ['boolean', ['get', 'edited'], false], 1.6, 0.8],
       )
+      map.setPaintProperty('gaps-line', 'line-opacity', outlineOnly ? 0.96 : 0.9)
     }
   }, [outlineOnly, mapReady])
 
-  // ---------- 3d. 非绘制态右键多边形上下文菜单（U6） ----------
+  // ---------- 3d. 非绘制态右键多边形上下文菜单（U6 + 视口边缘防溢出） ----------
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || drawIntent !== 'none') {
@@ -461,7 +464,12 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       }
       e.originalEvent.preventDefault()
       select(gid)
-      setCtxMenu({ x: e.point.x, y: e.point.y, gapId: gid })
+      const rect = containerRef.current?.getBoundingClientRect()
+      const estH = useAppStore.getState().reviewStyle === 'simple' ? 215 : 115
+      const pos = rect
+        ? clampContextMenuPos(e.point.x, e.point.y, rect.width, rect.height, 196, estH)
+        : { x: e.point.x, y: e.point.y }
+      setCtxMenu({ x: pos.x, y: pos.y, gapId: gid })
     }
     const close = () => setCtxMenu(null)
     const onKey = (ev: KeyboardEvent) => {
@@ -478,6 +486,24 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       window.removeEventListener('keydown', onKey)
     }
   }, [drawIntent, mapReady, select])
+
+  // 右键菜单真实渲染尺寸二次钳制（中英文文案宽度不同，确保零裁切）
+  useLayoutEffect(() => {
+    if (!ctxMenu || !ctxMenuRef.current || !containerRef.current) return
+    const cRect = containerRef.current.getBoundingClientRect()
+    const mRect = ctxMenuRef.current.getBoundingClientRect()
+    const clamped = clampContextMenuPos(
+      ctxMenu.x,
+      ctxMenu.y,
+      cRect.width,
+      cRect.height,
+      mRect.width,
+      mRect.height,
+    )
+    if (Math.abs(clamped.x - ctxMenu.x) > 0.5 || Math.abs(clamped.y - ctxMenu.y) > 0.5) {
+      setCtxMenu((prev) => (prev ? { ...prev, x: clamped.x, y: clamped.y } : null))
+    }
+  }, [ctxMenu])
 
   // ---------- 4. 选中高亮（支持多选） ----------
   useEffect(() => {
@@ -777,6 +803,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       )}
       {ctxMenu && (
         <div
+          ref={ctxMenuRef}
           className="map-ctx-menu"
           role="menu"
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
