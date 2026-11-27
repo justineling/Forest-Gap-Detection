@@ -906,7 +906,9 @@ class TileServer:
         )
         res = PP.generate_planting_points(
             feats, gm, clearance_m=clr, min_area_sqm=min_area,
+            target_crs=grid.get("crs"),
         )
+        used_crs = (res.get("grid") or {}).get("crs") or PP.TARGET_CRS
         out = {
             "type": "FeatureCollection",
             "features": [
@@ -932,7 +934,8 @@ class TileServer:
                 "clearance_m": clr,
                 "min_area_sqm": min_area,
                 "crs": "EPSG:4326",
-                "authority": "python/planting_points.py（UTM 49N 结算）",
+                "utm_crs": used_crs,
+                "authority": f"python/planting_points.py（{used_crs} 结算）",
             },
         }
         raw = json.dumps(out, ensure_ascii=False).encode("utf-8")
@@ -1293,401 +1296,104 @@ def build_overviews_only(source: Path, mode: str, dry_run: bool = False) -> int:
 
 
 # --------------------------------------------------------------------------
-# 导出
+# 导出（已拆分至 `scripts/export_bundle.py`，此处重导出保持向后兼容）
 # --------------------------------------------------------------------------
-# 不可种植类别（与前端 lib/classes.ts 的 unplantable 组一致）
-_UNPLANTABLE = {"road", "water", "office", "undeveloped"}
-_TIER_META = {
-    "definite_plant": ("确定需补种", "连片空地 + 株位空缺，可直接用于苗木量"),
-    "review": ("待复核", "证据不足，人工确认后才计入"),
-    "not_needed": ("无需补种", "林间空隙＝正常行间缝隙"),
-    "unplantable": ("不可种植", "道路 / 水体 / 办公生活区 / 未开发林，已按像素扣除"),
-}
-_TIER_ORDER = ["definite_plant", "review", "not_needed", "unplantable"]
-
-# CHM 高度阈值的三档林龄预设（与 desktop/src/lib/chm.ts 保持一致）
-_CHM_PRESETS = [(5.2, 1.2, "成熟林"), (3.5, 0.8, "中龄林"), (2.2, 0.5, "幼龄林")]
-
-
-def _chm_label(core: float, veto: float) -> str:
-    for c, v, name in _CHM_PRESETS:
-        if abs(c - core) < 0.05 and abs(v - veto) < 0.05:
-            return name
-    return "自定义"
-
-
-def _tier_of(cls: str) -> str:
-    if cls in _UNPLANTABLE:
-        return "unplantable"
-    if cls in ("open_patch", "vacant_slot", "manual_add"):
-        return "definite_plant"
-    if cls == "uncertain":
-        return "review"
-    return "not_needed"
-
-
-def export_bundle(payload: dict, outdir: Path, base_obj: dict | None = None) -> dict:
-    """把**用户人工复核后的要素**导出成完整交付包。
-
-    权威几何/属性全部复用 `scripts/export_arcgis.py`（ArcGIS 导入指南承诺的
-    WGS84 + UTM49N 双坐标系 GeoJSON / Shapefile、8 分类 KML、按类别分包），
-    补种点位复用 `planting_points.py`。这里只负责三件事：
-
-      ① 把编辑后的要素组装成 export_arcgis 认识的对象；
-      ② 决定输出目录；
-      ③ 生成一页汇总报告。
-
-    ⚠️ **网格参数必须来自磁盘上的算法结果**（`base_obj["planting_grid"]`），
-       不能只用前端传来的 —— 前端只有 `anchor_lon/lat`，缺 `origin_x_m/origin_y_m`，
-       拿它构造 GridModel 会让所有放样点整体平移。
-    """
+if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import export_arcgis as EA
-    from report_summary import build_report_html
+from export_bundle import (  # noqa: E402, F401
+    _CHM_PRESETS,
+    _TIER_META,
+    _TIER_ORDER,
+    _UNPLANTABLE,
+    _chm_label,
+    _divergence,
+    _tier_of,
+    export_bundle,
+)
 
-    outdir.mkdir(parents=True, exist_ok=True)
-    feats = (payload or {}).get("gaps", {}).get("features", []) or []
-    if not feats:
-        return {"ok": False, "error": "没有可导出的要素（gaps.features 为空）", "outdir": str(outdir)}
+# 异步导出任务注册表（供 POST /export-async 与 GET /export-status?task_id=... 使用）
+_EXPORT_TASKS: dict[str, dict] = {}
+_EXPORT_LOCK = threading.Lock()
+_EXPORT_MAX_HISTORY = 32
 
-    base = base_obj or {}
-    # 网格：磁盘上的算法结果优先（含 UTM 原点），前端只作兜底
-    grid = base.get("planting_grid") or (payload or {}).get("planting_grid") or {}
-    clearance = float((payload or {}).get("clearance_m") or 0.5)
-    min_plant_area = max(0.0, float((payload or {}).get("min_plant_area_sqm") or 0.0))
-    raw_density = float((payload or {}).get("target_density") or 150.0)
-    target_density = max(50.0, min(300.0, raw_density))
-    single_tree_sqm = 10000.0 / target_density
 
-    # 组装：顶层 features 给 export_arcgis，blocks 给 planting_points
-    obj = {
-        "type": "FeatureCollection",
-        "features": feats,
-        "planting_grid": grid,
-        "blocks": [{"gaps": feats}],
-    }
-    features = EA.build_features(obj)
-    plantable_all = EA.filter_plantable(features, min_area_sqm=0.0)
-    plantable = EA.filter_plantable(features, min_area_sqm=min_plant_area)
-    below_count = max(0, len(plantable_all) - len(plantable))
-    below_sqm = max(
-        0.0,
-        sum(p["area_sqm"] for p, _ in plantable_all) - sum(p["area_sqm"] for p, _ in plantable),
-    )
-    tr = EA.Transformer.from_crs(EA.WGS84, EA.UTM49N, always_xy=True)
+def _prune_export_tasks() -> None:
+    """只保留最近 N 条已完成任务，防止长时间运行内存增长。"""
+    finished = [
+        (t.get("updated_at", 0.0), tid)
+        for tid, t in _EXPORT_TASKS.items()
+        if t.get("status") != "running"
+    ]
+    if len(finished) <= _EXPORT_MAX_HISTORY:
+        return
+    finished.sort()
+    for _, tid in finished[: len(finished) - _EXPORT_MAX_HISTORY]:
+        _EXPORT_TASKS.pop(tid, None)
 
-    files: list[str] = []
-    generated_paths: list[Path] = []
-    notes: list[str] = []
 
-    def add(p: Path) -> None:
-        if p.exists():
-            files.append(str(p))
-            generated_paths.append(p)
+def _start_export_task(payload: dict, outdir: Path, base_obj: dict | None) -> dict:
+    """在后台线程运行 `export_bundle`，并记录细粒度进度。"""
+    import uuid as _uuid
 
-    # ---- 0) ★ 仅可补种区（Planting Area Only：ArcGIS 零配置首选 + 兼容 JSON）----
-    EA.write_geojson_wgs84(
-        plantable, obj, outdir / EA.EXPORT_FILES["planting_area_geojson_wgs"],
-        strict_rfc7946=True,
-    )
-    add(outdir / EA.EXPORT_FILES["planting_area_geojson_wgs"])
-    EA.write_esri_json_utm(
-        plantable, tr, outdir / EA.EXPORT_FILES["planting_area_esri_utm"],
-    )
-    add(outdir / EA.EXPORT_FILES["planting_area_esri_utm"])
-    try:
-        EA.write_shp_zip(
-            plantable, outdir / EA.EXPORT_FILES["planting_area_shp_utm"],
-            projected=True, tr=tr, prj=EA.PRJ_UTM49N,
-            inner_stem="planting_area_utm49n",
-        )
-        add(outdir / EA.EXPORT_FILES["planting_area_shp_utm"])
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"仅可补种区 Shapefile 生成失败（其余交付物不受影响）：{e}")
-
-    # ---- 1) 全部地物双坐标系 GeoJSON ----
-    EA.write_geojson_wgs84(features, obj, outdir / EA.EXPORT_FILES["all_geojson_wgs"])
-    add(outdir / EA.EXPORT_FILES["all_geojson_wgs"])
-    EA.write_geojson_utm(features, tr, outdir / EA.EXPORT_FILES["all_geojson_utm"])
-    add(outdir / EA.EXPORT_FILES["all_geojson_utm"])
-
-    # ---- 2) 全部地物 Shapefile（ArcGIS 用）----
-    try:
-        EA.write_shp_zip(features, outdir / EA.EXPORT_FILES["all_shp_wgs"],
-                         projected=False, prj=EA.PRJ_WGS84,
-                         inner_stem="gaps_all_wgs84")
-        add(outdir / EA.EXPORT_FILES["all_shp_wgs"])
-        EA.write_shp_zip(features, outdir / EA.EXPORT_FILES["all_shp_utm"],
-                         projected=True, tr=tr, prj=EA.PRJ_UTM49N,
-                         inner_stem="gaps_all_utm49n")
-        add(outdir / EA.EXPORT_FILES["all_shp_utm"])
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"Shapefile 生成失败（其余交付物不受影响）：{e}")
-
-    # ---- 3) KML（Google Earth / 奥维）----
-    try:
-        EA.write_kml(features, outdir / EA.EXPORT_FILES["all_kml"])
-        add(outdir / EA.EXPORT_FILES["all_kml"])
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"KML 生成失败：{e}")
-
-    # ---- 4) 按类别分包 ----
-    try:
-        by_class_dir = outdir / EA.EXPORT_FILES["by_class_dir"]
-        by_class_dir.mkdir(exist_ok=True)
-        buckets: dict[str, list] = {}
-        for props, rings in features:
-            buckets.setdefault(props["cls"], []).append((props, rings))
-        for cls, sub in buckets.items():
-            z = by_class_dir / EA.by_class_zip_name(cls)
-            EA.write_shp_zip(sub, z, projected=True, tr=tr, prj=EA.PRJ_UTM49N,
-                             inner_stem=f"gaps_{cls}_utm49n")
-            add(z)
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"按类别分包失败：{e}")
-
-    # ---- 5) 补种点位（权威结算）----
-    points_res = None
-    if grid.get("plant_pitch_m"):
-        try:
-            points_res = EA.export_planting_points(
-                obj, outdir, clearance_m=clearance, min_area_sqm=min_plant_area,
-            )
-            for key in (
-                "points_geojson_wgs",
-                "points_geojson_utm",
-                "points_shp_wgs",
-                "points_shp_utm",
-                "points_kml",
-                "points_csv",
-            ):
-                add(outdir / EA.EXPORT_FILES[key])
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"补种点位生成失败（其余交付物不受影响）：{e}")
-    else:
-        notes.append("结果里缺少 planting_grid，已跳过放样点位（只有几何交付物）")
-
-    # ---- 6) 表格（业务方直接看）----
-    csv_path = outdir / EA.EXPORT_FILES["all_csv"]
-    lines = ["gap_id,class,class_label,area_sqm,lon,lat,edited,source"]
-    for f in feats:
-        pr = f.get("properties", {}) or {}
-        g = f.get("geometry", {}) or {}
-        lon = lat = ""
-        ring = None
-        if g.get("type") == "Polygon" and g.get("coordinates"):
-            ring = g["coordinates"][0]
-        elif g.get("type") == "MultiPolygon" and g.get("coordinates"):
-            ring = g["coordinates"][0][0]
-        if ring:
-            lon = f"{sum(pt[0] for pt in ring[:-1]) / max(1, len(ring) - 1):.7f}"
-            lat = f"{sum(pt[1] for pt in ring[:-1]) / max(1, len(ring) - 1):.7f}"
-        lines.append(",".join([
-            str(pr.get("gap_id", "")),
-            str(pr.get("class", "")),
-            str(pr.get("class_label", "")),
-            f"{float(pr.get('area_sqm') or 0):.1f}",
-            lon, lat,
-            "1" if pr.get("edited") else "0",
-            str(pr.get("source", "algo")),
-        ]))
-    csv_path.write_text("\n".join(lines), encoding="utf-8-sig")
-    add(csv_path)
-
-    # ---- 7) 一页汇总报告 ----
-    report_path = outdir / EA.EXPORT_FILES["report_html"]
-    try:
-        tier_acc: dict[str, dict] = {
-            k: {"key": k, "label": _TIER_META[k][0], "hint": _TIER_META[k][1],
-                "count": 0, "area_sqm": 0.0}
-            for k in _TIER_ORDER
-        }
-        for f in feats:
-            pr = f.get("properties", {}) or {}
-            t = tier_acc[_tier_of(str(pr.get("class", "")))]
-            t["count"] += 1
-            t["area_sqm"] += float(pr.get("area_sqm") or 0)
-
-        # 每块空地的放样点数（有权威点位就按 gap_id 数，否则按面积折算）
-        per_gap_plants: dict[str, int] = {}
-        if points_res and points_res.get("points"):
-            for p in points_res["points"]:
-                per_gap_plants[p["gap_id"]] = per_gap_plants.get(p["gap_id"], 0) + 1
-
-        plantable_id_set = {p["gap_id"] for p, _ in plantable}
-        top = sorted(
-            (f for f in feats
-             if _tier_of(str(f.get("properties", {}).get("class", ""))) == "definite_plant"
-             and (min_plant_area <= 0.0 or str(f.get("properties", {}).get("gap_id", "")) in plantable_id_set)),
-            key=lambda f: float(f.get("properties", {}).get("area_sqm") or 0),
-            reverse=True,
-        )[:20]
-
-        top_rows = []
-        for f in top:
-            pr = f.get("properties", {}) or {}
-            gid = str(pr.get("gap_id", ""))
-            ring = None
-            g = f.get("geometry", {}) or {}
-            if g.get("type") == "Polygon" and g.get("coordinates"):
-                ring = g["coordinates"][0]
-            elif g.get("type") == "MultiPolygon" and g.get("coordinates"):
-                ring = g["coordinates"][0][0]
-            lon = lat = 0.0
-            if ring:
-                lon = sum(pt[0] for pt in ring[:-1]) / max(1, len(ring) - 1)
-                lat = sum(pt[1] for pt in ring[:-1]) / max(1, len(ring) - 1)
-            plants = per_gap_plants.get(gid)
-            if plants is None:
-                plants = int(float(pr.get("area_sqm") or 0) / single_tree_sqm)
-            top_rows.append({
-                "gap_id": gid,
-                "cls_label": str(pr.get("class_label") or EA.CLASS_LABEL_CN.get(
-                    str(pr.get("class", "")), "")),
-                "area_sqm": float(pr.get("area_sqm") or 0),
-                "plants": plants,
-                "lon": lon, "lat": lat,
-            })
-
-        audit = (payload or {}).get("audit") or {}
-        added = int(audit.get("added") or sum(1 for f in feats
-                                              if (f.get("properties") or {}).get("source") == "manual"))
-        edited = int(audit.get("edited") or sum(
-            1 for f in feats
-            if (f.get("properties") or {}).get("edited") and
-            (f.get("properties") or {}).get("source") != "manual"))
-        deleted = int(audit.get("deleted") or 0)
-        mex_count = int(audit.get("manual_exclude_count") or sum(
-            1 for f in feats if (f.get("properties") or {}).get("class") == "manual_exclude"))
-        mex_area = float(audit.get("manual_exclude_sqm") or sum(
-            float((f.get("properties") or {}).get("area_sqm") or 0.0)
-            for f in feats if (f.get("properties") or {}).get("class") == "manual_exclude"))
-
-        # 影像元信息：前端传来的优先；兜底从磁盘结果读（注意 params 里没有宽高，
-        # 宽高只有 processing 段才有 —— 所以这里用 crs/source_image 兜住关键字段）
-        img = (payload or {}).get("image") or {}
-        if not img:
-            proc = base.get("processing") or {}
-            img = {
-                "name": Path(str(base.get("source_image") or "")).name,
-                "width": proc.get("width"), "height": proc.get("height"),
-                "res_m": proc.get("res_m"), "crs": base.get("crs"),
-            }
-
-        # CHM 阈值：**以磁盘上的结果为准**（用户可能在检测后改过滑块）
-        base_params = base.get("params") or {}
-        chm_core = float(base_params.get("elevation_core_chm") or 5.2)
-        chm_veto = float(base_params.get("elevation_veto_chm") or 1.2)
-
-        pts = (points_res or {}).get("points") or []
-        by_src = (points_res or {}).get("by_source") or {}
-        active_def_area = (
-            sum(p["area_sqm"] for p, _ in plantable)
-            if min_plant_area > 0.0
-            else sum(float(t["area_sqm"]) for t in (tier_acc["definite_plant"],))
-        )
-        report_html = build_report_html({
-            "project": (payload or {}).get("project") or "Forest Gap Detection · 补种勘察",
-            "generated_at": time.strftime("%Y-%m-%d %H:%M"),
-            "image": img,
-            "roi": (payload or {}).get("roi") or {"has_roi": False},
-            "grid": {
-                "plant_pitch_m": grid.get("plant_pitch_m"),
-                "row_pitch_m": grid.get("row_pitch_m"),
-                "azimuth_deg": grid.get("row_azimuth_deg"),
-                "density_per_ha": grid.get("density_per_ha"),
-            },
-            "clearance_m": clearance,
-            "target_density": target_density,
-            "min_plant_area_sqm": min_plant_area,
-            "below_threshold": {
-                "count": below_count,
-                "area_sqm": below_sqm,
-            },
-            "tiers": [tier_acc[k] for k in _TIER_ORDER],
-            "estimate": {
-                "by_grid": (points_res or {}).get("total") or 0,
-                "by_area": int(active_def_area / single_tree_sqm),
-                "divergence_pct": _divergence(
-                    (points_res or {}).get("total") or 0,
-                    active_def_area,
-                    single_tree_sqm=single_tree_sqm,
-                ),
-                "points_total": len(pts),
-                "points_grid": by_src.get("grid", 0),
-                "points_slot": by_src.get("slot", 0),
-            },
-            "chm": {
-                "core": chm_core,
-                "veto": chm_veto,
-                "label": _chm_label(chm_core, chm_veto),
-                "is_default": abs(chm_core - 5.2) < 0.05 and abs(chm_veto - 1.2) < 0.05,
-            },
-            "audit": {
-                "added": added,
-                "edited": edited,
-                "deleted": deleted,
-                "manual_exclude_count": mex_count,
-                "manual_exclude_sqm": mex_area,
-            },
-            "top": top_rows,
-        })
-        report_path.write_text(report_html, encoding="utf-8")
-        add(report_path)
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"报告生成失败：{e}")
-
-    # ---- 8) 文件用途说明（00-文件用途说明.md，最后写以便列出本次实际文件）----
-    try:
-        img_name = ""
-        req_img = (payload or {}).get("image") or {}
-        if req_img.get("name"):
-            img_name = str(req_img["name"])
-        elif base.get("source_image"):
-            img_name = Path(str(base.get("source_image"))).name
-        readme_path = EA.write_export_readme(
-            outdir,
-            all_features=features,
-            plantable_features=plantable,
-            generated_files=generated_paths,
-            points_total=len((points_res or {}).get("points") or []),
-            clearance_m=clearance,
-            image_name=img_name,
-            target_density=target_density,
-            min_plant_area_sqm=min_plant_area,
-            below_threshold_count=below_count,
-            below_threshold_sqm=below_sqm,
-        )
-        add(readme_path)
-    except Exception as e:  # noqa: BLE001
-        notes.append(f"文件用途说明生成失败：{e}")
-
-    # 按文件名顺序返回（00-说明、01-报告、02-仅可补种区、03-放样点、04-全部地物、按类别分包）
-    files.sort(key=lambda p: Path(p).relative_to(outdir).as_posix()
-               if Path(p).is_relative_to(outdir) else p)
-
-    return {
+    tid = _uuid.uuid4().hex[:12]
+    is_en = str((payload or {}).get("lang") or "zh").lower().startswith("en")
+    init_stage = "Preparing export…" if is_en else "准备导出任务…"
+    state = {
         "ok": True,
-        "outdir": str(outdir),
-        "files": files,
-        "notes": notes,
-        "counts": {
-            "features": len(features),
-            "plantable_features": len(plantable),
-            "planting_points": len((points_res or {}).get("points") or []),
-        },
-        "report": str(report_path) if report_path.exists() else None,
+        "task_id": tid,
+        "status": "running",
+        "step": 0,
+        "total": 9,
+        "stage": init_stage,
+        "files_done": 0,
+        "updated_at": time.time(),
     }
+    with _EXPORT_LOCK:
+        _prune_export_tasks()
+        _EXPORT_TASKS[tid] = state
+
+    def on_progress(step: int, total: int, stage: str, files_done: int) -> None:
+        with _EXPORT_LOCK:
+            cur = _EXPORT_TASKS.get(tid)
+            if cur is not None:
+                cur["step"] = int(step)
+                cur["total"] = int(total)
+                cur["stage"] = str(stage)
+                cur["files_done"] = int(files_done)
+                cur["updated_at"] = time.time()
+
+    def worker() -> None:
+        try:
+            res = export_bundle(payload, outdir, base_obj, progress_cb=on_progress)
+            with _EXPORT_LOCK:
+                cur = _EXPORT_TASKS.get(tid)
+                if cur is not None:
+                    cur["status"] = "done" if res.get("ok") else "error"
+                    cur["step"] = cur["total"]
+                    cur["files_done"] = len(res.get("files") or [])
+                    cur["stage"] = "Done" if is_en else "导出完成"
+                    cur["result"] = res
+                    if not res.get("ok"):
+                        cur["error"] = res.get("error") or "Export failed"
+                    cur["updated_at"] = time.time()
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            traceback.print_exc(file=sys.stderr)
+            with _EXPORT_LOCK:
+                cur = _EXPORT_TASKS.get(tid)
+                if cur is not None:
+                    cur["status"] = "error"
+                    cur["error"] = f"导出失败：{e}" if not is_en else f"Export failed: {e}"
+                    cur["updated_at"] = time.time()
+
+    threading.Thread(target=worker, daemon=True, name=f"fgd-export-{tid}").start()
+    return dict(state)
 
 
-def _divergence(points_total: int, definite_area_sqm: float,
-                single_tree_sqm: float = 66.67) -> float:
-    """排坑法 vs 面积法的差异百分比（面积法按 10000 / target_density 折算）。"""
-    per_tree = single_tree_sqm if single_tree_sqm > 0 else 66.67
-    by_area = definite_area_sqm / per_tree if definite_area_sqm else 0.0
-    if by_area <= 0:
-        return 0.0
-    return abs(points_total - by_area) / by_area * 100.0
+def _get_export_task(task_id: str) -> dict | None:
+    with _EXPORT_LOCK:
+        cur = _EXPORT_TASKS.get(task_id)
+        return dict(cur) if cur is not None else None
 
 
 # --------------------------------------------------------------------------
@@ -1762,6 +1468,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, body, "application/geo+json")
             return
+        if path == "/export-status":
+            qs = parse_qs(urlparse(self.path).query)
+            tid = (qs.get("task_id") or [""])[0].strip()
+            if not tid:
+                self._json({"ok": False, "error": "缺少 task_id"}, 400)
+                return
+            st = _get_export_task(tid)
+            if st is None:
+                self._json({"ok": False, "error": f"找不到导出任务 {tid}"}, 404)
+                return
+            self._json(st)
+            return
         if path.startswith("/tiles/"):
             parts = path.strip("/").split("/")
             if len(parts) != 4:
@@ -1789,19 +1507,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": f"JSON 解析失败：{e}"}, 400)
             return
 
-        if path == "/export":
-            # 导出目录**永远**按区块分开：`<outdir>/<job>/`（没选 outdir 时是
-            # `output/desktop-export/<job>/`）。规则与理由见 `export_outdir`。
-            #
-            # ⚠️ 这里曾经是 `outdir = payload["outdir"] or default_dir` —— 只要前端
-            #    带了 outdir（而前端会记住上次选的目录，所以第二次导出就带），
-            #    `<job>/` 那层就被整个绕过，于是交付包里的固定文件名
-            #    （`gaps-all-wgs84.geojson` / `gaps-all.kml` / 报告 html…）
-            #    让 block B **静默盖掉** block A 的交付包。注释写着"按区块分家"、
-            #    实现只在 outdir 留空时成立 —— 注释与实现不一致，代价是用户的交付包。
-            #
-            # 用 current_gaps() 而不是 gaps_path：导出必须按**当前生效**的结果算，
-            # 否则用户刚切完区块就导出，报告里的株数还是上一个区块的。
+        if path in ("/export", "/export-async"):
             gp = self.tile_server.current_gaps()
             job = job_id_for(self.tile_server.source)
             if gp is not None:
@@ -1815,6 +1521,9 @@ class Handler(BaseHTTPRequestHandler):
                     base_obj = json.loads(Path(gp).read_text(encoding="utf-8"))
                 except Exception:  # noqa: BLE001
                     base_obj = None
+            if path == "/export-async":
+                self._json(_start_export_task(payload, outdir, base_obj))
+                return
             try:
                 self._json(export_bundle(payload, outdir, base_obj))
             except Exception as e:

@@ -338,6 +338,97 @@ def main() -> int:
             "1 ha = 136 株" in u5_readme and "最小起种门槛" in u5_readme and "ha" in u5_readme,
             "★ U5：00-文件用途说明.md 包含公顷、密度与最小起种门槛信息",
         )
+
+        print("\nH. ★ 英文交付包与报告（lang='en'）+ 细粒度进度回调")
+        en_dir = outdir / "en-bundle"
+        prog_events: list[tuple[int, int, str, int]] = []
+        r_en = TS.export_bundle(
+            {
+                "gaps": {"type": "FeatureCollection", "features": feats},
+                "clearance_m": 0.5,
+                "audit": {"added": 1, "edited": 2, "deleted": 3},
+                "image": {"name": "WGR17-002.tif", "width": 47130, "height": 44686,
+                          "res_m": 0.033, "crs": "EPSG:4326"},
+                "roi": {"has_roi": False},
+                "lang": "en",
+            },
+            en_dir,
+            base_obj,
+            progress_cb=lambda s, t, st, n: prog_events.append((s, t, st, n)),
+        )
+        en_files = EA.export_file_names("en", "UTM49N")
+        check(r_en.get("ok") is True and r_en.get("lang") == "en", "英文导出返回 ok 且 lang=en")
+        for key in ("readme_md", "report_html", "planting_area_shp_utm",
+                    "planting_area_esri_utm", "points_csv", "all_csv"):
+            check((en_dir / en_files[key]).exists(), f"英文交付物 {en_files[key]} 已生成")
+        check((en_dir / en_files["by_class_dir"]).is_dir(), "英文按类分包目录 by-class/ 已生成")
+        en_html = (en_dir / en_files["report_html"]).read_text(encoding="utf-8")
+        check(
+            '<html lang="en">' in en_html and "Planting Gap Survey Report" in en_html,
+            "英文一页报告含完整英文内容",
+        )
+        en_readme = (en_dir / en_files["readme_md"]).read_text(encoding="utf-8")
+        check(
+            "Deliverable Bundle Guide" in en_readme and "02-Planting-Area-Only" in en_readme,
+            "00-README.md 含完整英文说明",
+        )
+        steps_seen = [e[0] for e in prog_events]
+        check(
+            steps_seen == list(range(1, 10)) and all(bool(e[2]) for e in prog_events),
+            "progress_cb 收到全部 9 个单调递增阶段回调",
+            f"steps={steps_seen}",
+        )
+
+        print("\nI. ★ 动态 UTM 分带推导（非 UTM49N：马来半岛 101.7°E, 3.14°N → UTM47N / EPSG:32647）")
+        utm47_feat = {
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [101.7000, 3.1400],
+                    [101.7005, 3.1400],
+                    [101.7005, 3.1405],
+                    [101.7000, 3.1405],
+                    [101.7000, 3.1400],
+                ]],
+            },
+            "properties": {
+                "gap_id": "KL-G001",
+                "class": "open_patch",
+                "class_label": "连片空地",
+                "area_sqm": 3080.0,
+            },
+        }
+        utm47_dir = outdir / "utm47n"
+        r47 = TS.export_bundle(
+            {
+                "gaps": {"type": "FeatureCollection", "features": [utm47_feat]},
+                "clearance_m": 0.5,
+                "image": {"name": "KL-block.tif", "width": 1000, "height": 1000,
+                          "res_m": 0.05, "crs": "EPSG:4326"},
+                "roi": {"has_roi": False},
+            },
+            utm47_dir,
+            base_obj={},
+        )
+        f47 = EA.export_file_names("zh", "UTM47N")
+        check(
+            r47.get("ok") is True and (r47.get("utm") or {}).get("wkid") == 32647,
+            "动态推导 UTM47N (EPSG:32647)",
+            str(r47.get("utm")),
+        )
+        check((utm47_dir / f47["planting_area_esri_utm"]).exists(), f"{f47['planting_area_esri_utm']} 已生成")
+        esri47 = json.loads((utm47_dir / f47["planting_area_esri_utm"]).read_text(encoding="utf-8"))
+        check(
+            (esri47.get("spatialReference") or {}).get("wkid") == 32647,
+            "Esri JSON spatialReference.wkid == 32647",
+        )
+        with zipfile.ZipFile(utm47_dir / f47["planting_area_shp_utm"]) as zf47:
+            prj47 = zf47.read("planting_area_utm47n.prj").decode("ascii")
+        check(
+            "47N" in prj47 and "99" in prj47,
+            "Shapefile .prj 为 UTM Zone 47N（中央经线 99°E）",
+        )
     finally:
         shutil.rmtree(outdir, ignore_errors=True)
 

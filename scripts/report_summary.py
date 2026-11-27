@@ -91,13 +91,14 @@ def _bar_svg(tiers: list[dict]) -> str:
     return "".join(parts)
 
 
-def _stack_svg(tiers: list[dict], total_area: float) -> str:
+def _stack_svg(tiers: list[dict], total_area: float, lang: str = "zh") -> str:
     """一根堆叠条，直观看出"可补种"占全园多少。"""
     total_area = total_area or sum(float(t.get("area_sqm") or 0) for t in tiers) or 1.0
     w_total = 600
     x = 0.0
+    aria = "Area composition" if str(lang).lower().startswith("en") else "面积构成"
     parts = [
-        '<svg viewBox="0 0 600 26" width="100%" role="img" aria-label="面积构成" '
+        f'<svg viewBox="0 0 600 26" width="100%" role="img" aria-label="{aria}" '
         'xmlns="http://www.w3.org/2000/svg">'
     ]
     for t in tiers:
@@ -143,6 +144,7 @@ def build_report_html(d: dict) -> str:
     chm_veto = chm.get("veto")
     chm_label = chm.get("label") or ""
     chm_default = bool(chm.get("is_default", True))
+    is_en = str(d.get("lang") or "zh").lower().startswith("en")
 
     target_density = float(d.get("target_density") or 150.0)
     if target_density <= 0:
@@ -153,11 +155,18 @@ def build_report_html(d: dict) -> str:
     below = d.get("below_threshold") or {}
     below_count = int(below.get("count") or 0)
     below_sqm = float(below.get("area_sqm") or 0.0)
-    threshold_label = (
-        f"≥ {min_plant_trees} 株 / {_ha(min_plant_area)}"
-        if min_plant_area > 0
-        else "不限（含单株）"
-    )
+    if is_en:
+        threshold_label = (
+            f"≥ {min_plant_trees} trees / {_ha(min_plant_area)}"
+            if min_plant_area > 0
+            else "No minimum (all gaps)"
+        )
+    else:
+        threshold_label = (
+            f"≥ {min_plant_trees} 株 / {_ha(min_plant_area)}"
+            if min_plant_area > 0
+            else "不限（含单株）"
+        )
 
     total_area = sum(float(t.get("area_sqm") or 0) for t in tiers)
     total_count = sum(int(t.get("count") or 0) for t in tiers)
@@ -190,17 +199,200 @@ def build_report_html(d: dict) -> str:
     )
 
     div = float(est.get("divergence_pct") or 0)
-    div_note = (
-        f'<span class="warn">差异 {div:.1f}%，形状破碎或退让吃掉面积，建议复核</span>'
-        if div > 30
-        else f'<span class="ok">差异 {div:.1f}%，两个口径互相印证</span>'
-    )
+    if is_en:
+        div_note = (
+            f'<span class="warn">Divergence {div:.1f}% — fragmented shapes or edge clearance reduced spots; manual review advised</span>'
+            if div > 30
+            else f'<span class="ok">Divergence {div:.1f}% — grid and area estimates agree well</span>'
+        )
+        scope = (
+            f'ROI ({_ha(roi.get("area_sqm"))} / {_n(roi.get("area_sqm"))} m²)'
+            if roi.get("has_roi")
+            else "Full Imagery"
+        )
+    else:
+        div_note = (
+            f'<span class="warn">差异 {div:.1f}%，形状破碎或退让吃掉面积，建议复核</span>'
+            if div > 30
+            else f'<span class="ok">差异 {div:.1f}%，两个口径互相印证</span>'
+        )
+        scope = (
+            f'圈选范围（{_ha(roi.get("area_sqm"))} / {_n(roi.get("area_sqm"))} m²）'
+            if roi.get("has_roi")
+            else "整幅影像"
+        )
 
-    scope = (
-        f'圈选范围（{_ha(roi.get("area_sqm"))} / {_n(roi.get("area_sqm"))} m²）'
-        if roi.get("has_roi")
-        else "整幅影像"
-    )
+    if is_en:
+        chm_warn_banner = (
+            '<p class="sub" style="margin:8px 0 0;color:#8a5a00">'
+            f'⚠️ Non-baseline CHM thresholds used (core {_n(chm_core, 1)} m / veto {_n(chm_veto, 1)} m, {_e(chm_label)}). '
+            'Results are <b>not directly comparable</b> to baseline deliveries; cite tree counts under these parameters.</p>'
+            if not chm_default else ""
+        )
+        below_note = (
+            f' Under the min. planting threshold ({_e(threshold_label)}), '
+            f'<b>{below_count:,}</b> gaps / <b>{_ha(below_sqm)}</b> ({_n(below_sqm)} m²) fall below threshold '
+            'and are excluded from planting areas and stakeout points.'
+            if min_plant_area > 0 and below_count > 0 else ""
+        )
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planting Gap Survey Report · {_e(img.get("name") or "Forest Gap Detection")}</title>
+<style>
+  :root {{
+    --ink: #1b2126;
+    --ink-2: #4a5560;
+    --line: #d7dee3;
+    --bg-soft: #f5f7f8;
+    --accent: #1f7a4d;
+    --warn: #b45309;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    padding: 26px 30px 40px;
+    background: #fff;
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 13px;
+    line-height: 1.6;
+    max-width: 900px;
+    margin-inline: auto;
+  }}
+  h1 {{ font-size: 21px; margin: 0 0 4px; letter-spacing: .2px; }}
+  h2 {{
+    font-size: 14px; margin: 22px 0 8px; padding-bottom: 4px;
+    border-bottom: 1px solid var(--line); color: var(--ink);
+  }}
+  .sub {{ color: var(--ink-2); font-size: 12px; margin: 0 0 16px; }}
+  .cards {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+  .card {{
+    flex: 1 1 130px; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; background: var(--bg-soft);
+  }}
+  .card .k {{ font-size: 11px; color: var(--ink-2); }}
+  .card .v {{ font-size: 14px; font-weight: 600; margin-top: 1px; }}
+  .card .s {{ font-size: 11px; color: var(--ink-2); margin-left: 4px; font-weight: 400; }}
+  .card.warn-card {{ border-color: #d9a441; background: #fdf6e6; }}
+  .card.warn-card .k {{ color: #8a5a00; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 12.5px; }}
+  th, td {{ padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; }}
+  th {{ font-size: 11.5px; color: var(--ink-2); font-weight: 600; background: var(--bg-soft); }}
+  td.num, th.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+  td.hint {{ color: var(--ink-2); font-size: 11.5px; }}
+  .mono {{ font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }}
+  .sw {{ display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }}
+  .kpi {{ display: flex; gap: 22px; flex-wrap: wrap; margin: 8px 0 4px; }}
+  .kpi .n {{ font-size: 20px; font-weight: 700; }}
+  .kpi .l {{ font-size: 11.5px; color: var(--ink-2); }}
+  .ok {{ color: var(--accent); }}
+  .warn {{ color: var(--warn); font-weight: 600; }}
+  .note {{
+    margin-top: 18px; padding: 10px 12px; border-radius: 8px;
+    background: var(--bg-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.7;
+  }}
+  .foot {{ margin-top: 14px; color: var(--ink-2); font-size: 11px; }}
+  @media print {{
+    @page {{ size: A4 portrait; margin: 12mm 12mm 14mm; }}
+    body {{ padding: 0; max-width: none; font-size: 11.5px; }}
+    h2 {{ page-break-after: avoid; }}
+    table {{ page-break-inside: auto; }}
+    tr {{ page-break-inside: avoid; }}
+    .note {{ background: #fff; border: 1px solid var(--line); }}
+  }}
+</style>
+</head>
+<body>
+
+<h1>Planting Gap Survey Report</h1>
+<p class="sub">
+  {_e(d.get("project") or "Forest Gap Detection")} ·
+  Generated {_e(d.get("generated_at") or datetime.now().strftime("%Y-%m-%d %H:%M"))}
+</p>
+
+<h2>1. Imagery &amp; Detection Parameters</h2>
+<div class="cards">
+  <div class="card"><div class="k">Orthomosaic</div><div class="v" style="font-size:12.5px">{_e(img.get("name") or "—")}</div></div>
+  <div class="card"><div class="k">Dimensions</div><div class="v">{_n(img.get("width"))} × {_n(img.get("height"))} px</div></div>
+  <div class="card"><div class="k">Resolution</div><div class="v">{_n(img.get("res_m"), 3)} m/px</div></div>
+  <div class="card"><div class="k">CRS</div><div class="v" style="font-size:12.5px">{_e(img.get("crs") or "EPSG:4326")}</div></div>
+</div>
+<div class="cards" style="margin-top:8px">
+  <div class="card"><div class="k">Scope</div><div class="v" style="font-size:12.5px">{_e(scope)}</div></div>
+  <div class="card"><div class="k">Plant × Row Pitch</div><div class="v">{_n(grid.get("plant_pitch_m"), 2)} × {_n(grid.get("row_pitch_m"), 2)} m</div></div>
+  <div class="card"><div class="k">Row Azimuth</div><div class="v">{_n(grid.get("azimuth_deg"), 2)}°</div></div>
+  <div class="card"><div class="k">Edge Clearance</div><div class="v">{_n(d.get("clearance_m"), 1)} m</div></div>
+  <div class="card"><div class="k">Target Density</div><div class="v">1 ha = {target_density:g} trees<span class="s">{single_tree_sqm:.2f} m²/tree</span></div></div>
+  <div class="card"><div class="k">Min. Threshold</div><div class="v" style="font-size:12.5px">{_e(threshold_label)}</div></div>
+  <div class="card{' warn-card' if not chm_default else ''}">
+    <div class="k">CHM Height Threshold{' · Custom' if not chm_default else ''}</div>
+    <div class="v">{_n(chm_core, 1)} / {_n(chm_veto, 1)} m<span class="s">{_e(chm_label)}</span></div>
+  </div>
+</div>
+{chm_warn_banner}
+
+<h2>2. Summary by Planting Tier</h2>
+{_stack_svg(tiers, total_area, lang="en")}
+<p class="sub" style="margin:6px 0 10px">Total <b>{total_count:,}</b> polygons covering <b>{_ha(total_area)}</b> ({_n(total_area)} m²);
+"Definite Replant" accounts for <b class="ok">{int(definite.get("count") or 0):,}</b> gaps /
+<b class="ok">{_ha(def_area)}</b> ({_n(def_area)} m²), or <b>{share:.1f}%</b>.{below_note}</p>
+<table>
+  <thead><tr><th>Tier</th><th class="num">Count</th><th class="num">Area (ha / m²)</th><th class="num">Share</th><th>Description</th></tr></thead>
+  <tbody>{tier_rows}</tbody>
+</table>
+
+<h2>3. Seedling Procurement &amp; Stakeout Estimate</h2>
+<div class="kpi">
+  <div><div class="n ok">{_n(est.get("by_grid"))}</div><div class="l">Grid Placement (Authoritative)</div></div>
+  <div><div class="n">{_n(est.get("by_area"))}</div><div class="l">Area Conversion (Quick Est.)</div></div>
+  <div><div class="n">{_n(est.get("points_total"))}</div><div class="l">Generated Stakeout Points</div></div>
+</div>
+<p class="sub" style="margin:2px 0 0">
+  Point breakdown: Open-patch grid <b>{_n(est.get("points_grid"))}</b> + Vacant slots <b>{_n(est.get("points_slot"))}</b> ·
+  {div_note}
+</p>
+
+<h2>4. Manual Review Audit Trail</h2>
+<div class="kpi">
+  <div><div class="n">{_n(audit.get("added"))}</div><div class="l">Manual Added</div></div>
+  <div><div class="n">{_n(audit.get("edited"))}</div><div class="l">Manual Edited</div></div>
+  <div><div class="n">{_n(audit.get("deleted"))}</div><div class="l">Manual Deleted</div></div>
+  <div><div class="n">{_n(audit.get("manual_exclude_count", 0))}</div><div class="l">Manual Excluded ({_n(audit.get("manual_exclude_sqm", 0.0), 1)} m²)</div></div>
+</div>
+<p class="sub" style="margin:2px 0 0">
+  Manual excluded: {_n(audit.get("manual_exclude_count", 0))} gaps / {_n(audit.get("manual_exclude_sqm", 0.0), 1)} m².
+  Per-feature audit flags (<span class="mono">edited</span> / <span class="mono">source</span>) are preserved in
+  <span class="mono">04-All-Features-Summary.csv</span>; see <span class="mono">00-README.md</span> for bundle usage.
+</p>
+
+<h2>5. Top {len(top)} Priority Planting Gaps</h2>
+<table>
+  <thead><tr><th class="num">#</th><th>Gap ID</th><th>Class</th><th class="num">Area (ha / m²)</th><th class="num">Est. Trees</th><th>Centroid (Lon, Lat)</th></tr></thead>
+  <tbody>{top_rows or '<tr><td colspan="6" style="color:#8a8a8a">No data</td></tr>'}</tbody>
+</table>
+
+<div class="note">
+  <b>Methodology Notes</b><br>
+  1. "Definite Replant" = Open Patch + Vacant Slot + Manual Add; "Needs Review" requires visual confirmation;
+  "No Action" covers normal alley gaps; "Unplantable" covers roads, water, offices, and undeveloped areas.<br>
+  2. Grid placement uses a <span class="mono">{_n(grid.get("plant_pitch_m"), 2)} m × {_n(grid.get("row_pitch_m"), 2)} m</span>
+  triangular planting lattice with <span class="mono">{_n(d.get("clearance_m"), 1)} m</span> edge clearance;
+  area conversion uses <span class="mono">{single_tree_sqm:.2f} m²/tree</span> (<span class="mono">1 ha = {target_density:g} trees</span>),
+  min. threshold <span class="mono">{_e(threshold_label)}</span>.<br>
+  3. Field stakeout reminder: young palms may exist nearby, verify on site.<br>
+  4. CHM height threshold (core <span class="mono">{_n(chm_core, 1)} m</span> / veto <span class="mono">{_n(chm_veto, 1)} m</span>, {_e(chm_label)})
+  defines canopy height cutoffs.<br>
+  5. Self-contained single-file HTML; press <span class="mono">Ctrl + P</span> to print or save as A4 PDF.
+</div>
+
+<p class="foot">Forest Gap Detection · Planting Gap Survey Report · Generated by Desktop App</p>
+
+</body>
+</html>
+"""
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -457,6 +649,21 @@ def _selftest() -> int:
         ("U5 含低于起种规模统计", "低于起种规模" in out3 and "1.85 ha" in out3),
     ]
     for label, ok in checks3:
+        print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
+        if not ok:
+            bad += 1
+
+    # 英文报告自检
+    sample_en = dict(sample3)
+    sample_en["lang"] = "en"
+    out_en = build_report_html(sample_en)
+    checks_en = [
+        ("英文报告声明 lang=en", '<html lang="en">' in out_en),
+        ("英文报告含标题与章节", "Planting Gap Survey Report" in out_en and "Summary by Planting Tier" in out_en),
+        ("英文报告含密度与门槛", "1 ha = 136 trees" in out_en and "Min. Threshold" in out_en),
+        ("英文报告无外部图片与资源", "<img" not in out_en and "@media print" in out_en),
+    ]
+    for label, ok in checks_en:
         print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
         if not ok:
             bad += 1

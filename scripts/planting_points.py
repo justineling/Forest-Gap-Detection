@@ -37,8 +37,64 @@ from shapely.ops import transform as shp_transform
 from shapely.prepared import prep
 from grid_prior import LATTICE_CELL_M
 
-TARGET_CRS = "EPSG:32649"      # UTM 49N（与 grid_prior.TARGET_CRS 一致）
+TARGET_CRS = "EPSG:32649"      # 默认兜底 UTM 49N（马来西亚砂拉越；跨区时按经纬度动态推导）
 WGS84 = "EPSG:4326"
+
+
+def utm_crs_for_lonlat(lon: float, lat: float) -> tuple[str, int, str]:
+    """根据 WGS84 经纬度推导对应的 UTM 投影 `(epsg_str, wkid, label)`。
+
+    例：砂拉越 (111.2, 1.18) -> ('EPSG:32649', 32649, 'UTM49N')
+        马来半岛 (101.7, 3.14) -> ('EPSG:32647', 32647, 'UTM47N')
+        印尼南半球 (107.6, -6.9) -> ('EPSG:32748', 32748, 'UTM48S')
+    无效或零坐标时回退默认 UTM 49N。
+    """
+    try:
+        lon_f = float(lon)
+        lat_f = float(lat)
+    except (TypeError, ValueError):
+        return TARGET_CRS, 32649, "UTM49N"
+    if (
+        not (math.isfinite(lon_f) and math.isfinite(lat_f))
+        or (lon_f == 0.0 and lat_f == 0.0)
+        or abs(lon_f) > 180.0
+        or abs(lat_f) > 90.0
+    ):
+        return TARGET_CRS, 32649, "UTM49N"
+    zone = max(1, min(60, int(math.floor((lon_f + 180.0) / 6.0)) + 1))
+    hemi = "N" if lat_f >= 0.0 else "S"
+    wkid = (32600 if lat_f >= 0.0 else 32700) + zone
+    return f"EPSG:{wkid}", wkid, f"UTM{zone}{hemi}"
+
+
+def _valid_utm_crs(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip().upper()
+    if s.startswith("EPSG:"):
+        try:
+            code = int(s.split(":", 1)[1])
+            if (32601 <= code <= 32660) or (32701 <= code <= 32760):
+                return f"EPSG:{code}"
+        except ValueError:
+            return None
+    return None
+
+
+def _resolve_target_crs(features: Iterable[dict], grid: Any,
+                        target_crs: str | None = None) -> str:
+    """按 显式参数 -> grid.crs -> 要素中心经纬度推导 -> 默认 EPSG:32649 解析 UTM CRS。"""
+    for cand in (
+        target_crs,
+        grid.get("crs") if isinstance(grid, dict) else getattr(grid, "crs", None),
+    ):
+        valid = _valid_utm_crs(cand)
+        if valid:
+            return valid
+    lon, lat = features_center_wgs84(features)
+    if not (lon == 0.0 and lat == 0.0):
+        return utm_crs_for_lonlat(lon, lat)[0]
+    return TARGET_CRS
 
 # 参与排坑的类别（与前端 estimate.ts 的 PLANTABLE_CLASSES 保持一致）
 PLANTABLE_CLASSES = ("open_patch", "vacant_slot", "manual_add")
@@ -145,13 +201,14 @@ def _utm_to_wgs(x: float, y: float) -> tuple[float, float]:
     return float(lon), float(lat)
 
 
-def grid_anchor_wgs84(grid, lon: float, lat: float) -> dict[str, Any]:
+def grid_anchor_wgs84(grid, lon: float, lat: float,
+                      target_crs: str | None = None) -> dict[str, Any]:
     """把 `planting_grid` 补成**前端可直接用**的版本（含 WGS84 锚点）。
 
     做法：给定一个经纬度（通常是结果范围中心），找**最近的那个格点**，
     把它的经纬度作为 `anchor_lon / anchor_lat` 返回。
 
-    为什么需要：`origin_x_m / origin_y_m` 是 UTM 49N 下的数学锚点，
+    为什么需要：`origin_x_m / origin_y_m` 是 UTM 米制下的数学锚点，
     可能离园区几百公里（本园区 451 km），前端在经纬度空间没法直接拿它铺格点。
     有了 anchor，前端用 anchor + 同样的 pitch/row/skew/azimuth 就能重建
     **逐格一致**的格点集合 —— 这是前端 3,912 株与 Python 对得上的唯一前提
@@ -160,8 +217,13 @@ def grid_anchor_wgs84(grid, lon: float, lat: float) -> dict[str, Any]:
     ⚠️ 这个函数是**唯一实现**：`tile_server.py` 的 `/gaps` 与
     `planting_points.py` 的 `--emit-grid` 都调它，避免两处漂移。
     """
-    fwd = Transformer.from_crs(WGS84, TARGET_CRS, always_xy=True)
-    inv = Transformer.from_crs(TARGET_CRS, WGS84, always_xy=True)
+    crs = (
+        _valid_utm_crs(target_crs)
+        or _valid_utm_crs(grid.get("crs") if isinstance(grid, dict) else None)
+        or utm_crs_for_lonlat(lon, lat)[0]
+    )
+    fwd = Transformer.from_crs(WGS84, crs, always_xy=True)
+    inv = Transformer.from_crs(crs, WGS84, always_xy=True)
 
     pitch = float(grid["plant_pitch_m"])
     row = float(grid["row_pitch_m"])
@@ -190,7 +252,7 @@ def grid_anchor_wgs84(grid, lon: float, lat: float) -> dict[str, Any]:
     out["anchor_iy"] = int(iy)
     out["azimuth_deg"] = az            # 前端 GridSpec 字段名
     out["skew_offset_m"] = skew
-    out["crs"] = TARGET_CRS
+    out["crs"] = crs
     return out
 
 
@@ -301,17 +363,19 @@ def generate_planting_points(
     grid,
     clearance_m: float = 0.5,
     min_area_sqm: float = 0.0,
+    target_crs: str | None = None,
 ) -> dict[str, Any]:
     """生成补种点位。
 
     参数
     ----
     features : 检测结果的 gaps 列表（`blocks[*].gaps`），几何为 EPSG:4326
-    grid     : `grid_prior.GridModel`（UTM 49N 米制，含绝对原点）
+    grid     : `grid_prior.GridModel`（UTM 米制，含绝对原点）
     clearance_m : 距多边形边界的退让距离（默认 0.5 m，依据见
                   `desktop/src/lib/estimate.ts` 的 DEFAULT_GRID 注释）
     min_area_sqm : 最小起种门槛面积（m²，默认 0.0 不筛小块；U5 新增）。
                    人工新增（manual_add / source=manual）默认豁免，与前端口径一致。
+    target_crs : 目标 UTM CRS（如 `EPSG:32649`）。缺省时按 `grid.crs` 或要素中心自动推导。
 
     返回
     ----
@@ -327,9 +391,11 @@ def generate_planting_points(
     """
     import dataclasses as _dc
 
+    feat_list = list(features)
+    crs = _resolve_target_crs(feat_list, grid, target_crs)
     min_area = max(0.0, float(min_area_sqm or 0.0))
-    tr_to_utm = Transformer.from_crs(WGS84, TARGET_CRS, always_xy=True)
-    tr_to_wgs = Transformer.from_crs(TARGET_CRS, WGS84, always_xy=True)
+    tr_to_utm = Transformer.from_crs(WGS84, crs, always_xy=True)
+    tr_to_wgs = Transformer.from_crs(crs, WGS84, always_xy=True)
 
     points: list[dict] = []
     by_class: dict[str, int] = {}
@@ -341,7 +407,7 @@ def generate_planting_points(
         float(grid.plant_pitch_m), float(grid.row_pitch_m),
         float(getattr(grid, "skew_offset_m", 0.5 * float(grid.plant_pitch_m)))))
     ordered = sorted(
-        (f for f in features
+        (f for f in feat_list
          if (f.get("properties") or {}).get("class") in PLANTABLE_CLASSES),
         key=lambda f: feature_sort_key(f.get("properties") or {}),
     )
@@ -485,7 +551,7 @@ def generate_planting_points(
             "quality": round(float(getattr(grid, "quality", 0.0)), 4),
             "method": str(getattr(grid, "method", "")),
             "clearance_m": float(clearance_m),
-            "crs": TARGET_CRS,
+            "crs": crs,
         },
     }
 
@@ -720,6 +786,16 @@ def _selftest() -> None:
     u5_gids = {p["gap_id"] for p in r_u5["points"]}
     chk("U5_SMALL" not in u5_gids and "U5_MANUAL" in u5_gids,
         "U5：min_area_sqm 跳过低于门槛的普通块，豁免 manual_add")
+
+    # 动态 UTM 分带推导（跨区域支持）
+    chk(utm_crs_for_lonlat(111.2, 1.18) == ("EPSG:32649", 32649, "UTM49N"),
+        "动态 UTM：砂拉越 (111.2, 1.18) -> EPSG:32649 / UTM49N")
+    chk(utm_crs_for_lonlat(101.7, 3.14) == ("EPSG:32647", 32647, "UTM47N"),
+        "动态 UTM：马来半岛 (101.7, 3.14) -> EPSG:32647 / UTM47N")
+    chk(utm_crs_for_lonlat(107.6, -6.9) == ("EPSG:32748", 32748, "UTM48S"),
+        "动态 UTM：印尼南半球 (107.6, -6.9) -> EPSG:32748 / UTM48S")
+    chk(utm_crs_for_lonlat(0.0, 0.0) == ("EPSG:32649", 32649, "UTM49N"),
+        "动态 UTM：空坐标兜底 EPSG:32649")
 
     print(f"\n自测结果：{ok} 通过 / {fail} 失败")
     if fail:

@@ -762,6 +762,8 @@ export interface ExportRequest {
   image?: { name: string; width: number; height: number; res_m: number; crs: string }
   /** 圈选范围（报告里区分"整幅"与"圈内"） */
   roi?: { has_roi: boolean; area_sqm: number }
+  /** 交付包与一页报告语言（默认 zh；切换英文界面时传 en） */
+  lang?: 'zh' | 'en'
 }
 
 export interface ExportResponse {
@@ -774,10 +776,67 @@ export interface ExportResponse {
   counts?: { features: number; plantable_features?: number; planting_points: number }
   /** 一页汇总报告路径 */
   report?: string | null
+  /** 实际使用的 UTM 投影信息（动态按坐标分带） */
+  utm?: { epsg: string; wkid: number; label: string }
+  lang?: 'zh' | 'en'
+}
+
+export interface ExportProgress {
+  ok: boolean
+  task_id: string
+  status: 'running' | 'done' | 'error'
+  step: number
+  total: number
+  stage: string
+  files_done: number
+  result?: ExportResponse
+  error?: string
 }
 
 export async function exportBundle(req: ExportRequest): Promise<ExportResponse> {
   return postJson<ExportResponse>('/export', req)
+}
+
+/**
+ * 带细粒度进度的异步导出（POST /export-async + 轮询 GET /export-status）。
+ *
+ * 若遇到老版后端（/export-async 返回 HTTP 404），自动降级回同步 POST /export，
+ * 保证前后端独立升级时不中断导出。
+ */
+export async function exportBundleWithProgress(
+  req: ExportRequest,
+  onProgress?: (p: ExportProgress) => void,
+): Promise<ExportResponse> {
+  let started: ExportProgress
+  try {
+    started = await postJson<ExportProgress>('/export-async', req, 30000)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (msg.includes('HTTP 404')) {
+      return exportBundle(req)
+    }
+    throw e
+  }
+  if (!started?.ok || !started.task_id) {
+    throw new Error(started?.error || '启动异步导出失败')
+  }
+  onProgress?.(started)
+
+  const deadline = Date.now() + 300_000
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250))
+    const st = await getJson<ExportProgress>(
+      `/export-status?task_id=${encodeURIComponent(started.task_id)}`,
+      15000,
+    )
+    onProgress?.(st)
+    if (st.status === 'done' && st.result) return st.result
+    if (st.status === 'error') {
+      if (st.result) return st.result
+      throw new Error(st.error || '导出失败')
+    }
+  }
+  throw new Error('导出超时（超过 5 分钟未完成）')
 }
 
 // ---------------------------------------------------------------------------

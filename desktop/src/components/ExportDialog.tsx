@@ -1,6 +1,13 @@
 import { useRef, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
-import { exportBundle, isTauri, openPath, pickOutputDir, type ExportResponse } from '../api/backend'
+import {
+  exportBundleWithProgress,
+  isTauri,
+  openPath,
+  pickOutputDir,
+  type ExportProgress,
+  type ExportResponse,
+} from '../api/backend'
 import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
 import { formatHa, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
@@ -38,10 +45,11 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const setOutputDir = useAppStore((s) => s.setOutputDir)
   const markExported = useAppStore((s) => s.markExported)
   const pushLog = useAppStore((s) => s.pushLog)
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
 
   const [dir, setDir] = useState(outputDir)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<ExportProgress | null>(null)
   const [res, setRes] = useState<ExportResponse | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -88,34 +96,39 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
     setBusy(true)
     setErr(null)
     setRes(null)
+    setProgress(null)
     if (dir) setOutputDir(dir)
     // 发起导出这一刻的数据版本 —— 导出完成后"交付包是否过期"拿它比（见 lib/workflow.ts）
     const rev = useAppStore.getState().editRev
     try {
       const collection: GapCollection = { type: 'FeatureCollection', features: gaps }
-      const out = await exportBundle({
-        gaps: collection,
-        outdir: dir || undefined,
-        // ⚠️ 退让距离、起种门槛与密度必须与界面一致，否则报告里的株数与面积对不上
-        clearance_m: clearanceM,
-        min_plant_area_sqm: minPlantAreaSqm,
-        target_density: targetDensity,
-        planting_grid: plantingGrid ?? undefined,
-        audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },
-        image: meta
-          ? {
-              name: baseName(meta.source),
-              width: meta.width,
-              height: meta.height,
-              res_m: meta.res_m,
-              crs: meta.crs,
-            }
-          : undefined,
-        roi: {
-          has_roi: !!roi,
-          area_sqm: roi ? Math.round(polygonAreaM2(roi)) : 0,
+      const out = await exportBundleWithProgress(
+        {
+          gaps: collection,
+          outdir: dir || undefined,
+          // ⚠️ 退让距离、起种门槛与密度必须与界面一致，否则报告里的株数与面积对不上
+          clearance_m: clearanceM,
+          min_plant_area_sqm: minPlantAreaSqm,
+          target_density: targetDensity,
+          planting_grid: plantingGrid ?? undefined,
+          audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },
+          image: meta
+            ? {
+                name: baseName(meta.source),
+                width: meta.width,
+                height: meta.height,
+                res_m: meta.res_m,
+                crs: meta.crs,
+              }
+            : undefined,
+          roi: {
+            has_roi: !!roi,
+            area_sqm: roi ? Math.round(polygonAreaM2(roi)) : 0,
+          },
+          lang: locale,
         },
-      })
+        (p) => setProgress(p),
+      )
       if (out.ok === false) throw new Error(out.error || '后端返回失败')
       setRes(out)
       // 同时记下版本号、退让、起种门槛与密度：之后再改任一项，第 ⑤ 步要退回「需重导」。
@@ -232,6 +245,31 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             （按类别分包的在 <span className="mono">按类别分包</span> 子文件夹里）
           </div>
         </div>
+
+        {busy && (
+          <div className="exp-progress" role="status" aria-live="polite">
+            <div className="exp-progress-head">
+              <span>{progress?.stage || t('exp.busy')}</span>
+              <span className="mono">
+                {progress
+                  ? `${progress.step}/${progress.total} · ${progress.files_done} ${locale === 'en' ? 'files' : '个文件'}`
+                  : '…'}
+              </span>
+            </div>
+            <div className="exp-progress-track">
+              <div
+                className="exp-progress-fill"
+                style={{
+                  width: `${
+                    progress && progress.total > 0
+                      ? Math.max(6, Math.min(100, Math.round((progress.step / progress.total) * 100)))
+                      : 12
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {err && <div className="wizard-err">{err}</div>}
 
