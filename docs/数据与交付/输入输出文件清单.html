@@ -80,20 +80,20 @@
 <header>
   <h1>输入输出文件清单</h1>
   <div class="sub">
-    Forest Gap Detection · 油棕园空地智能检测 · 2026-10-19
+    Forest Gap Detection · 油棕园空地智能检测 · 2026-11-28
     <span class="tag">专业版</span>
   </div>
 </header>
 
 <p class="lead">
-一句话：<b>你给 1 个文件就能跑，给 4 个才准；程序给你 21 个文件。</b>
-本文按「必须提供 → 程序自己生成 → 最终交付」三段时间线，说清每个文件的名字、位置、体积，以及缺了会怎样。
+一句话：<b>你给 1 个文件就能跑，给 4 个才准；程序按数据类别为你打包一整套编号交付物（含手机离线外业导航页、管理层 PDF 报告与多期变化对比产物）。</b>
+本文按「必须提供 → 程序自己生成 → 最终交付与外业回传」时间线，说清每个文件的名字、位置、体积，以及缺了会怎样。
 </p>
 
 <div class="grid3">
   <div class="kpi"><div class="n">1</div><div class="k">必需输入（正射影像）</div></div>
   <div class="kpi"><div class="n">3</div><div class="k">强烈建议的配套文件</div></div>
-  <div class="kpi"><div class="n">21</div><div class="k">最终交付文件</div></div>
+  <div class="kpi"><div class="n">23+</div><div class="k">交付文件（随类别数动态变化，含离线外业导航）</div></div>
 </div>
 
 <h2>一、你必须提供的文件</h2>
@@ -292,15 +292,39 @@
   <thead><tr><th style="width:30%">文件 / 目录</th><th style="width:12%">体积</th><th>作用</th><th style="width:15%">能删吗</th></tr></thead>
   <tbody>
     <tr>
-      <td><span class="mono">output/jobs/{job}/tiles/*.json</span></td>
-      <td>529 个<br>约 16 MB</td>
+      <td><span class="mono">output/caches/{job}/tiles/*.json</span></td>
+      <td>约 529 个<br>约 16 MB</td>
       <td>逐瓦片缓存。断点续跑靠它；改参数（含 CHM 档位）会让缓存整体失效。</td>
       <td class="ok">能（下次重算）</td>
     </tr>
     <tr>
-      <td><span class="mono">output/jobs/{job}/grid-survey.json</span></td>
+      <td><span class="mono">output/caches/{job}/grid-survey.json</span></td>
       <td>几 KB</td>
       <td>网格勘察结果：株距 / 行距 / 方位角 / 置信度。</td>
+      <td class="ok">能</td>
+    </tr>
+    <tr>
+      <td><span class="mono">tasks.json</span></td>
+      <td>几 KB</td>
+      <td>任务中心多区块清单：记录每个区块的影像路径、独立林龄/密度参数、ROI 范围、复核与外业进度。</td>
+      <td class="rec">慎删（删后需重新建档）</td>
+    </tr>
+    <tr>
+      <td><span class="mono">output/{job}-checkin.json</span></td>
+      <td>数十 KB~数 MB</td>
+      <td>外业手机回传归档的补种打卡验收包（<span class="mono">fgd_field_checkin_v1</span>，内嵌压缩现场照片与 GPS 偏差），多期对比时自动作为成活率基准。</td>
+      <td class="rec">慎删（外业验收档案）</td>
+    </tr>
+    <tr>
+      <td><span class="mono">output/change-compare/compare-*/</span></td>
+      <td>几 MB</td>
+      <td>多期航拍变化监测输出：含 <span class="mono">change-detection.geojson</span>、<span class="mono">change-report.html</span> 与 <span class="mono">change-summary.json</span>。</td>
+      <td class="ok">能（可重新对比）</td>
+    </tr>
+    <tr>
+      <td><span class="mono">output/diagnostics/fgd-diagnostics-*.zip</span></td>
+      <td>几十 KB</td>
+      <td>一键排障诊断包（仅含环境摘要、配置快照与日志尾部，不含任何航拍影像）。</td>
       <td class="ok">能</td>
     </tr>
     <tr>
@@ -373,10 +397,11 @@
 
 <div class="tree"><span class="c">输出目录\</span>
 ├─ <span class="d">00-文件用途说明.md</span>                              <span class="c">先看这个：全部文件用途与 ArcGIS 避坑指南</span>
-├─ <span class="d">01-补种勘察一页报告.html</span>                         <span class="c">给主管签字（浏览器 Ctrl+P 存 A4 PDF）</span>
-├─ <span class="d">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">★ 仅可补种区 Shapefile（ArcGIS Pro / ArcMap 零配置首选）</span>
-├─ <span class="d">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span>         <span class="c">★ 仅可补种区 Esri JSON（ArcMap 10.x &amp; Pro 通用，内置 wkid=32649）</span>
+├─ <span class="d">01-补种勘察一页报告.html</span>                         <span class="c">给主管签字（内嵌全园矢量 SVG 图 + 签核栏，一键打印 A4 PDF）</span>
+├─ <span class="d">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">★ 仅可补种区 Shapefile（ArcGIS Pro / ArcMap 零配置首选；动态 UTM 分带）</span>
+├─ <span class="d">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span>         <span class="c">★ 仅可补种区 Esri JSON（ArcMap 10.x &amp; Pro 通用，内置对应 UTM wkid）</span>
 ├─ <span class="d">02-仅可补种区-通用地图-WGS84.geojson</span>             <span class="c">★ 仅可补种区标准 GeoJSON（RFC 7946，ArcGIS Pro / QGIS 直读）</span>
+├─ <span class="d">03-外业补种导航-手机离线版.html</span>                  <span class="c">★ 现场工人手机离线 GPS 导航与拍照打卡 Web App（零安装、可导出回传 JSON）</span>
 ├─ <span class="d">03-补种放样点-GPS坐标表.csv</span>                      <span class="c">手持 GPS / Excel 直接导入</span>
 ├─ <span class="d">03-补种放样点-GoogleEarth导航.kml</span>                <span class="c">手机奥维 / Google Earth 导航到每个坑位</span>
 ├─ <span class="d">03-补种放样点-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">放样点 Shapefile（米制投影）</span>
@@ -416,7 +441,7 @@
     <tr><td><b>首次打开交付包</b></td><td><span class="mono">00-文件用途说明.md</span></td><td>一眼看懂每个文件的用途、坐标系与 ArcGIS 导入避坑提醒。</td></tr>
     <tr><td><b>主管 / 甲方</b></td><td><span class="mono">01-补种勘察一页报告.html</span></td><td>一页纸：口径、株数、Top 20 大斑块、人工留痕。可打印成 A4 PDF。</td></tr>
     <tr><td><b>GIS / 测绘（只看可补种区）</b></td><td><span class="mono">02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</span> 或 <span class="mono">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span></td><td>已剔除道路、水体、办公区等不可种植地物，新旧版 ArcGIS 均可零配置打开。</td></tr>
-    <tr><td><b>现场施工</b></td><td><span class="mono">03-补种放样点-GPS坐标表.csv</span> 或 <span class="mono">.kml</span></td><td>补种坑位坐标。CSV 进手簿/GPS；KML 进手机奥维/Google Earth 导航。</td></tr>
+    <tr><td><b>现场施工（推荐）</b></td><td><span class="mono">03-外业补种导航-手机离线版.html</span>（及 <span class="mono">.csv</span> / <span class="mono">.kml</span>）</td><td>手机免安装离线 GPS 导航到每个坑位，拍照打卡后导出 JSON 发回电脑验收与核算成活率。</td></tr>
     <tr><td><b>归档 / 审计</b></td><td><span class="mono">04-全部地物汇总表.csv</span> 与 <span class="mono">04-全部地物-*</span></td><td>含全部类别与人工修改标记，事后可完整追溯。</td></tr>
   </tbody>
 </table>

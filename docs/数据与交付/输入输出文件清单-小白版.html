@@ -48,7 +48,7 @@
 
 <header>
   <h1>这个软件要什么文件、给什么文件</h1>
-  <div class="sub">Forest Gap Detection · 油棕园空地检测 · 2026-10-19 <span class="tag">小白版</span></div>
+  <div class="sub">Forest Gap Detection · 油棕园空地检测 · 2026-11-28 <span class="tag">小白版</span></div>
 </header>
 
 <p class="lead">
@@ -230,17 +230,17 @@
     <tr>
       <td><b>给主管 / 甲方</b></td>
       <td><code>01-补种勘察一页报告.html</code></td>
-      <td>一页纸讲清「要补多少、最大的 20 块在哪」。打开后按 <code>Ctrl+P</code> 就能存成 PDF。</td>
+      <td>一页纸讲清「要补多少、全园矢量分布总览图、最大的 20 块在哪」，附签核栏，点顶部按钮即可一键打印 A4 PDF。</td>
     </tr>
     <tr>
       <td><b>给画图的同事（只要可种空地）</b></td>
       <td><code>02-仅可补种区-ArcGIS矢量-UTM49N-shp.zip</code> 或 <code>02-仅可补种区-ArcGIS通用JSON-UTM49N.json</code></td>
-      <td>已经把道路、水体、房子等不能种的都去掉了，新旧版 ArcGIS（Pro 和 ArcMap 10.x）都能直接打开对齐。</td>
+      <td>已经把道路、水体、房子等不能种的都去掉了，新旧版 ArcGIS（Pro 和 ArcMap 10.x）都能直接打开对齐（自动匹配所在经度 UTM 分带）。</td>
     </tr>
     <tr>
-      <td><b>给现场工人</b></td>
-      <td><code>03-补种放样点-GPS坐标表.csv</code> 或 <code>-GoogleEarth导航.kml</code></td>
-      <td>每个补种坑的坐标。CSV 导进手持 GPS；KML 拖进手机地图就能导航到每个坑。</td>
+      <td><b>给现场补种工人（最省事）</b></td>
+      <td><code>03-外业补种导航-手机离线版.html</code>（或 <code>.csv</code> / <code>.kml</code>）</td>
+      <td>直接发微信到工人手机就能离线打开：手机 GPS + 指南针引导走到每个坑位，种完拍照打卡，最后导出 JSON 发回电脑验收；半年后复飞还能自动算成活率。</td>
     </tr>
     <tr>
       <td><b>留着自己查全部记录</b></td>
@@ -253,8 +253,8 @@
 <div class="card">
   <h4>不用全发，也别拿错内部文件</h4>
   <p style="margin:0">
-  真正要发出去的通常只有 <b>2~3 个文件</b>：<code>01</code> 一页报告给主管、<code>02</code> 仅可补种区给画图同事、<code>03</code> 放样点表给现场。
-  另外，软件自己目录里的 <code>output/*-gaps.geojson</code> 是内部半成品，ArcGIS 打不开，一定要拿交付包里的文件。
+  真正要发出去的通常只有 <b>3 个文件</b>：<code>01</code> 一页报告给主管、<code>02</code> 仅可补种区给画图同事、<code>03-外业补种导航-手机离线版.html</code>（或放样点表）发给现场工人。
+  工人种完回传的 <code>field-checkin-*.json</code> 导入软件任务中心「外业验收」即可归档；软件目录里的 <code>output/*-gaps.geojson</code> 是内部结果文件，ArcGIS 打不开，一定要拿交付包里的文件。
   </p>
 </div>
 
@@ -278,7 +278,7 @@
 <h2>五、一句话记住</h2>
 
 <p class="lead">
-<b>给 1 个能跑，给 4 个才准；中间那些删了不心疼；最后 21 个挑 2~3 个发出去就行。</b>
+<b>给 1 个能跑，给 4 个才准；中间那些删了不心疼；最后交付包里挑 3 个核心文件（报告 + 仅可补种区 + 手机离线导航页）发出去就行，种完还能回传照片算成活率。</b>
 </p>
 
 <footer>
