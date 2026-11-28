@@ -33,16 +33,16 @@ function group(groups: ExportPlanGroup[], key: string): ExportPlanGroup | undefi
   return groups.find((g) => g.key === key)
 }
 
-// ---------- A. 完整数据：11 + 类别数 + 6 ----------
+// ---------- A. 完整数据：11 + 类别数 + 7 ----------
 console.log('\nA. 完整数据（有种植规格）')
 {
   // 实测场景：1,762 块，类别数按 5 类算（open_patch / vacant_slot / road / water / uncertain）
   const p = describeExportPlan({ gapCount: 1762, classCount: 5, hasGrid: true })
-  check(p.totalFiles === 22, '★ 1,762 块 / 5 个类别 / 有种植规格 → 22 个文件', `${p.totalFiles}`)
+  check(p.totalFiles === 23, '★ 1,762 块 / 5 个类别 / 有种植规格 → 23 个文件（含离线外业导航页）', `${p.totalFiles}`)
   check(group(p.groups, 'readme')?.files === 1, '文件用途说明 = 1')
   check(group(p.groups, 'report')?.files === 1, '一页汇总报告 = 1')
   check(group(p.groups, 'planting-area')?.files === 3, '★ 仅可补种区 = 3（shp + Esri JSON + GeoJSON）')
-  check(group(p.groups, 'points')?.files === 6, '★ 补种放样点位 = 6')
+  check(group(p.groups, 'points')?.files === 7, '★ 补种放样点位 + 手机外业导航 = 7')
   check(group(p.groups, 'geojson')?.files === 2, '全部地物地图文件 = 2')
   check(group(p.groups, 'shapefile')?.files === 2, '全部地物 Shapefile 压缩包 = 2')
   check(group(p.groups, 'kml')?.files === 1, 'KML = 1')
@@ -79,7 +79,7 @@ console.log('\nB. ★ 「按类别分包」随数据变化（不是写死的数�
 console.log('\nC. 缺种植规格 → 少 6 个文件并明确告知')
 {
   const p = describeExportPlan({ gapCount: 1762, classCount: 5, hasGrid: false })
-  check(p.totalFiles === 16, '★ 没有种植规格 → 16 个文件（22 − 6）', `${p.totalFiles}`)
+  check(p.totalFiles === 16, '★ 没有种植规格 → 16 个文件（23 − 7）', `${p.totalFiles}`)
   check(group(p.groups, 'points')?.files === 0, '放样点位 = 0')
   check(
     p.skipped.some((s) => s.includes('放样点位')),
@@ -98,7 +98,7 @@ console.log('\nD. 脏输入不产生 NaN 或负数')
 {
   const p = describeExportPlan({ gapCount: NaN, classCount: -3, hasGrid: true })
   check(Number.isFinite(p.totalFiles), '总数是有限数（不是 NaN）', `${p.totalFiles}`)
-  check(p.totalFiles === 17, 'NaN 块数 + 负数类别 → 当 0 处理（11 + 0 + 6 = 17）', `${p.totalFiles}`)
+  check(p.totalFiles === 18, 'NaN 块数 + 负数类别 → 当 0 处理（11 + 0 + 7 = 18）', `${p.totalFiles}`)
   check(
     p.skipped.some((s) => s.includes('没有结果可导出')),
     '块数为 0 时明确提示"全部跳过"',

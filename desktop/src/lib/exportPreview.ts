@@ -135,11 +135,11 @@ export function describeExportPlan(
         },
         {
           key: 'points',
-          label: 'Planting Stakeout Points',
-          files: hasGrid ? 6 : 0,
+          label: 'Planting Stakeout Points & Field Nav',
+          files: hasGrid ? 7 : 0,
           variable: false,
           detail: hasGrid
-            ? '03-Planting-Points-*: GPS CSV + Google Earth KML + ArcGIS Shapefiles & GeoJSON'
+            ? '03-*: Offline Mobile GPS Field Nav HTML + GPS CSV + KML + ArcGIS Shapefiles & GeoJSON'
             : 'Skipped because no planting grid is present in this result',
         },
         {
@@ -205,11 +205,11 @@ export function describeExportPlan(
         },
         {
           key: 'points',
-          label: '补种放样点位',
-          files: hasGrid ? 6 : 0,
+          label: '补种放样点位与手机外业导航',
+          files: hasGrid ? 7 : 0,
           variable: false,
           detail: hasGrid
-            ? '03-补种放样点-*：GPS 坐标表 + 导航 KML + ArcGIS 矢量与 GeoJSON'
+            ? '03-*：手机离线 GPS 导航打卡 HTML + GPS 坐标表 + 导航 KML + ArcGIS 矢量与 GeoJSON'
             : '结果里没有种植规格，这一组会跳过',
         },
         {

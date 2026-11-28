@@ -220,10 +220,11 @@ def export_bundle(
     except Exception as e:  # noqa: BLE001
         notes.append(f"按类别分包失败：{e}")
 
-    # ---- 6) 补种点位（权威结算）----
-    emit(6, "计算并导出补种放样点位（CSV / KML / SHP / GeoJSON）…",
-         "Generating planting stakeout points (CSV / KML / SHP / GeoJSON)…")
+    # ---- 6) 补种点位（权威结算 + 手机离线外业导航单文件）----
+    emit(6, "计算并导出补种放样点位与外业离线导航页…",
+         "Generating planting stakeout points & offline mobile field nav…")
     points_res = None
+    field_app_path: Path | None = None
     if grid.get("plant_pitch_m"):
         try:
             points_res = EA.export_planting_points(
@@ -239,6 +240,41 @@ def export_bundle(
                 "points_csv",
             ):
                 add(outdir / files_map[key])
+            pts_list = (points_res or {}).get("points") or []
+            if pts_list:
+                from field_companion import write_field_companion
+
+                req_img_name = str(((payload or {}).get("image") or {}).get("name") or "")
+                block_name = Path(req_img_name).stem if req_img_name else (
+                    Path(str(base.get("source_image") or "")).stem or "block"
+                )
+                poly_outlines = []
+                for f in feats:
+                    pr_f = f.get("properties") or {}
+                    if _tier_of(str(pr_f.get("class", ""))) != "definite_plant":
+                        continue
+                    g_f = f.get("geometry") or {}
+                    gt = g_f.get("type")
+                    cs = g_f.get("coordinates") or []
+                    if gt == "Polygon" and cs:
+                        poly_outlines.append({"rings": [cs[0]]})
+                    elif gt == "MultiPolygon" and cs:
+                        for po in cs:
+                            if po and po[0]:
+                                poly_outlines.append({"rings": [po[0]]})
+                field_app_path = write_field_companion(
+                    {
+                        "lang": lang,
+                        "block": block_name,
+                        "generated_at": time.strftime("%Y-%m-%d %H:%M"),
+                        "clearance_m": clearance,
+                        "target_density": target_density,
+                        "points": pts_list,
+                        "polygons": poly_outlines,
+                    },
+                    outdir / files_map["points_field_html"],
+                )
+                add(field_app_path)
         except Exception as e:  # noqa: BLE001
             notes.append(f"补种点位生成失败（其余交付物不受影响）：{e}")
     else:
@@ -498,4 +534,5 @@ def export_bundle(
             "planting_points": len((points_res or {}).get("points") or []),
         },
         "report": str(report_path) if report_path.exists() else None,
+        "field_app": str(field_app_path) if (field_app_path and field_app_path.exists()) else None,
     }

@@ -357,6 +357,22 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <button className="btn" onClick={onClose} disabled={busy}>
               {t('exp.close')}
             </button>
+            {res?.field_app && (
+              <button
+                className="btn"
+                onClick={() => void openPath(res.field_app!)}
+                disabled={!isTauri()}
+                title={
+                  isTauri()
+                    ? isEn
+                      ? 'Open Offline Mobile GPS Field Navigator HTML (send to phone via WeChat/USB)'
+                      : '预览手机离线外业补种导航页（发微信到手机即可离线 GPS 引导 + 拍照打卡）'
+                    : '浏览器模式不支持'
+                }
+              >
+                {isEn ? '📱 Field Nav App' : '📱 外业导航页'}
+              </button>
+            )}
             {res?.report && (
               <button
                 className="btn"

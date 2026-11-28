@@ -122,7 +122,7 @@ console.log('\nC. 帮助正文、工作流引导与导出预览双语支持')
   check(!!staleEn && staleEn.includes('modified'), 'workflow.exportStaleReason 支持英文过期说明')
   const planEn = describeExportPlan({ gapCount: 10, classCount: 4, hasGrid: true }, 'en')
   check(
-    planEn.totalFiles === 21 && planEn.groups[0].detail.includes('00-README.md'),
+    planEn.totalFiles === 22 && planEn.groups[0].detail.includes('00-README.md'),
     'exportPreview.describeExportPlan 支持英文文件说明',
   )
 }
