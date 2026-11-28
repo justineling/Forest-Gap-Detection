@@ -1824,3 +1824,46 @@ fn migration_moves_chm_meta_with_the_tif() {
     );
     fs::remove_dir_all(&base).ok();
 }
+
+// ============================================================================
+//  sidecar 事件 → 队列状态：用与 scripts/sidecar.py 同形状的真实事件样本驱动
+//  （2026-11-28：旧代码读 `pct` / `summary.total_gaps`，契约里分别是
+//   `ratio` / `summary.total_gap_count`，两边各自的测试都绿，没有一个测试跨过两边）
+// ============================================================================
+
+#[test]
+fn queue_progress_reads_contract_ratio() {
+    // 与 sidecar.py run_pipeline 的 emit("progress", …) 字段一致（无 pct 字段）
+    let mid: serde_json::Value = serde_json::from_str(
+        r#"{"event":"progress","stage":"tile_processing","done":132,"total":528,"ratio":0.25,"elapsed_s":61.2,"eta_s":183.6,"tiles_new":132,"tiles_cached":0}"#,
+    )
+    .unwrap();
+    assert!((detect_progress_pct(&mid) - 32.5).abs() < 1e-9, "25% 的检测应显示 32.5%（10 + 0.25×90）");
+
+    let start = serde_json::json!({"event": "progress", "ratio": 0.0});
+    let end = serde_json::json!({"event": "progress", "ratio": 1.0});
+    assert_eq!(detect_progress_pct(&start), 10.0, "检测起点接在 CHM 前置的 10% 之后");
+    assert_eq!(detect_progress_pct(&end), 100.0);
+
+    // 缺字段或越界：不报错、不越界
+    assert_eq!(detect_progress_pct(&serde_json::json!({"event": "progress"})), 10.0);
+    assert_eq!(detect_progress_pct(&serde_json::json!({"event": "progress", "ratio": 3.0})), 100.0);
+}
+
+#[test]
+fn queue_result_reads_contract_gap_count() {
+    // 与 sidecar.py run_pipeline 返回的 result 字段一致：summary 来自 build_full_geojson
+    let result: serde_json::Value = serde_json::from_str(
+        r#"{"event":"result","job":"wgr17-full","out_json":"output/wgr17-full-gaps.geojson","elapsed_s":310.0,"summary":{"total_gap_count":1258,"total_area_sqm":302841.2,"total_area_ha":30.284}}"#,
+    )
+    .unwrap();
+    assert_eq!(result_gap_count(&result), Some(1258));
+
+    // 旧版兼容：total_gaps / 顶层 gaps
+    assert_eq!(
+        result_gap_count(&serde_json::json!({"event": "result", "summary": {"total_gaps": 7}})),
+        Some(7)
+    );
+    assert_eq!(result_gap_count(&serde_json::json!({"event": "result", "gaps": 3})), Some(3));
+    assert_eq!(result_gap_count(&serde_json::json!({"event": "result"})), None);
+}

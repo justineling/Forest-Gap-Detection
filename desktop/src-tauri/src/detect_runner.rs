@@ -2,6 +2,34 @@
 
 use crate::*;
 
+/// sidecar `progress` 事件 → 队列进度条百分比（10~100）。
+///
+/// ⚠️ 契约字段是 `ratio`（0~1，见 `scripts/sidecar.py` 的 `emit("progress", …)`），
+///    旧代码读的是不存在的 `pct`，于是后台队列检测期间横幅永远显示 0%。
+///    检测占进度条 10~100%，与前置生成 CHM 的 0~10% 衔接（见 `start_queued_job_with_auto_chm`）。
+pub(crate) fn detect_progress_pct(val: &serde_json::Value) -> f64 {
+    let ratio = val
+        .get("ratio")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0);
+    10.0 + ratio * 90.0
+}
+
+/// sidecar `result` 事件 → 空地块数。
+///
+/// ⚠️ 结果摘要里的键是 `total_gap_count`（`process_image.build_full_geojson`），
+///    旧代码只读 `total_gaps`，检测结束时 tasks.json 的块数从未被更新。
+///    `total_gaps` / 顶层 `gaps` 仅作旧版兼容。
+pub(crate) fn result_gap_count(val: &serde_json::Value) -> Option<u64> {
+    let summary = val.get("summary");
+    summary
+        .and_then(|s| s.get("total_gap_count"))
+        .or_else(|| summary.and_then(|s| s.get("total_gaps")))
+        .or_else(|| val.get("gaps"))
+        .and_then(|v| v.as_u64())
+}
+
 /// 启动「生成高度图 / 林地边界」。
 ///
 /// 事件名与检测分开（`derived-event` / `derived-log`）：前端两个进度条语义不同，
@@ -317,7 +345,7 @@ pub(crate) fn spawn_detect_process(
             // 更新队列实时进度与终态采集
             let ev_name = val.get("event").and_then(|v| v.as_str()).unwrap_or("");
             if ev_name == "progress" {
-                let pct = val.get("pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let pct = detect_progress_pct(&val);
                 let stage = val
                     .get("stage")
                     .and_then(|v| v.as_str())
@@ -336,11 +364,7 @@ pub(crate) fn spawn_detect_process(
                 }
             } else if ev_name == "result" {
                 saw_result = true;
-                res_gaps = val
-                    .get("summary")
-                    .and_then(|s| s.get("total_gaps"))
-                    .and_then(|v| v.as_u64())
-                    .or_else(|| val.get("gaps").and_then(|v| v.as_u64()));
+                res_gaps = result_gap_count(&val);
                 res_area = val
                     .get("summary")
                     .and_then(|s| s.get("total_area_sqm"))
