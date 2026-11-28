@@ -128,7 +128,8 @@ def export_bundle(
         sum(p["area_sqm"] for p, _ in plantable_all) - sum(p["area_sqm"] for p, _ in plantable),
     )
 
-    utm_spec = EA.resolve_utm_spec(features, crs_hint=grid.get("crs"))
+    from planting_points import grid_crs as _grid_crs
+    utm_spec = EA.resolve_utm_spec(features, crs_hint=_grid_crs(grid or None))
     files_map = EA.export_file_names(lang, utm_spec["label"])
     tr = EA.Transformer.from_crs(EA.WGS84, utm_spec["epsg"], always_xy=True)
 

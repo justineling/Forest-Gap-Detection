@@ -43,7 +43,7 @@ from shapely.geometry import Point, Polygon, box, mapping  # noqa: E402
 from shapely.ops import transform as shp_transform  # noqa: E402
 
 import grid_prior as GP  # noqa: E402
-from planting_points import dedup_radius, generate_planting_points  # noqa: E402
+from planting_points import dedup_radius, generate_planting_points, preview_frame  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -188,13 +188,18 @@ def build_features() -> list[dict]:
                          nearby_node((523018.0, 131818.0), base=phase_base)))
 
     # ⑤ 没有局部相位的连片空地（手画 / 编辑过）：两端都必须退回全局锚点。
-    #    ⚠️ 必须放在全局锚点附近：TS 的局部等距近似与 UTM 的 k0=0.9996 差异
-    #    随离原点距离线性增长（实测 566 m → 25 cm），放远了会淹没 1 cm 对账线。
+    #    （远处的情况见 ⑦：有 preview_frame 之前，离锚点 566 m 就差 25 cm。）
     feats.append(feature("S5-open-global", "open_patch",
                          box(522707.0, 131507.0, 522717.0, 131517.0), None))
 
     # ⑥ R13：跨两个 80 m 单元的大空地，每个单元一个相位
     feats.append(build_cells_feature())
+
+    # ⑦ 执行单 14.6：离全局锚点约 1.4 km 的手画空地（没有局部相位）。
+    #    以前夹具故意不放远处（见 ⑤ 的注释），把"前端局部等距 vs UTM"的差异藏起来了；
+    #    真实的手画空地可以在园区任何位置。grid.preview_frame 修好后必须 < 1 cm。
+    feats.append(feature("S7-far-manual", "manual_add",
+                         box(523900.0, 132300.0, 523912.0, 132312.0), None))
 
     return feats
 
@@ -282,6 +287,9 @@ def build_fixture() -> dict:
             "anchor_lon": anchor[0],
             "anchor_lat": anchor[1],
             "quality": 0.9,
+            "crs": TARGET_CRS,
+            # 与 /gaps 的 grid_anchor_wgs84 同一个函数算（执行单 14.6）
+            "preview_frame": preview_frame(TR_TO_WGS, ORIGIN_X, ORIGIN_Y, PITCH, ROW, SKEW, AZ),
         },
         "clearance_m": CLEARANCE_M,
         "features": feats,

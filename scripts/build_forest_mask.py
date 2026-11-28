@@ -244,8 +244,11 @@ def build_mask(chm_path: str, tree_info_path: str, ortho_path: str,
     # 会成为一个 0.25 ha 的独立碎片；门槛若设 0.5 ha 就被静默丢弃
     # —— 实测导致 (24,16)(ExG=127) 被误释放。故取 0.2 ha。
     min_poly_ha = max(0.05, block_m * block_m / 1e4 * 0.4)
+    # 执行单第 14 节：按掩膜中心经纬度选当地 UTM 带（本园仍是 32649）
+    from planting_points import utm_crs_for_lonlat
+    _clon, _clat = T.c + T.a * W / 2.0, T.f + T.e * H / 2.0
     to_utm = pyproj.Transformer.from_crs(
-        "EPSG:4326", "EPSG:32649", always_xy=True).transform
+        "EPSG:4326", utm_crs_for_lonlat(_clon, _clat)[0], always_xy=True).transform
     feats = []
     for geom, _val in rio_shapes(mask.astype(np.uint8), mask=mask, transform=T):
         g = shp_shape(geom)

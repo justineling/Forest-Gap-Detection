@@ -296,6 +296,14 @@ def main() -> int:
                  "test_cells（分单元相位 / 合成对照）")
     rec("cells", ok, dt)
 
+    # ---- 12e2. 工作投影（执行单第 14 节，2026-11-28）----
+    # 守的是"检测写死 49 带、放样 / 导出按位置推导，换带后两套坐标混用、放样相位错乱"
+    # （反例实测离格点 3.64 m）；以及 ROI 写了别的 UTM 带被当成经纬度。纯合成，秒级，进 --fast。
+    print("\n[12e2] 工作投影（按位置选带 / 旧结果按 32649 / ROI 任意 EPSG）")
+    ok, dt = run([str(PY), "scripts/test_work_crs.py"], ROOT,
+                 "test_work_crs（分带 / grid_crs / 跨带放样 / ROI）")
+    rec("work-crs", ok, dt)
+
     # ---- 12f. CPU 加速等价性（OpenCV 可选后端与纯 SciPy 零像素差异）----
     print("\n[12f] CPU 加速等价性（OpenCV vs SciPy 零精度漂移）")
     ok, dt = run([str(PY), "scripts/test_accel_equiv.py"], ROOT,

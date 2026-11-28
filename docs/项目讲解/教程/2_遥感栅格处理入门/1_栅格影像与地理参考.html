@@ -88,7 +88,7 @@ with rasterio.open(path) as ds:
     仿射变换给出的 <code>111.2, 1.19</code> 是度还是米？由
     <span class="term"
           data-plain="像报地址时先说清楚用的是哪个城市的门牌系统：同样是「88 号」，在不同城市指的是完全不同的地方。"
-          data-pro="坐标参考系（CRS，Coordinate Reference System）：规定坐标数值的含义，包括基准椭球、原点、单位与投影方式。用 EPSG 代码标识：EPSG:4326 是 WGS84 经纬度（单位：度），EPSG:32649 是 UTM 第 49 带北半球（单位：米）。本园正射影像与 CHM 都是 EPSG:4326；算法内部计算面积、距离统一投影到 EPSG:32649（process_image.py 中的 TARGET_CRS）。">坐标参考系</span>
+          data-pro="坐标参考系（CRS，Coordinate Reference System）：规定坐标数值的含义，包括基准椭球、原点、单位与投影方式。用 EPSG 代码标识：EPSG:4326 是 WGS84 经纬度（单位：度），EPSG:32649 是 UTM 第 49 带北半球（单位：米）。本园正射影像与 CHM 都是 EPSG:4326；算法内部计算面积、距离统一投影到当地 UTM 带（本园是 EPSG:32649；由 detect.py 的 work_crs() 按影像中心经纬度推导，2026-11-28 之前写死为 32649）。">坐标参考系</span>
     决定。本园影像是 EPSG:4326，像素大小写的是 <code>2.965e-07</code> 度。度不是长度单位，下一课会专门讲为什么面积必须换到米制坐标系里算。
   </p>
 

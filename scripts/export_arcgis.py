@@ -230,10 +230,8 @@ def resolve_utm_spec(features=None, crs_hint: str | None = None) -> dict:
             return utm_spec_for_epsg(int(m.group(1)))
     center = _center_lonlat_from_features(features)
     if center is not None:
-        lon, lat = center
-        zone = max(1, min(60, int(math.floor((lon + 180.0) / 6.0)) + 1))
-        wkid = (32600 if lat >= 0.0 else 32700) + zone
-        return utm_spec_for_epsg(wkid)
+        from planting_points import utm_crs_for_lonlat  # 唯一的分带实现，别在这里再抄一份
+        return utm_spec_for_epsg(utm_crs_for_lonlat(*center)[1])
     return utm_spec_for_epsg(32649)
 
 # shapefile 字段名上限 10 字符
@@ -654,7 +652,7 @@ def export_planting_points(src_obj: dict, outdir: Path,
     feats = [f for b in src_obj.get("blocks", []) for f in b.get("gaps", [])]
     if not feats:
         feats = src_obj.get("features") or []
-    spec = utm_spec or resolve_utm_spec(feats, crs_hint=g.get("crs"))
+    spec = utm_spec or resolve_utm_spec(feats, crs_hint=PP.grid_crs(g))
     files_map = export_file_names(lang, spec["label"])
     is_en = str(lang or "zh").lower().startswith("en")
 
@@ -1139,7 +1137,8 @@ def main() -> int:
     below_sqm = max(0.0, sum(p["area_sqm"] for p, _ in plantable_all) - sum(p["area_sqm"] for p, _ in plantable))
     total_area = sum(p["area_sqm"] for p, _ in features)
     plant_area = sum(p["area_sqm"] for p, _ in plantable)
-    grid_crs = (src_obj.get("planting_grid") or {}).get("crs")
+    from planting_points import grid_crs as _grid_crs
+    grid_crs = _grid_crs(src_obj.get("planting_grid") or None)
     utm_spec = resolve_utm_spec(features, crs_hint=grid_crs)
     files_map = export_file_names(args.lang, utm_spec["label"])
     log(f"读取 {src}：共 {len(features)} 个要素（{total_area:,.1f} m²），"

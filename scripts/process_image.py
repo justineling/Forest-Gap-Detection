@@ -101,6 +101,7 @@ from pyproj import Transformer
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from detect import (  # noqa: E402
     canopy_structural, complement, separate_gap_units, TARGET_CRS, log,
+    work_crs, set_work_crs_from_raster,
     DEFAULT_EXG_THRESHOLD, DEFAULT_USE_SATURATION, DEFAULT_SAT_LEVEL,
     DEFAULT_EXG_PCT, DEFAULT_EXG_LO, DEFAULT_EXG_HI,
 )
@@ -1021,8 +1022,8 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
 
     # --- 矢量化（在投影系下算面积 + 简化）---
     aff_buf = win_transform(win_buf, ds.transform)
-    to_utm = Transformer.from_crs(ds.crs, TARGET_CRS, always_xy=True)
-    from_utm = Transformer.from_crs(TARGET_CRS, ds.crs, always_xy=True)
+    to_utm = Transformer.from_crs(ds.crs, work_crs(), always_xy=True)
+    from_utm = Transformer.from_crs(work_crs(), ds.crs, always_xy=True)
 
     def fwd(x, y, z=None):
         return to_utm.transform(x, y)
@@ -1282,6 +1283,7 @@ def _worker_init(in_path: str, chm_path, seg_path, px_m: float, grid,
 
     import rasterio as _rio
     ds = _rio.open(in_path)
+    set_work_crs_from_raster(ds)
     _WORKER.update({
         "ds": ds, "px_m": px_m, "grid": grid, "args": args,
         "out_dir": Path(out_dir), "elev_params": elev_params,
@@ -1523,6 +1525,7 @@ def main() -> int:
     log(f"中间态目录 {job_dir}")
 
     ds = rasterio.open(in_path)
+    set_work_crs_from_raster(ds)
     log(f"影像 {in_path.name}：{ds.width} × {ds.height} 像素，"
         f"{ds.count} 波段，CRS={ds.crs}")
     # R14 第 2 条：证据图与影像的坐标系 / 覆盖约定，启动时查一次（只警告）
@@ -1531,7 +1534,7 @@ def main() -> int:
 
     # --- 地面分辨率 ---
     b = ds.bounds
-    t = Transformer.from_crs(ds.crs, TARGET_CRS, always_xy=True)
+    t = Transformer.from_crs(ds.crs, work_crs(), always_xy=True)
     xs, ys = t.transform([b.left, b.right], [b.bottom, b.top])
     px_m = (abs(xs[1] - xs[0]) / ds.width + abs(ys[1] - ys[0]) / ds.height) / 2.0
     area_ha = (abs(xs[1] - xs[0]) * abs(ys[1] - ys[0])) / 1e4
@@ -1950,12 +1953,18 @@ def load_roi(path: str, dst_crs) -> tuple[object | None, dict]:
                 continue
             if not g.is_empty:
                 polys.append(g)
-        # GeoJSON 可能带投影 crs 成员；不认就按 4326
+        # GeoJSON 可能带投影 crs 成员（旧规范）；认不出就按 4326。
+        # ⚠️ 原来只认 3857 / 32649 / 32650 / 4326 四个写死的代码：别的 UTM 带
+        #    （如马来半岛 32647）的 ROI 会被静默当成经纬度，裁出空区域（执行单 14.5）。
         name = ((gj.get("crs") or {}).get("properties") or {}).get("name", "")
-        for code in ("3857", "32649", "32650", "4326"):
-            if code in str(name):
-                src_crs = f"EPSG:{code}"
-                break
+        if name:
+            try:
+                from pyproj import CRS as _CRS
+                code = _CRS.from_user_input(str(name)).to_epsg()
+                if code:
+                    src_crs = f"EPSG:{code}"
+            except Exception:  # noqa: BLE001 —— 认不出的名字保持 4326，与旧行为一致
+                pass
 
     if not polys:
         return None, {"ok": False, "reason": "文件中没有有效多边形"}
@@ -2040,7 +2049,7 @@ def stitch_seams(features: list[dict], grid: GridModel, args, src_crs
     from shapely.ops import unary_union
     from shapely.strtree import STRtree
 
-    to_utm = Transformer.from_crs(src_crs, TARGET_CRS, always_xy=True)
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
 
     def fwd(x, y, z=None):
         return to_utm.transform(x, y)
@@ -2217,7 +2226,7 @@ def image_bounds_utm(ds) -> tuple[float, float, float, float] | None:
     if ds.crs is None:
         return None
     try:
-        vals = transform_bounds(ds.crs, TARGET_CRS, *ds.bounds)
+        vals = transform_bounds(ds.crs, work_crs(), *ds.bounds)
         return (float(vals[0]), float(vals[1]), float(vals[2]), float(vals[3]))
     except Exception:  # noqa: BLE001 —— 约定检查只警告，不能让主流程挂掉
         return None
@@ -2304,7 +2313,7 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
     chm = getattr(args, "chm", None)
     if getattr(args, "no_elevation", False) or not chm or not Path(chm).exists():
         return None
-    tops = chm_tree_tops(chm, TARGET_CRS)
+    tops = chm_tree_tops(chm, work_crs())
     if image_bounds_utm is not None:
         x0, y0, x1, y1 = image_bounds_utm
         before = len(tops)
@@ -2404,8 +2413,8 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
     if tops is None or len(tops) == 0 or grid.method != PERIODOGRAM_METHOD:
         return features
     kd = cKDTree(tops)
-    to_utm = Transformer.from_crs(src_crs, TARGET_CRS, always_xy=True)
-    to_ll = Transformer.from_crs(TARGET_CRS, src_crs, always_xy=True)
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
+    to_ll = Transformer.from_crs(work_crs(), src_crs, always_xy=True)
     pitch, row, skew, az = (grid.plant_pitch_m, grid.row_pitch_m,
                             grid.skew_offset_m, grid.row_azimuth_deg)
     n_local = n_cells = n_global = n_few = n_demoted = 0
@@ -2604,7 +2613,7 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
         say(f"⚠️ 非种植区掩膜无有效多边形，已跳过：{p}")
         return features, area_total, 0, 0.0
 
-    to_utm = Transformer.from_crs(src_crs, TARGET_CRS, always_xy=True)
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
 
     def fwd(x, y, z=None):
         return to_utm.transform(x, y)
@@ -2742,7 +2751,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
         "type": "FeatureCollection",
         "schema_version": SCHEMA_VERSION,
         "crs": "EPSG:4326",
-        "area_crs": TARGET_CRS,
+        "area_crs": work_crs(),
         "source_image": in_path.name,
         "kml_source": None,          # 旧字段保留兼容（KML 裁剪已由 --roi 取代）
         "used_kml": False,
@@ -2759,7 +2768,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "image_area_ha": round(area_ha, 3),
             "mem_note": "分块处理，常驻内存常量（单块 ~12 MiB RGB）",
         },
-        "planting_grid": grid.to_dict(),
+        "planting_grid": {**grid.to_dict(), "crs": work_crs()},
         "grid_survey": {
             "method": "median_of_samples",
             "samples_used": report.get("used", 0),

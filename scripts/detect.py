@@ -51,7 +51,52 @@ except ImportError:
     _cv2 = None
 
 MODEL_ID = "weecology/deepforest-tree"
-TARGET_CRS = "EPSG:32649"   # UTM 49N —— 项目所在经度 111.19°E 对应 49 带
+TARGET_CRS = "EPSG:32649"   # 兜底：UTM 49N（本园 111.19°E）。正常运行一律用 work_crs()
+
+# ---------------------------------------------------------------------------
+# 工作投影（执行单第 14 节，2026-11-28）
+#
+# 早期把 EPSG:32649 写死在检测里，对本园是对的；换到别的 UTM 带，检测写出的
+# 格网原点 / centroid_utm 是 49 带数值，放样与导出却按位置推导出当地带，
+# 两套坐标混用，放样点相位会错乱。现在：开影像后按影像中心经纬度推导一次当地
+# UTM 带，整条检测链路共用，并写进结果的 planting_grid.crs，下游一律读它。
+#
+# 进程级状态：主进程 set_work_crs_from_raster(ds) 一次；进程池子进程在
+# _worker_init 里对同一影像再推一次（结果确定，不需要跨进程传值）。
+# ---------------------------------------------------------------------------
+_WORK_CRS = TARGET_CRS
+
+
+def utm_crs_for_raster(ds) -> str:
+    """影像中心经纬度 → 当地 UTM（EPSG 字符串）。无坐标系或推导失败时回退 TARGET_CRS。"""
+    try:
+        if ds.crs is None:
+            return TARGET_CRS
+        b = ds.bounds
+        cx, cy = (b.left + b.right) / 2.0, (b.bottom + b.top) / 2.0
+        if ds.crs.is_geographic:
+            lon, lat = cx, cy
+        else:
+            lon, lat = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True).transform(cx, cy)
+        from planting_points import utm_crs_for_lonlat  # 延迟 import：唯一的分带实现
+        return utm_crs_for_lonlat(float(lon), float(lat))[0]
+    except Exception:  # noqa: BLE001 —— 推导失败不能让检测挂掉，退回旧行为
+        return TARGET_CRS
+
+
+def set_work_crs(crs: str | None) -> str:
+    """显式设置工作投影（例如对已有结果文件做后处理时，用文件里记录的 crs）。"""
+    global _WORK_CRS
+    _WORK_CRS = str(crs) if crs else TARGET_CRS
+    return _WORK_CRS
+
+
+def set_work_crs_from_raster(ds) -> str:
+    return set_work_crs(utm_crs_for_raster(ds))
+
+
+def work_crs() -> str:
+    return _WORK_CRS
 
 
 def log(msg: str) -> None:
@@ -63,6 +108,7 @@ def log(msg: str) -> None:
 # ----------------------------------------------------------------------------
 def open_raster(path: str):
     ds = rasterio.open(path)
+    set_work_crs_from_raster(ds)
     log(f"影像 {Path(path).name}：{ds.width} x {ds.height} 像素，{ds.count} 波段，CRS={ds.crs}")
     return ds
 
@@ -345,8 +391,8 @@ def to_polygons(mask: np.ndarray, affine, raster_crs, min_area_sqm: float,
     面积与简化都在 UTM 投影系下做：投影系单位是米，容差才有物理意义，
     简化后再转回影像原坐标系输出。
     """
-    to_utm = Transformer.from_crs(raster_crs, TARGET_CRS, always_xy=True)
-    from_utm = Transformer.from_crs(TARGET_CRS, raster_crs, always_xy=True)
+    to_utm = Transformer.from_crs(raster_crs, work_crs(), always_xy=True)
+    from_utm = Transformer.from_crs(work_crs(), raster_crs, always_xy=True)
 
     def fwd(x, y, z=None):
         lon, lat = to_utm.transform(x, y)
@@ -487,7 +533,7 @@ def main():
     # --- 换算地面分辨率（米/像素）。影像可能是地理坐标系，直接从窗口边界投影求得，
     #     不依赖 CRS 单位是米还是度 ---
     wb = win_bounds(win, ds.transform)
-    _t = Transformer.from_crs(ds.crs, TARGET_CRS, always_xy=True)
+    _t = Transformer.from_crs(ds.crs, work_crs(), always_xy=True)
     _xs, _ys = _t.transform([wb[0], wb[2]], [wb[1], wb[3]])
     px_m = (abs(_xs[1] - _xs[0]) / win.width + abs(_ys[1] - _ys[0]) / win.height) / 2.0
     log(f"地面分辨率：{px_m*100:.2f} cm/像素（{px_m*px_m:.4f} m²/像素）")
@@ -501,7 +547,7 @@ def main():
 
     # --- 矢量化（面积在 UTM 49N 下算）---
     affine = win_transform(win, ds.transform)
-    log(f"按最小面积 {args.min_area} m² 过滤（面积在 {TARGET_CRS} 下计算）…")
+    log(f"按最小面积 {args.min_area} m² 过滤（面积在 {work_crs()} 下计算）…")
     geoms = to_polygons(gap_units, affine, ds.crs, args.min_area, args.simplify_m)
     log(f"得到 {len(geoms)} 个合法空地多边形")
 
@@ -530,7 +576,7 @@ def main():
         "type": "FeatureCollection",
         "schema_version": "0.2",
         "crs": str(ds.crs),
-        "area_crs": TARGET_CRS,
+        "area_crs": work_crs(),
         "source_image": Path(args.input).name,
         "kml_source": None,
         "used_kml": False,

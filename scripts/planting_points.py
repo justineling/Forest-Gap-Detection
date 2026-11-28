@@ -81,13 +81,30 @@ def _valid_utm_crs(raw: Any) -> str | None:
     return None
 
 
+def grid_crs(grid: Any) -> str | None:
+    """检测结果里格网（`planting_grid`）的米制投影 —— 执行单 14.3 的唯一判定。
+
+    - 有合法的 `crs`：用它（第 14 节之后的检测结果都会写）。
+    - 没有 `crs` 但有 `origin_x_m`：第 14 节之前的结果，检测一律按 EPSG:32649 算，
+      格网原点 / `lattice_origin_utm` 都是 49 带数值，**必须**按 32649 解释；
+      不能再按要素位置推导，否则别的带上的旧结果会两套坐标混用、放样相位错乱。
+      `GridModel` 本身不带 crs，所以传 `GridModel` 时调用方应显式给 `target_crs`。
+    - 都没有：返回 None，由调用方按要素位置推导。
+    """
+    if grid is None:
+        return None
+    raw = grid.get("crs") if isinstance(grid, dict) else getattr(grid, "crs", None)
+    valid = _valid_utm_crs(raw)
+    if valid:
+        return valid
+    ox = grid.get("origin_x_m") if isinstance(grid, dict) else getattr(grid, "origin_x_m", None)
+    return TARGET_CRS if ox is not None else None
+
+
 def _resolve_target_crs(features: Iterable[dict], grid: Any,
                         target_crs: str | None = None) -> str:
-    """按 显式参数 -> grid.crs -> 要素中心经纬度推导 -> 默认 EPSG:32649 解析 UTM CRS。"""
-    for cand in (
-        target_crs,
-        grid.get("crs") if isinstance(grid, dict) else getattr(grid, "crs", None),
-    ):
+    """按 显式参数 -> grid_crs(grid) -> 要素中心经纬度推导 -> 默认 EPSG:32649 解析 UTM CRS。"""
+    for cand in (target_crs, grid_crs(grid)):
         valid = _valid_utm_crs(cand)
         if valid:
             return valid
@@ -201,6 +218,56 @@ def _utm_to_wgs(x: float, y: float) -> tuple[float, float]:
     return float(lon), float(lat)
 
 
+_A_WGS84 = 6378137.0
+_E2_WGS84 = 0.00669437999014
+
+
+def local_m_per_deg(lat: float) -> tuple[float, float]:
+    """与前端 `geometry.ts` 的 `metersPerDeg` 逐行对应：返回 (经度方向 m/°, 纬度方向 m/°)。"""
+    phi = math.radians(lat)
+    den = 1.0 - _E2_WGS84 * math.sin(phi) ** 2
+    m = _A_WGS84 * (1.0 - _E2_WGS84) / den ** 1.5
+    n = _A_WGS84 / math.sqrt(den)
+    k = math.pi / 180.0
+    return n * math.cos(phi) * k, m * k
+
+
+def preview_frame(inv: Any, e0: float, n0: float, pitch: float, row: float,
+                  skew: float, az_deg: float) -> dict[str, float]:
+    """把 UTM 下的格网基矢换成前端"局部等距"坐标系里的等效参数。
+
+    为什么需要（执行单 14.6）：前端预览在以格点为原点的局部等距坐标里铺点，
+    Python 在 UTM 里铺点。UTM 有比例因子 k（本园 0.9996）和子午线收敛角 γ，
+    直接把 UTM 的株距 / 方位角交给前端，偏差随离原点的距离线性增长：
+    本园 0.039 cm/m（离锚点 1 km 差约 0.4 m），在 113.9°E 达 0.4 cm/m。
+    手画空地没有局部相位、只能用全局锚点，地图上的点与交付 CSV 会对不上。
+
+    做法：在锚点处把 a1 = pitch·u、a2 = skew·u + row·v 两个基矢（各放大 10 倍
+    求差分）经 pyproj 严格换回经纬度，再按前端同一公式换成局部米，
+    反解出等效的 (株距, 行距, 错行, 方位角)。只给前端预览用，Python 不读。
+    """
+    a = math.radians(az_deg)
+    ux, uy, vx, vy = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+    lon0, lat0 = inv.transform(e0, n0)
+    mx, my = local_m_per_deg(lat0)
+
+    def to_local(de: float, dn: float) -> tuple[float, float]:
+        lon, lat = inv.transform(e0 + 10.0 * de, n0 + 10.0 * dn)
+        return (lon - lon0) * mx / 10.0, (lat - lat0) * my / 10.0
+
+    l1 = to_local(pitch * ux, pitch * uy)
+    l2 = to_local(skew * ux + row * vx, skew * uy + row * vy)
+    p_loc = math.hypot(*l1)
+    u2 = (l1[0] / p_loc, l1[1] / p_loc)
+    v2 = (-u2[1], u2[0])
+    return {
+        "azimuth_deg": round(math.degrees(math.atan2(u2[1], u2[0])), 9),
+        "plant_pitch_m": round(p_loc, 9),
+        "row_pitch_m": round(l2[0] * v2[0] + l2[1] * v2[1], 9),
+        "skew_offset_m": round(l2[0] * u2[0] + l2[1] * u2[1], 9),
+    }
+
+
 def grid_anchor_wgs84(grid, lon: float, lat: float,
                       target_crs: str | None = None) -> dict[str, Any]:
     """把 `planting_grid` 补成**前端可直接用**的版本（含 WGS84 锚点）。
@@ -219,7 +286,7 @@ def grid_anchor_wgs84(grid, lon: float, lat: float,
     """
     crs = (
         _valid_utm_crs(target_crs)
-        or _valid_utm_crs(grid.get("crs") if isinstance(grid, dict) else None)
+        or grid_crs(grid)
         or utm_crs_for_lonlat(lon, lat)[0]
     )
     fwd = Transformer.from_crs(WGS84, crs, always_xy=True)
@@ -253,6 +320,7 @@ def grid_anchor_wgs84(grid, lon: float, lat: float,
     out["azimuth_deg"] = az            # 前端 GridSpec 字段名
     out["skew_offset_m"] = skew
     out["crs"] = crs
+    out["preview_frame"] = preview_frame(inv, ge, gn, pitch, row, skew, az)
     return out
 
 
@@ -853,7 +921,8 @@ if __name__ == "__main__":
     )
     refs = {}
     for clr in (0.5, 1.0, 2.0):
-        refs[f"{clr:.1f}"] = generate_planting_points(feats, gm, clearance_m=clr)["total"]
+        refs[f"{clr:.1f}"] = generate_planting_points(
+            feats, gm, clearance_m=clr, target_crs=grid_crs(grid))["total"]
     enriched["reference_totals"] = refs
     print("参考株数（Python 权威）：" + "  ".join(f"{k} m → {v}" for k, v in refs.items()))
 

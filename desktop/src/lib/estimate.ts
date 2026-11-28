@@ -466,15 +466,19 @@ export function estimate(
   opts: Partial<EstimateOptions> = {},
 ): EstimateResult {
   const pg = opts.planting_grid
+  // 执行单 14.6：有 preview_frame 时用它（已含 UTM 比例因子与收敛角），否则退回 UTM 原值
+  const pf = pg?.preview_frame
   const targetDensity = clampDensity(opts.target_density ?? DEFAULT_TARGET_DENSITY)
   const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
   const grid: GridSpec = {
-    plant_pitch_m: opts.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
-    row_pitch_m: opts.row_pitch_m ?? pg?.row_pitch_m ?? DEFAULT_GRID.row_pitch_m,
+    plant_pitch_m:
+      opts.plant_pitch_m ?? pf?.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
+    row_pitch_m: opts.row_pitch_m ?? pf?.row_pitch_m ?? pg?.row_pitch_m ?? DEFAULT_GRID.row_pitch_m,
     azimuth_deg:
-      opts.azimuth_deg ?? pg?.azimuth_deg ?? pg?.row_azimuth_deg ?? DEFAULT_GRID.azimuth_deg,
+      opts.azimuth_deg ?? pf?.azimuth_deg ?? pg?.azimuth_deg ?? pg?.row_azimuth_deg ??
+      DEFAULT_GRID.azimuth_deg,
     clearance_m: opts.clearance_m ?? DEFAULT_GRID.clearance_m,
-    skew_m: opts.skew_m ?? pg?.skew_offset_m,
+    skew_m: opts.skew_m ?? pf?.skew_offset_m ?? pg?.skew_offset_m,
   }
 
   const target = features

@@ -451,7 +451,7 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
 
     # 延迟 import：这样 --self-test 不需要 rasterio 也能跑
     import process_image as PI
-    from detect import TARGET_CRS
+    from detect import set_work_crs_from_raster, work_crs
     from grid_prior import (CLASS_VACANT_SLOT, CLASS_ALLEY_GAP,
                             CLASS_OPEN_PATCH, CLASS_UNCERTAIN, CLASS_LABEL_CN)
 
@@ -517,7 +517,8 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
                          "无法计算实际面积", "open_image", False)
 
         b = ds.bounds
-        t = Transformer.from_crs(ds.crs, TARGET_CRS, always_xy=True)
+        set_work_crs_from_raster(ds)
+        t = Transformer.from_crs(ds.crs, work_crs(), always_xy=True)
         xs, ys = t.transform([b.left, b.right], [b.bottom, b.top])
         px_m = (abs(xs[1] - xs[0]) / ds.width + abs(ys[1] - ys[0]) / ds.height) / 2.0
         area_ha = (abs(xs[1] - xs[0]) * abs(ys[1] - ys[0])) / 1e4

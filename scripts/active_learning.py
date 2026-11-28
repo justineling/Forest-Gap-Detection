@@ -64,7 +64,8 @@ def tile_scan(img: str, tile_px: int = 2048, max_tiles: int | None = None):
     out = []
     with rasterio.open(img) as ds:
         from pyproj import Transformer
-        _LONLAT_TO_UTM = Transformer.from_crs("EPSG:4326", "EPSG:32649", always_xy=True)
+        from detect import utm_crs_for_raster  # 执行单第 14 节：按影像位置选带
+        _LONLAT_TO_UTM = Transformer.from_crs("EPSG:4326", utm_crs_for_raster(ds), always_xy=True)
         W, H = ds.width, ds.height
         nt = ((W + tile_px - 1) // tile_px) * ((H + tile_px - 1) // tile_px)
         step = tile_px
@@ -192,8 +193,11 @@ def main():
 
     # 生成裁剪图
     from pyproj import Transformer
-    tr = Transformer.from_crs("EPSG:32649", "EPSG:4326", always_xy=True)
-    inv_tr = Transformer.from_crs("EPSG:4326", "EPSG:32649", always_xy=True)
+    from detect import utm_crs_for_raster  # 与 tile_scan 用同一个带，utm_x/utm_y 才对得上
+    with rasterio.open(args.input) as _ds:
+        _utm = utm_crs_for_raster(_ds)
+    tr = Transformer.from_crs(_utm, "EPSG:4326", always_xy=True)
+    inv_tr = Transformer.from_crs("EPSG:4326", _utm, always_xy=True)
     n_crops = 0
     with rasterio.open(args.input) as ds:
         aff_inv = ~ds.transform

@@ -163,7 +163,7 @@ footer{margin-top:60px;padding-top:24px;border-top:1px solid var(--border);color
     <div>
       <p><strong>坐标系是必须处理的第一道坎</strong></p>
       <p>影像的 CRS 是 <code>EPSG:4326</code>，单位是<strong>"度"</strong>。在这种坐标系下算出来的"面积"没有物理意义。</p>
-      <p>因此所有面积、质心、距离计算<strong>一律先重投影到 <code>EPSG:32649</code>（UTM 49N，单位米）</strong>。这是硬约束，写在工程约定里。</p>
+      <p>因此所有面积、质心、距离计算<strong>一律先重投影到当地 UTM 带（本园是 <code>EPSG:32649</code>，UTM 49N，单位米）</strong>。这是硬约束，写在工程约定里。带号按影像中心经纬度推导、写进结果的 <code>planting_grid.crs</code>（2026-11-28 起；之前写死 32649）。</p>
     </div>
   </div>
 

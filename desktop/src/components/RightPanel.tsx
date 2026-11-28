@@ -371,9 +371,10 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
             <b>{estimateResult.divergence_pct}%</b>
           </div>
           <div className="dim">
-            规格：株距 {estimateResult.grid.plant_pitch_m} m / 行距{' '}
-            {estimateResult.grid.row_pitch_m} m / 错行 {estimateResult.grid.azimuth_deg}° /
-            退让 {estimateResult.grid.clearance_m} m
+            {/* 原来把方位角标成"错行"，且直接打印原始小数（含 preview_frame 后会是 8.45332979） */}
+            规格：株距 {estimateResult.grid.plant_pitch_m.toFixed(2)} m / 行距{' '}
+            {estimateResult.grid.row_pitch_m.toFixed(2)} m / 方位{' '}
+            {estimateResult.grid.azimuth_deg.toFixed(1)}° / 退让 {estimateResult.grid.clearance_m} m
           </div>
           <div className="dim">
             已在地图上标出 {estimateResult.points.length} 个补种点位

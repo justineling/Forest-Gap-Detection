@@ -958,7 +958,7 @@ class TileServer:
         )
         res = PP.generate_planting_points(
             feats, gm, clearance_m=clr, min_area_sqm=min_area,
-            target_crs=grid.get("crs"),
+            target_crs=PP.grid_crs(grid),
         )
         used_crs = (res.get("grid") or {}).get("crs") or PP.TARGET_CRS
         out = {

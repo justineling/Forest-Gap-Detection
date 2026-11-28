@@ -147,6 +147,17 @@ export interface PlantingGrid {
   anchor_ix?: number
   anchor_iy?: number
   crs?: string
+  /**
+   * 执行单 14.6：同一格网换到前端"局部等距"坐标系后的等效参数（`/gaps` 补算）。
+   * UTM 有比例因子与子午线收敛角，直接用 UTM 的株距 / 方位角铺点，偏差随离原点
+   * 距离线性增长（本园约 0.4 m/km）。有它时前端预览一律用它，与交付 CSV 逐点一致。
+   */
+  preview_frame?: {
+    azimuth_deg: number
+    plant_pitch_m: number
+    row_pitch_m: number
+    skew_offset_m: number
+  }
 }
 
 /** `/meta` 返回的影像元数据 */

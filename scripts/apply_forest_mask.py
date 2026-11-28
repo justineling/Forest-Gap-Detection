@@ -79,6 +79,10 @@ def main() -> int:
 
     from grid_prior import GridModel as _GM
     pg = d.get("planting_grid") or {}
+    # 执行单 14.3：后处理沿用结果文件自己的工作投影（旧结果无 crs → 32649）
+    from detect import set_work_crs, TARGET_CRS
+    from planting_points import grid_crs
+    set_work_crs(grid_crs(pg or None) or TARGET_CRS)
     names = {f.name for f in _dc.fields(_GM)}
     grid = _GM(**{k: v for k, v in pg.items() if k in names}) if pg else None
     prm = d.get("params", {})

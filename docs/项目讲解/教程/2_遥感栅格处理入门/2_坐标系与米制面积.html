@@ -108,11 +108,11 @@ print("UTM 面积 m² =", round(sq_utm.area, 1))     # 12296.8
   <h2 id="zone">4. 投到哪一带</h2>
   <p>
     UTM 带号由经度决定。项目早期把 EPSG:32649 写死，对本园是对的，但换到马来半岛（约 101.7°E，第 47 带）或印尼南半球就会用错带，
-    离中央经线越远，面积和距离的变形越大。后来导出模块改成按数据中心经纬度推导带号（注意：截至 2026-11-28，检测这一侧仍写死 32649，换带时检测与导出会用两套坐标，放样点相位会错乱；已列入执行单第 14 节，接第二个园区前统一），
+    离中央经线越远，面积和距离的变形越大。后来导出模块先改成按数据中心经纬度推导带号，但检测这一侧仍写死 32649。换到别的带时，检测写出的格网原点是 49 带数值，放样却按 47 带去解释，合成测试里放样点离格点最远 3.64 m。2026-11-28（执行单第 14 节）检测也改成同一套推导：开影像时推导一次工作投影，写进结果的 planting_grid.crs，放样、导出、影像服务一律读它；没有这个字段的旧结果按 32649 解释（它们当时确实是这么算的）。
     这种按位置选投影的做法叫
     <span class="term"
           data-plain="像出国旅行时手机自动切换到当地时区：不用你手动设，按你所在的位置自己选对。"
-          data-pro="动态 UTM 分带：按要素中心经纬度计算带号与半球，选出对应 EPSG。本项目 scripts/planting_points.py 的 utm_crs_for_lonlat(lon, lat) 实现，例如 (111.2, 1.18) → EPSG:32649，(101.7, 3.14) → EPSG:32647，(107.6, −6.9) → EPSG:32748；坐标无效时回退 49N。导出交付包按它给出当地 UTM 坐标（提交 1ad697f）。">动态分带</span>。
+          data-pro="动态 UTM 分带：按要素中心经纬度计算带号与半球，选出对应 EPSG。本项目 scripts/planting_points.py 的 utm_crs_for_lonlat(lon, lat) 实现，例如 (111.2, 1.18) → EPSG:32649，(101.7, 3.14) → EPSG:32647，(107.6, −6.9) → EPSG:32748；坐标无效时回退 49N。导出交付包按它给出当地 UTM 坐标（提交 1ad697f）；检测侧的 detect.utm_crs_for_raster(ds) 调用同一个函数，结果由 work_crs() 全链路共用，旧结果的判定集中在 planting_points.grid_crs()。">动态分带</span>。
   </p>
   <script type="text/x-code" data-name="scripts/planting_points.py" data-lang="text">
 def utm_crs_for_lonlat(lon: float, lat: float) -> tuple[str, int, str]:

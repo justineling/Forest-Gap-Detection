@@ -91,11 +91,30 @@ if (!FIXTURE_FILE) {
     // 0.032 cm/m）。32 m 的要素是 0.884 cm，80 m 单元实测 1.897 cm ——
     // 这是投影近似的固有差异，不是两套格点算错了，故单独给 2.5 cm 线。
     // 点数 / 顺序仍逐位严格对账（见上面的 length 检查）。
-    const limit = gid === 'S6-cells-two-units' ? 0.025 : 0.01
+    // 执行单 14.6 之后 grid 带 preview_frame（UTM 比例因子 + 收敛角已折算），
+    // 两端只剩局部等距的二阶误差，所有用例（含离锚点 1.4 km 的 S7）都卡 1 cm。
+    const limit = 0.01
     check(worst < limit, `${gid}：逐点距离 < ${(limit * 100).toFixed(1)} cm`,
       `${want.length} 点 · 最大 ${(worst * 100).toFixed(3)} cm`)
   }
   console.log(`  · 全夹具最大偏差 ${(grandWorst * 100).toFixed(3)} cm`)
+
+  // 反例：去掉 preview_frame，远处手画空地应明显对不上 —— 证明上面的 1 cm 靠的是它
+  {
+    const far = fx.features.find((f) => f.properties.gap_id === 'S7-far-manual')
+    const want = fx.python_points.filter((p) => p.gap_id === 'S7-far-manual')
+    const { preview_frame: _pf, ...bare } = fx.grid as Record<string, unknown>
+    void _pf
+    const got = far ? estimate([far], { planting_grid: bare as never, clearance_m: fx.clearance_m }).points : []
+    let worstBare = 0
+    for (let k = 0; k < Math.min(got.length, want.length); k++) {
+      worstBare = Math.max(worstBare, Math.hypot(
+        (got[k].lon - want[k].lon) * mx, (got[k].lat - want[k].lat) * my))
+    }
+    check(!!far && got.length > 0 && worstBare > 0.2,
+      '反例：无 preview_frame 时 1.4 km 外的手画空地偏差 > 20 cm',
+      `最大 ${(worstBare * 100).toFixed(1)} cm`)
+  }
 
   // ---- B. R3：两套相位的重叠空地，两端必须给同一批点 ----
   console.log('\nB. R3 重叠用例：空间邻近去重 / 优先级 / 点数对账')
