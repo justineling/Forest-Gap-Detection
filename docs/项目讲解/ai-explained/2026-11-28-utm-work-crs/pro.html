@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检测侧按位置选 UTM 带，地图预览与交付对齐 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>检测侧按位置选 UTM 带，地图预览与交付对齐</h1>
+    <p class="meta">2026-11-28 · Forest-Gap-Detection · 提交 1b0f380 · ✅ 已验证：check_all 20 项全过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>检测写死 EPSG:32649，放样 / 导出按位置推导带号；地图预览（局部等距）与交付（UTM）之间还差一个比例因子和一个收敛角。</p></div>
+  <div><b>方案</b><p>开影像时推导一次工作投影，全链路共用并写进 <code>planting_grid.crs</code>；Python 给前端多算一份 <code>preview_frame</code>。</p></div>
+  <div><b>改动规模</b><p>23 个文件，+497 −60（提交 <code>1b0f380</code>）</p></div>
+  <div><b>验证</b><p><code>check_all.py</code> 20 项全过；新增 <code>test_work_crs.py</code> 17 项；共用夹具加远处用例和反例。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<h3>问题 1：两套坐标混用（跨带才出现）</h3>
+<ol class="steps">
+  <li><b>检测写死 49 带。</b><code>detect.py:54</code> 的 <code>TARGET_CRS = "EPSG:32649"</code> 被 <code>process_image.py</code> 导入，矢量化、面积、格网相位都在 49 带算。</li>
+  <li><b>结果里没记带号。</b><code>planting_grid</code> 只有 <code>origin_x_m / origin_y_m</code>，空地属性 <code>lattice_origin_utm</code> 也只是两个数字，没有说明是哪一带的数。</li>
+  <li><b>下游按位置推导。</b><code>_resolve_target_crs</code> 读不到 <code>grid.crs</code>，就按要素中心推导：在 101.7°E 得到 47 带。</li>
+  <li><b>数字被换了解释。</b><code>planting_points.py</code> 把多边形从经纬度投到 47 带，却把 49 带的原点数值直接当 47 带原点用。</li>
+  <li><b>后果。</b>格网是周期性的，点不会飞出几百公里，但相位基本随机。合成测试里放样点离格点最远 3.64 m。</li>
+</ol>
+<p>本园在 111.2°E，两边推导都是 49 带，所以所有测试都过。这是用户读教程时提出的问题："是不是只有导出时才确保使用正确的 EPSG？"</p>
+
+<h3>问题 2：地图预览与交付对不上（本园就会出现）</h3>
+<p>放样点在两处算：交付走 Python（UTM + pyproj），地图预览走 TypeScript（以格点为原点的局部等距坐标，<code>geometry.ts</code> 的 <code>metersPerDeg</code>）。UTM 坐标和地面局部坐标之间差两样东西：</p>
+<ul>
+  <li><b>比例因子 k</b>：本园 0.999606，UTM 的 1 m 对应地面 1.00039 m。</li>
+  <li><b>子午线收敛角 γ</b>：UTM 的"上"和真北的夹角，本园 0.004°，113.9°E 达 0.22°。</li>
+</ul>
+<p>前端直接拿 UTM 的株距和方位角在地面坐标里铺点，偏差随离原点距离线性增长：本园约 0.4 m/km。检测出的空地都带局部相位、离原点几十米，看不出来；手画空地只能用全局锚点，离锚点 1.4 km 时实测差 58.3 cm。</p>
+<div class="callout warn"><b>为什么一直没被测出来</b><p>共用夹具的注释写着"既有口径差异，不是 R1 的 bug"，并且刻意只在锚点附近放要素（"放远了会淹没 1 cm 对账线"）。测试把差异当成噪声藏了起来。</p></div>
+
+<h3>顺带查出的两处</h3>
+<ul>
+  <li><code>load_roi</code> 只认 3857 / 32649 / 32650 / 4326 四个写死的代码。ROI 写着 32647 时，会被当成经纬度，裁出空区域。</li>
+  <li>右栏"规格"把方位角标成了"错行"。</li>
+</ul>
+</section>
+
+<section>
+<h2>🧭 方案设计</h2>
+<pre class="mermaid">flowchart LR
+  A["打开影像"] --> B["utm_crs_for_raster(ds)<br/>中心经纬度 → 当地带"]
+  B --> C["work_crs()<br/>检测全程共用"]
+  C --> D["结果 planting_grid.crs"]
+  D --> E["grid_crs(grid)<br/>旧结果无 crs → 32649"]
+  E --> F["放样 / 导出 / 影像服务"]
+  E --> G["grid_anchor_wgs84<br/>+ preview_frame"]
+  G --> H["前端 estimate()<br/>地图预览"]</pre>
+<p>两条原则：<b>带号只推导一次</b>（<code>utm_crs_for_lonlat</code> 是唯一的分带实现）；<b>判定旧结果只在一处</b>（<code>grid_crs</code>）。</p>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/detect.py</code></td><td>修改</td><td>新增 <code>utm_crs_for_raster / set_work_crs / work_crs</code>，替换写死的 32649</td><td>★★★</td></tr>
+<tr><td><code>scripts/planting_points.py</code></td><td>修改</td><td>新增 <code>grid_crs</code>、<code>local_m_per_deg</code>、<code>preview_frame</code>；<code>_resolve_target_crs</code>、<code>grid_anchor_wgs84</code> 改用它们</td><td>★★★</td></tr>
+<tr><td><code>scripts/process_image.py</code></td><td>修改</td><td>所有 <code>TARGET_CRS</code> 换成 <code>work_crs()</code>；主进程与子进程各推导一次；结果写 <code>crs</code>；<code>load_roi</code> 认任意 EPSG</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/lib/estimate.ts</code></td><td>修改</td><td>有 <code>preview_frame</code> 时优先用它</td><td>★★</td></tr>
+<tr><td><code>scripts/test_work_crs.py</code></td><td>新增</td><td>17 项合成测试，含反例，进 <code>check_all</code> 12e2</td><td>★★</td></tr>
+<tr><td><code>scripts/test_shared_points.py</code>、<code>desktop/tests/sharedPoints.test.ts</code></td><td>修改</td><td>夹具加 <code>preview_frame</code>、离锚点 1.4 km 的手画空地和"去掉就超 20 cm"的反例</td><td>★★</td></tr>
+<tr><td><code>sidecar.py</code>、<code>tile_server.py</code>、<code>export_arcgis.py</code>、<code>export_bundle.py</code>、<code>apply_forest_mask.py</code></td><td>修改</td><td>改为读 <code>grid_crs</code> / <code>work_crs</code>；<code>resolve_utm_spec</code> 不再自己抄分带公式</td><td>★★</td></tr>
+<tr><td><code>build_forest_mask.py</code>、<code>active_learning.py</code></td><td>修改</td><td>按位置选带</td><td>★</td></tr>
+<tr><td><code>desktop/src/types.ts</code>、<code>RightPanel.tsx</code></td><td>修改</td><td>类型字段；"错行"改为"方位"并格式化数字</td><td>★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔧 核心代码讲解</h2>
+<h3>① 工作投影：推导一次，全程共用</h3>
+<p class="code-cap"><code>scripts/detect.py:67-99</code></p>
+<pre><code class="language-python">_WORK_CRS = TARGET_CRS
+
+
+def utm_crs_for_raster(ds) -&gt; str:
+    """影像中心经纬度 → 当地 UTM（EPSG 字符串）。无坐标系或推导失败时回退 TARGET_CRS。"""
+    try:
+        if ds.crs is None:
+            return TARGET_CRS
+        b = ds.bounds
+        cx, cy = (b.left + b.right) / 2.0, (b.bottom + b.top) / 2.0
+        if ds.crs.is_geographic:
+            lon, lat = cx, cy
+        else:
+            lon, lat = Transformer.from_crs(ds.crs, "EPSG:4326", always_xy=True).transform(cx, cy)
+        from planting_points import utm_crs_for_lonlat  # 延迟 import：唯一的分带实现
+        return utm_crs_for_lonlat(float(lon), float(lat))[0]
+    except Exception:  # noqa: BLE001 —— 推导失败不能让检测挂掉，退回旧行为
+        return TARGET_CRS
+# ...
+def work_crs() -&gt; str:
+    return _WORK_CRS</code></pre>
+<p><b>为什么是模块级状态而不是参数：</b>用到投影的函数有十几个，分散在 <code>process_tile</code>、<code>stitch_seams</code>、<code>relabel_with_local_lattice</code> 等处，很多没有 <code>ds</code>。逐个加参数要改所有调用方，漏一个就又是"一半对一半错"。</p>
+<p><b>进程池的坑：</b>瓦片在 <code>ProcessPoolExecutor</code> 子进程里处理，Windows 用 spawn 启动，子进程不会继承主进程改过的全局变量。所以 <code>_worker_init</code>（<code>process_image.py:1286</code>）对同一影像再推导一次。推导是确定的，两边结果必然一致，不需要跨进程传值。</p>
+<p><b>延迟 import：</b><code>planting_points</code> 已经有分带实现，放在函数里导入，可以避免模块之间循环导入，也保证全项目只有一份分带公式。</p>
+
+<h3>② 旧结果怎么解释：集中在一个函数里</h3>
+<p class="code-cap"><code>scripts/planting_points.py:84-101</code></p>
+<pre><code class="language-python">def grid_crs(grid: Any) -&gt; str | None:
+    if grid is None:
+        return None
+    raw = grid.get("crs") if isinstance(grid, dict) else getattr(grid, "crs", None)
+    valid = _valid_utm_crs(raw)
+    if valid:
+        return valid
+    ox = grid.get("origin_x_m") if isinstance(grid, dict) else getattr(grid, "origin_x_m", None)
+    return TARGET_CRS if ox is not None else None</code></pre>
+<p>三种情况：有 <code>crs</code> 用它；没有 <code>crs</code> 但有原点，说明是 11-28 之前的结果，当时检测确实按 32649 算，必须按 32649 解释；什么都没有，返回 <code>None</code>，交给调用方按位置推导。</p>
+<p>关键在第二种。旧数据记录的是"当时怎么算的"，不是"现在该怎么算"。如果对旧结果也按位置推导，正好会重现问题 1。<code>test_work_crs.py</code> 的反例证明了这一点：同一份旧结果，按 47 带解释，离格点 3.64 m。</p>
+
+<h3>③ preview_frame：让前端用对的参数，而不是学 UTM</h3>
+<p class="code-cap"><code>scripts/planting_points.py:235-268</code>（节选）</p>
+<pre><code class="language-python">    lon0, lat0 = inv.transform(e0, n0)
+    mx, my = local_m_per_deg(lat0)
+
+    def to_local(de: float, dn: float) -&gt; tuple[float, float]:
+        lon, lat = inv.transform(e0 + 10.0 * de, n0 + 10.0 * dn)
+        return (lon - lon0) * mx / 10.0, (lat - lat0) * my / 10.0
+
+    l1 = to_local(pitch * ux, pitch * uy)
+    l2 = to_local(skew * ux + row * vx, skew * uy + row * vy)
+    p_loc = math.hypot(*l1)
+    u2 = (l1[0] / p_loc, l1[1] / p_loc)
+    v2 = (-u2[1], u2[0])
+    return {
+        "azimuth_deg": round(math.degrees(math.atan2(u2[1], u2[0])), 9),
+        "plant_pitch_m": round(p_loc, 9),
+        "row_pitch_m": round(l2[0] * v2[0] + l2[1] * v2[1], 9),
+        "skew_offset_m": round(l2[0] * u2[0] + l2[1] * u2[1], 9),
+    }</code></pre>
+<p>格网由两个基矢决定：a1 = 株距 × 行方向，a2 = 错行 × 行方向 + 行距 × 跨行方向。在锚点处把两个基矢放大 10 倍，经 pyproj 严格换回经纬度，再用和前端<b>逐行相同</b>的 <code>local_m_per_deg</code>（对应 <code>geometry.ts</code> 的 <code>metersPerDeg</code>）换成局部米，反解出等效的株距、行距、错行和方位角。</p>
+<p>放大 10 倍是为了数值精度：直接取 8 m 的差分，经纬度相减会损失有效位；取 80 m 再除回来，局部线性仍然成立。UTM 是保角投影，所以两个基矢的变换就是"旋转 + 均匀缩放"，用四个数完全表达得了。</p>
+<p class="code-cap"><code>desktop/src/lib/estimate.ts:470-482</code></p>
+<pre><code class="language-diff">+  const pf = pg?.preview_frame
+   ...
+-    plant_pitch_m: opts.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
++    plant_pitch_m:
++      opts.plant_pitch_m ?? pf?.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,</code></pre>
+<p>前端几乎不改：投影数学只在 Python 里做一次，前端只读结果。没有 <code>preview_frame</code> 的旧响应会自动退回原来的行为。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>模块级 <code>work_crs()</code></td><td>改动集中，函数签名不变</td><td>隐式状态；子进程必须各自初始化</td><td>采用，子进程在 <code>_worker_init</code> 里初始化</td></tr>
+<tr><td>每个函数加 <code>crs</code> 参数</td><td>显式、无全局状态</td><td>十几个函数和所有调用方都要改，漏一处就复现 bug</td><td>不采用</td></tr>
+<tr><td>工作投影直接用影像自己的 CRS</td><td>不用推导</td><td>本园影像是 EPSG:4326（度），不能算面积</td><td>不采用</td></tr>
+<tr><td>前端引入 proj4js 做严格投影</td><td>两端同一套数学</td><td>新依赖、包体变大，前端要知道带号</td><td>不采用，改由 Python 给 <code>preview_frame</code></td></tr>
+<tr><td>旧结果按位置重新推导</td><td>规则简单</td><td>正是 14.2 的 bug</td><td>不采用，旧结果一律按 32649</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<div class="table-wrap"><table>
+<tr><th>检查</th><th>结果</th></tr>
+<tr><td><code>.venv/Scripts/python.exe scripts/check_all.py</code></td><td>✅ 20 个检查全部通过（169.7 s），含 <code>cargo test</code> 与 127 项契约测试</td></tr>
+<tr><td><code>test_work_crs.py</code></td><td>17 / 17。新结果（47 带）与旧结果（32649）放样点离格点 ≤ 0.07 cm；反例 3.64 m</td></tr>
+<tr><td><code>sharedPoints.test.ts</code></td><td>全部用例 &lt; 1 cm；离锚点 1.4 km 的 <code>S7-far-manual</code> 0.338 cm；80 m 单元用例从 1.897 cm 降到 0.076 cm；去掉 <code>preview_frame</code> 的反例 58.3 cm</td></tr>
+<tr><td><code>planting_points --selftest</code></td><td>37 / 37</td></tr>
+</table></div>
+<div class="callout warn"><b>没覆盖到的</b>
+<p>1. 没有重跑整园检测逐字节比对。本园推导结果仍是 32649，按代码路径数字不会变，但这是推理，不是实测。</p>
+<p>2. 跨带只用合成数据测过，手上没有第二个园区的真实航拍。</p>
+<p>3. <code>preview_frame</code> 在全局锚点处计算，per-feature 局部原点沿用同一组参数。园区几公里范围内 γ、k 的变化可以忽略，跨越上百公里的结果没有测过。</p>
+<p>4. <code>build_chm.py</code> 等处仍用"1° = 111,320 m"选降采样倍数和滤波核大小，经度方向没乘 cos(纬度)。这些数不进入面积和点位，已记为 P2。</p>
+</div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+  <li><b>想让检测在某个固定投影里算</b> → 在开影像之后调 <code>detect.set_work_crs("EPSG:xxxx")</code>；注意进程池子进程要在 <code>process_image._worker_init</code> 里做同样的事</li>
+  <li><b>新写一个读结果文件的下游</b> → 用 <code>planting_points.grid_crs(result["planting_grid"])</code> 拿投影，不要直接读 <code>grid.get("crs")</code>，否则旧结果会被当成"没有投影"</li>
+  <li><b>前端又出现地图点和 CSV 对不上</b> → 先看 <code>/gaps</code> 响应的 <code>planting_grid.preview_frame</code> 是否存在；再跑 <code>cd desktop &amp;&amp; npm test</code> 看 <code>sharedPoints</code> 的逐点偏差</li>
+  <li><b>想验证另一个园区</b> → 把 <code>test_work_crs.py</code> 的 <code>LON, LAT</code> 换成那里的经纬度再跑</li>
+  <li><b>改了 Python 放样算法</b> → 不带参数跑 <code>scripts/test_shared_points.py</code> 重新生成夹具，再跑 <code>npm test</code></li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>UTM 分带</b>：全球按经度每 6° 一带，带号 = floor((经度 + 180) / 6) + 1；离中央经线越远变形越大。这里用它把"度"换成"米"。延伸：搜索 "UTM zone EPSG 326xx 327xx"。</li>
+  <li><b>比例因子与子午线收敛角</b>：横轴墨卡托投影里，网格距离 = 地面距离 × k，网格北与真北差 γ。<code>pyproj.Proj(...).get_factors(lon, lat)</code> 的 <code>meridional_scale</code>、<code>meridian_convergence</code> 能直接给出这两个值。延伸：pyproj 文档 "Proj.get_factors"。</li>
+  <li><b>保角投影</b>：局部只做旋转和缩放、不剪切，所以四个等效参数就能完整描述格网。</li>
+  <li><b>共用夹具</b>：两种语言读同一份测试数据逐点对账。这次的教训是夹具要覆盖两种实现<b>会分歧的地方</b>，并配一个反例证明测试真能抓到问题。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/2_遥感栅格处理入门/2_坐标系与米制面积.html">坐标系与米制面积</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">反复出现的设计模式</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

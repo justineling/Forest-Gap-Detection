@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 讲解目录</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--pro:#4338ca;--beginner:#c2410c;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--pro:#a5b4fc;--beginner:#fdba74}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 var(--sans)}
+.wrap{max-width:820px;margin:auto;padding:40px 16px 64px}
+h1{margin:0 0 6px;font-size:30px}
+.lead{color:var(--muted);margin:0 0 28px}
+.entries{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.entry{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.entry time{color:var(--muted);font-size:13px}
+.entry h3{margin:2px 0 4px;font-size:18px}
+.entry p{margin:0 0 10px;color:var(--muted)}
+.entry nav{display:flex;gap:10px;flex-wrap:wrap}
+.entry nav a{text-decoration:none;font-size:14px;font-weight:600;padding:3px 12px;border-radius:999px;border:1px solid var(--border)}
+.entry nav a:first-child{color:var(--beginner)}
+.entry nav a:last-child{color:var(--pro)}
+.entry nav a:hover{border-color:currentColor}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📚 AI 讲解目录</h1>
+  <p class="lead">这个项目里每一次重要改动的讲解，最新的在最上面。建议先看<b>小白版</b>建立直觉，再看<b>专业版</b>落到代码。</p>
+<!-- dual-explain:course-link -->
+  <p class="lead">📚 想系统地学这个项目？看<a href="../教程/1_教程首页.html">项目教程</a>。</p>
+  <ol class="entries">
+<!-- dual-explain:entries -->
+<li class="entry" data-dir="2026-11-28-utm-work-crs"><time>2026-11-28</time><h3>检测侧按位置选 UTM 带，地图预览与交付对齐</h3><p>检测改用按位置推导的工作投影并写进结果；地图预览补 preview_frame，远处手画空地偏差 58 cm → 0.3 cm；ROI 认任意 EPSG</p><nav><a href="2026-11-28-utm-work-crs/beginner.html">小白版</a><a href="2026-11-28-utm-work-crs/pro.html">专业版</a></nav></li>
+  </ol>
+  <p class="empty" hidden>还没有讲解。</p>
+</div>
+<script>
+if (!document.querySelector('.entry')) document.querySelector('.empty').hidden = false;
+</script>
+</body>
+</html>
