@@ -7,7 +7,8 @@ import {
   type ChangeDetectResult,
   type TaskView,
 } from '../api/backend'
-import { formatHa } from '../lib/estimate'
+import { formatArea } from '../lib/estimate'
+import { useAppStore } from '../store/useAppStore'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import { useI18n } from '../lib/useI18n'
 
@@ -27,6 +28,7 @@ interface Props {
  */
 export default function ChangeCompareDialog({ tasks, onClose }: Props) {
   const { locale } = useI18n()
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const isEn = locale === 'en'
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -214,26 +216,26 @@ export default function ChangeCompareDialog({ tasks, onClose }: Props) {
                 <span className="dim" style={{ fontSize: 11 }}>
                   {res.survival.evaluated_points > 0
                     ? `${res.survival.survived_points}/${res.survival.evaluated_points} ${isEn ? 'survived' : '株成活'}`
-                    : `${formatHa(res.area_sqm.recovered)} ${isEn ? 'closed' : '已闭合'}`}
+                    : `${formatArea(res.area_sqm.recovered, areaUnit)} ${isEn ? 'closed' : '已闭合'}`}
                 </span>
               </div>
               <div className="fc-kpi">
                 <span className="k">{isEn ? 'Recovered Gaps' : '已恢复 / 补种成活'}</span>
                 <b className="ok">{res.counts.recovered}</b>
-                <span className="dim" style={{ fontSize: 11 }}>{formatHa(res.area_sqm.recovered)}</span>
+                <span className="dim" style={{ fontSize: 11 }}>{formatArea(res.area_sqm.recovered, areaUnit)}</span>
               </div>
               <div className="fc-kpi">
                 <span className="k">{isEn ? 'Persisted Gaps' : '持续空缺（未补/未活）'}</span>
                 <b className="warn-text">{res.counts.persisted}</b>
-                <span className="dim" style={{ fontSize: 11 }}>{formatHa(res.area_sqm.persisted_t2)}</span>
+                <span className="dim" style={{ fontSize: 11 }}>{formatArea(res.area_sqm.persisted_t2, areaUnit)}</span>
               </div>
               <div className="fc-kpi">
                 <span className="k">{isEn ? 'New Mortality / Gaps' : '新发枯死 / 新增缺株'}</span>
                 <b className="err-text">{res.counts.new_gap}</b>
                 <span className="dim" style={{ fontSize: 11 }}>
-                  {formatHa(res.area_sqm.new_gap)} · {isEn ? 'Net' : '净变'}{' '}
+                  {formatArea(res.area_sqm.new_gap, areaUnit)} · {isEn ? 'Net' : '净变'}{' '}
                   {res.area_sqm.net_change > 0 ? '+' : ''}
-                  {formatHa(res.area_sqm.net_change)}
+                  {formatArea(Math.abs(res.area_sqm.net_change), areaUnit)}
                 </span>
               </div>
             </div>
@@ -252,7 +254,7 @@ export default function ChangeCompareDialog({ tasks, onClose }: Props) {
                     {res.top_new_gaps.map((g) => (
                       <tr key={g.gap_id}>
                         <td className="mono">{g.gap_id}</td>
-                        <td className="mono">{g.area_sqm.toLocaleString()} m²</td>
+                        <td className="mono">{formatArea(g.area_sqm, areaUnit)}</td>
                         <td className="mono dim">
                           {g.lat.toFixed(5)}, {g.lon.toFixed(5)}
                         </td>

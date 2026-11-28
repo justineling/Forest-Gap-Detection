@@ -5,7 +5,7 @@ import ReviewList from './ReviewList'
 import HelpDialog from './HelpDialog'
 import { getHelpDoc } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
-import { formatAreaBoth, formatHa } from '../lib/estimate'
+import { formatArea, formatAreaWithAlt } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
 import { labeledCount } from '../lib/validation'
 import type { GapClass } from '../types'
@@ -34,6 +34,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   const estimateResult = useAppStore((s) => s.estimateResult)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const validation = useAppStore((s) => s.validation)
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t, clsLabel } = useI18n()
   const [help, setHelp] = useState(false)
   /**
@@ -212,22 +213,20 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           {/* 一行读数：块数 + 合计面积（决定"要不要整批改判"的第一判据） */}
           <div className="multi-head">
             <b>{multi.n} 块</b>
-            <span className="mono">
-              {formatHa(multi.total)} · {Math.round(multi.total).toLocaleString()} <i>m²</i>
-            </span>
+            <span className="mono">{formatAreaWithAlt(multi.total, areaUnit)}</span>
           </div>
           <div className="multi-stats">
             <div>
               <span>均值</span>
-              <b>{Math.round(multi.mean).toLocaleString()}</b>
+              <b>{formatArea(multi.mean, areaUnit)}</b>
             </div>
             <div>
               <span>最小</span>
-              <b>{Math.round(multi.min).toLocaleString()}</b>
+              <b>{formatArea(multi.min, areaUnit)}</b>
             </div>
             <div>
               <span>最大</span>
-              <b>{Math.round(multi.max).toLocaleString()}</b>
+              <b>{formatArea(multi.max, areaUnit)}</b>
             </div>
           </div>
           {/* 类别分布：竖条 + 名称 + 块数/面积。
@@ -242,7 +241,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
                 />
                 <span className="mc-name">{CLASS_STYLES[c.cls].label}</span>
                 <span className="mc-n mono">
-                  {c.n} 块 · {Math.round(c.area).toLocaleString()} m²
+                  {c.n} 块 · {formatArea(c.area, areaUnit)}
                 </span>
               </li>
             ))}
@@ -279,7 +278,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           </div>
           <div className="kv">
             <span>{t('rp.area')}</span>
-            <b>{formatAreaBoth(feat.properties.area_sqm ?? 0)}</b>
+            <b>{formatAreaWithAlt(feat.properties.area_sqm ?? 0, areaUnit)}</b>
           </div>
           <div className="kv">
             <span>{t('rp.centroid')}</span>
@@ -365,7 +364,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           </div>
           <div className="kv">
             <span>{t('rp.activeArea')}</span>
-            <b>{formatAreaBoth(estimateResult.area_sqm)}</b>
+            <b>{formatAreaWithAlt(estimateResult.area_sqm, areaUnit)}</b>
           </div>
           <div className="kv">
             <span>{t('rp.divergence')}</span>

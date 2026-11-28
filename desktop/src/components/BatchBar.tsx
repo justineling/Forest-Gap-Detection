@@ -1,20 +1,13 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { ALL_CLASSES } from '../lib/classes'
-import { formatAreaBoth } from '../lib/estimate'
+import { formatAreaWithAlt } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
 import type { GapClass } from '../types'
 
 /**
- * 批量操作栏（选中 ≥ 1 块时浮在地图底部）。
- *
- * 三个设计点：
- * 1. **显示合计面积**：用户框选一片时最想知道"这一片一共多少 m²"，
- *    因为它直接决定要不要改判成"非种植区"。
- * 2. **改判默认选「非种植区」**：最高频的批量操作是"这一片其实不是空地"，
- *    默认值就放在那儿，少一次点击。
- * 3. **一次操作 = 一步撤销**：走 store 的 `batchSetClass` / `batchDeleteGaps`，
- *    它们各自只压一个快照。否则框选 40 块删除后要按 40 次 Ctrl+Z。
+ * 批量操作栏（仅在真正多选 ≥ 2 块时浮在地图底部）。
+ * 单选 1 块时直接由右侧面板（1/2/3 复核键与属性面板删除按钮）处理，避免出现功能重复的底部条。
  */
 export default function BatchBar() {
   const selectedIds = useAppStore((s) => s.selectedIds)
@@ -23,10 +16,11 @@ export default function BatchBar() {
   const batchDeleteGaps = useAppStore((s) => s.batchDeleteGaps)
   const clearSelection = useAppStore((s) => s.clearSelection)
   const reviewStyle = useAppStore((s) => s.reviewStyle)
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const { t, clsLabel } = useI18n()
   const [cls, setCls] = useState<GapClass>('undeveloped')
 
-  if (selectedIds.length === 0) return null
+  if (selectedIds.length < 2) return null
 
   const pick = new Set(selectedIds)
   const picked = gaps.filter((f) => pick.has(f.properties.gap_id))
@@ -40,7 +34,7 @@ export default function BatchBar() {
     <div className="batch-bar" role="toolbar" aria-label="批量操作">
       <div className="bb-info">
         <b>{t('bb.selected', { n: picked.length })}</b>
-        <span className="dim">{t('bb.total', { area: formatAreaBoth(area) })}</span>
+        <span className="dim">{t('bb.total', { area: formatAreaWithAlt(area, areaUnit) })}</span>
         {byClass.size > 1 && (
           <span className="bb-mix">
             {[...byClass.entries()]

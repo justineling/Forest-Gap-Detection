@@ -7,7 +7,9 @@ import { useI18n } from '../lib/useI18n'
 import {
   CLEARANCE_PRESETS,
   MIN_TREES_PRESETS,
+  formatArea,
   formatHa,
+  formatM2,
   isBelowPlantThreshold,
   sqmToHa,
 } from '../lib/estimate'
@@ -38,6 +40,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t, clsLabel, grpLabel, grpHint } = useI18n()
 
   const stats = new Map<GapClass, { n: number; area: number }>()
@@ -160,9 +163,9 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         </div>
         <div className="kpi-row">
           <span>{t('lp.area')}</span>
-          <b title={`${Math.round(definite.area).toLocaleString()} m²`}>
-            {formatHa(definite.area)}{' '}
-            <i>（{Math.round(definite.area).toLocaleString()} m²）</i>
+          <b title={areaUnit === 'ha' ? formatM2(definite.area) : formatHa(definite.area)}>
+            {formatArea(definite.area, areaUnit)}{' '}
+            <i>（{areaUnit === 'ha' ? formatM2(definite.area) : formatHa(definite.area)}）</i>
           </b>
         </div>
         {minPlantAreaSqm > 0 && belowCount > 0 && (
@@ -170,9 +173,9 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
             <span>
               {t('lp.filteredHint', {
                 trees: minPlantTrees,
-                ha: formatHa(minPlantAreaSqm),
+                ha: formatArea(minPlantAreaSqm, areaUnit),
                 count: belowCount,
-                area: formatHa(belowArea),
+                area: formatArea(belowArea, areaUnit),
               })}
             </span>
             <button
@@ -211,7 +214,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
                 </label>
                 {!isKpiGroup && !empty && (
                   <span className="gh-sum mono">
-                    {sum.n} <i>{t('lp.blocks')}</i> · {Math.round(sum.area).toLocaleString()} <i>m²</i>
+                    {sum.n} <i>{t('lp.blocks')}</i> · {formatArea(sum.area, areaUnit)}
                   </span>
                 )}
               </div>
@@ -254,7 +257,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
                           {s.area > 0 && (
                             <>
                               {' '}
-                              · {Math.round(s.area).toLocaleString()}
+                              · {formatArea(s.area, areaUnit)}
                             </>
                           )}
                         </span>
@@ -310,7 +313,7 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
               <b>{t('lp.minThreshold')}</b>
               <span className="mono accent">
                 {minPlantAreaSqm > 0
-                  ? `≥${minPlantTrees} (${formatHa(minPlantAreaSqm)})`
+                  ? `≥${minPlantTrees} (${formatArea(minPlantAreaSqm, areaUnit)})`
                   : t('lp.unlimited')}
               </span>
             </div>
@@ -352,21 +355,39 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
               <span className="ds-link-arrow" aria-hidden>
                 ↔
               </span>
-              <label className="ds-num-box" title="按最小公顷即时调整">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.01}
-                  value={minPlantAreaSqm > 0 ? Number(sqmToHa(minPlantAreaSqm).toFixed(3)) : 0}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
-                  }}
-                  aria-label="左侧栏最小起种面积（公顷）"
-                />
-                <span className="ds-unit">ha</span>
-              </label>
+              {areaUnit === 'ha' ? (
+                <label className="ds-num-box" title="按最小公顷即时调整">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.01}
+                    value={minPlantAreaSqm > 0 ? Number(sqmToHa(minPlantAreaSqm).toFixed(3)) : 0}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
+                    }}
+                    aria-label="左侧栏最小起种面积（公顷）"
+                  />
+                  <span className="ds-unit">ha</span>
+                </label>
+              ) : (
+                <label className="ds-num-box" title="按最小平方米即时调整">
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    step={50}
+                    value={minPlantAreaSqm > 0 ? Math.round(minPlantAreaSqm) : 0}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v / 10000)
+                    }}
+                    aria-label="左侧栏最小起种面积（平方米）"
+                  />
+                  <span className="ds-unit">m²</span>
+                </label>
+              )}
             </div>
             <div className="kpi-hint">{t('lp.thresholdFoot')}</div>
           </div>

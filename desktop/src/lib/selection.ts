@@ -125,7 +125,7 @@ export interface ReviewFilter {
 export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = {
   all: '全部',
   uncertain: '待复核',
-  edited: '已改过',
+  edited: '已复核',
   manual: '人工新增',
 }
 
@@ -313,12 +313,58 @@ export function findNextNearestUnreviewed(
   return best
 }
 
+export interface ReviewPoolResult {
+  pool: GapFeature[]
+  /** 因低于最小起种门槛被过滤掉的非人工小块数量 */
+  belowCount: number
+  /** 因左侧未勾选该类别而被隐藏的块数 */
+  hiddenByLayerCount: number
+}
+
+/**
+ * 构建右侧复核清单的候选池：
+ *   1. 起种门槛过滤：当 `minPlantAreaSqm > 0` 且未点「临时查看」时，过滤**所有**低于门槛的非人工小块
+ *      （包含林间空隙/道路等——避免设了 ≥0.034 ha 门槛后，右侧仍冒出 0.003 ha 碎块浪费审核时间）；
+ *   2. 左侧图层联动：当 `followVisibleLayers` 开启时，仅审核左侧已勾选的类别，让左右面板口径一致。
+ */
+export function buildReviewPool(
+  gaps: GapFeature[],
+  opts: {
+    minPlantAreaSqm: number
+    showBelowThreshold: boolean
+    visibleClasses?: Record<GapClass, boolean>
+    followVisibleLayers?: boolean
+  },
+): ReviewPoolResult {
+  const minArea = Number.isFinite(opts.minPlantAreaSqm) && opts.minPlantAreaSqm > 0 ? opts.minPlantAreaSqm : 0
+  const follow = !!opts.followVisibleLayers && !!opts.visibleClasses
+  const pool: GapFeature[] = []
+  let belowCount = 0
+  let hiddenByLayerCount = 0
+
+  for (const f of gaps) {
+    const p = f.properties
+    const isManual = p.class === 'manual_add' || p.source === 'manual'
+    if (follow && opts.visibleClasses && !opts.visibleClasses[p.class]) {
+      hiddenByLayerCount++
+      continue
+    }
+    const isBelow = !isManual && minArea > 0 && (p.area_sqm ?? 0) < minArea
+    if (isBelow) {
+      belowCount++
+      if (!opts.showBelowThreshold) continue
+    }
+    pool.push(f)
+  }
+  return { pool, belowCount, hiddenByLayerCount }
+}
+
 /**
  * 复核清单。
  *
  * 按面积**降序**：前 30 个大斑块通常占 80% 的争议面积，先清大的收益最高。
- * 这里**不按可见性过滤** —— 用户就是想看被隐藏的「不确定」类，
- * 点进列表时再由 UI 自动把该类别打开。
+ * 「已复核」(`kind === 'edited'`) 同时包含人工改判 (`edited`) 与简化模式确认 (`reviewed`)，
+ * 避免用户按 `1 - 可种` 确认已有空地后在「已复核」里找不到记录。
  */
 export function filterReviewGaps(
   features: GapFeature[],
@@ -329,7 +375,7 @@ export function filterReviewGaps(
     const p = f.properties
     if ((p.area_sqm ?? 0) < filter.minArea) return false
     if (filter.kind === 'uncertain') return p.class === 'uncertain'
-    if (filter.kind === 'edited') return p.edited === true
+    if (filter.kind === 'edited') return p.edited === true || p.reviewed === true
     if (filter.kind === 'manual') return p.source === 'manual'
     return true
   })
@@ -359,7 +405,7 @@ export function reviewCounts(features: GapFeature[]): Record<ReviewKind, number>
   let manual = 0
   for (const f of features) {
     if (f.properties.class === 'uncertain') uncertain++
-    if (f.properties.edited === true) edited++
+    if (f.properties.edited === true || f.properties.reviewed === true) edited++
     if (f.properties.source === 'manual') manual++
   }
   return { all: features.length, uncertain, edited, manual }

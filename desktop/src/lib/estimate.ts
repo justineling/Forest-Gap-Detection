@@ -92,6 +92,28 @@ export function treesFromMinAreaSqm(
   return Math.max(1, Math.round((minAreaSqm / 10000) * clampDensity(densityPerHa)))
 }
 
+/** 全局面积显示单位：公顷 (ha) 或 平方米 (m²) */
+export type AreaUnit = 'ha' | 'm2'
+
+export const AREA_UNIT_KEY = 'fgd.areaUnit.v1'
+
+export function loadAreaUnit(): AreaUnit {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(AREA_UNIT_KEY) : null
+    return raw === 'm2' ? 'm2' : 'ha'
+  } catch {
+    return 'ha'
+  }
+}
+
+export function saveAreaUnit(unit: AreaUnit): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(AREA_UNIT_KEY, unit)
+  } catch {
+    /* 忽略无痕模式/配额异常 */
+  }
+}
+
 /** 平方米 → 公顷 */
 export function sqmToHa(areaSqm: number): number {
   if (!Number.isFinite(areaSqm) || areaSqm <= 0) return 0
@@ -105,10 +127,29 @@ export function formatHa(areaSqm: number): string {
   return ha < 0.1 ? `${ha.toFixed(3)} ha` : `${ha.toFixed(2)} ha`
 }
 
+/** 格式化平方米数：四舍五入取整并带千分位 */
+export function formatM2(areaSqm: number): string {
+  const safe = Number.isFinite(areaSqm) && areaSqm > 0 ? areaSqm : 0
+  return `${Math.round(safe).toLocaleString()} m²`
+}
+
+/** 按全局单位（ha 或 m²）统一格式化面积 */
+export function formatArea(areaSqm: number, unit: AreaUnit = 'ha'): string {
+  return unit === 'm2' ? formatM2(areaSqm) : formatHa(areaSqm)
+}
+
 /** 同时格式化公顷与平方米，例如 `26.02 ha（260,200 m²）` */
 export function formatAreaBoth(areaSqm: number): string {
   const safe = Number.isFinite(areaSqm) && areaSqm > 0 ? areaSqm : 0
   return `${formatHa(safe)}（${Math.round(safe).toLocaleString()} m²）`
+}
+
+/** 按全局主单位优先格式化，并在括号内附带另一单位参考 */
+export function formatAreaWithAlt(areaSqm: number, unit: AreaUnit = 'ha'): string {
+  const safe = Number.isFinite(areaSqm) && areaSqm > 0 ? areaSqm : 0
+  return unit === 'm2'
+    ? `${formatM2(safe)}（${formatHa(safe)}）`
+    : `${formatHa(safe)}（${formatM2(safe)}）`
 }
 
 /**

@@ -21,6 +21,9 @@ import {
   minAreaSqmFromTrees,
   treesFromMinAreaSqm,
   formatHa,
+  loadAreaUnit,
+  saveAreaUnit,
+  type AreaUnit,
 } from '../lib/estimate'
 import { centroid, polygonAreaM2 } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
@@ -490,6 +493,15 @@ export interface AppState {
   locale: Locale
   setLocale: (locale: Locale) => void
 
+  // —— 全局面积单位（ha / m²，持久化到 localStorage['fgd.areaUnit.v1']）——
+  areaUnit: AreaUnit
+  setAreaUnit: (unit: AreaUnit) => void
+  toggleAreaUnit: () => void
+
+  // —— 复核清单是否跟随左侧图层勾选（默认 true，左右面板口径一致）——
+  reviewFollowLayers: boolean
+  setReviewFollowLayers: (follow: boolean) => void
+
   // —— 检测（P0 检测面板）——
   /** 用户可调的检测参数（持久化） */
   detectParams: DetectParams
@@ -781,6 +793,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
     saveLocale(locale)
     set({ locale })
   },
+
+  areaUnit: loadAreaUnit(),
+  setAreaUnit: (areaUnit) => {
+    saveAreaUnit(areaUnit)
+    set({ areaUnit })
+  },
+  toggleAreaUnit: () =>
+    set((s) => {
+      const next: AreaUnit = s.areaUnit === 'ha' ? 'm2' : 'ha'
+      saveAreaUnit(next)
+      return { areaUnit: next }
+    }),
+
+  reviewFollowLayers: true,
+  setReviewFollowLayers: (reviewFollowLayers) => set({ reviewFollowLayers }),
 
   detectParams: _initDetectParams,
   detect: { ...IDLE_DETECT },

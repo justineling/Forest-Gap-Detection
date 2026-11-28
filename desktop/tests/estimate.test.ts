@@ -23,7 +23,10 @@ import {
   minAreaSqmFromTrees,
   treesFromMinAreaSqm,
   formatHa,
+  formatM2,
+  formatArea,
   formatAreaBoth,
+  formatAreaWithAlt,
   isBelowPlantThreshold,
 } from '../src/lib/estimate'
 import { pointInGeometry, polygonAreaM2, metersPerDeg } from '../src/lib/geometry'
@@ -95,6 +98,13 @@ console.log('\n0. U5 密度 / 公顷 / 最小起种门槛纯函数')
     formatAreaBoth(333).includes('0.033 ha') && formatAreaBoth(333).includes('333 m²'),
     'formatAreaBoth 同时含 ha 与 m²',
     formatAreaBoth(333),
+  )
+  check(formatArea(333, 'ha') === '0.033 ha' && formatArea(333, 'm2') === '333 m²', 'formatArea 按 ha/m² 切换')
+  check(formatM2(181732) === '181,732 m²', 'formatM2 千分位格式化', formatM2(181732))
+  check(
+    formatAreaWithAlt(181732, 'm2').startsWith('181,732 m²') &&
+      formatAreaWithAlt(181732, 'ha').startsWith('18.17 ha'),
+    'formatAreaWithAlt 主副单位随全局设置切换',
   )
 
   const mkFeat = (id: string, cls: GapFeature['properties']['class'], area: number): GapFeature => ({

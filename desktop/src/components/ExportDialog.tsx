@@ -10,7 +10,7 @@ import {
 } from '../api/backend'
 import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
-import { formatHa, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
+import { formatArea, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import { useI18n } from '../lib/useI18n'
 import type { GapCollection } from '../types'
@@ -45,6 +45,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
   const setOutputDir = useAppStore((s) => s.setOutputDir)
   const markExported = useAppStore((s) => s.markExported)
   const pushLog = useAppStore((s) => s.pushLog)
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t } = useI18n()
 
   const [dir, setDir] = useState(outputDir)
@@ -205,7 +206,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
           <div>
             <span className="k">{isEn ? 'Plantable' : '可补种'}</span>
             <b>
-              {plantableActive.length.toLocaleString()} {isEn ? 'gaps' : '块'} · {formatHa(plantableAreaSqm)}
+              {plantableActive.length.toLocaleString()} {isEn ? 'gaps' : '块'} · {formatArea(plantableAreaSqm, areaUnit)}
             </b>
           </div>
           <div>
@@ -218,7 +219,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <span className="k">{isEn ? 'Min. Threshold' : '起种门槛'}</span>
             <b>
               {minPlantAreaSqm > 0
-                ? `≥${minPlantTrees} ${isEn ? 'trees' : '株'} (${formatHa(minPlantAreaSqm)})`
+                ? `≥${minPlantTrees} ${isEn ? 'trees' : '株'} (${formatArea(minPlantAreaSqm, areaUnit)})`
                 : isEn
                   ? 'No minimum'
                   : '不限(含单株)'}
@@ -228,7 +229,7 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <span className="k">{isEn ? 'Scope / Audit' : '范围 / 留痕'}</span>
             <b>
               {roi
-                ? `${isEn ? 'ROI' : '圈选'} ${formatHa(polygonAreaM2(roi))}`
+                ? `${isEn ? 'ROI' : '圈选'} ${formatArea(polygonAreaM2(roi), areaUnit)}`
                 : isEn
                   ? 'Full'
                   : '整幅'}{' '}

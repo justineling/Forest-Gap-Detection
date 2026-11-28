@@ -9,6 +9,7 @@ import {
   isDegenerateBox,
   featureBBox,
   selectGapsInBox,
+  buildReviewPool,
   filterReviewGaps,
   reviewCounts,
   isUnreviewed,
@@ -317,6 +318,47 @@ console.log('\n6. U4 简化复核纯函数（applySimplifiedReview 规则 1~4 �
   const r4_diff = applySimplifiedReview(patch, 3)
   check(r4_diff.nextClass === 'uncertain', '规则 4：原本为 open_patch 选不确定 -> 改为 uncertain')
   check(r4_diff.edited === true && r4_diff.reviewed === true, '规则 4：原为其他类设 edited: true, reviewed: true')
+}
+
+// ---------- J. 复核池起种门槛 + 左侧图层联动 + 「已复核」含确认项 ----------
+console.log('\nJ. buildReviewPool 起种门槛全类过滤 + 图层联动 + 已复核统计')
+{
+  const bigPatch = feat('G-BIG', 'open_patch', 111.2, 1.18, { area_sqm: 500, reviewed: true })
+  const smallAlley = feat('G-ALLEY', 'alley_gap', 111.2, 1.18, { area_sqm: 30 }) // 0.003 ha
+  const smallRoad = feat('G-ROAD', 'road', 111.2, 1.18, { area_sqm: 80 }) // 0.008 ha
+  const bigRoad = feat('G-ROAD-BIG', 'road', 111.2, 1.18, { area_sqm: 600 })
+  const smallManual = feat('M-1', 'manual_add', 111.2, 1.18, { area_sqm: 50, source: 'manual' })
+  const all = [bigPatch, smallAlley, smallRoad, bigRoad, smallManual]
+
+  // 1) 起种门槛 340 m² (0.034 ha) 下，0.003 ha 林间空隙与 0.008 ha 道路必须被滤掉，人工新增豁免
+  const r1 = buildReviewPool(all, {
+    minPlantAreaSqm: 340,
+    showBelowThreshold: false,
+    visibleClasses: ALL_VISIBLE,
+    followVisibleLayers: true,
+  })
+  check(r1.belowCount === 2, '低于 0.034 ha 的林间空隙与小道路均被计入 belowCount=2', String(r1.belowCount))
+  check(
+    r1.pool.map((f) => f.properties.gap_id).join(',') === 'G-BIG,G-ROAD-BIG,M-1',
+    '复核池彻底滤除低于起种门槛的非人工小块，保留人工新增',
+    r1.pool.map((f) => f.properties.gap_id).join(','),
+  )
+
+  // 2) 左侧取消勾选 road 时，followVisibleLayers 同步从复核池隐藏大道路
+  const visNoRoad = { ...ALL_VISIBLE, road: false }
+  const r2 = buildReviewPool(all, {
+    minPlantAreaSqm: 340,
+    showBelowThreshold: false,
+    visibleClasses: visNoRoad,
+    followVisibleLayers: true,
+  })
+  check(r2.hiddenByLayerCount === 2, '取消勾选 road 同步隐藏 2 块道路', String(r2.hiddenByLayerCount))
+  check(!r2.pool.some((f) => f.properties.class === 'road'), '复核池不再包含未勾选的道路')
+
+  // 3) 简化模式按 1-可种 仅置 reviewed: true（未改类）也必须出现在「已复核」(edited) 中
+  const edList = filterReviewGaps([bigPatch], { kind: 'edited', minArea: 0 })
+  const cnt = reviewCounts([bigPatch])
+  check(edList.length === 1 && cnt.edited === 1, '★ reviewed=true 的确认块计入「已复核」Tab')
 }
 
 // ---------- 汇总 ----------

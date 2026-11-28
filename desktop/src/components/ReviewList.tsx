@@ -3,6 +3,7 @@ import { RESTORE_LABEL, useAppStore } from '../store/useAppStore'
 import { CLASS_KEY_ORDER, CLASS_STYLES } from '../lib/classes'
 import {
   REVIEW_KIND_LABEL,
+  buildReviewPool,
   filterReviewGaps,
   findNextNearestUnreviewed,
   isUnreviewed,
@@ -11,7 +12,7 @@ import {
   type ReviewKind,
 } from '../lib/selection'
 import { centroid } from '../lib/geometry'
-import { formatAreaBoth, formatHa, isBelowPlantThreshold } from '../lib/estimate'
+import { formatArea, formatAreaWithAlt, formatHa, formatM2 } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
@@ -26,11 +27,17 @@ import {
 } from '../lib/validation'
 
 const KINDS: ReviewKind[] = ['all', 'uncertain', 'edited', 'manual']
-const AREAS = [
+const AREAS_M2 = [
   { v: 0, label: '不限' },
   { v: 100, label: '≥100' },
   { v: 500, label: '≥500' },
   { v: 1000, label: '≥1000' },
+]
+const AREAS_HA = [
+  { v: 0, label: '不限' },
+  { v: 100, label: '≥0.01' },
+  { v: 500, label: '≥0.05' },
+  { v: 1000, label: '≥0.10' },
 ]
 /** 一次最多渲染多少行 —— 1,726 行全渲染会让面板滚动明显卡顿 */
 const MAX_ROWS = 200
@@ -86,6 +93,9 @@ export default function ReviewList({ mode }: Props) {
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
+  const areaUnit = useAppStore((s) => s.areaUnit)
+  const reviewFollowLayers = useAppStore((s) => s.reviewFollowLayers)
+  const setReviewFollowLayers = useAppStore((s) => s.setReviewFollowLayers)
   const { t, clsLabel } = useI18n()
   const canUndoRestore = useAppStore(
     (s) => s.past.length > 0 && s.past[s.past.length - 1].label === RESTORE_LABEL,
@@ -117,7 +127,9 @@ export default function ReviewList({ mode }: Props) {
       setReviewFilter({ customArea: raw })
       return
     }
-    setReviewFilter({ customArea: raw, minArea: n })
+    // 跟随全局面积单位：ha 模式下用户输入的是公顷，内部统一换算成 m² 存储
+    const sqm = areaUnit === 'ha' ? Math.round(n * 10000) : n
+    setReviewFilter({ customArea: raw, minArea: sqm })
   }
 
   /** 验证集的隔离键：影像文件名。换园区 = 另一套题 */
@@ -145,16 +157,21 @@ export default function ReviewList({ mode }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, scope, gaps.length, validation.scope, validation.samples.length])
 
-  // U5：复核模式下按最小起种门槛过滤零星小块（验证集模式绝对不受影响）
-  const belowThresholdCount = useMemo(() => {
-    if (minPlantAreaSqm <= 0) return 0
-    return gaps.filter((f) => isBelowPlantThreshold(f, minPlantAreaSqm)).length
-  }, [gaps, minPlantAreaSqm])
-
-  const reviewPool = useMemo(() => {
-    if (minPlantAreaSqm <= 0 || showBelowThreshold) return gaps
-    return gaps.filter((f) => !isBelowPlantThreshold(f, minPlantAreaSqm))
-  }, [gaps, minPlantAreaSqm, showBelowThreshold])
+  // 复核候选池：同步左栏最小起种门槛（过滤所有低于门槛的非人工小块）+ 可选跟随左栏图层勾选
+  const {
+    pool: reviewPool,
+    belowCount: belowThresholdCount,
+    hiddenByLayerCount,
+  } = useMemo(
+    () =>
+      buildReviewPool(gaps, {
+        minPlantAreaSqm,
+        showBelowThreshold,
+        visibleClasses,
+        followVisibleLayers: reviewFollowLayers,
+      }),
+    [gaps, minPlantAreaSqm, showBelowThreshold, visibleClasses, reviewFollowLayers],
+  )
 
   const counts = reviewCounts(reviewPool)
   const list = filterReviewGaps(reviewPool, { kind, minArea, order }, selectedId)
@@ -290,10 +307,12 @@ export default function ReviewList({ mode }: Props) {
       // 改完自动走下一块未复核的，顺序跟随当前排序（按面积 / 就近，U2）
       window.setTimeout(() => {
         const freshSt = useAppStore.getState()
-        const freshPool =
-          freshSt.minPlantAreaSqm > 0 && !freshSt.showBelowThreshold
-            ? freshSt.gaps.filter((f) => !isBelowPlantThreshold(f, freshSt.minPlantAreaSqm))
-            : freshSt.gaps
+        const { pool: freshPool } = buildReviewPool(freshSt.gaps, {
+          minPlantAreaSqm: freshSt.minPlantAreaSqm,
+          showBelowThreshold: freshSt.showBelowThreshold,
+          visibleClasses: freshSt.visibleClasses,
+          followVisibleLayers: freshSt.reviewFollowLayers,
+        })
         const freshList = filterReviewGaps(freshPool, { kind, minArea, order }, cur)
         if (order === 'nearest') {
           const next = findNextNearestUnreviewed(freshList, cur)
@@ -407,7 +426,7 @@ export default function ReviewList({ mode }: Props) {
             )
             showFlash(`就近跳转至下一块（距上一块 ${dist} m）`)
           } else {
-            showFlash(`从最大未复核块开始（${Math.round(target.properties.area_sqm ?? 0)} m²）`)
+            showFlash(`从最大未复核块开始（${formatArea(target.properties.area_sqm ?? 0, useAppStore.getState().areaUnit)}）`)
           }
         } else {
           showFlash('✓ 没有未复核的地块了')
@@ -695,7 +714,7 @@ export default function ReviewList({ mode }: Props) {
                 <span className="dim mono">
                   {reviewProgress.done >= reviewProgress.total
                     ? t('rv.allDone')
-                    : t('rv.remain', { ha: formatHa(reviewProgress.remainArea) })}
+                    : t('rv.remain', { ha: formatArea(reviewProgress.remainArea, areaUnit) })}
                 </span>
               </div>
               <div className="rv-progress-track" role="progressbar" aria-valuenow={reviewProgress.pct} aria-valuemin={0} aria-valuemax={100}>
@@ -707,7 +726,7 @@ export default function ReviewList({ mode }: Props) {
           {minPlantAreaSqm > 0 && belowThresholdCount > 0 && (
             <div className="rv-threshold-bar" role="status">
               <span>
-                已按 ≥ {minPlantTrees} 株（{formatHa(minPlantAreaSqm)}）
+                已按 ≥ {minPlantTrees} 株（{formatArea(minPlantAreaSqm, areaUnit)}）
                 {showBelowThreshold ? '标出' : '过滤'} {belowThresholdCount} 块零星小块
               </span>
               <button
@@ -728,15 +747,20 @@ export default function ReviewList({ mode }: Props) {
               <button
                 key={k}
                 className={kind === k ? 'chip active' : 'chip'}
-                onClick={() => setReviewFilter({ kind: k })}
+                onClick={() => {
+                  if (k === 'uncertain' && reviewFollowLayers && !visibleClasses.uncertain) {
+                    ensureVisible('uncertain')
+                  }
+                  setReviewFilter({ kind: k })
+                }}
                 title={
                   k === 'uncertain'
                     ? '证据不足、需要人工确认的块 —— 优先清这些'
                     : k === 'edited'
-                      ? '你手工改过类别或边界的块'
+                      ? '你已按 1/2/3 确认或手工改判过的块'
                       : k === 'manual'
                         ? '你手工补画的块'
-                        : '全部多边形'
+                        : '当前筛选范围内的全部多边形'
                 }
               >
                 <span className="chip-label">{REVIEW_KIND_LABEL[k]}</span>
@@ -801,8 +825,13 @@ export default function ReviewList({ mode }: Props) {
             >
               <span className="rv-ctrl-sum">
                 {order === 'nearest' ? t('rv.orderNearest') : t('rv.orderArea')} ·{' '}
-                {minArea > 0 ? `≥${minArea}m²` : '不限面积'} ·{' '}
-                {reviewStyle === 'simple' ? t('rv.modeSimple') : t('rv.modePro')}
+                {minArea > 0 ? `≥${formatArea(minArea, areaUnit)}` : '不限面积'} ·{' '}
+                {reviewFollowLayers
+                  ? hiddenByLayerCount > 0
+                    ? `随左侧图层(藏${hiddenByLayerCount})`
+                    : '随左侧图层'
+                  : '全部图层'}{' '}
+                · {reviewStyle === 'simple' ? t('rv.modeSimple') : t('rv.modePro')}
               </span>
               <span className="rv-ctrl-btn">
                 {controlsOpen ? '收起 ▴' : '筛选/模式 ▾'}
@@ -811,6 +840,28 @@ export default function ReviewList({ mode }: Props) {
 
             {controlsOpen && (
               <div className="rv-controls-body">
+                <div className="rv-row-filter">
+                  <span className="fld-label">范围</span>
+                  <div className="seg" role="group" aria-label="清单图层范围">
+                    <button
+                      type="button"
+                      className={reviewFollowLayers ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewFollowLayers(true)}
+                      title="只审核左侧已勾选显示的类别（取消勾选道路/林隙后这里也会立刻隐藏）"
+                    >
+                      随左侧勾选
+                    </button>
+                    <button
+                      type="button"
+                      className={!reviewFollowLayers ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewFollowLayers(false)}
+                      title="忽略左侧勾选状态，显示全部类别"
+                    >
+                      全部类别
+                    </button>
+                  </div>
+                </div>
+
                 <div className="rv-row-filter">
                   <span className="fld-label">{t('rv.mode')}</span>
                   <div className="seg" role="group" aria-label="复核模式切换">
@@ -857,10 +908,10 @@ export default function ReviewList({ mode }: Props) {
 
                 <div className="rv-row-filter">
                   <span className="fld-label" title="仅控制当前清单的浏览范围，不影响地图、放样点与导出">
-                    {t('rv.focus')}
+                    {t('rv.focus')}({areaUnit === 'ha' ? 'ha' : 'm²'})
                   </span>
-                  <div className="seg" role="group" aria-label="列表最小面积聚焦（m²）">
-              {AREAS.map((a) => {
+                  <div className="seg" role="group" aria-label={`列表最小面积聚焦（${areaUnit === 'ha' ? 'ha' : 'm²'}）`}>
+              {(areaUnit === 'ha' ? AREAS_HA : AREAS_M2).map((a) => {
                 const shadowed =
                   a.v > 0 && minPlantAreaSqm > 0 && !showBelowThreshold && a.v < minPlantAreaSqm
                 return (
@@ -872,10 +923,10 @@ export default function ReviewList({ mode }: Props) {
                     onClick={() => setReviewFilter({ minArea: a.v, customArea: '' })}
                     title={
                       shadowed
-                        ? `已被左栏起种门槛（≥${Math.round(minPlantAreaSqm)} m²）覆盖`
+                        ? `已被左栏起种门槛（≥${formatArea(minPlantAreaSqm, areaUnit)}）覆盖`
                         : a.v === 0
                           ? '不按列表面积额外过滤'
-                          : `仅在列表中聚焦 ≥ ${a.v} m²（${formatHa(a.v)}）的块`
+                          : `仅在列表中聚焦 ≥ ${formatArea(a.v, areaUnit)}（${areaUnit === 'ha' ? formatM2(a.v) : formatHa(a.v)}）的块`
                     }
                   >
                     {a.label}
@@ -883,18 +934,18 @@ export default function ReviewList({ mode }: Props) {
                 )
               })}
             </div>
-            {/* 自定义面积：档位是"常见值"，但地块差异大，必须允许任意值 */}
+            {/* 自定义面积：跟随全局单位（ha 或 m²） */}
             <input
               type="number"
               min={0}
-              step={50}
-              inputMode="numeric"
+              step={areaUnit === 'ha' ? 0.01 : 50}
+              inputMode="decimal"
               className={usingCustom ? 'rv-area-input active' : 'rv-area-input'}
-              placeholder="自定义"
+              placeholder={areaUnit === 'ha' ? '自定义ha' : '自定义m²'}
               value={customArea}
               onChange={(e) => onCustomArea(e.target.value)}
-              title="输入任意最小面积（m²），输入即生效"
-              aria-label="自定义最小面积"
+              title={`输入任意最小面积（${areaUnit === 'ha' ? 'ha' : 'm²'}），输入即生效`}
+              aria-label={`自定义最小面积（${areaUnit === 'ha' ? 'ha' : 'm²'}）`}
             />
                 </div>
               </div>
@@ -944,8 +995,8 @@ export default function ReviewList({ mode }: Props) {
                         竖条的长宽比天然不像控件，且沿整行高度标注类别 ——
                         扫视时眼睛沿左沿就能分块。 */}
                     <span className="rv-bar" style={{ background: st.color }} aria-hidden />
-                    <span className="rv-area" title={formatAreaBoth(p.area_sqm ?? 0)}>
-                      {formatHa(p.area_sqm ?? 0)}
+                    <span className="rv-area" title={formatAreaWithAlt(p.area_sqm ?? 0, areaUnit)}>
+                      {formatArea(p.area_sqm ?? 0, areaUnit)}
                     </span>
                     <span className="rv-cls">
                       <span className="rv-cls-name">{clsLabel(p.class)}</span>
@@ -957,7 +1008,7 @@ export default function ReviewList({ mode }: Props) {
                       className={
                         mode === 'validation'
                           ? (gtText ? 'rv-gt set' : 'rv-gt')
-                          : (p.reviewed ? 'rv-gt set' : p.edited ? 'rv-gt' : 'rv-gt')
+                          : (p.edited || p.reviewed ? 'rv-gt set' : 'rv-gt')
                       }
                       title={
                         mode === 'validation'
@@ -966,16 +1017,16 @@ export default function ReviewList({ mode }: Props) {
                               : sample
                                 ? '尚未标注，按 1 / 2 / 3 或 Space 打标'
                                 : undefined)
-                          : (p.reviewed
-                              ? '已复核确认'
-                              : p.edited
-                                ? '已人工修改'
+                          : (p.edited
+                              ? '已人工改判类别或边界'
+                              : p.reviewed
+                                ? '已复核确认（原类别无误）'
                                 : undefined)
                       }
                     >
                       {mode === 'validation'
                         ? (gtText || t('rv.unlabeledTag'))
-                        : (p.reviewed ? t('rv.reviewedTag') : p.edited ? t('rv.editedTag') : '')}
+                        : (p.edited ? t('rv.editedTag') : p.reviewed ? t('rv.reviewedTag') : '')}
                     </span>
                     {/* 算法 id 形如 r038912_c020480-G0001，全显示会把类别名挤没。
                         只留尾段，完整 id 放进 title */}

@@ -92,6 +92,8 @@ export default function TopToolbar({
   const togglePeepBase = useAppStore((s) => s.togglePeepBase)
   const outlineOnly = useAppStore((s) => s.outlineOnly)
   const toggleOutlineOnly = useAppStore((s) => s.toggleOutlineOnly)
+  const areaUnit = useAppStore((s) => s.areaUnit)
+  const toggleAreaUnit = useAppStore((s) => s.toggleAreaUnit)
   const { locale, toggleLocale, t } = useI18n()
 
   const reconnect = async () => {
@@ -176,6 +178,16 @@ export default function TopToolbar({
           aria-pressed={outlineOnly}
         >
           {t('tb.outlineOnly')}
+        </button>
+
+        <button
+          type="button"
+          className="btn tiny mono"
+          onClick={toggleAreaUnit}
+          title={t('tb.unitTitle')}
+          aria-label={t('tb.unitTitle')}
+        >
+          {areaUnit === 'ha' ? 'ha' : 'm²'}
         </button>
 
         <button

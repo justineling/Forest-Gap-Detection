@@ -20,7 +20,7 @@ import {
   taskPhaseMeta,
   type TaskFilterTab,
 } from '../lib/tasks'
-import { formatHa } from '../lib/estimate'
+import { formatArea } from '../lib/estimate'
 import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
 import { useAppStore } from '../store/useAppStore'
@@ -57,6 +57,8 @@ export default function HomePage({
   const { locale, toggleLocale } = useI18n()
   const isEn = locale === 'en'
   const detectParams = useAppStore((s) => s.detectParams)
+  const areaUnit = useAppStore((s) => s.areaUnit)
+  const toggleAreaUnit = useAppStore((s) => s.toggleAreaUnit)
 
   const [tab, setTab] = useState<TaskFilterTab>('all')
   const [query, setQuery] = useState('')
@@ -307,6 +309,14 @@ export default function HomePage({
         </div>
 
         <div className="home-header-actions">
+          <button
+            type="button"
+            className="btn tiny mono"
+            onClick={toggleAreaUnit}
+            title={isEn ? 'Toggle global area unit (ha / m²)' : '切换全局面积单位（ha 公顷 / m² 平方米）'}
+          >
+            {areaUnit === 'ha' ? 'ha' : 'm²'}
+          </button>
           <button
             type="button"
             className="btn tiny mono"
@@ -695,7 +705,7 @@ export default function HomePage({
                               : '尚未检测'}
                       </span>
                       {t.total_area_sqm != null && t.total_area_sqm > 0 && (
-                        <span className="mono">{formatHa(t.total_area_sqm)}</span>
+                        <span className="mono">{formatArea(t.total_area_sqm, areaUnit)}</span>
                       )}
                       {t.review_total > 0 && (
                         <span className="mono dim">

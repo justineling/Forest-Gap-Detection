@@ -3,7 +3,7 @@ import { useAppStore } from '../store/useAppStore'
 import { overviewPlan } from '../api/backend'
 import type { OverviewPlan } from '../lib/overview'
 import { polygonAreaM2 } from '../lib/geometry'
-import { formatHa } from '../lib/estimate'
+import { formatArea } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
 
 interface Props {
@@ -27,6 +27,7 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
   const manualDeleted = useAppStore((s) => s.manualDeleted)
   const manualEdited = useAppStore((s) => s.manualEdited)
   const roi = useAppStore((s) => s.roi)
+  const areaUnit = useAppStore((s) => s.areaUnit)
   const meta = useAppStore((s) => s.meta)
   const { t } = useI18n()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -90,15 +91,15 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
         </span>
         <span className="sep sb-opt" />
         <span className="dim sb-opt">
-          ROI：{roi ? t('sb.roiYes', { ha: formatHa(polygonAreaM2(roi)) }) : t('sb.roiNo')}
+          ROI：{roi ? t('sb.roiYes', { ha: formatArea(polygonAreaM2(roi), areaUnit) }) : t('sb.roiNo')}
         </span>
         {meta && (
           <>
             <span className="sep sb-opt" />
             <span className="mono dim">
               {typeof meta.area_ha === 'number' && meta.area_ha > 0
-                ? `${meta.area_ha.toFixed(2)} ha`
-                : formatHa(meta.width * meta.height * meta.res_m * meta.res_m)}
+                ? formatArea(meta.area_ha * 10000, areaUnit)
+                : formatArea(meta.width * meta.height * meta.res_m * meta.res_m, areaUnit)}
               {' · '}
               {meta.res_m.toFixed(2)} m/px
               <span className="sb-opt">
