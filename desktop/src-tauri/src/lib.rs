@@ -3938,16 +3938,89 @@ fn set_data_paths(
     commit_data_config(&app, &state)
 }
 
-/// 配置已写好之后的那一半：重启瓦片服务 + 返回新状态。
-///
-/// 抽出来是为了让 `set_data_paths`（用户在向导里选文件）与 `switch_block`
-/// （用户在下拉里切区块）走**同一条**重启路径 —— 这两条路以前各写一遍，
-/// 漂移过一次（一边等端口释放、一边不等，于是偶发"新服务起在旧端口上"）。
+/// 直接开 TCP 发 `POST /switch-source` 热切换瓦片服务当前影像（零进程重启）。
+fn http_post_switch_source(
+    port: u16,
+    source: &Path,
+    gaps: Option<&Path>,
+    gaps_locked: bool,
+) -> Result<String, String> {
+    let addr: SocketAddr = format!("127.0.0.1:{port}")
+        .parse()
+        .map_err(|e| format!("端口解析失败：{e}"))?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(800))
+        .map_err(|e| format!("连不上 127.0.0.1:{port}（{e}）"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(8000)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(2000)));
+    let body_json = serde_json::json!({
+        "source": source.to_string_lossy().to_string(),
+        "gaps": gaps.map(|p| p.to_string_lossy().to_string()),
+        "gaps_locked": gaps_locked,
+    })
+    .to_string();
+    let req = format!(
+        "POST /switch-source HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body_json.len(),
+        body_json
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("写热切换请求失败：{e}"))?;
+    let mut raw = Vec::new();
+    stream
+        .take(64 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("读热切换应答失败：{e}"))?;
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let (head, body) = text
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| format!("应答不是合法 HTTP：{}", clip_chars(&text, 80)))?;
+    let status = head.lines().next().unwrap_or("").trim().to_string();
+    if !status.contains(" 200") {
+        return Err(format!("/switch-source 返回 {status}"));
+    }
+    Ok(body.to_string())
+}
+
+/// 配置已写好之后的那一半：优先热切换常驻瓦片服务（毫秒级秒切），失败再回退重启。
 fn commit_data_config(
     app: &tauri::AppHandle,
     state: &tauri::State<'_, Services>,
 ) -> Result<AppStatus, String> {
-    // 重启瓦片服务（旧的可能在跑着"没有影像"的实例，或者指向旧影像）
+    // 优先走常驻瓦片服务热切换（避免每次切任务杀掉并重拉 Python 进程等待 3~5 秒）
+    let port = active_port();
+    if port_open(port) {
+        let is_ours = http_get_meta(port)
+            .map(|b| is_our_meta(&b))
+            .unwrap_or(false);
+        if is_ours {
+            let cfg = load_config();
+            let served_src = cfg
+                .tile_source
+                .as_deref()
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+                .or_else(|| resolve_image(app));
+            if let Some(src) = served_src {
+                let gaps_opt = resolve_gaps(app);
+                let locked = gaps_opt.is_some();
+                match http_post_switch_source(port, &src, gaps_opt.as_deref(), locked) {
+                    Ok(_) => {
+                        log_line(&format!(
+                            "热切换瓦片服务成功（零重启）→ {}",
+                            src.display()
+                        ));
+                        return Ok(get_status(app.clone()));
+                    }
+                    Err(e) => {
+                        log_line(&format!("热切换失败，回退到重启瓦片服务：{e}"));
+                    }
+                }
+            }
+        }
+    }
+
+    // 回退路径：重启瓦片服务（旧的可能在跑着"没有影像"的实例，或者尚未启动）
     if let Some(mut child) = state.tile.lock().map_err(|e| e.to_string())?.take() {
         let _ = child.kill();
         let _ = child.wait();
@@ -4868,6 +4941,83 @@ fn get_queue_status(state: tauri::State<'_, Services>) -> tasks::QueueStatus {
         })
 }
 
+/// 一键导出排障诊断包（.zip）：打包环境摘要、配置快照、app.log 尾部与瓦片服务日志。
+#[tauri::command]
+fn export_diagnostic_bundle(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let backend = resolve_backend(&app).ok_or("找不到后端（打包运行时与 .venv 都不存在）")?;
+    let base = data_base(&app);
+    let data_root = bundled_data_root(&app);
+
+    // 把内存环形缓冲 TILE_LOG 落到临时文件供 diag_bundle.py 打包
+    let tmp_tile_log = std::env::temp_dir().join(format!(
+        "fgd-tile-log-{}-{}.txt",
+        std::process::id(),
+        tasks::now_unix()
+    ));
+    let tile_lines = TILE_LOG
+        .lock()
+        .map(|b| b.join("\n"))
+        .unwrap_or_default();
+    let _ = std::fs::write(&tmp_tile_log, tile_lines);
+
+    // 定位 app.log（与 log_line 一致：%LOCALAPPDATA%\fgd\logs\app.log）
+    let app_log = std::env::var("LOCALAPPDATA")
+        .ok()
+        .map(|l| PathBuf::from(l).join("fgd").join("logs").join("app.log"))
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            let p = base.join("logs").join("app.log");
+            if p.is_file() { Some(p) } else { None }
+        });
+
+    let mut args: Vec<String> = Vec::new();
+    if let Backend::Dev { root, .. } = &backend {
+        let script = root.join("scripts").join("diag_bundle.py");
+        if !script.exists() {
+            let _ = std::fs::remove_file(&tmp_tile_log);
+            return Err(format!("找不到 {}", script.display()));
+        }
+        args.push(script.to_string_lossy().to_string());
+    } else {
+        args.push("--diag-bundle".into());
+    }
+    args.push("--data-root".into());
+    args.push(base.to_string_lossy().to_string());
+    args.push("--port".into());
+    args.push(active_port().to_string());
+    args.push("--tile-log-file".into());
+    args.push(tmp_tile_log.to_string_lossy().to_string());
+    args.push("--backend".into());
+    args.push(backend.describe());
+    if let Some(lp) = app_log {
+        args.push("--app-log".into());
+        args.push(lp.to_string_lossy().to_string());
+    }
+
+    let out = build_command(&backend, &args, &data_root)
+        .output()
+        .map_err(|e| format!("运行诊断包打包脚本失败：{e}"))?;
+    let _ = std::fs::remove_file(&tmp_tile_log);
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("导出诊断包失败：{}", clip_chars(err.trim(), 240)));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let last_line = text
+        .lines()
+        .rev()
+        .find(|l| l.trim().starts_with('{'))
+        .unwrap_or("");
+    let parsed = serde_json::from_str::<serde_json::Value>(last_line)
+        .map_err(|e| format!("解析诊断包结果失败：{e}"))?;
+    log_line(&format!(
+        "已导出排障诊断包：{}",
+        parsed.get("zip").and_then(|v| v.as_str()).unwrap_or("")
+    ));
+    Ok(parsed)
+}
+
 // ============================================================================
 //  文件读取 / 打开目录（P2：KML 导入与导出后的一步操作）
 // ============================================================================
@@ -5476,6 +5626,7 @@ pub fn run() {
             enqueue_detect_tasks,
             cancel_queue_task,
             get_queue_status,
+            export_diagnostic_bundle,
             build_overviews,
             overview_plan
         ])

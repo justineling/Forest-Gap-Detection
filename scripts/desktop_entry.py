@@ -221,6 +221,12 @@ def main(argv: list[str] | None = None) -> int:
 
         return build_derived.main(args[1:])
 
+    if args and args[0] == "--diag-bundle":
+        # 一键导出排障诊断包 (.zip)
+        import diag_bundle
+
+        return diag_bundle.main(args[1:])
+
     # 默认：sidecar（算法跑批）
     import sidecar
 

@@ -26,6 +26,7 @@ import WelcomeWizard from './components/WelcomeWizard'
 import HomePage from './components/HomePage'
 import QueueBanner from './components/QueueBanner'
 import {
+  exportDiagnosticBundle,
   fetchGaps,
   getQueueStatus,
   getStatus,
@@ -1335,6 +1336,23 @@ export default function App() {
     shouldShowOverviewNotice(meta?.has_overviews, overviewDismissed) &&
     (isTauri() || overviewPreview)
 
+  /** 一键导出排障诊断包（.zip）并打开所在目录 */
+  const onExportDiag = useCallback(async () => {
+    try {
+      pushLog('正在打包排障诊断包…')
+      const res = await exportDiagnosticBundle()
+      const msg = `排障诊断包已生成：${res.zip}（${res.size_kb} KB，含 ${res.entries.length} 项）`
+      pushLog(msg)
+      pushNotice(msg)
+      const folder = res.zip.replace(/[\\/][^\\/]+$/, '')
+      if (folder) void openPath(folder).catch(() => {})
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      pushLog(`导出诊断包失败：${msg}`)
+      pushNotice(`导出诊断包失败：${msg}`)
+    }
+  }, [pushLog, pushNotice])
+
   if (view === 'home') {
     return (
       <div className="app app-home">
@@ -1349,6 +1367,7 @@ export default function App() {
             onRefresh={refreshTasks}
             onOpenTask={onOpenTaskFromHome}
             onOpenSettings={() => openSettings('edit')}
+            onExportDiag={onExportDiag}
           />
         </ErrorBoundary>
         {showSettings && (
@@ -1397,6 +1416,7 @@ export default function App() {
                 pushLog('打开日志目录失败，可在「更多 → 更换影像」里查看当前数据目录'),
               )
             }}
+            onExportDiag={() => void onExportDiag()}
           />
         </ErrorBoundary>
 

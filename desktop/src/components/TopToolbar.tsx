@@ -20,6 +20,7 @@ interface Props {
   onBoxSelect: () => void
   onEstimate: () => void
   onOpenLog: () => void
+  onExportDiag?: () => void
   /** 当前区块名（多区块切换用；null = 还没跑过检测） */
   blockJob?: string | null
   /** 切到另一个区块 */
@@ -64,6 +65,7 @@ export default function TopToolbar({
   onBoxSelect,
   onEstimate,
   onOpenLog,
+  onExportDiag,
   blockJob,
   onSwitchBlock,
   blockBusy,
@@ -236,6 +238,7 @@ export default function TopToolbar({
           onBoxSelect={onBoxSelect}
           onEstimate={onEstimate}
           onOpenLog={onOpenLog}
+          onExportDiag={onExportDiag}
         />
       </div>
 

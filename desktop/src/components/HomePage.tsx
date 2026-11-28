@@ -32,6 +32,7 @@ interface Props {
   onRefresh: () => Promise<void> | void
   onOpenTask: (taskId: string) => Promise<void> | void
   onOpenSettings: () => void
+  onExportDiag?: () => Promise<void> | void
 }
 
 /**
@@ -49,6 +50,7 @@ export default function HomePage({
   onRefresh,
   onOpenTask,
   onOpenSettings,
+  onExportDiag,
 }: Props) {
   const { locale, toggleLocale } = useI18n()
   const isEn = locale === 'en'
@@ -307,6 +309,16 @@ export default function HomePage({
           >
             {locale === 'zh' ? 'EN' : '中文'}
           </button>
+          {onExportDiag && (
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => void onExportDiag()}
+              title={isEn ? 'Export diagnostic bundle (.zip) for fast troubleshooting' : '一键打包环境信息、配置与日志 (.zip)，用于快速排障'}
+            >
+              {isEn ? 'Diagnostics' : '导出诊断包'}
+            </button>
+          )}
           <button
             type="button"
             className="btn tiny"

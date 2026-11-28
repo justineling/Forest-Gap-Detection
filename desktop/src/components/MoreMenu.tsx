@@ -13,6 +13,7 @@ interface Props {
   onBoxSelect: () => void
   onEstimate: () => void
   onOpenLog: () => void
+  onExportDiag?: () => void
 }
 
 /**
@@ -66,6 +67,7 @@ export default function MoreMenu({
   onBoxSelect,
   onEstimate,
   onOpenLog,
+  onExportDiag,
 }: Props) {
   // 浏览器模式下 `?more=1` 直接展开（截图 / 回归用，不进打包逻辑）
   const [open, setOpen] = useState(
@@ -163,6 +165,15 @@ export default function MoreMenu({
           desc: t('mm.openLogDesc'),
           onSelect: run(onOpenLog),
         },
+        ...(onExportDiag
+          ? [
+              {
+                label: t('mm.diagBundle'),
+                desc: t('mm.diagBundleDesc'),
+                onSelect: run(onExportDiag),
+              },
+            ]
+          : []),
       ],
       extra: (
         <details className="mm-help">

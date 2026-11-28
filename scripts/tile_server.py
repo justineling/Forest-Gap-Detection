@@ -507,7 +507,11 @@ class TileServer:
         #    · 检测完写的新结果（mtime 更新）→ 接管 ✅（自动刷新不能被弄坏）
         #    · 仓库里历史试验残留（mtime 更旧）→ 不再抢 ✅
         self.gaps_explicit_at_ns: int | None = int(time.time() * 1e9) if gaps is not None else None
-        self.cache: OrderedDict[tuple[int, int, int], bytes] = OrderedDict()
+        # 热切换代际号 + 按 (source_key, z, x, y) 隔离的瓦片 LRU 缓存：
+        # 切到块 B 再切回块 A 时，A 的已渲染瓦片与打开句柄仍在缓存池中，实现毫秒级秒切。
+        self._source_gen: int = 1
+        self._source_key: str = str(source)
+        self.cache: OrderedDict[tuple[str, int, int, int], bytes] = OrderedDict()
         self.cache_size = cache_size
         self.lock = threading.Lock()
         self._ds = None
@@ -517,18 +521,64 @@ class TileServer:
         self._gaps_sig: tuple[str, int, int] | None = None
         self._gaps_obj: dict | None = None
         self._gaps_obj_sig: tuple[str, int, int] | None = None
-        self._pp_cache: dict[float, bytes] = {}
+        self._pp_cache: dict[tuple[float, float], bytes] = {}
         # 结果文件是**每次请求**都要校验的（懒发现），而 /gaps 与
         # /planting-points 可能并发进来 —— 用一把独立的锁，不占瓦片缓存的锁
         self._gaps_lock = threading.RLock()
 
-    # ---- 数据集（每个线程各自持有一个只读句柄，避免 GDAL 句柄跨线程问题）----
-    def dataset(self):
-        local = getattr(threading.current_thread(), "_fgd_ds", None)
-        if local is None:
-            local = rasterio.open(self.source)
-            setattr(threading.current_thread(), "_fgd_ds", local)
-        return local
+    # ---- 数据集（每线程维护最多 6 个影像的 LRU 句柄池，避免跨线程冲突与切换重开延迟）----
+    def dataset(self, source: Path | None = None):
+        target = Path(source) if source is not None else self.source
+        key = str(target)
+        pool: OrderedDict | None = getattr(threading.current_thread(), "_fgd_ds_pool", None)
+        if pool is None:
+            pool = OrderedDict()
+            setattr(threading.current_thread(), "_fgd_ds_pool", pool)
+        ds = pool.get(key)
+        if ds is not None and not ds.closed:
+            pool.move_to_end(key)
+            return ds
+        ds = rasterio.open(target)
+        pool[key] = ds
+        if len(pool) > 6:
+            _, evicted = pool.popitem(last=False)
+            try:
+                evicted.close()
+            except Exception:
+                pass
+        return ds
+
+    def switch_source(
+        self,
+        source: Path,
+        gaps: Path | None = None,
+        gaps_locked: bool = False,
+    ) -> dict:
+        """热切换当前服务的正射影像与结果路径（零进程重启）。
+
+        切回近期访问过的影像时可复用线程内 LRU 句柄池与瓦片内存缓存，耗时 < 100 ms。
+        """
+        src = Path(source)
+        if not src.is_file():
+            raise FileNotFoundError(f"影像文件不存在：{src}")
+        with self._gaps_lock:
+            with self.lock:
+                self.source = src
+                self._source_key = str(src)
+                self._source_gen += 1
+                self._meta = None
+            self.gaps_explicit = Path(gaps) if gaps else None
+            self.gaps_path = self.gaps_explicit
+            self.gaps_locked = bool(gaps_locked) and self.gaps_explicit is not None
+            self.gaps_explicit_at_ns = (
+                int(time.time() * 1e9) if self.gaps_explicit is not None else None
+            )
+            self._gaps_cache = None
+            self._gaps_sig = None
+            self._gaps_obj = None
+            self._gaps_obj_sig = None
+            self._pp_cache.clear()
+        return self.meta()
 
     def meta(self) -> dict:
         if self._meta is not None:
@@ -567,20 +617,22 @@ class TileServer:
                 "center": [cx, cy],
                 "zoom": zoom,
                 "has_overviews": bool(ds.overviews(1)),
-                "tile_url": "/tiles/{z}/{x}/{y}.png",
+                "tile_url": f"/tiles/s{self._source_gen}/{{z}}/{{x}}/{{y}}.png",
             }
         return self._meta
 
     # ---- 瓦片 ----
     def tile(self, z: int, x: int, y: int) -> bytes:
-        key = (z, x, y)
         with self.lock:
+            src_key = self._source_key
+            src_path = self.source
+            key = (src_key, z, x, y)
             hit = self.cache.get(key)
             if hit is not None:
                 self.cache.move_to_end(key)
                 return hit
 
-        png = self._render_tile(z, x, y)
+        png = self._render_tile(z, x, y, src_path)
 
         with self.lock:
             self.cache[key] = png
@@ -588,8 +640,8 @@ class TileServer:
                 self.cache.popitem(last=False)
         return png
 
-    def _render_tile(self, z: int, x: int, y: int) -> bytes:
-        ds = self.dataset()
+    def _render_tile(self, z: int, x: int, y: int, source: Path | None = None) -> bytes:
+        ds = self.dataset(source)
         west, south, east, north = tile_bounds_wgs84(z, x, y)
 
         # 1) 瓦片范围 → 影像 CRS
@@ -1482,11 +1534,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/tiles/"):
             parts = path.strip("/").split("/")
-            if len(parts) != 4:
+            # 兼容两种路由：旧版 /tiles/{z}/{x}/{y}.png 与热切换防缓存新版 /tiles/{tag}/{z}/{x}/{y}.png
+            if len(parts) == 4:
+                z_s, x_s, y_s = parts[1], parts[2], parts[3]
+            elif len(parts) == 5:
+                z_s, x_s, y_s = parts[2], parts[3], parts[4]
+            else:
                 self._json({"ok": False, "error": "瓦片路径应为 /tiles/{z}/{x}/{y}.png"}, 400)
                 return
             try:
-                z, x, y = int(parts[1]), int(parts[2]), int(parts[3].split(".")[0])
+                z, x, y = int(z_s), int(x_s), int(y_s.split(".")[0])
             except ValueError:
                 self._json({"ok": False, "error": "z/x/y 必须是整数"}, 400)
                 return
@@ -1530,6 +1587,23 @@ class Handler(BaseHTTPRequestHandler):
                 import traceback
                 traceback.print_exc(file=sys.stderr)
                 self._json({"ok": False, "error": f"导出失败：{e}"}, 500)
+            return
+
+        if path == "/switch-source":
+            src_raw = str(payload.get("source") or "").strip()
+            if not src_raw:
+                self._json({"ok": False, "error": "缺少 source 参数"}, 400)
+                return
+            gaps_raw = payload.get("gaps")
+            gaps_p = Path(str(gaps_raw).strip()) if gaps_raw else None
+            gaps_locked = bool(payload.get("gaps_locked", False))
+            try:
+                new_meta = self.tile_server.switch_source(Path(src_raw), gaps_p, gaps_locked=gaps_locked)
+                self._json(new_meta)
+            except FileNotFoundError as e:
+                self._json({"ok": False, "error": str(e)}, 404)
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "error": f"热切换影像失败：{e}"}, 500)
             return
 
         if path == "/detect":

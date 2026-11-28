@@ -47,9 +47,10 @@ export function setBackendPort(port: number): void {
   portReady = Promise.resolve()
 }
 
-/** MapLibre 的 raster 图层地址模板（端口动态） */
-export function tileUrlTemplate(): string {
-  return `${backendBase()}/tiles/{z}/{x}/{y}.png`
+/** MapLibre 的 raster 图层地址模板（端口动态；优先采用 /meta 返回的带代际号 tile_url 防浏览器旧瓦片缓存） */
+export function tileUrlTemplate(tileUrlPath?: string | null): string {
+  const rel = tileUrlPath && tileUrlPath.startsWith('/') ? tileUrlPath : '/tiles/{z}/{x}/{y}.png'
+  return `${backendBase()}${rel}`
 }
 
 async function getJson<T>(path: string, timeoutMs = 8000): Promise<T> {
@@ -1152,4 +1153,19 @@ export async function pickImageFiles(): Promise<string[]> {
   if (typeof picked === 'string') return [picked]
   if (Array.isArray(picked)) return picked.filter((x): x is string => typeof x === 'string')
   return []
+}
+
+export interface DiagnosticBundleResult {
+  ok: boolean
+  zip: string
+  size_kb: number
+  entries: string[]
+}
+
+/** 一键导出排障诊断包（.zip，不含任何影像文件） */
+export async function exportDiagnosticBundle(): Promise<DiagnosticBundleResult> {
+  if (!isTauri()) {
+    throw new Error('浏览器预览模式不支持导出本地诊断包 —— 请使用桌面应用')
+  }
+  return tauriInvoke<DiagnosticBundleResult>('export_diagnostic_bundle')
 }

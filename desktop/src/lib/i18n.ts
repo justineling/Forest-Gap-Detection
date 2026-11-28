@@ -153,6 +153,8 @@ const ZH = {
   'mm.groupHelp': '帮助',
   'mm.openLog': '打开输出目录',
   'mm.openLogDesc': '交付包和排障日志都在这里；出错时把日志内容发给开发者',
+  'mm.diagBundle': '一键导出排障诊断包 (.zip)',
+  'mm.diagBundleDesc': '自动打包运行环境、配置快照与日志（不含原图），发给技术支持秒级定位问题',
   'mm.shortcuts': '快捷键',
 
   // LeftPanel
@@ -321,6 +323,8 @@ const EN: Record<MsgKey, string> = {
   'mm.groupHelp': 'Help',
   'mm.openLog': 'Open Output Folder',
   'mm.openLogDesc': 'Deliverables and diagnostic logs are stored here',
+  'mm.diagBundle': 'Export Diagnostic Bundle (.zip)',
+  'mm.diagBundleDesc': 'Packages environment info, config snapshots, and logs (no imagery) for fast support',
   'mm.shortcuts': 'Shortcuts',
 
   // LeftPanel

@@ -84,6 +84,7 @@ CLI_SCRIPTS = [
     "scripts/export_arcgis.py",
     "scripts/planting_points.py",
     "scripts/report_summary.py",
+    "scripts/diag_bundle.py",
     "scripts/eval_validation.py",
     "scripts/check_all.py",
 ]
@@ -298,6 +299,17 @@ def main() -> int:
     ok, dt = run([str(PY), "scripts/test_accel_equiv.py"], ROOT,
                  "test_accel_equiv（OpenCV / 跳过冗余 RGB 逐像素等价）")
     rec("accel-equiv", ok, dt)
+
+    # ---- 12g. 交付报告、热切换瓦片服务与一键排障诊断包自检 ----
+    print("\n[12g] 管理层交付报告、瓦片热切换与排障诊断包自检")
+    t0 = time.time()
+    ok_rep, _ = run([str(PY), "scripts/report_summary.py", "--selftest"], ROOT,
+                    "report_summary --selftest（含 SVG 总览图 / PDF 打印 / 签核栏）")
+    ok_diag, _ = run([str(PY), "scripts/diag_bundle.py", "--selftest"], ROOT,
+                     "diag_bundle --selftest（诊断包 .zip 结构校验）")
+    ok_hs, _ = run([str(PY), "scripts/test_tile_hotswitch.py"], ROOT,
+                   "test_tile_hotswitch（热切换影像 / LRU 句柄 / 瓦片隔离）")
+    rec("report-diag-hs", ok_rep and ok_diag and ok_hs, time.time() - t0)
 
     # ---- 13. 契约测试 ----
     if not args.fast:

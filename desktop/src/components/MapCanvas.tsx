@@ -342,18 +342,24 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       map.remove()
       mapRef.current = null
       drawRef.current = null
+      mountedTileUrlRef.current = null
       setMapReady(false)
     }
   }, [select])
 
-  // ---------- 2. 后端在线后再挂影像图层（插在空地图层下方） ----------
+  // ---------- 2. 后端在线后再挂影像图层（插在空地图层下方；热切换影像时自动刷新 tile_url） ----------
+  const activeTileUrl = meta?.tile_url || '/tiles/{z}/{x}/{y}.png'
+  const mountedTileUrlRef = useRef<string | null>(null)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || !backendOnline) return
-    if (map.getSource('ortho')) return
+    const fullUrl = tileUrlTemplate(activeTileUrl)
+    if (map.getSource('ortho') && mountedTileUrlRef.current === fullUrl) return
+    if (map.getLayer('ortho')) map.removeLayer('ortho')
+    if (map.getSource('ortho')) map.removeSource('ortho')
     map.addSource('ortho', {
       type: 'raster',
-      tiles: [tileUrlTemplate()],
+      tiles: [fullUrl],
       tileSize: 256,
       minzoom: 0,
       maxzoom: 22,
@@ -362,7 +368,8 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       { id: 'ortho', type: 'raster', source: 'ortho', paint: { 'raster-opacity': 1 } },
       map.getLayer('gaps-fill') ? 'gaps-fill' : undefined,
     )
-  }, [backendOnline, mapReady])
+    mountedTileUrlRef.current = fullUrl
+  }, [backendOnline, mapReady, activeTileUrl])
 
   // ---------- 2b. 后端元数据到达后校正视野 ----------
   useEffect(() => {
