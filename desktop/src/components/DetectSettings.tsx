@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { recommendWorkers, useAppStore } from '../store/useAppStore'
+import {
+  DEFAULT_MIN_AREA_SQM,
+  DEFAULT_MIN_GAP_WIDTH_M,
+  recommendWorkers,
+  useAppStore,
+} from '../store/useAppStore'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import { useI18n } from '../lib/useI18n'
 import {
@@ -168,6 +173,9 @@ export default function DetectSettings({
   const activeSpec = presetByKey(activePreset)
   const err = chmError(p.chmCore, p.chmVeto)
   const nonDefault = !isDefaultChm(p.chmCore, p.chmVeto)
+  const nonDefaultGeom =
+    Math.abs(p.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6 ||
+    Math.abs(p.minAreaSqm - DEFAULT_MIN_AREA_SQM) > 1e-6
 
   /** 拖救援线：以它为准，否决线让步（否则滑块会被"粘住"，手感很差） */
   const onCore = (v: number) => {
@@ -261,12 +269,12 @@ export default function DetectSettings({
         <DefaultHint>不确定就保持「成熟林」—— 只有换到中龄 / 幼龄园区才需要改。</DefaultHint>
       </div>
 
-      {/* ---------- 高级参数：CHM 双滑块微调 + 并行进程数（渐进式披露，非默认 CHM 时自动展开） ---------- */}
-      <details className="ds-advanced" open={nonDefault || !!err}>
+      {/* ---------- 高级参数：CHM 双滑块微调 + 底层细缝断颈/去噪下限 + 并行进程数（默认折叠，非默认时自动展开） ---------- */}
+      <details className="ds-advanced" open={nonDefault || nonDefaultGeom || !!err}>
         <summary className="ds-adv-summary">
-          <span>高级参数（CHM 阈值微调 · 并行进程数）</span>
+          <span>高级参数（CHM 阈值 · 底层断颈/去噪 · 进程数）</span>
           <span className="mono dim">
-            {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m · {p.workers} 进程
+            {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m · {p.minGapWidthM.toFixed(1)}m/{p.minAreaSqm}m² · {p.workers} 进程
           </span>
         </summary>
 
@@ -319,6 +327,56 @@ export default function DetectSettings({
           <DefaultHint>
             不确定就别动这两条线：救援 {CHM_DEFAULT.core.toFixed(1)} m / 否决{' '}
             {CHM_DEFAULT.veto.toFixed(1)} m 是标定过的基线。
+          </DefaultHint>
+        </div>
+
+        <div className="ds-row">
+          <div className="ds-slider-head">
+            <span className="ds-slider-label">
+              树冠细缝断颈宽度（separate_gap_units）
+              <span className="ds-sub">窄于此宽度的叶尖细缝自动剪断分离</span>
+            </span>
+            <span className="ds-slider-val mono">{p.minGapWidthM.toFixed(1)} m</span>
+          </div>
+          <input
+            type="range"
+            className="ds-range"
+            min={0.4}
+            max={4.0}
+            step={0.1}
+            value={p.minGapWidthM}
+            onChange={(e) => setParam({ minGapWidthM: Number(e.target.value) })}
+            aria-label="树冠细缝断颈宽度（米）"
+          />
+
+          <div className="ds-slider-head" style={{ marginTop: 10 }}>
+            <span className="ds-slider-label">
+              底层最小空地面积（像素去噪下限）
+              <span className="ds-sub">小于此面积的碎斑不生成多边形（区别于顶栏即时起种门槛）</span>
+            </span>
+            <span className="ds-slider-val mono">{p.minAreaSqm} m²</span>
+          </div>
+          <input
+            type="range"
+            className="ds-range"
+            min={5}
+            max={200}
+            step={5}
+            value={p.minAreaSqm}
+            onChange={(e) => setParam({ minAreaSqm: Number(e.target.value) })}
+            aria-label="底层最小空地面积（平方米）"
+          />
+
+          {nonDefaultGeom && (
+            <div className="ds-note">
+              非默认底层参数（推荐 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²）。
+              改动后旧分块缓存失效，<b>需重新运行检测</b>生效。
+            </div>
+          )}
+
+          <DefaultHint>
+            不确定就保持 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²：
+            分别对应成熟油棕相邻树冠叶缝上限与半棵树去噪下限。
           </DefaultHint>
         </div>
 

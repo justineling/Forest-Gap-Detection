@@ -307,6 +307,18 @@ pub fn merge_task_detect_params(
         {
             out.insert("elevation_veto_chm".into(), v.clone());
         }
+        if let Some(v) = tp
+            .get("min_gap_width_m")
+            .or_else(|| tp.get("minGapWidthM"))
+        {
+            out.insert("min_gap_width_m".into(), v.clone());
+        }
+        if let Some(v) = tp
+            .get("min_area")
+            .or_else(|| tp.get("minAreaSqm"))
+        {
+            out.insert("min_area".into(), v.clone());
+        }
         if let Some(b) = tp.get("useRoi").and_then(|v| v.as_bool()) {
             use_roi = b;
         }
@@ -426,6 +438,8 @@ mod tests {
             "targetDensity": 136,
             "chmCore": 3.0,
             "chmVeto": 0.8,
+            "minGapWidthM": 2.0,
+            "minAreaSqm": 45,
             "useRoi": true
         });
         let roi = serde_json::json!({ "type": "Polygon", "coordinates": [] });
@@ -441,6 +455,8 @@ mod tests {
         assert_eq!(merged["target_density_per_ha"], 136);
         assert_eq!(merged["elevation_core_chm"], 3.0);
         assert_eq!(merged["elevation_veto_chm"], 0.8);
+        assert_eq!(merged["min_gap_width_m"], 2.0);
+        assert_eq!(merged["min_area"], 45);
         assert!(merged.get("roi_geojson").is_some());
 
         // useRoi=false 时即使存了 roi 也不带上

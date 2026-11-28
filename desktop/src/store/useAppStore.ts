@@ -135,6 +135,19 @@ export function recommendWorkers(): number {
   }
 }
 
+export const DEFAULT_MIN_GAP_WIDTH_M = 1.6
+export const DEFAULT_MIN_AREA_SQM = 30
+
+export function clampMinGapWidthM(v: number): number {
+  if (!Number.isFinite(v)) return DEFAULT_MIN_GAP_WIDTH_M
+  return Math.round(Math.min(4.0, Math.max(0.4, v)) * 10) / 10
+}
+
+export function clampMinAreaSqm(v: number): number {
+  if (!Number.isFinite(v)) return DEFAULT_MIN_AREA_SQM
+  return Math.round(Math.min(200, Math.max(5, v)))
+}
+
 export const DEFAULT_DETECT_PARAMS: DetectParams = {
   // 默认值随机器变 —— 固定 4 会让 4 核笔记本过载、32 核工作站浪费
   workers: recommendWorkers(),
@@ -144,6 +157,9 @@ export const DEFAULT_DETECT_PARAMS: DetectParams = {
   chmCore: 5.2,
   chmVeto: 1.2,
   chmPreset: 'mature',
+  // 底层形态学断颈与像素去噪下限（默认 1.6 m / 30 m²，改动后瓦片缓存指纹变更需重跑）
+  minGapWidthM: DEFAULT_MIN_GAP_WIDTH_M,
+  minAreaSqm: DEFAULT_MIN_AREA_SQM,
 }
 
 function loadDetectParams(): DetectParams {
@@ -153,7 +169,12 @@ function loadDetectParams(): DetectParams {
     const raw = localStorage.getItem(DETECT_PARAMS_KEY)
     if (!raw) return { ...DEFAULT_DETECT_PARAMS }
     const o = JSON.parse(raw) as Partial<DetectParams>
-    return { ...DEFAULT_DETECT_PARAMS, ...o }
+    return {
+      ...DEFAULT_DETECT_PARAMS,
+      ...o,
+      minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
+      minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
+    }
   } catch {
     return { ...DEFAULT_DETECT_PARAMS }
   }
@@ -1446,10 +1467,18 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   setDetectParam: (patch) =>
     set((s) => {
-      const normalizedPatch =
-        patch.targetDensity !== undefined
-          ? { ...patch, targetDensity: clampDensity(patch.targetDensity) }
-          : patch
+      const normalizedPatch: Partial<DetectParams> = {
+        ...patch,
+        ...(patch.targetDensity !== undefined
+          ? { targetDensity: clampDensity(patch.targetDensity) }
+          : {}),
+        ...(patch.minGapWidthM !== undefined
+          ? { minGapWidthM: clampMinGapWidthM(patch.minGapWidthM) }
+          : {}),
+        ...(patch.minAreaSqm !== undefined
+          ? { minAreaSqm: clampMinAreaSqm(patch.minAreaSqm) }
+          : {}),
+      }
       const next = { ...s.detectParams, ...normalizedPatch }
       saveDetectParams(next)
       const densityChanged =

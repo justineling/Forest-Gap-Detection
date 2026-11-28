@@ -86,6 +86,8 @@ export function useDetectController(job: string | null) {
       target_density_per_ha: detectParams.targetDensity,
       elevation_core_chm: detectParams.chmCore,
       elevation_veto_chm: detectParams.chmVeto,
+      min_gap_width_m: detectParams.minGapWidthM,
+      min_area: detectParams.minAreaSqm,
     }),
     [meta, detectParams, job],
   )
@@ -108,9 +110,15 @@ export function useDetectController(job: string | null) {
             : ({ mature: '成熟林', mid: '中龄林', young: '幼龄林' } as const)[
                 detectParams.chmPreset as 'mature' | 'mid' | 'young'
               ]
+        const geomSuffix =
+          Math.abs(detectParams.minGapWidthM - 1.6) > 1e-6 ||
+          Math.abs(detectParams.minAreaSqm - 30) > 1e-6
+            ? ` · 断颈 ${detectParams.minGapWidthM.toFixed(1)}m / 底层去噪 ${detectParams.minAreaSqm}m²`
+            : ''
         pushLog(
           `检测已启动（${detectParams.workers} 进程 · 目标密度 ${detectParams.targetDensity}` +
             ` · CHM ${presetLabel} ${detectParams.chmCore.toFixed(1)}/${detectParams.chmVeto.toFixed(1)} m` +
+            `${geomSuffix}` +
             ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}）`,
         )
       } catch (e) {

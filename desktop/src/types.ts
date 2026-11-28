@@ -255,6 +255,10 @@ export interface DetectParams {
   chmVeto: number
   /** 当前林龄档位；手动微调后变 'custom' */
   chmPreset: ChmPreset
+  /** 底层细缝断颈宽度（m）：窄于此宽度的树冠叶缝会被 separate_gap_units 剪断（默认 1.6 m） */
+  minGapWidthM: number
+  /** 底层最小空地面积（m²）：检测期去噪下限，小于此面积的像素碎斑不生成多边形（默认 30 m²） */
+  minAreaSqm: number
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */
