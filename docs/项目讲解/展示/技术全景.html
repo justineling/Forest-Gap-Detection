@@ -191,7 +191,7 @@ h2 + p { color: var(--muted); margin-top: 0; }
     <div class="metric"><b>0.40%</b><span>两种瓦片切法的空地对称差</span><span>2048/128 ↔ 1536/256，第三轮为 4.17%</span></div>
     <div class="metric"><b>0 / 0</b><span>多边形重叠对 / 跨缝矛盾</span><span>修复前 568 对重叠、135 对矛盾</span></div>
     <div class="metric"><b>76.9%</b><span>放样点 1 m 内对准树行</span><span>大疆树心作独立裁判，随机约 5%</span></div>
-    <div class="metric"><b>19 / 19</b><span>check_all 自检全部通过</span><span>含 127 项契约、85 项 Rust、npm 断言</span></div>
+    <div class="metric"><b>19 / 19</b><span>check_all 自检全部通过</span><span>含 127 项契约、87 项 Rust、npm 断言</span></div>
   </div>
 </div></header>
 
@@ -453,7 +453,7 @@ cover = (a * b * c) / den <span class="k">if</span> den &gt; 1e-9 <span class="k
       <thead><tr><th>检查</th><th>拦什么</th><th>实测</th></tr></thead>
       <tbody>
         <tr><td>tsc --noEmit · npm test</td><td data-label="拦什么">前端类型；26 个测试文件的断言（几何、估算、合并、撤销、共用夹具……）</td><td data-label="实测">通过</td></tr>
-        <tr><td>cargo test</td><td data-label="拦什么">任务中心、预检、区块归属、配置迁移</td><td data-label="实测">85 项通过</td></tr>
+        <tr><td>cargo test</td><td data-label="拦什么">任务中心、预检、区块归属、配置迁移</td><td data-label="实测">87 项通过</td></tr>
         <tr><td>ruff · CLI --help 冒烟</td><td data-label="拦什么">未定义名、语法错误；13 个命令行入口能否启动</td><td data-label="实测">通过</td></tr>
         <tr><td>check_docs · bat 安全</td><td data-label="拦什么">文档单文件自包含、无 Markdown 残留、标签配平；批处理括号陷阱</td><td data-label="实测">通过</td></tr>
         <tr><td>test_stitch · test_lattice · test_cells</td><td data-label="拦什么">缝合不变性、周期图与局部相位、80 m 单元相位与 R18 降级</td><td data-label="实测">通过</td></tr>
@@ -504,6 +504,6 @@ cover = (a * b * c) / den <span class="k">if</span> den &gt; 1e-9 <span class="k
   <p class="cost">如实说明：150 块验证集已抽样、尚未人工标注，所以本页没有任何"准确率"；分类门槛从未被真值检验过，项目因此冻结了新功能，等标注完成。</p>
 </div></section>
 
-<footer><div class="wrap">Forest Gap Detection · 技术全景 · 数字随项目更新同步（2026-11-28：check_all 19/19、契约 127、cargo 85、第五轮正式交付）</div></footer>
+<footer><div class="wrap">Forest Gap Detection · 技术全景 · 数字随项目更新同步（2026-11-28：check_all 19/19、契约 127、cargo 87、第五轮正式交付）</div></footer>
 </body>
 </html>

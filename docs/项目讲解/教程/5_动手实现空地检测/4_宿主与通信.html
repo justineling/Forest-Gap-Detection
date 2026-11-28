@@ -124,20 +124,22 @@
     </div>
   </div>
 
-  <h2 id="mismatch">4. 写课时发现的两处字段名不一致</h2>
+  <h2 id="mismatch">4. 写课时发现的两处字段名不一致（已修，提交 9166342）</h2>
   <div class="callout callout--warn">
-    <p>
-      <strong>以下是读代码发现的，尚未在真机上复现，也尚未修复。</strong>
-    </p>
+    <p><strong>现象</strong>（读代码发现）：</p>
     <ul>
-      <li><strong>队列进度</strong>：detect_runner.rs 第 320 行附近从 progress 事件读 <code>val.get("pct")</code>，而 sidecar 发出的 progress 事件只有 <code>ratio</code>（0–1，见 sidecar.py 的 <code>emit("progress", …, ratio=…)</code> 与推理服务契约）。
-        推测：后台队列运行检测时，任务中心横幅里的百分比停在 0（CHM 前置步骤用的是 <code>ratio</code>，那一段正常）。</li>
-      <li><strong>结果块数</strong>：同一处从 result 事件读 <code>summary.total_gaps</code>，而结果摘要里的键是 <code>total_gap_count</code>（见交付文件的 summary）。
-        推测：检测完成后 tasks.json 里的 <code>gap_count</code> 与 <code>review_total</code> 不会被这次结果更新。</li>
+      <li><strong>队列进度</strong>：detect_runner.rs 从 progress 事件读 <code>val.get("pct")</code>，而 sidecar 发出的 progress 事件只有 <code>ratio</code>（0–1，见 sidecar.py 的 <code>emit("progress", …, ratio=…)</code> 与推理服务契约）。
+        后台队列运行检测时，任务中心横幅和任务卡片的百分比一直是 0（CHM 前置步骤读的是 <code>ratio</code>，那一段正常，所以进度会先到 10% 再掉回 0）。</li>
+      <li><strong>结果块数</strong>：同一处从 result 事件读 <code>summary.total_gaps</code>，而结果摘要里的键是 <code>total_gap_count</code>。
+        检测完成时 tasks.json 的 <code>gap_count</code> 与 <code>review_total</code> 从不更新；只是打开工作区后前端（<code>useTaskCenter.ts</code>）会补写，所以只有"后台跑完、还没点进去"的任务卡片上看不到块数。</li>
     </ul>
     <p>
-      这两条都属于第 2 课"两种语言各写一份"的同一类问题，只是发生在契约字段上。按本项目的分工，修复交给执行方：确认现象后，Rust 侧改读契约字段（或 Python 侧补发），
-      并在 <code>tests.rs</code> 或契约测试里加一个"用真实事件样本驱动队列状态"的用例。
+      <strong>怎么修的</strong>：抽出两个纯函数 <code>detect_progress_pct</code>（读 <code>ratio</code>，映射到进度条 10–100%，与 CHM 前置的 0–10% 衔接）和
+      <code>result_gap_count</code>（读 <code>total_gap_count</code>，旧键保留兼容），循环里改为调用它们。
+      <code>tests.rs</code> 新增两项单测，用与 sidecar 同形状的真实事件样本驱动；修复时验证过：把字段名改回旧值，两项测试都会失败。
+    </p>
+    <p>
+      这两条都属于第 2 课"两种语言各写一份"的同一类问题，只是发生在契约字段上：两边各自的测试都绿，没有一个测试同时跨过两边。
     </p>
   </div>
 
@@ -222,7 +224,8 @@ curl -s -i http://127.0.0.1:8799/meta | grep -i access-control
   <ul>
     <li>Rust 外壳 13 个模块，后端按"环境变量 → 安装包 → 同级目录 → 开发 .venv"寻址。</li>
     <li>子进程：可写工作目录、关闭块缓冲、UTF-8；事件逐行解析、解析失败包成 raw、加 _job 后经 sidecar-event 广播，前端按 job 过滤。</li>
-    <li>瓦片服务：/meta、/tiles/s{gen}、/gaps、/planting-points；热切换靠代数版本号；端口顺延不硬编码。下一课回到前端：状态、撤销和重跑合并。</li>
+    <li>瓦片服务：/meta、/tiles/s{gen}、/gaps、/planting-points；热切换靠代数版本号；端口顺延不硬编码。</li>
+    <li>跨语言的契约字段要有"用对方真实输出驱动"的测试：pct / total_gaps 两处不一致就是这样漏掉的（已修）。下一课回到前端：状态、撤销和重跑合并。</li>
   </ul>
 </main>
 <script src="../3_公共资源/2_教程脚本.js"></script>

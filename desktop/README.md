@@ -1514,3 +1514,12 @@ headless Chrome 此前静默退出、不产出文件；环境放开权限后已�
     用 `python - <<'EOF'` 打补丁时，补丁文本里的 `\n` 被当成真换行写进目标文件：`check_all.py` 出现跨行字符串
     字面量，整个检查脚本 SyntaxError（CI 的 `ruff --select E9` 能抓到，但那是推送之后）。
     **推论**：提交前本地跑 `ruff check --select F821,F823,E9 scripts/` 和 `python -m py_compile`。
+
+78. **宿主读的契约字段名与 sidecar 发的不一致 —— 两边各自的测试都绿**
+
+    `detect_runner.rs` 从 progress 事件读 `pct`、从 result 事件读 `summary.total_gaps`；sidecar 实际发的是
+    `ratio` 与 `summary.total_gap_count`。`unwrap_or(0.0)` / `None` 安静地兜底：后台队列检测期间横幅一直 0%，
+    tasks.json 的块数检测完不更新（打开工作区后前端补写才掩盖了它）。契约测试只验 sidecar 输出，
+    cargo test 不读真实事件，所以没有一个测试跨过两边。修：抽 `detect_progress_pct` / `result_gap_count`
+    两个纯函数，`tests.rs` 用与 sidecar 同形状的事件样本驱动（2026-11-28，提交 9166342）。
+    同日顺带修了帮助里写死的"10~20 个文件"（实际 26，第二次踩"写死文件数"），`helpContent.test.ts` 第 H 节钉住。
