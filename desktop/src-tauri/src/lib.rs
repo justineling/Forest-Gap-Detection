@@ -17,6 +17,8 @@
 //! ⚠️ 刻意**不引入** `tauri-plugin-shell`：托管子进程用标准库 `std::process`
 //! 就够了，少一个插件少一层 capability 权限配置（也少一个打包时的坑）。
 
+mod tasks;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -104,6 +106,10 @@ struct Services {
     /// 所以：① 启动前先杀掉上一轮的；② 退出钩子统一 kill；③ AtomicBool 仍保留，
     /// 它防的是"同一进程内连点"，两者互补而不是重复。
     overviews: Mutex<Option<Child>>,
+    /// 多任务后台检测队列（串行执行，不阻塞前台复核已完成任务）
+    queue: Mutex<tasks::QueueState>,
+    /// 读写 tasks.json 的互斥锁，避免并发刷新覆盖
+    tasks_lock: Mutex<()>,
 }
 
 #[derive(Serialize)]
@@ -3026,13 +3032,17 @@ fn run_build_derived(
     Ok("started".into())
 }
 
-#[tauri::command]
-fn run_detect(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Services>,
+/// 公共执行内核：根据 payload 启动一次 sidecar 检测，并把事件转发给前端。
+///
+/// `queue_task`: 若来自任务中心/批量队列，传入 `(task_id, job)`，结束时自动更新
+/// `tasks.json` 并推进队列里的下一个任务；单任务 `run_detect` 也会附带 `_job`
+/// 字段，确保「后台跑 B、前台复核 A」时前端不会把 B 的事件误套到 A 的工作区上。
+fn spawn_detect_process(
+    app: &tauri::AppHandle,
+    state: &Services,
     params: serde_json::Value,
-) -> Result<String, String> {
-    // 防重入：同一时间只允许一个检测（否则两个进程抢同一份瓦片缓存）
+    queue_task: Option<(String, String)>,
+) -> Result<(String, PathBuf), String> {
     {
         let guard = state.detect.lock().map_err(|e| e.to_string())?;
         if guard.is_some() {
@@ -3040,13 +3050,15 @@ fn run_detect(
         }
     }
 
-    let backend = resolve_backend(&app)
+    let backend = resolve_backend(app)
         .ok_or("找不到后端（打包运行时与 .venv 都不存在）")?;
-    // ROI 传递：sidecar 的 `roi` 参数是**文件路径**，不接受内联几何。
-    // 前端把画好的多边形作为 `roi_geojson` 传进来，这里落成临时 GeoJSON 再替换。
     let mut payload = params;
     if let Some(roi_geom) = payload.get("roi_geojson").cloned() {
-        let tmp = std::env::temp_dir().join(format!("fgd-roi-{}.geojson", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!(
+            "fgd-roi-{}-{}.geojson",
+            std::process::id(),
+            tasks::now_unix()
+        ));
         let fc = serde_json::json!({
             "type": "FeatureCollection",
             "features": [{ "type": "Feature", "properties": {}, "geometry": roi_geom }]
@@ -3061,13 +3073,7 @@ fn run_detect(
             );
         }
     }
-    // ---- 按区块（job）钉死产物路径 ----
-    //
-    // 为什么在这里重算而不信任前端传来的 `job`：`job` 是界面状态，可能还没跟上
-    // （用户刚换完影像、或 HMR 重载后状态是旧的）。以**实际要检测的影像**为准算一次，
-    // 保证"结果文件名 / 瓦片缓存目录 / 界面上的区块名"三者永远一致 ——
-    // 一旦不一致，结果就会写到别人的文件上（这正是以前 block B 覆盖 block A 的成因）。
-    let base = data_base(&app);
+    let base = data_base(app);
     let input_str = payload
         .get("input")
         .and_then(|v| v.as_str())
@@ -3081,14 +3087,11 @@ fn run_detect(
             base.join(&pb)
         }
     };
-    let job = job_id_for_output(&base, &image_path)?;
-    // 高度图：配置里记的优先（换影像时由 `set_data_paths` 按区块更新），
-    // 但**必须**验证它属于当前区块 —— 文件名必须**精确**等于 `<job>-chm.tif`。
-    //
-    // ⚠️ 不能用"以 `<job>-` 开头"：job=`wgr17-002` 时，`wgr17-002-2-chm.tif`
-    //    （**另一个同名区块**的高度图）也满足前缀，于是 B 的树高会被拿去算 A 的
-    //    高程 —— 数字自洽、没有报错，只有到现场才发现坑挖错地方。
-    //    精确比对 `file_stem` 才是"这份高度图属于这个区块"。
+    let job = if let Some((_, ref forced_job)) = queue_task {
+        forced_job.clone()
+    } else {
+        job_id_for_output(&base, &image_path)?
+    };
     let want_chm_stem = format!("{job}-chm");
     let chm_candidate = load_config()
         .chm
@@ -3102,9 +3105,6 @@ fn run_detect(
         .unwrap_or_else(|| job_chm_path(&base, &job));
     let mask_candidate = find_forest_mask(image_path.parent(), &base, Some(&job));
     let segment_candidate = find_companion(image_path.parent(), &base, "segment.tif");
-    // 预检通常会把这些补上（patch 进 resolved）。预检被跳过时（老版本 Rust、
-    // 预检本身抛错）这里再兜一次 —— 否则 sidecar 只会回一条 W1004 然后**照常跑完**，
-    // 用户 350 秒后拿到一份"看着正常、语义全错"的结果。
     let param_file_exists = |key: &str| -> bool {
         payload
             .get(key)
@@ -3119,6 +3119,7 @@ fn run_detect(
     let chm_ok = param_file_exists("chm_path");
     let mask_ok = param_file_exists("forest_mask_path");
     let segment_ok = param_file_exists("segment_path");
+    let gaps_out_path = job_gaps_path(&base, &job);
     if let Some(obj) = payload.as_object_mut() {
         obj.insert("job".to_string(), serde_json::Value::String(job.clone()));
         obj.insert(
@@ -3154,15 +3155,12 @@ fn run_detect(
     }
     log_line(&format!(
         "开始检测：区块 {job}（结果 → {} · 缓存 → {}）",
-        job_gaps_path(&base, &job).display(),
+        gaps_out_path.display(),
         job_cache_dir(&base, &job).display(),
     ));
 
-    // 打包态没有仓库根：把相对路径参数补成 data 根下的绝对路径。
-    // 前端传的是 `drone data/WGR17-002.tif` 这类相对路径，
-    // 在 Dev 模式下靠 cwd=仓库根 就能解析；打包后必须自己拼。
     if backend.is_bundled() {
-        let base = bundled_data_root(&app);
+        let bbase = bundled_data_root(app);
         for key in [
             "input", "chm_path", "segment_path", "out_json", "work_dir", "forest_mask_path",
         ] {
@@ -3170,7 +3168,7 @@ fn run_detect(
                 if let Some(txt) = v.as_str() {
                     if !txt.is_empty() && Path::new(txt).is_relative() {
                         *v = serde_json::Value::String(
-                            base.join(txt).to_string_lossy().to_string(),
+                            bbase.join(txt).to_string_lossy().to_string(),
                         );
                     }
                 }
@@ -3191,7 +3189,7 @@ fn run_detect(
     args.push("--params-json".into());
     args.push(json);
 
-    let data_root = bundled_data_root(&app);
+    let data_root = bundled_data_root(app);
     let mut cmd = build_command(&backend, &args, &data_root);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
@@ -3202,29 +3200,180 @@ fn run_detect(
     let stdout = child.stdout.take().ok_or("拿不到 sidecar stdout")?;
     let stderr = child.stderr.take().ok_or("拿不到 sidecar stderr")?;
 
-    // 先登记句柄再起读线程：否则进程结束得很快时，读线程 take 到的会是 None
     *state.detect.lock().map_err(|e| e.to_string())? = Some(child);
 
-    // ---- 线程 A：stdout → NDJSON 事件 → 前端 ----
+    // 同步任务注册表状态为 running
+    let task_id_opt = queue_task.as_ref().map(|(tid, _)| tid.clone());
+    update_task_runtime_status(app, state, task_id_opt.as_deref(), &job, "running", None, None, None, None);
+
+    // ---- 线程 A：stdout → NDJSON 事件 → 前端 + 队列推进 ----
     let app_out = app.clone();
+    let job_for_thread = job.clone();
+    let tid_for_thread = task_id_opt.clone();
+    let gaps_for_thread = gaps_out_path.clone();
+    let is_queued_run = queue_task.is_some();
     std::thread::spawn(move || {
+        let mut saw_result = false;
+        let mut saw_error: Option<String> = None;
+        let mut res_gaps: Option<u64> = None;
+        let mut res_area: Option<f64> = None;
+
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             let t = line.trim();
             if t.is_empty() {
                 continue;
             }
-            let payload = match serde_json::from_str::<serde_json::Value>(t) {
+            let mut val = match serde_json::from_str::<serde_json::Value>(t) {
                 Ok(v) => v,
-                // 非 JSON 行（理论上不该有，stdout 是数据通道）也要让前端看见
                 Err(_) => serde_json::json!({ "event": "raw", "line": t }),
             };
-            let _ = app_out.emit("sidecar-event", payload);
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("_job".into(), serde_json::Value::String(job_for_thread.clone()));
+                if let Some(ref tid) = tid_for_thread {
+                    obj.insert("_task_id".into(), serde_json::Value::String(tid.clone()));
+                }
+            }
+            // 更新队列实时进度与终态采集
+            let ev_name = val.get("event").and_then(|v| v.as_str()).unwrap_or("");
+            if ev_name == "progress" {
+                let pct = val.get("pct").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let stage = val
+                    .get("stage")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("检测中")
+                    .to_string();
+                if is_queued_run {
+                    if let Some(st) = app_out.try_state::<Services>() {
+                        if let Ok(mut q) = st.queue.lock() {
+                            q.active_pct = pct;
+                            q.active_stage = stage;
+                            let snap = q.snapshot();
+                            drop(q);
+                            let _ = app_out.emit("task-queue-update", snap);
+                        }
+                    }
+                }
+            } else if ev_name == "result" {
+                saw_result = true;
+                res_gaps = val
+                    .get("summary")
+                    .and_then(|s| s.get("total_gaps"))
+                    .and_then(|v| v.as_u64())
+                    .or_else(|| val.get("gaps").and_then(|v| v.as_u64()));
+                res_area = val
+                    .get("summary")
+                    .and_then(|s| s.get("total_area_sqm"))
+                    .and_then(|v| v.as_f64())
+                    .or_else(|| val.get("area_sqm").and_then(|v| v.as_f64()));
+            } else if ev_name == "error" {
+                saw_error = val
+                    .get("message")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .or_else(|| Some("检测失败".to_string()));
+            }
+
+            let _ = app_out.emit("sidecar-event", val);
         }
-        // 进程已退出：回收子进程并清空句柄，否则 cancel_detect 会 wait 一个死进程
+
+        // 回收子进程并判定终态
+        let mut exit_ok = false;
         if let Some(st) = app_out.try_state::<Services>() {
             if let Ok(mut g) = st.detect.lock() {
                 if let Some(mut c) = g.take() {
-                    let _ = c.wait();
+                    exit_ok = c.wait().map(|s| s.success()).unwrap_or(false);
+                }
+            }
+            let was_canceled = if let Ok(mut q) = st.queue.lock() {
+                let matched = tid_for_thread
+                    .as_ref()
+                    .map(|tid| q.canceling_id.as_deref() == Some(tid.as_str()))
+                    .unwrap_or(false);
+                if matched {
+                    q.canceling_id = None;
+                }
+                matched
+            } else {
+                false
+            };
+
+            let (final_status, final_err, gaps_str) = if was_canceled {
+                ("canceled", None, None)
+            } else if saw_result || (exit_ok && gaps_for_thread.is_file()) {
+                (
+                    "done",
+                    None,
+                    Some(gaps_for_thread.display().to_string()),
+                )
+            } else {
+                (
+                    "error",
+                    saw_error.or_else(|| Some("检测未正常完成（可能被取消或异常退出）".into())),
+                    None,
+                )
+            };
+
+            update_task_runtime_status(
+                &app_out,
+                &st,
+                tid_for_thread.as_deref(),
+                &job_for_thread,
+                final_status,
+                final_err,
+                gaps_str,
+                res_gaps,
+                res_area,
+            );
+
+            // 若属于队列任务：推进下一个待执行任务
+            if is_queued_run {
+                let next_job = if let Ok(mut q) = st.queue.lock() {
+                    q.active = None;
+                    q.active_pct = 0.0;
+                    q.active_stage.clear();
+                    q.completed_batch = q.completed_batch.saturating_add(1);
+                    let nxt = q.pending.pop_front();
+                    if let Some(ref j) = nxt {
+                        q.active = Some(j.clone());
+                        q.active_stage = "启动中…".into();
+                    } else {
+                        q.total_batch = 0;
+                        q.completed_batch = 0;
+                    }
+                    let snap = q.snapshot();
+                    drop(q);
+                    let _ = app_out.emit("task-queue-update", snap);
+                    nxt
+                } else {
+                    None
+                };
+
+                if let Some(nj) = next_job {
+                    if let Err(e) = spawn_detect_process(
+                        &app_out,
+                        &st,
+                        nj.params.clone(),
+                        Some((nj.task_id.clone(), nj.job.clone())),
+                    ) {
+                        log_line(&format!("队列任务 {} 启动失败：{e}", nj.task_id));
+                        update_task_runtime_status(
+                            &app_out,
+                            &st,
+                            Some(&nj.task_id),
+                            &nj.job,
+                            "error",
+                            Some(e),
+                            None,
+                            None,
+                            None,
+                        );
+                        advance_queue_after_spawn_error(&app_out, &st);
+                    }
+                }
+            } else {
+                // 单任务结束也发一次刷新信号，让任务中心卡片同步状态
+                if let Ok(q) = st.queue.lock() {
+                    let _ = app_out.emit("task-queue-update", q.snapshot());
                 }
             }
         }
@@ -3238,6 +3387,103 @@ fn run_detect(
         }
     });
 
+    Ok((job, gaps_out_path))
+}
+
+fn advance_queue_after_spawn_error(app: &tauri::AppHandle, state: &Services) {
+    loop {
+        let next_job = if let Ok(mut q) = state.queue.lock() {
+            q.active = None;
+            q.active_pct = 0.0;
+            q.active_stage.clear();
+            q.completed_batch = q.completed_batch.saturating_add(1);
+            let nxt = q.pending.pop_front();
+            if let Some(ref j) = nxt {
+                q.active = Some(j.clone());
+                q.active_stage = "启动中…".into();
+            } else {
+                q.total_batch = 0;
+                q.completed_batch = 0;
+            }
+            let snap = q.snapshot();
+            drop(q);
+            let _ = app.emit("task-queue-update", snap);
+            nxt
+        } else {
+            None
+        };
+        let Some(nj) = next_job else { break };
+        match spawn_detect_process(
+            app,
+            state,
+            nj.params.clone(),
+            Some((nj.task_id.clone(), nj.job.clone())),
+        ) {
+            Ok(_) => break,
+            Err(e) => {
+                log_line(&format!("队列任务 {} 启动失败：{e}", nj.task_id));
+                update_task_runtime_status(
+                    app,
+                    state,
+                    Some(&nj.task_id),
+                    &nj.job,
+                    "error",
+                    Some(e),
+                    None,
+                    None,
+                    None,
+                );
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_task_runtime_status(
+    app: &tauri::AppHandle,
+    state: &Services,
+    task_id: Option<&str>,
+    job: &str,
+    status: &str,
+    last_error: Option<String>,
+    gaps_path: Option<String>,
+    gap_count: Option<u64>,
+    total_area_sqm: Option<f64>,
+) {
+    let _guard = state.tasks_lock.lock();
+    let base = data_base(app);
+    let path = tasks::tasks_file(&base);
+    let mut store = tasks::load_tasks_from(&path);
+    let found = store.tasks.iter_mut().find(|t| {
+        task_id.map(|id| t.id == id).unwrap_or(false) || t.job == job
+    });
+    if let Some(rec) = found {
+        rec.status = status.to_string();
+        rec.last_error = last_error;
+        if let Some(g) = gaps_path {
+            rec.gaps = Some(g);
+        }
+        if let Some(gc) = gap_count {
+            rec.gap_count = Some(gc);
+            if rec.review_total == 0 {
+                rec.review_total = gc;
+            }
+        }
+        if let Some(a) = total_area_sqm {
+            rec.total_area_sqm = Some(a);
+        }
+        rec.updated_at = tasks::now_unix();
+        let _ = tasks::save_tasks_to(&path, &store);
+    }
+}
+
+#[tauri::command]
+fn run_detect(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    params: serde_json::Value,
+) -> Result<String, String> {
+    spawn_detect_process(&app, &state, params, None)?;
     Ok("started".into())
 }
 
@@ -3713,6 +3959,648 @@ fn find_image_by_name(data: &Path, name: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+// ============================================================================
+//  任务中心（Home Page）+ 多任务后台检测队列（Tauri 命令）
+// ============================================================================
+
+/// 把磁盘上已有的区块结果（output/*-gaps.geojson）与当前 settings.json 影像自动收编进 tasks.json。
+fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> tasks::TaskStore {
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(app);
+    let path = tasks::tasks_file(&data);
+    let mut store = tasks::load_tasks_from(&path);
+    let mut changed = false;
+
+    // 1) 收编磁盘上已有结果文件的区块
+    for blk in block_infos(app) {
+        let img = blk.image.clone().unwrap_or_default();
+        let exists = store.tasks.iter().any(|t| {
+            t.job == blk.job || (!img.is_empty() && tasks::same_path_str(&t.image, &img))
+        });
+        if !exists {
+            let display_name = Path::new(&img)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| blk.job.clone());
+            let id = tasks::alloc_task_id(&store.tasks, &blk.job);
+            store.tasks.push(tasks::TaskRecord {
+                id,
+                name: display_name,
+                job: blk.job.clone(),
+                image: img,
+                gaps: Some(blk.gaps.clone()),
+                chm: blk.chm.clone(),
+                notes: None,
+                status: "done".into(),
+                last_error: None,
+                gap_count: None,
+                total_area_sqm: None,
+                reviewed_count: 0,
+                review_total: 0,
+                exported_at: 0,
+                created_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
+                updated_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
+            });
+            changed = true;
+        }
+    }
+
+    // 2) 收编当前 settings.json 里已选但尚未跑过检测的影像
+    if let Some(cur_img) = resolve_image(app) {
+        let cur_str = cur_img.display().to_string();
+        let exists = store.tasks.iter().any(|t| tasks::same_path_str(&t.image, &cur_str));
+        if !exists {
+            if let Ok(job) = job_id_for_output(&data, &cur_img) {
+                let gaps_p = job_gaps_path(&data, &job);
+                let has_gaps = gaps_p.is_file();
+                let chm_p = usable_chm(&data, &job, &cur_img);
+                let name = cur_img
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| job.clone());
+                let now = tasks::now_unix();
+                let id = tasks::alloc_task_id(&store.tasks, &job);
+                store.tasks.push(tasks::TaskRecord {
+                    id,
+                    name,
+                    job,
+                    image: cur_str,
+                    gaps: if has_gaps { Some(gaps_p.display().to_string()) } else { None },
+                    chm: chm_p.map(|p| p.display().to_string()),
+                    notes: None,
+                    status: if has_gaps { "done".into() } else { "idle".into() },
+                    last_error: None,
+                    gap_count: None,
+                    total_area_sqm: None,
+                    reviewed_count: 0,
+                    review_total: 0,
+                    exported_at: 0,
+                    created_at: now,
+                    updated_at: now,
+                });
+                changed = true;
+            }
+        }
+    }
+
+    // 3) 自愈：若某任务曾记为 running/queued 但重启后队列为空，恢复为 done/idle
+    let q_guard = state.queue.lock().ok();
+    for rec in &mut store.tasks {
+        let in_q = q_guard
+            .as_ref()
+            .map(|q| q.contains(&rec.id))
+            .unwrap_or(false);
+        if !in_q && (rec.status == "running" || rec.status == "queued") {
+            let has_gaps = rec
+                .gaps
+                .as_ref()
+                .map(|g| Path::new(g).is_file())
+                .unwrap_or_else(|| job_gaps_path(&data, &rec.job).is_file());
+            rec.status = if has_gaps { "done".into() } else { "idle".into() };
+            changed = true;
+        }
+        // 自动发现新生成的 chm / gaps
+        if rec.gaps.is_none() {
+            let gp = job_gaps_path(&data, &rec.job);
+            if gp.is_file() {
+                rec.gaps = Some(gp.display().to_string());
+                if rec.status == "idle" {
+                    rec.status = "done".into();
+                }
+                changed = true;
+            }
+        }
+        if rec.chm.is_none() && !rec.image.is_empty() {
+            if let Some(cp) = usable_chm(&data, &rec.job, Path::new(&rec.image)) {
+                rec.chm = Some(cp.display().to_string());
+                changed = true;
+            }
+        }
+    }
+    drop(q_guard);
+
+    if changed {
+        let _ = tasks::save_tasks_to(&path, &store);
+    }
+    store
+}
+
+fn build_task_view(
+    data: &Path,
+    rec: &tasks::TaskRecord,
+    cur_img: Option<&Path>,
+    q: &tasks::QueueState,
+) -> tasks::TaskView {
+    let img_path = Path::new(&rec.image);
+    let image_exists = !rec.image.is_empty() && img_path.is_file();
+    let gaps_path = rec
+        .gaps
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| job_gaps_path(data, &rec.job));
+    let gaps_exists = gaps_path.is_file();
+    let chm_path = rec
+        .chm
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| job_chm_path(data, &rec.job));
+    let chm_exists = chm_path.is_file();
+    let current = cur_img
+        .map(|ci| image_exists && same_file_path(ci, img_path))
+        .unwrap_or(false);
+    let qpos = q.position_of(&rec.id);
+    let (progress_pct, progress_stage) = if qpos == Some(0) {
+        (Some(q.active_pct), Some(q.active_stage.clone()))
+    } else if qpos.is_some() {
+        (Some(0.0), Some("排队等待".to_string()))
+    } else {
+        (None, None)
+    };
+    let live_status = match qpos {
+        Some(0) => "running".to_string(),
+        Some(_) => "queued".to_string(),
+        None => rec.status.clone(),
+    };
+    tasks::TaskView {
+        id: rec.id.clone(),
+        name: rec.name.clone(),
+        job: rec.job.clone(),
+        image: rec.image.clone(),
+        gaps: if gaps_exists {
+            Some(gaps_path.display().to_string())
+        } else {
+            rec.gaps.clone()
+        },
+        chm: if chm_exists {
+            Some(chm_path.display().to_string())
+        } else {
+            rec.chm.clone()
+        },
+        notes: rec.notes.clone(),
+        status: live_status,
+        last_error: rec.last_error.clone(),
+        gap_count: rec.gap_count,
+        total_area_sqm: rec.total_area_sqm,
+        reviewed_count: rec.reviewed_count,
+        review_total: rec.review_total,
+        exported_at: rec.exported_at,
+        created_at: rec.created_at,
+        updated_at: rec.updated_at,
+        image_exists,
+        gaps_exists,
+        chm_exists,
+        current,
+        queue_position: qpos,
+        progress_pct,
+        progress_stage,
+    }
+}
+
+#[tauri::command]
+fn list_tasks(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+) -> Vec<tasks::TaskView> {
+    let store = sync_tasks_with_disk(&app, &state);
+    let data = data_base(&app);
+    let cur_img = resolve_image(&app);
+    let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+    let mut views: Vec<tasks::TaskView> = store
+        .tasks
+        .iter()
+        .map(|r| build_task_view(&data, r, cur_img.as_deref(), &q))
+        .collect();
+    // 排序：运行中/排队中优先，其余按最近更新倒序
+    views.sort_by(|a, b| {
+        let rank = |t: &tasks::TaskView| -> u8 {
+            match t.queue_position {
+                Some(0) => 0,
+                Some(_) => 1,
+                None => 2,
+            }
+        };
+        rank(a)
+            .cmp(&rank(b))
+            .then(a.queue_position.cmp(&b.queue_position))
+            .then(b.updated_at.cmp(&a.updated_at))
+            .then(a.name.cmp(&b.name))
+    });
+    views
+}
+
+#[tauri::command]
+fn create_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    image: String,
+    name: Option<String>,
+    gaps: Option<String>,
+    notes: Option<String>,
+) -> Result<tasks::TaskView, String> {
+    let img_pb = PathBuf::from(image.trim());
+    if !img_pb.is_file() {
+        return Err(format!("影像文件不存在：{}", img_pb.display()));
+    }
+    let data = data_base(&app);
+    let job = job_id_for_output(&data, &img_pb)?;
+
+    let _guard = state.tasks_lock.lock();
+    let path = tasks::tasks_file(&data);
+    let mut store = tasks::load_tasks_from(&path);
+
+    // 若已存在指向同一影像的任务，直接更新并返回（避免重复建卡）
+    if let Some(existing) = store
+        .tasks
+        .iter_mut()
+        .find(|t| tasks::same_path_str(&t.image, &image))
+    {
+        if let Some(n) = name.filter(|s| !s.trim().is_empty()) {
+            existing.name = n.trim().to_string();
+        }
+        if let Some(g) = gaps.filter(|s| !s.trim().is_empty()) {
+            existing.gaps = Some(g);
+            existing.status = "done".into();
+        }
+        if notes.is_some() {
+            existing.notes = notes;
+        }
+        existing.updated_at = tasks::now_unix();
+        let rec_clone = existing.clone();
+        tasks::save_tasks_to(&path, &store)?;
+        let cur_img = resolve_image(&app);
+        let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+        return Ok(build_task_view(&data, &rec_clone, cur_img.as_deref(), &q));
+    }
+
+    let id = tasks::alloc_task_id(&store.tasks, &job);
+    let display_name = name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| img_pb.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .unwrap_or_else(|| job.clone());
+    let gaps_resolved = gaps
+        .filter(|s| !s.trim().is_empty() && Path::new(s.trim()).is_file())
+        .or_else(|| {
+            let gp = job_gaps_path(&data, &job);
+            if gp.is_file() {
+                Some(gp.display().to_string())
+            } else {
+                None
+            }
+        });
+    let chm_resolved = usable_chm(&data, &job, &img_pb).map(|p| p.display().to_string());
+    let has_gaps = gaps_resolved.is_some();
+    let now = tasks::now_unix();
+    let rec = tasks::TaskRecord {
+        id,
+        name: display_name,
+        job,
+        image: img_pb.display().to_string(),
+        gaps: gaps_resolved,
+        chm: chm_resolved,
+        notes: notes.filter(|s| !s.trim().is_empty()),
+        status: if has_gaps { "done".into() } else { "idle".into() },
+        last_error: None,
+        gap_count: None,
+        total_area_sqm: None,
+        reviewed_count: 0,
+        review_total: 0,
+        exported_at: 0,
+        created_at: now,
+        updated_at: now,
+    };
+    store.tasks.push(rec.clone());
+    tasks::save_tasks_to(&path, &store)?;
+    let cur_img = resolve_image(&app);
+    let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(build_task_view(&data, &rec, cur_img.as_deref(), &q))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+fn update_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: String,
+    name: Option<String>,
+    notes: Option<String>,
+    reviewed_count: Option<u64>,
+    review_total: Option<u64>,
+    exported_at: Option<u64>,
+    gap_count: Option<u64>,
+    total_area_sqm: Option<f64>,
+) -> Result<tasks::TaskView, String> {
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(&app);
+    let path = tasks::tasks_file(&data);
+    let mut store = tasks::load_tasks_from(&path);
+    let rec = store
+        .tasks
+        .iter_mut()
+        .find(|t| t.id == task_id || t.job == task_id)
+        .ok_or_else(|| format!("找不到任务：{task_id}"))?;
+    if let Some(n) = name {
+        let trimmed = n.trim();
+        if !trimmed.is_empty() {
+            rec.name = trimmed.to_string();
+        }
+    }
+    if let Some(nt) = notes {
+        rec.notes = if nt.trim().is_empty() { None } else { Some(nt) };
+    }
+    if let Some(rc) = reviewed_count {
+        rec.reviewed_count = rc;
+    }
+    if let Some(rt) = review_total {
+        rec.review_total = rt;
+    }
+    if let Some(ea) = exported_at {
+        rec.exported_at = ea;
+    }
+    if let Some(gc) = gap_count {
+        rec.gap_count = Some(gc);
+    }
+    if let Some(ta) = total_area_sqm {
+        rec.total_area_sqm = Some(ta);
+    }
+    rec.updated_at = tasks::now_unix();
+    let cloned = rec.clone();
+    tasks::save_tasks_to(&path, &store)?;
+    let cur_img = resolve_image(&app);
+    let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(build_task_view(&data, &cloned, cur_img.as_deref(), &q))
+}
+
+#[tauri::command]
+fn delete_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: String,
+) -> Result<bool, String> {
+    {
+        let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+        if q.contains(&task_id) {
+            return Err("该任务正在队列中运行或等待，请先取消后再移除".into());
+        }
+    }
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(&app);
+    let path = tasks::tasks_file(&data);
+    let mut store = tasks::load_tasks_from(&path);
+    let before = store.tasks.len();
+    store.tasks.retain(|t| t.id != task_id);
+    if store.tasks.len() < before {
+        tasks::save_tasks_to(&path, &store)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// 打开指定任务进入工作区（无论该任务是否已跑过检测均可打开）。
+#[tauri::command]
+fn open_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: String,
+) -> Result<AppStatus, String> {
+    let data = data_base(&app);
+    let store = sync_tasks_with_disk(&app, &state);
+    let rec = store
+        .tasks
+        .iter()
+        .find(|t| t.id == task_id || t.job == task_id)
+        .ok_or_else(|| format!("找不到任务：{task_id}"))?
+        .clone();
+
+    let img = PathBuf::from(&rec.image);
+    if !img.is_file() {
+        return Err(format!(
+            "任务「{}」的影像文件不存在：{}\n请确认磁盘/路径是否已被移动。",
+            rec.name, rec.image
+        ));
+    }
+
+    let mut cfg = load_config();
+    let same_img = cfg
+        .image
+        .as_ref()
+        .map(|old| same_file_path(Path::new(old), &img))
+        .unwrap_or(false);
+    cfg.image = Some(img.display().to_string());
+    if !same_img {
+        cfg.tile_source = None;
+    }
+    let gaps_path = rec
+        .gaps
+        .as_ref()
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            let gp = job_gaps_path(&data, &rec.job);
+            if gp.is_file() { Some(gp) } else { None }
+        });
+    cfg.gaps = gaps_path.map(|p| p.display().to_string());
+    cfg.chm = usable_chm(&data, &rec.job, &img).map(|p| p.display().to_string());
+    save_config(&cfg)?;
+    log_line(&format!("打开任务 → {}（job={}）", rec.name, rec.job));
+    commit_data_config(&app, &state)
+}
+
+/// 批量把多个任务加入后台串行检测队列。
+#[tauri::command]
+fn enqueue_detect_tasks(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_ids: Vec<String>,
+    params_overrides: Option<serde_json::Value>,
+) -> Result<tasks::QueueStatus, String> {
+    if task_ids.is_empty() {
+        return Err("请至少选择一个要运行的任务".into());
+    }
+    let store = sync_tasks_with_disk(&app, &state);
+    let overrides = params_overrides
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
+
+    let mut to_add: Vec<tasks::QueuedJob> = Vec::new();
+    for tid in &task_ids {
+        let Some(rec) = store.tasks.iter().find(|t| &t.id == tid) else {
+            return Err(format!("找不到任务：{tid}"));
+        };
+        if !Path::new(&rec.image).is_file() {
+            return Err(format!("任务「{}」的影像不存在：{}", rec.name, rec.image));
+        }
+        let mut p = serde_json::Map::new();
+        p.insert("input".into(), serde_json::Value::String(rec.image.clone()));
+        p.insert("workers".into(), serde_json::Value::Number(4.into()));
+        p.insert(
+            "target_density_per_ha".into(),
+            serde_json::Value::Number(150.into()),
+        );
+        for (k, v) in &overrides {
+            // 不允许覆盖单任务自己的 input / job
+            if k != "input" && k != "job" {
+                p.insert(k.clone(), v.clone());
+            }
+        }
+        to_add.push(tasks::QueuedJob {
+            task_id: rec.id.clone(),
+            job: rec.job.clone(),
+            task_name: rec.name.clone(),
+            params: serde_json::Value::Object(p),
+        });
+    }
+
+    let mut start_now: Option<tasks::QueuedJob> = None;
+    let snap = {
+        let mut q = state.queue.lock().map_err(|e| e.to_string())?;
+        // 如果当前已有非队列单任务在跑，禁止抢槽
+        let raw_busy = state.detect.lock().map(|g| g.is_some()).unwrap_or(false);
+        if raw_busy && q.active.is_none() {
+            return Err("当前已有单任务检测正在运行，请等它完成后再启动批量队列".into());
+        }
+        let mut added_count = 0usize;
+        for item in to_add {
+            if q.contains(&item.task_id) {
+                continue;
+            }
+            if q.active.is_none() && start_now.is_none() {
+                q.active = Some(item.clone());
+                q.active_pct = 0.0;
+                q.active_stage = "启动中…".into();
+                start_now = Some(item);
+            } else {
+                q.pending.push_back(item);
+            }
+            added_count += 1;
+        }
+        q.total_batch = q.total_batch.saturating_add(added_count);
+        q.snapshot()
+    };
+
+    // 更新等待中任务状态
+    for item in &snap.pending {
+        update_task_runtime_status(
+            &app,
+            &state,
+            Some(&item.task_id),
+            &item.job,
+            "queued",
+            None,
+            None,
+            None,
+            None,
+        );
+    }
+
+    let _ = app.emit("task-queue-update", snap.clone());
+
+    if let Some(first) = start_now {
+        if let Err(e) = spawn_detect_process(
+            &app,
+            &state,
+            first.params.clone(),
+            Some((first.task_id.clone(), first.job.clone())),
+        ) {
+            update_task_runtime_status(
+                &app,
+                &state,
+                Some(&first.task_id),
+                &first.job,
+                "error",
+                Some(e.clone()),
+                None,
+                None,
+                None,
+            );
+            advance_queue_after_spawn_error(&app, &state);
+            return Err(e);
+        }
+    }
+
+    let final_snap = state.queue.lock().map(|q| q.snapshot()).unwrap_or(snap);
+    Ok(final_snap)
+}
+
+/// 取消队列中的单个任务或清空整个队列（task_id 为 None 时全部取消）。
+#[tauri::command]
+fn cancel_queue_task(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: Option<String>,
+) -> Result<tasks::QueueStatus, String> {
+    let mut kill_active = false;
+    let mut canceled_pending: Vec<(String, String)> = Vec::new();
+    let snap = {
+        let mut q = state.queue.lock().map_err(|e| e.to_string())?;
+        match task_id {
+            None => {
+                for p in q.pending.drain(..) {
+                    canceled_pending.push((p.task_id, p.job));
+                }
+                if let Some(ref a) = q.active {
+                    q.canceling_id = Some(a.task_id.clone());
+                    kill_active = true;
+                } else {
+                    q.total_batch = 0;
+                    q.completed_batch = 0;
+                }
+            }
+            Some(ref tid) => {
+                if q.active.as_ref().map(|a| &a.task_id == tid).unwrap_or(false) {
+                    q.canceling_id = Some(tid.clone());
+                    kill_active = true;
+                } else {
+                    let before = q.pending.len();
+                    let mut kept = std::collections::VecDeque::with_capacity(before);
+                    while let Some(p) = q.pending.pop_front() {
+                        if &p.task_id == tid {
+                            canceled_pending.push((p.task_id, p.job));
+                        } else {
+                            kept.push_back(p);
+                        }
+                    }
+                    q.pending = kept;
+                    if canceled_pending.len() > 0 && q.total_batch > 0 {
+                        q.total_batch = q.total_batch.saturating_sub(canceled_pending.len());
+                    }
+                }
+            }
+        }
+        q.snapshot()
+    };
+
+    for (tid, job) in canceled_pending {
+        update_task_runtime_status(&app, &state, Some(&tid), &job, "canceled", None, None, None, None);
+    }
+    if kill_active {
+        if let Ok(mut guard) = state.detect.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+    let _ = app.emit("task-queue-update", snap.clone());
+    Ok(snap)
+}
+
+#[tauri::command]
+fn get_queue_status(state: tauri::State<'_, Services>) -> tasks::QueueStatus {
+    state
+        .queue
+        .lock()
+        .map(|q| q.snapshot())
+        .unwrap_or(tasks::QueueStatus {
+            running: false,
+            active: None,
+            pending: vec![],
+            total_batch: 0,
+            completed_batch: 0,
+        })
 }
 
 // ============================================================================
@@ -4315,6 +5203,14 @@ pub fn run() {
             set_data_paths,
             list_blocks,
             switch_block,
+            list_tasks,
+            create_task,
+            update_task,
+            delete_task,
+            open_task,
+            enqueue_detect_tasks,
+            cancel_queue_task,
+            get_queue_status,
             build_overviews,
             overview_plan
         ])
@@ -4407,6 +5303,10 @@ pub fn run() {
                         // `derive` 刻意不杀 —— 它正在写的是一份有用的产物，
                         // 让它跑完比留半个 CHM 更好（与 RunEvent::Exit 的取舍一致）。
                         if let Some(state) = app2.try_state::<Services>() {
+                            if let Ok(mut q) = state.queue.lock() {
+                                q.pending.clear();
+                                q.active = None;
+                            }
                             if let Ok(mut g) = state.detect.lock() {
                                 if let Some(mut c) = g.take() {
                                     let _ = c.kill();
