@@ -16,3 +16,4 @@ pyproj>=3.6
 pyshp>=2.3
 pillow>=10.0
 pandas>=2.0
+opencv-python-headless>=4.9

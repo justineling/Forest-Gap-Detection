@@ -154,6 +154,14 @@ def _self_test() -> int:
             out[name] = f"IMPORT_FAIL: {type(e).__name__}: {e}"
             ok = False
 
+    # 可选 OpenCV 加速后端（记录版本便于诊断是否启用 3.8x CPU 加速）
+    try:
+        import cv2 as _cv2
+
+        out["cv2"] = getattr(_cv2, "__version__", "?")
+    except Exception:  # noqa: BLE001
+        out["cv2"] = None
+
     # 坐标转换：本园区的 EPSG:4326 → EPSG:32649（UTM 49N）
     try:
         from pyproj import Transformer
