@@ -650,6 +650,9 @@ pub fn run() {
             task_commands::cancel_queue_task,
             task_commands::get_queue_status,
             task_commands::export_diagnostic_bundle,
+            task_commands::save_task_checkin,
+            task_commands::load_task_checkin,
+            task_commands::run_change_detect,
             overviews::build_overviews,
             overviews::overview_plan
         ])

@@ -46,6 +46,9 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
                 updated_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
                 detect_params: None,
                 roi_geojson: None,
+                field_planted_count: 0,
+                field_total_count: 0,
+                field_checkin_path: None,
             });
             changed = true;
         }
@@ -85,6 +88,9 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
                     updated_at: now,
                     detect_params: None,
                     roi_geojson: None,
+                    field_planted_count: 0,
+                    field_total_count: 0,
+                    field_checkin_path: None,
                 });
                 changed = true;
             }
@@ -205,6 +211,21 @@ pub(crate) fn build_task_view(
         progress_stage,
         detect_params: rec.detect_params.clone(),
         roi_geojson: rec.roi_geojson.clone(),
+        field_planted_count: rec.field_planted_count,
+        field_total_count: rec.field_total_count,
+        field_checkin_path: rec
+            .field_checkin_path
+            .as_ref()
+            .filter(|p| Path::new(p).is_file())
+            .cloned()
+            .or_else(|| {
+                let p = output_dir(data).join(format!("{}-checkin.json", rec.job));
+                if p.is_file() {
+                    Some(p.display().to_string())
+                } else {
+                    None
+                }
+            }),
     }
 }
 
@@ -322,6 +343,9 @@ pub(crate) fn create_task(
         updated_at: now,
         detect_params: None,
         roi_geojson: None,
+        field_planted_count: 0,
+        field_total_count: 0,
+        field_checkin_path: None,
     };
     store.tasks.push(rec.clone());
     tasks::save_tasks_to(&path, &store)?;
@@ -731,5 +755,173 @@ pub(crate) fn export_diagnostic_bundle(app: tauri::AppHandle) -> Result<serde_js
         parsed.get("zip").and_then(|v| v.as_str()).unwrap_or("")
     ));
     Ok(parsed)
+}
+
+/// 保存外业手机回传的补种打卡验收 JSON 到对应任务，并更新任务卡片的外业进度字段。
+#[tauri::command]
+pub(crate) fn save_task_checkin(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: String,
+    checkin_json: String,
+    planted_count: u64,
+    total_count: u64,
+) -> Result<tasks::TaskView, String> {
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(&app);
+    let path = tasks::tasks_file(&data);
+    let mut store = tasks::load_tasks_from(&path);
+    let rec = store
+        .tasks
+        .iter_mut()
+        .find(|t| t.id == task_id || t.job == task_id)
+        .ok_or_else(|| format!("找不到任务：{task_id}"))?;
+
+    let out_dir = output_dir(&data);
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("创建输出目录失败：{e}"))?;
+    let dst = out_dir.join(format!("{}-checkin.json", rec.job));
+    let tmp = out_dir.join(format!("{}-checkin.json.tmp", rec.job));
+    std::fs::write(&tmp, checkin_json.as_bytes()).map_err(|e| format!("写入验收临时文件失败：{e}"))?;
+    std::fs::rename(&tmp, &dst).map_err(|e| format!("保存外业验收文件失败：{e}"))?;
+
+    rec.field_planted_count = planted_count;
+    rec.field_total_count = total_count;
+    rec.field_checkin_path = Some(dst.display().to_string());
+    rec.updated_at = tasks::now_unix();
+    let updated = rec.clone();
+    tasks::save_tasks_to(&path, &store)?;
+    log_line(&format!(
+        "已导入外业补种验收：{}（{}/{}）→ {}",
+        updated.name,
+        planted_count,
+        total_count,
+        dst.display()
+    ));
+
+    let cur_img = resolve_image(&app);
+    let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(build_task_view(&data, &updated, cur_img.as_deref(), &q))
+}
+
+/// 读取指定任务已保存的外业补种验收 JSON（若尚未导入则返回 None）。
+#[tauri::command]
+pub(crate) fn load_task_checkin(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Services>,
+    task_id: String,
+) -> Result<Option<String>, String> {
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(&app);
+    let path = tasks::tasks_file(&data);
+    let store = tasks::load_tasks_from(&path);
+    let Some(rec) = store.tasks.iter().find(|t| t.id == task_id || t.job == task_id) else {
+        return Ok(None);
+    };
+    let candidate = rec
+        .field_checkin_path
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| output_dir(&data).join(format!("{}-checkin.json", rec.job)));
+    if !candidate.is_file() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&candidate)
+        .map_err(|e| format!("读取外业验收文件失败：{e}"))?;
+    Ok(Some(text))
+}
+
+/// 多期航拍变化监测：调用 Python `change_detect.py` 对比一期与二期结果，产出变化 GeoJSON 与管理层报告。
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub(crate) async fn run_change_detect(
+    app: tauri::AppHandle,
+    baseline_gaps: String,
+    followup_gaps: String,
+    baseline_label: Option<String>,
+    followup_label: Option<String>,
+    checkin_path: Option<String>,
+    planting_points_path: Option<String>,
+    lang: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let backend = resolve_backend(&app).ok_or("找不到后端（打包运行时与 .venv 都不存在）")?;
+        let base = data_base(&app);
+        let data_root = bundled_data_root(&app);
+
+        if !Path::new(&baseline_gaps).is_file() {
+            return Err(format!("一期基准结果文件不存在：{baseline_gaps}"));
+        }
+        if !Path::new(&followup_gaps).is_file() {
+            return Err(format!("二期复飞结果文件不存在：{followup_gaps}"));
+        }
+
+        let outdir = output_dir(&base)
+            .join("change-compare")
+            .join(format!("compare-{}", tasks::now_unix()));
+
+        let mut args: Vec<String> = Vec::new();
+        if let Backend::Dev { root, .. } = &backend {
+            let script = root.join("scripts").join("change_detect.py");
+            if !script.exists() {
+                return Err(format!("找不到 {}", script.display()));
+            }
+            args.push(script.to_string_lossy().to_string());
+        } else {
+            args.push("--change-detect".into());
+        }
+        args.push("--baseline".into());
+        args.push(baseline_gaps);
+        args.push("--followup".into());
+        args.push(followup_gaps);
+        args.push("--outdir".into());
+        args.push(outdir.to_string_lossy().to_string());
+        if let Some(lbl) = baseline_label.filter(|s| !s.trim().is_empty()) {
+            args.push("--baseline-label".into());
+            args.push(lbl);
+        }
+        if let Some(lbl) = followup_label.filter(|s| !s.trim().is_empty()) {
+            args.push("--followup-label".into());
+            args.push(lbl);
+        }
+        if let Some(cp) = checkin_path.filter(|s| !s.trim().is_empty() && Path::new(s).is_file()) {
+            args.push("--checkin".into());
+            args.push(cp);
+        }
+        if let Some(pp) =
+            planting_points_path.filter(|s| !s.trim().is_empty() && Path::new(s).is_file())
+        {
+            args.push("--planting-points".into());
+            args.push(pp);
+        }
+        let lang_val = match lang.as_deref() {
+            Some("en") => "en",
+            _ => "zh",
+        };
+        args.push("--lang".into());
+        args.push(lang_val.into());
+
+        let out = build_command(&backend, &args, &data_root)
+            .output()
+            .map_err(|e| format!("运行多期变化检测脚本失败：{e}"))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("多期变化检测失败：{}", clip_chars(err.trim(), 280)));
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let last_line = text
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or("");
+        let parsed = serde_json::from_str::<serde_json::Value>(last_line)
+            .map_err(|e| format!("解析变化检测结果失败：{e}"))?;
+        log_line(&format!(
+            "已完成多期变化监测：报告 {}",
+            parsed.get("report").and_then(|v| v.as_str()).unwrap_or("")
+        ));
+        Ok(parsed)
+    })
+    .await
+    .map_err(|e| format!("多期变化检测任务异常：{e}"))?
 }
 

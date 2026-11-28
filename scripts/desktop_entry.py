@@ -227,6 +227,12 @@ def main(argv: list[str] | None = None) -> int:
 
         return diag_bundle.main(args[1:])
 
+    if args and args[0] == "--change-detect":
+        # 多期航拍变化监测与补种成活率分析
+        import change_detect
+
+        return change_detect.main(args[1:])
+
     # 默认：sidecar（算法跑批）
     import sidecar
 

@@ -24,6 +24,8 @@ import { formatHa } from '../lib/estimate'
 import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
 import { useAppStore } from '../store/useAppStore'
+import FieldCheckinDialog from './FieldCheckinDialog'
+import ChangeCompareDialog from './ChangeCompareDialog'
 
 interface Props {
   tasks: TaskView[]
@@ -81,6 +83,10 @@ export default function HomePage({
   const [cfgDensity, setCfgDensity] = useState('150')
   const [cfgUseRoi, setCfgUseRoi] = useState(true)
   const [cfgSaving, setCfgSaving] = useState(false)
+
+  // 外业回传验收弹窗 & 多期航拍变化对比弹窗
+  const [checkinTaskId, setCheckinTaskId] = useState<string | null | undefined>(undefined)
+  const [showCompare, setShowCompare] = useState(false)
 
   const openTaskConfig = (t: TaskView) => {
     const dp = t.detect_params
@@ -319,6 +325,22 @@ export default function HomePage({
               {isEn ? 'Diagnostics' : '导出诊断包'}
             </button>
           )}
+          <button
+            type="button"
+            className="btn tiny"
+            onClick={() => setCheckinTaskId(null)}
+            title={isEn ? 'Import mobile field planting check-in JSON & photos' : '导入外业手机回传的补种打卡验收包（含现场照片与 GPS 偏差）'}
+          >
+            {isEn ? '📱 Field Check-in' : '📱 外业验收'}
+          </button>
+          <button
+            type="button"
+            className="btn tiny"
+            onClick={() => setShowCompare(true)}
+            title={isEn ? 'Compare two survey periods to measure survival rate and new mortality' : '对比同一地块两期航拍结果，统计上次补种成活率与新发缺株'}
+          >
+            {isEn ? '📊 Multi-Period Compare' : '📊 多期对比'}
+          </button>
           <button
             type="button"
             className="btn tiny"
@@ -723,6 +745,17 @@ export default function HomePage({
                           : ''}
                       </span>
                     )}
+                    {(t.field_total_count ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        className="tc-tag ok tc-tag-btn"
+                        onClick={() => setCheckinTaskId(t.id)}
+                        title={isEn ? 'Click to view imported field check-in photos & stats' : '点击查看已导入的外业补种打卡照片与 GPS 偏差'}
+                      >
+                        🌱 {isEn ? 'Field' : '外业补种'} {t.field_planted_count ?? 0}/{t.field_total_count} (
+                        {Math.round(((t.field_planted_count ?? 0) / Math.max(1, t.field_total_count ?? 1)) * 100)}%)
+                      </button>
+                    )}
                     {t.notes && (
                       <span className="tc-tag dim" title={t.notes}>
                         {t.notes}
@@ -1070,6 +1103,19 @@ export default function HomePage({
             </div>
           </div>
         </div>
+      )}
+
+      {checkinTaskId !== undefined && (
+        <FieldCheckinDialog
+          tasks={tasks}
+          initialTaskId={checkinTaskId}
+          onClose={() => setCheckinTaskId(undefined)}
+          onSaved={onRefresh}
+        />
+      )}
+
+      {showCompare && (
+        <ChangeCompareDialog tasks={tasks} onClose={() => setShowCompare(false)} />
       )}
     </div>
   )

@@ -60,6 +60,13 @@ pub struct TaskRecord {
     /// 该任务独立保存的圈选 ROI（GeoJSON Polygon / MultiPolygon 几何体）
     #[serde(default)]
     pub roi_geojson: Option<serde_json::Value>,
+    /// 外业补种回传验收进度（已补种坑位数 / 总坑位数 / 落盘 JSON 路径）
+    #[serde(default)]
+    pub field_planted_count: u64,
+    #[serde(default)]
+    pub field_total_count: u64,
+    #[serde(default)]
+    pub field_checkin_path: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -105,6 +112,9 @@ pub struct TaskView {
     pub progress_stage: Option<String>,
     pub detect_params: Option<serde_json::Value>,
     pub roi_geojson: Option<serde_json::Value>,
+    pub field_planted_count: u64,
+    pub field_total_count: u64,
+    pub field_checkin_path: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -344,6 +354,9 @@ mod tests {
             updated_at: 1,
             detect_params: None,
             roi_geojson: None,
+            field_planted_count: 0,
+            field_total_count: 0,
+            field_checkin_path: None,
         });
         let id2 = alloc_task_id(&list, "wgr17-002");
         assert_eq!(id2, "wgr17-002-2");
@@ -383,6 +396,9 @@ mod tests {
                 "type": "Polygon",
                 "coordinates": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]
             })),
+            field_planted_count: 0,
+            field_total_count: 0,
+            field_checkin_path: None,
         });
         save_tasks_to(&p, &st).expect("save");
         let loaded = load_tasks_from(&p);

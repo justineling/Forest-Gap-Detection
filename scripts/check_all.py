@@ -84,6 +84,8 @@ CLI_SCRIPTS = [
     "scripts/export_arcgis.py",
     "scripts/planting_points.py",
     "scripts/report_summary.py",
+    "scripts/field_companion.py",
+    "scripts/change_detect.py",
     "scripts/diag_bundle.py",
     "scripts/eval_validation.py",
     "scripts/check_all.py",
@@ -300,8 +302,8 @@ def main() -> int:
                  "test_accel_equiv（OpenCV / 跳过冗余 RGB 逐像素等价）")
     rec("accel-equiv", ok, dt)
 
-    # ---- 12g. 交付报告、热切换瓦片服务与一键排障诊断包自检 ----
-    print("\n[12g] 管理层交付报告、瓦片热切换与排障诊断包自检")
+    # ---- 12g. 交付报告、热切换瓦片服务、排障诊断包与外业/多期闭环自检 ----
+    print("\n[12g] 管理层报告、热切换、诊断包、外业导航与多期变化监测自检")
     t0 = time.time()
     ok_rep, _ = run([str(PY), "scripts/report_summary.py", "--selftest"], ROOT,
                     "report_summary --selftest（含 SVG 总览图 / PDF 打印 / 签核栏）")
@@ -309,7 +311,11 @@ def main() -> int:
                      "diag_bundle --selftest（诊断包 .zip 结构校验）")
     ok_hs, _ = run([str(PY), "scripts/test_tile_hotswitch.py"], ROOT,
                    "test_tile_hotswitch（热切换影像 / LRU 句柄 / 瓦片隔离）")
-    rec("report-diag-hs", ok_rep and ok_diag and ok_hs, time.time() - t0)
+    ok_fc, _ = run([str(PY), "scripts/field_companion.py", "--selftest"], ROOT,
+                   "field_companion --selftest（纯离线移动端导航与拍照打卡 HTML）")
+    ok_cd, _ = run([str(PY), "scripts/change_detect.py", "--selftest"], ROOT,
+                   "change_detect --selftest（多期空间变化分类与补种成活率）")
+    rec("report-diag-hs-loop", ok_rep and ok_diag and ok_hs and ok_fc and ok_cd, time.time() - t0)
 
     # ---- 13. 契约测试 ----
     if not args.fast:

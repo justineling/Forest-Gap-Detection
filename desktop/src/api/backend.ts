@@ -597,7 +597,7 @@ export async function switchBlock(job: string): Promise<AppStatus> {
   return tauriInvoke<AppStatus>('switch_block', { job })
 }
 
-export type PickKind = 'image' | 'gaps'
+export type PickKind = 'image' | 'gaps' | 'checkin'
 
 /**
  * 打开系统文件选择框。
@@ -621,7 +621,9 @@ export async function pickFile(
   const filters =
     kind === 'image'
       ? [{ name: '正射影像 (GeoTIFF)', extensions: ['tif', 'tiff'] }]
-      : [{ name: '检测结果 (GeoJSON)', extensions: ['geojson', 'json'] }]
+      : kind === 'checkin'
+        ? [{ name: '外业补种验收包 (JSON)', extensions: ['json'] }]
+        : [{ name: '检测结果 (GeoJSON)', extensions: ['geojson', 'json'] }]
   const picked = await open({
     multiple: false,
     directory: false,
@@ -777,6 +779,8 @@ export interface ExportResponse {
   counts?: { features: number; plantable_features?: number; planting_points: number }
   /** 一页汇总报告路径 */
   report?: string | null
+  /** 手机离线外业补种导航 HTML 路径 */
+  field_app?: string | null
   /** 实际使用的 UTM 投影信息（动态按坐标分带） */
   utm?: { epsg: string; wkid: number; label: string }
   lang?: 'zh' | 'en'
@@ -908,6 +912,10 @@ export interface TaskView {
   detect_params: Partial<DetectParams> | null
   /** 单任务独立保存的圈选 ROI */
   roi_geojson: PolygonGeometry | null
+  /** 外业补种回传验收统计（已补种数 / 总坑位数 / 落盘文件路径） */
+  field_planted_count?: number
+  field_total_count?: number
+  field_checkin_path?: string | null
 }
 
 export interface QueueItemStatus {
@@ -1168,4 +1176,124 @@ export async function exportDiagnosticBundle(): Promise<DiagnosticBundleResult> 
     throw new Error('浏览器预览模式不支持导出本地诊断包 —— 请使用桌面应用')
   }
   return tauriInvoke<DiagnosticBundleResult>('export_diagnostic_bundle')
+}
+
+/** 保存外业补种验收 JSON 到指定任务并同步任务卡片进度 */
+export async function saveTaskCheckin(input: {
+  task_id: string
+  checkin_json: string
+  planted_count: number
+  total_count: number
+}): Promise<TaskView | null> {
+  if (!isTauri()) return null
+  return tauriInvoke<TaskView>('save_task_checkin', {
+    taskId: input.task_id,
+    checkinJson: input.checkin_json,
+    plantedCount: input.planted_count,
+    totalCount: input.total_count,
+  })
+}
+
+/** 读取指定任务已导入的外业补种验收 JSON 文本 */
+export async function loadTaskCheckin(taskId: string): Promise<string | null> {
+  if (!isTauri()) return null
+  try {
+    return await tauriInvoke<string | null>('load_task_checkin', { taskId })
+  } catch {
+    return null
+  }
+}
+
+export interface ChangeDetectResult {
+  ok: boolean
+  generated_at: string
+  baseline_label: string
+  followup_label: string
+  utm_epsg: string
+  counts: {
+    t1_total: number
+    t2_total: number
+    recovered: number
+    persisted: number
+    new_gap: number
+  }
+  area_sqm: {
+    t1_total: number
+    t2_total: number
+    recovered: number
+    persisted_t1: number
+    persisted_t2: number
+    new_gap: number
+    net_change: number
+  }
+  canopy_recovery_pct: number
+  survival: {
+    source: 'field_checkin' | 'planting_points' | 'none' | string
+    evaluated_points: number
+    survived_points: number
+    failed_points: number
+    survival_rate_pct: number | null
+  }
+  top_new_gaps: Array<{ gap_id: string; area_sqm: number; lon: number; lat: number }>
+  outdir: string
+  geojson: string
+  report: string
+  summary_json: string
+}
+
+/** 多期航拍变化监测：对比两期检测结果并计算补种成活率与新发缺株 */
+export async function runChangeDetect(input: {
+  baseline_gaps: string
+  followup_gaps: string
+  baseline_label?: string
+  followup_label?: string
+  checkin_path?: string | null
+  planting_points_path?: string | null
+  lang?: 'zh' | 'en'
+}): Promise<ChangeDetectResult> {
+  if (!isTauri()) {
+    // 浏览器预览模式返回模拟演示结果，便于界面验证
+    return {
+      ok: true,
+      generated_at: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      baseline_label: input.baseline_label || 'T1 Baseline',
+      followup_label: input.followup_label || 'T2 Follow-up',
+      utm_epsg: 'EPSG:32649',
+      counts: { t1_total: 602, t2_total: 245, recovered: 418, persisted: 184, new_gap: 61 },
+      area_sqm: {
+        t1_total: 269279,
+        t2_total: 108420,
+        recovered: 185210,
+        persisted_t1: 84069,
+        persisted_t2: 80120,
+        new_gap: 28300,
+        net_change: -160859,
+      },
+      canopy_recovery_pct: 68.8,
+      survival: {
+        source: input.checkin_path ? 'field_checkin' : 'none',
+        evaluated_points: input.checkin_path ? 320 : 0,
+        survived_points: input.checkin_path ? 276 : 0,
+        failed_points: input.checkin_path ? 44 : 0,
+        survival_rate_pct: input.checkin_path ? 86.3 : null,
+      },
+      top_new_gaps: [
+        { gap_id: 'G0112', area_sqm: 1842.5, lon: 111.2031, lat: 1.1842 },
+        { gap_id: 'G0209', area_sqm: 1210.0, lon: 111.2054, lat: 1.1819 },
+      ],
+      outdir: 'output/change-compare/preview',
+      geojson: 'output/change-compare/preview/change-detection.geojson',
+      report: 'output/change-compare/preview/change-report.html',
+      summary_json: 'output/change-compare/preview/change-summary.json',
+    }
+  }
+  return tauriInvoke<ChangeDetectResult>('run_change_detect', {
+    baselineGaps: input.baseline_gaps,
+    followupGaps: input.followup_gaps,
+    baselineLabel: input.baseline_label ?? null,
+    followupLabel: input.followup_label ?? null,
+    checkinPath: input.checkin_path ?? null,
+    plantingPointsPath: input.planting_points_path ?? null,
+    lang: input.lang ?? 'zh',
+  })
 }
