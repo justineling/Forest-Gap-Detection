@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -115,6 +116,166 @@ def _stack_svg(tiers: list[dict], total_area: float, lang: str = "zh") -> str:
     return "".join(parts)
 
 
+def _spatial_map_svg(map_features: list[dict], lang: str = "zh") -> str:
+    """全园空地空间分布矢量总览图（100% 内联 SVG，零外部图片，支持无损缩放与 A4 PDF 打印）。
+
+    `map_features`: `[{"tier": "definite_plant"|"review"|"not_needed"|"unplantable", "rings": [[(lon,lat),...]]}]`
+    """
+    if not map_features:
+        return ""
+
+    # 1) 统计经纬度外接框
+    min_x = min_y = float("inf")
+    max_x = max_y = float("-inf")
+    valid_feats: list[tuple[str, list[list[tuple[float, float]]]]] = []
+    for item in map_features:
+        tier = str(item.get("tier") or "not_needed")
+        rings = item.get("rings") or []
+        clean_rings: list[list[tuple[float, float]]] = []
+        for ring in rings:
+            if not ring or len(ring) < 3:
+                continue
+            # 轻度抽稀顶点：保证 2,000 块多边形整份 HTML 仍保持轻量、浏览器打印秒开
+            step = max(1, len(ring) // 48)
+            pts = [(float(pt[0]), float(pt[1])) for pt in ring[::step]]
+            if len(pts) < 3:
+                pts = [(float(pt[0]), float(pt[1])) for pt in ring[:4]]
+            for x, y in pts:
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+            clean_rings.append(pts)
+        if clean_rings:
+            valid_feats.append((tier, clean_rings))
+
+    if not valid_feats or not (math.isfinite(min_x) and math.isfinite(max_x)):
+        return ""
+
+    # 2) 按中位纬度修正经度余弦缩放，防止高/中纬投影变形
+    mid_lat = 0.5 * (min_y + max_y)
+    cos_lat = max(0.2, math.cos(math.radians(mid_lat)))
+    span_x_m = max((max_x - min_x) * 111320.0 * cos_lat, 1.0)
+    span_y_m = max((max_y - min_y) * 110540.0, 1.0)
+
+    W, H = 820.0, 320.0
+    pad_x, pad_y = 24.0, 22.0
+    avail_w = W - 2 * pad_x
+    avail_h = H - 2 * pad_y - 26.0  # 底部留给比例尺与经纬度说明
+    scale = min(avail_w / span_x_m, avail_h / span_y_m)
+    draw_w = span_x_m * scale
+    draw_h = span_y_m * scale
+    ox = pad_x + (avail_w - draw_w) * 0.5
+    oy = pad_y + (avail_h - draw_h) * 0.5
+
+    def proj(lon: float, lat: float) -> tuple[float, float]:
+        px = ox + (lon - min_x) * 111320.0 * cos_lat * scale
+        py = oy + (max_y - lat) * 110540.0 * scale
+        return px, py
+
+    # 3) 按层次顺序绘制（底层的不可种植/无需补种先画，最关键的确定需补种压在最上层）
+    draw_order = ("unplantable", "not_needed", "review", "definite_plant")
+    opacity_map = {
+        "unplantable": "0.55",
+        "not_needed": "0.45",
+        "review": "0.78",
+        "definite_plant": "0.88",
+    }
+    grouped_paths: dict[str, list[str]] = {k: [] for k in draw_order}
+    for tier, rings in valid_feats:
+        tkey = tier if tier in grouped_paths else "not_needed"
+        for ring in rings:
+            coords = [proj(x, y) for x, y in ring]
+            d_str = "M" + "L".join(f"{x:.1f},{y:.1f}" for x, y in coords) + "Z"
+            grouped_paths[tkey].append(d_str)
+
+    # 4) 自动挑选整百/整十米比例尺
+    target_m = 110.0 / max(scale, 1e-6)
+    nice_steps = (10, 20, 50, 100, 200, 250, 500, 1000, 2000, 5000)
+    bar_m = min(nice_steps, key=lambda v: abs(v - target_m))
+    bar_px = max(32.0, min(160.0, bar_m * scale))
+    bar_label = f"{bar_m // 1000} km" if bar_m >= 1000 and bar_m % 1000 == 0 else f"{bar_m} m"
+
+    is_en = str(lang).lower().startswith("en")
+    aria = "Spatial overview map of detected planting gaps" if is_en else "全园空地空间分布总览图"
+    legend_items = (
+        [
+            ("definite_plant", "Definite Replant"),
+            ("review", "Needs Review"),
+            ("unplantable", "Unplantable"),
+            ("not_needed", "No Action"),
+        ]
+        if is_en
+        else [
+            ("definite_plant", "确定需补种"),
+            ("review", "待复核"),
+            ("unplantable", "不可种植"),
+            ("not_needed", "无需补种"),
+        ]
+    )
+
+    parts = [
+        f'<div class="map-box">',
+        f'<svg viewBox="0 0 {int(W)} {int(H)}" width="100%" role="img" aria-label="{aria}" '
+        'xmlns="http://www.w3.org/2000/svg">',
+        f'<rect x="0" y="0" width="{int(W)}" height="{int(H)}" rx="6" fill="#f7f9fa" stroke="#d7dee3"/>',
+        # 淡色经纬参考框
+        f'<rect x="{ox - 4:.1f}" y="{oy - 4:.1f}" width="{draw_w + 8:.1f}" height="{draw_h + 8:.1f}" '
+        'fill="#ffffff" stroke="#e2e8ee" stroke-dasharray="3,3"/>',
+    ]
+    for tkey in draw_order:
+        ds = grouped_paths[tkey]
+        if not ds:
+            continue
+        color = TIER_COLORS.get(tkey, "#6b7280")
+        op = opacity_map[tkey]
+        parts.append(
+            f'<path d="{" ".join(ds)}" fill="{color}" fill-opacity="{op}" '
+            f'stroke="{color}" stroke-width="0.45" stroke-opacity="0.9"/>'
+        )
+
+    # 指北针（右上角）
+    nx, ny = W - 26.0, 26.0
+    parts.append(
+        f'<g transform="translate({nx:.0f},{ny:.0f})">'
+        '<circle cx="0" cy="0" r="13" fill="#ffffff" fill-opacity="0.9" stroke="#cbd5df"/>'
+        '<polygon points="0,-9 3.5,3 0,0.5 -3.5,3" fill="#1b2126"/>'
+        '<text x="0" y="10.5" text-anchor="middle" font-size="7.5" font-weight="700" '
+        'font-family="system-ui,sans-serif" fill="#1b2126">N</text></g>'
+    )
+
+    # 比例尺（左下角）
+    sx, sy = 18.0, H - 14.0
+    parts.append(
+        f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{sx + bar_px:.1f}" y2="{sy:.1f}" '
+        'stroke="#1b2126" stroke-width="2"/>'
+        f'<line x1="{sx:.1f}" y1="{sy - 4:.1f}" x2="{sx:.1f}" y2="{sy + 2:.1f}" stroke="#1b2126" stroke-width="1.5"/>'
+        f'<line x1="{sx + bar_px:.1f}" y1="{sy - 4:.1f}" x2="{sx + bar_px:.1f}" y2="{sy + 2:.1f}" stroke="#1b2126" stroke-width="1.5"/>'
+        f'<text x="{sx + bar_px + 6:.1f}" y="{sy + 3:.1f}" font-size="10.5" '
+        f'font-family="ui-monospace,Consolas,monospace" fill="#4a5560">{bar_label}</text>'
+    )
+
+    # 范围经纬度角标（右下角）
+    bbox_txt = f"{min_x:.4f}°E–{max_x:.4f}°E · {min_y:.4f}°N–{max_y:.4f}°N"
+    parts.append(
+        f'<text x="{W - 14:.1f}" y="{H - 11:.1f}" text-anchor="end" font-size="10" '
+        f'font-family="ui-monospace,Consolas,monospace" fill="#64748b">{bbox_txt}</text>'
+    )
+    parts.append("</svg>")
+
+    # 图例条
+    leg = "".join(
+        f'<span class="map-leg-item"><span class="sw" style="background:{TIER_COLORS[k]}"></span>{_e(lbl)}</span>'
+        for k, lbl in legend_items
+    )
+    parts.append(f'<div class="map-legend">{leg}</div></div>')
+    return "".join(parts)
+
+
 def build_report_html(d: dict) -> str:
     """生成报告 HTML。
 
@@ -173,6 +334,7 @@ def build_report_html(d: dict) -> str:
     definite = next((t for t in tiers if t.get("key") == "definite_plant"), {})
     def_area = float(definite.get("area_sqm") or 0)
     share = (def_area / total_area * 100) if total_area else 0.0
+    spatial_svg = _spatial_map_svg(d.get("map_features") or [], lang="en" if is_en else "zh")
 
     tier_rows = "".join(
         "<tr>"
@@ -294,10 +456,34 @@ def build_report_html(d: dict) -> str:
     margin-top: 18px; padding: 10px 12px; border-radius: 8px;
     background: var(--bg-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.7;
   }}
+  .print-bar {{
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 12px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg-soft); font-size: 12px; color: var(--ink-2);
+  }}
+  .print-btn {{
+    padding: 5px 12px; border: 1px solid var(--accent); border-radius: 5px;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+  }}
+  .print-btn:hover {{ opacity: .9; }}
+  .map-box {{ margin: 8px 0 10px; page-break-inside: avoid; }}
+  .map-legend {{
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+    margin-top: 6px; font-size: 11.5px; color: var(--ink-2);
+  }}
+  .map-leg-item {{ display: inline-flex; align-items: center; }}
+  .sign-grid {{
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+    margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--line);
+    font-size: 11.5px; color: var(--ink-2); page-break-inside: avoid;
+  }}
+  .sign-cell {{ display: flex; flex-direction: column; gap: 18px; }}
+  .sign-line {{ border-bottom: 1px solid #9aa5b1; height: 1px; }}
   .foot {{ margin-top: 14px; color: var(--ink-2); font-size: 11px; }}
   @media print {{
     @page {{ size: A4 portrait; margin: 12mm 12mm 14mm; }}
     body {{ padding: 0; max-width: none; font-size: 11.5px; }}
+    .no-print {{ display: none !important; }}
     h2 {{ page-break-after: avoid; }}
     table {{ page-break-inside: auto; }}
     tr {{ page-break-inside: avoid; }}
@@ -306,6 +492,11 @@ def build_report_html(d: dict) -> str:
 </style>
 </head>
 <body>
+
+<div class="print-bar no-print">
+  <span>Executive Survey Report · Self-contained HTML ready for A4 PDF export</span>
+  <button type="button" class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+</div>
 
 <h1>Planting Gap Survey Report</h1>
 <p class="sub">
@@ -335,6 +526,7 @@ def build_report_html(d: dict) -> str:
 {chm_warn_banner}
 
 <h2>2. Summary by Planting Tier</h2>
+{spatial_svg}
 {_stack_svg(tiers, total_area, lang="en")}
 <p class="sub" style="margin:6px 0 10px">Total <b>{total_count:,}</b> polygons covering <b>{_ha(total_area)}</b> ({_n(total_area)} m²);
 "Definite Replant" accounts for <b class="ok">{int(definite.get("count") or 0):,}</b> gaps /
@@ -386,6 +578,12 @@ def build_report_html(d: dict) -> str:
   4. CHM height threshold (core <span class="mono">{_n(chm_core, 1)} m</span> / veto <span class="mono">{_n(chm_veto, 1)} m</span>, {_e(chm_label)})
   defines canopy height cutoffs.<br>
   5. Self-contained single-file HTML; press <span class="mono">Ctrl + P</span> to print or save as A4 PDF.
+</div>
+
+<div class="sign-grid">
+  <div class="sign-cell"><span>Surveyed By / Date</span><span class="sign-line"></span></div>
+  <div class="sign-cell"><span>Reviewed By / Date</span><span class="sign-line"></span></div>
+  <div class="sign-cell"><span>Approved By / Date</span><span class="sign-line"></span></div>
 </div>
 
 <p class="foot">Forest Gap Detection · Planting Gap Survey Report · Generated by Desktop App</p>
@@ -455,10 +653,34 @@ def build_report_html(d: dict) -> str:
     margin-top: 18px; padding: 10px 12px; border-radius: 8px;
     background: var(--bg-soft); color: var(--ink-2); font-size: 11.5px; line-height: 1.7;
   }}
+  .print-bar {{
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 12px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg-soft); font-size: 12px; color: var(--ink-2);
+  }}
+  .print-btn {{
+    padding: 5px 12px; border: 1px solid var(--accent); border-radius: 5px;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+  }}
+  .print-btn:hover {{ opacity: .9; }}
+  .map-box {{ margin: 8px 0 10px; page-break-inside: avoid; }}
+  .map-legend {{
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+    margin-top: 6px; font-size: 11.5px; color: var(--ink-2);
+  }}
+  .map-leg-item {{ display: inline-flex; align-items: center; }}
+  .sign-grid {{
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+    margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--line);
+    font-size: 11.5px; color: var(--ink-2); page-break-inside: avoid;
+  }}
+  .sign-cell {{ display: flex; flex-direction: column; gap: 18px; }}
+  .sign-line {{ border-bottom: 1px solid #9aa5b1; height: 1px; }}
   .foot {{ margin-top: 14px; color: var(--ink-2); font-size: 11px; }}
   @media print {{
     @page {{ size: A4 portrait; margin: 12mm 12mm 14mm; }}
     body {{ padding: 0; max-width: none; font-size: 11.5px; }}
+    .no-print {{ display: none !important; }}
     h2 {{ page-break-after: avoid; }}
     table {{ page-break-inside: auto; }}
     tr {{ page-break-inside: avoid; }}
@@ -467,6 +689,11 @@ def build_report_html(d: dict) -> str:
 </style>
 </head>
 <body>
+
+<div class="print-bar no-print">
+  <span>管理层勘察交付报告 · 单文件自包含 HTML，支持一键打印或另存为 A4 PDF</span>
+  <button type="button" class="print-btn" onclick="window.print()">打印 / 保存 PDF</button>
+</div>
 
 <h1>补种勘察一页报告</h1>
 <p class="sub">
@@ -496,6 +723,7 @@ def build_report_html(d: dict) -> str:
 {'<p class="sub" style="margin:8px 0 0;color:#8a5a00">⚠️ 本次使用<b>非 Stage 14 基线</b>的 CHM 阈值（救援 ' + _n(chm_core, 1) + ' m / 否决 ' + _n(chm_veto, 1) + ' m，' + _e(chm_label) + '）。结果<b>不可与历史交付数字直接对比</b>，苗木量与放样点数需按本报告口径引用。</p>' if not chm_default else ''}
 
 <h2>二、业务口径汇总</h2>
+{spatial_svg}
 {_stack_svg(tiers, total_area)}
 <p class="sub" style="margin:6px 0 10px">全园共 <b>{total_count:,}</b> 个多边形，合计 <b>{_ha(total_area)}</b>（{_n(total_area)} m²）；
 其中可直接用于苗木量的「确定需补种」为 <b class="ok">{int(definite.get("count") or 0):,}</b> 块 /
@@ -550,6 +778,12 @@ def build_report_html(d: dict) -> str:
   ⑤ 本报告为单文件 HTML，可直接 <span class="mono">Ctrl + P</span> 打印为 A4 PDF，无外部依赖。
 </div>
 
+<div class="sign-grid">
+  <div class="sign-cell"><span>勘察 / 制图（签字 &amp; 日期）</span><span class="sign-line"></span></div>
+  <div class="sign-cell"><span>人工复核确认（签字 &amp; 日期）</span><span class="sign-line"></span></div>
+  <div class="sign-cell"><span>园区主管审批（签字 &amp; 日期）</span><span class="sign-line"></span></div>
+</div>
+
 <p class="foot">Forest Gap Detection · 补种勘察一页报告 · 由桌面端自动生成</p>
 
 </body>
@@ -588,6 +822,16 @@ def _selftest() -> int:
             {"gap_id": "r038912_c020480-G0001", "cls_label": "连片空地",
              "area_sqm": 5771.53, "plants": 86, "lon": 111.2039, "lat": 1.1838},
         ],
+        "map_features": [
+            {
+                "tier": "definite_plant",
+                "rings": [[(111.200, 1.180), (111.202, 1.180), (111.202, 1.182), (111.200, 1.182), (111.200, 1.180)]],
+            },
+            {
+                "tier": "unplantable",
+                "rings": [[(111.203, 1.181), (111.204, 1.181), (111.204, 1.183), (111.203, 1.183), (111.203, 1.181)]],
+            },
+        ],
     }
     out = build_report_html(sample)
     # ⚠️ 不能直接搜 "http://" —— 内联 SVG 的 xmlns 就是 http://www.w3.org/2000/svg，
@@ -603,6 +847,9 @@ def _selftest() -> int:
         ("无外部图片", "<img" not in out),
         ("有打印样式", "@media print" in out and "A4" in out),
         ("有内联 SVG", "<svg" in out),
+        ("含嵌入式空间分布矢量总览图", "全园空地空间分布总览图" in out and 'class="map-box"' in out),
+        ("含一键打印 PDF 按钮", "window.print()" in out),
+        ("含管理层签核栏", 'class="sign-grid"' in out),
         ("含三档口径", "确定需补种" in out and "待复核" in out and "不可种植" in out),
         ("含放样估算", "网格排坑法" in out and "3,691" in out),
         ("含人工留痕", "人工新增" in out and "人工剔除" in out),

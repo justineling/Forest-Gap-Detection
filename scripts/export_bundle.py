@@ -375,6 +375,26 @@ def export_bundle(
             if min_plant_area > 0.0
             else sum(float(t["area_sqm"]) for t in (tier_acc["definite_plant"],))
         )
+        # 构建嵌入式全园矢量总览图数据（供管理层报告内联 SVG 渲染，零外部依赖）
+        map_features: list[dict] = []
+        for f in feats:
+            pr = f.get("properties", {}) or {}
+            g = f.get("geometry", {}) or {}
+            gtype = g.get("type")
+            coords = g.get("coordinates") or []
+            rings: list = []
+            if gtype == "Polygon" and coords:
+                rings.append(coords[0])
+            elif gtype == "MultiPolygon" and coords:
+                for poly in coords:
+                    if poly and poly[0]:
+                        rings.append(poly[0])
+            if rings:
+                map_features.append({
+                    "tier": _tier_of(str(pr.get("class", ""))),
+                    "rings": rings,
+                })
+
         default_proj = "Forest Gap Detection · Replanting Survey" if is_en else "Forest Gap Detection · 补种勘察"
         report_html = build_report_html({
             "lang": lang,
@@ -382,6 +402,7 @@ def export_bundle(
             "generated_at": time.strftime("%Y-%m-%d %H:%M"),
             "image": img,
             "roi": (payload or {}).get("roi") or {"has_roi": False},
+            "map_features": map_features,
             "grid": {
                 "plant_pitch_m": grid.get("plant_pitch_m"),
                 "row_pitch_m": grid.get("row_pitch_m"),

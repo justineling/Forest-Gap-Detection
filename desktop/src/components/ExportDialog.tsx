@@ -357,6 +357,22 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
             <button className="btn" onClick={onClose} disabled={busy}>
               {t('exp.close')}
             </button>
+            {res?.report && (
+              <button
+                className="btn"
+                onClick={() => void openPath(res.report!)}
+                disabled={!isTauri()}
+                title={
+                  isTauri()
+                    ? isEn
+                      ? 'Open Executive HTML Report in browser (Ctrl+P for A4 PDF)'
+                      : '在浏览器中打开管理层一页报告（支持一键打印 PDF）'
+                    : '浏览器模式不支持'
+                }
+              >
+                {isEn ? '📄 Open Report' : '📄 打开报告'}
+              </button>
+            )}
             {res && (
               <button
                 className="btn"
