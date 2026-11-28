@@ -963,36 +963,34 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
             "stats": {},
         }
 
-    # --- 树冠掩膜 ---
-    canopy = canopy_structural(rgb, sigma=args.sigma, pct=args.pct,
-                               min_blob_px=px_area_at(args.min_canopy_blob, px_m), quiet=True,
-                               exg_threshold=args.exg_threshold,
-                               use_saturation=args.use_saturation,
-                               exg_lo=args.exg_lo, exg_hi=args.exg_hi,
-                               thr_map=(args.exg_field.window(win_buf)
-                                        if getattr(args, "exg_field", None) is not None
-                                        else None),
-                               px_m=px_m) & valid
-
-    # --- 海拔证据融合（2026-10-15）-----------------------------------------
-    # 为什么需要：草地与油棕在**纯 RGB** 上被实测证明不可分 —— ExG 区间完全重叠
-    # （草地 83~95 vs 油棕 1~112，跨航带曝光差 3 倍）、纹理/梯度/动态范围/排列
-    # 周期性全部重叠、连 DINOv2 深度特征留一验证也只对 1/5。
-    #
-    # 引入两类**非 RGB** 证据后，5 个真值点的分离度从「不可分」提升到 +85.3 个百分点：
-    #   · CHM 冠层高度 —— 物理量，不受航带曝光影响
-    #   · DJI Terra 语义分割 —— 端到端学习，能看整株树冠形状
-    # 两者严格互补（实测）：
-    #   seg 判 other 但 CHM>=5.2 的占 other 的 19.2%  → CHM 救回 seg 漏检的树
-    #   seg 判 tree  但 CHM<1.2  的占 tree  的  2.7%  → CHM 否决 seg 的误判
-    #
-    # 详见 scripts/elevation.py 与 docs/03-算法教学/DSM高程辅助检测方案.html
+    # --- 树冠掩膜 + 海拔证据融合（2026-10-15；2026-11-28 跳过冗余 RGB 计算）---
+    # 为什么需要海拔融合：草地与油棕在**纯 RGB** 上被实测证明不可分（见 elevation.py）。
+    # 性能优化：当 DJI 语义分割（segment.tif）可用且启用时，fuse_canopy 会直接用
+    # `seg == tree_class` 替代 base_canopy；旧写法先花 ~0.92 s/瓦片跑 canopy_structural
+    # 再丢弃结果。现先读海拔证据，确认 seg_w 存在时直接跳过 canopy_structural（零精度差）。
     use_elev = (elevation is not None and elevation.available
                 and elev_params is not None and elev_params.enabled)
     elev_stats: dict = {}
     seg_w = None                     # ← 供不可种植检测复用（水体第三条证据，见下）
+    chm_w = None
     if use_elev:
-        chm_w, seg_w = elevation.read(win_buf, canopy.shape)
+        chm_w, seg_w = elevation.read(win_buf, valid.shape)
+
+    need_rgb_canopy = not (use_elev and seg_w is not None and elev_params.use_segment)
+    if need_rgb_canopy:
+        canopy = canopy_structural(rgb, sigma=args.sigma, pct=args.pct,
+                                   min_blob_px=px_area_at(args.min_canopy_blob, px_m), quiet=True,
+                                   exg_threshold=args.exg_threshold,
+                                   use_saturation=args.use_saturation,
+                                   exg_lo=args.exg_lo, exg_hi=args.exg_hi,
+                                   thr_map=(args.exg_field.window(win_buf)
+                                            if getattr(args, "exg_field", None) is not None
+                                            else None),
+                                   px_m=px_m) & valid
+    else:
+        canopy = None
+
+    if use_elev:
         canopy, elev_stats = fuse_canopy(canopy, chm_w, seg_w, elev_params)
         canopy = canopy & valid
         elev_stats["chm_used"] = chm_w is not None

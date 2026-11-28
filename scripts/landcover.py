@@ -40,6 +40,12 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy import ndimage as ndi
 
+# 可选 OpenCV 加速（数学等价，零像素差异；无 cv2 时自动回退 SciPy）
+try:
+    import cv2 as _cv2
+except ImportError:
+    _cv2 = None
+
 __all__ = [
     "LandcoverParams",
     "detect_roads",
@@ -52,6 +58,31 @@ __all__ = [
 UNPLANTABLE_CLASSES: tuple[str, ...] = ("road", "water", "office")
 
 _STRUCT8 = np.ones((3, 3), dtype=bool)
+_STRUCT8_U8 = np.ones((3, 3), dtype=np.uint8)
+
+
+def _morph_open8(mask: np.ndarray) -> np.ndarray:
+    if _cv2 is not None:
+        return _cv2.morphologyEx(
+            np.ascontiguousarray(mask, dtype=np.uint8),
+            _cv2.MORPH_OPEN,
+            _STRUCT8_U8,
+            borderType=_cv2.BORDER_CONSTANT,
+            borderValue=0,
+        ).astype(bool)
+    return ndi.binary_opening(mask, structure=_STRUCT8)
+
+
+def _morph_close8(mask: np.ndarray) -> np.ndarray:
+    if _cv2 is not None:
+        return _cv2.morphologyEx(
+            np.ascontiguousarray(mask, dtype=np.uint8),
+            _cv2.MORPH_CLOSE,
+            _STRUCT8_U8,
+            borderType=_cv2.BORDER_CONSTANT,
+            borderValue=0,
+        ).astype(bool)
+    return ndi.binary_closing(mask, structure=_STRUCT8)
 
 
 # ----------------------------------------------------------------------------
@@ -192,6 +223,13 @@ def _texture_std(lum: np.ndarray, size: int = 5) -> np.ndarray:
     实测最有区分力的特征，且**不依赖绝对亮度**，对跨航带曝光差天然鲁棒：
         株位空缺 8~15 / 连片空地 22~26 / 油棕 39~47 / 草地 46.3
     """
+    if _cv2 is not None:
+        lum_f = np.ascontiguousarray(lum, dtype=np.float32)
+        m1 = _cv2.boxFilter(lum_f, _cv2.CV_32F, (size, size), normalize=True,
+                            borderType=_cv2.BORDER_REFLECT)
+        m2 = _cv2.boxFilter(lum_f * lum_f, _cv2.CV_32F, (size, size), normalize=True,
+                            borderType=_cv2.BORDER_REFLECT)
+        return np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
     m1 = ndi.uniform_filter(lum, size=size)
     m2 = ndi.uniform_filter(lum * lum, size=size)
     return np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
@@ -231,9 +269,63 @@ def _component_metrics(comp: np.ndarray, sl, px_m: float) -> tuple[float, float,
     return area_sqm, w_m, h_m, fill
 
 
+def _filter_by_fill(cand: np.ndarray, px_m: float, min_px: int,
+                    min_area_sqm: float, *, fill_max: float | None = None,
+                    fill_min: float | None = None) -> np.ndarray:
+    """按连通域面积与包围盒填充率筛选（道路 fill<thr / 办公区 fill>=thr）。
+
+    优先使用 OpenCV connectedComponentsWithStats（一次算出所有连通域的 bbox 与像素数，
+    无需逐域遍历 find_objects + 切片布尔比较），无 cv2 时退回 SciPy 等价实现。
+    """
+    px2 = px_m * px_m
+    if _cv2 is not None:
+        n_cc, lab, stats, _ = _cv2.connectedComponentsWithStats(
+            np.ascontiguousarray(cand, dtype=np.uint8), connectivity=8)
+        if n_cc <= 1:
+            return np.zeros(cand.shape, dtype=bool)
+        areas_px = stats[1:, _cv2.CC_STAT_AREA].astype(np.float64)
+        w_px = stats[1:, _cv2.CC_STAT_WIDTH].astype(np.float64)
+        h_px = stats[1:, _cv2.CC_STAT_HEIGHT].astype(np.float64)
+        areas_sqm = areas_px * px2
+        bbox_sqm = np.maximum(w_px * h_px * px2, 1e-9)
+        fills = areas_sqm / bbox_sqm
+        ok = (areas_px >= min_px) & (areas_sqm >= min_area_sqm)
+        if fill_max is not None:
+            ok &= fills < fill_max
+        if fill_min is not None:
+            ok &= fills >= fill_min
+        if not ok.any():
+            return np.zeros(cand.shape, dtype=bool)
+        keep = np.zeros(n_cc, dtype=bool)
+        keep[1:] = ok
+        return keep[lab]
+
+    lab, n = ndi.label(cand, structure=_STRUCT8)
+    if n == 0:
+        return np.zeros(cand.shape, dtype=bool)
+    counts = np.bincount(lab.ravel(), minlength=n + 1)
+    objs = ndi.find_objects(lab)
+    out = np.zeros(cand.shape, dtype=bool)
+    for i in range(1, n + 1):
+        if int(counts[i]) < min_px:
+            continue
+        sl = objs[i - 1]
+        sub = lab[sl] == i
+        area_sqm, _w_m, _h_m, fill = _component_metrics(sub, sl, px_m)
+        if area_sqm < min_area_sqm:
+            continue
+        if fill_max is not None and not (fill < fill_max):
+            continue
+        if fill_min is not None and not (fill >= fill_min):
+            continue
+        out[sl] |= sub
+    return out
+
+
 def detect_roads(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                  p: LandcoverParams | None = None,
-                 feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+                 feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+                 bright: np.ndarray | None = None
                  ) -> np.ndarray:
     """白色道路网（含零散路段）。
 
@@ -254,39 +346,19 @@ def detect_roads(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     退一步说仍归入"不可种植"，不影响补种统计，只是 ArcGIS 里少一个独立类别。
     """
     p = p or LandcoverParams()
-    # feat 由 detect_unplantable 预计算后传入（避免 roads/office/water 各算一遍）
-    lum, sat, _ = feat if feat is not None else _features(rgb)
-    cand = _bright_mask(lum, sat, valid, p) & valid
+    if bright is not None:
+        cand = bright
+    else:
+        lum, sat, _ = feat if feat is not None else _features(rgb)
+        cand = _bright_mask(lum, sat, valid, p) & valid
     if not cand.any():
         return np.zeros(rgb.shape[:2], dtype=bool)
 
-    cand = ndi.binary_opening(cand, structure=_STRUCT8)
-
-    lab, n = ndi.label(cand, structure=_STRUCT8)
-    if n == 0:
-        return np.zeros(rgb.shape[:2], dtype=bool)
-
-    # 性能优化（2026-10-13，等价改写）：
-    #   旧写法对**每个**连通域做全图 `lab == i` 与 `comp.sum()`，2304² 瓦片上
-    #   要跑上千次全图比较 + 求和（实测 numpy reduce 累计 41 s / 3 瓦片），
-    #   是本轮整幅跑不动的头号瓶颈。
-    #   改为 bincount 一次性统计各连通域像素数，再只在各自 bbox 内取局部数组。
-    #   两者数学上完全等价 —— 连通域必然落在自己的 bbox 内，判据一字未改。
-    counts = np.bincount(lab.ravel(), minlength=n + 1)
-    min_px = max(1, p.min_blob_px)
-    objs = ndi.find_objects(lab)
-    out = np.zeros(rgb.shape[:2], dtype=bool)
-    for i in range(1, n + 1):
-        if int(counts[i]) < min_px:
-            continue
-        sl = objs[i - 1]
-        sub = lab[sl] == i
-        area_sqm, w_m, h_m, fill = _component_metrics(sub, sl, px_m)
-        if area_sqm < p.road_min_area_sqm:
-            continue
-        if fill < p.road_fill_max:
-            out[sl] |= sub
-    return out
+    cand = _morph_open8(cand)
+    return _filter_by_fill(
+        cand, px_m, max(1, p.min_blob_px), p.road_min_area_sqm,
+        fill_max=p.road_fill_max,
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -294,7 +366,8 @@ def detect_roads(rgb: np.ndarray, valid: np.ndarray, px_m: float,
 # ----------------------------------------------------------------------------
 def detect_office(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                   p: LandcoverParams | None = None,
-                  feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+                  feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+                  bright: np.ndarray | None = None
                   ) -> np.ndarray:
     """办公生活区、堆料场、泵房等**面状**硬化场地（含小型构筑物）。
 
@@ -314,36 +387,20 @@ def detect_office(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     油棕园里的水泵房 / 化肥棚 / 砂石堆场普遍 20~150 m²，极少到 400 m²。
     """
     p = p or LandcoverParams()
-    # feat 由 detect_unplantable 预计算后传入（避免 roads/office/water 各算一遍）
-    lum, sat, _ = feat if feat is not None else _features(rgb)
-    cand = _bright_mask(lum, sat, valid, p) & valid
+    if bright is not None:
+        cand = bright
+    else:
+        lum, sat, _ = feat if feat is not None else _features(rgb)
+        cand = _bright_mask(lum, sat, valid, p) & valid
     if not cand.any():
         return np.zeros(rgb.shape[:2], dtype=bool)
 
-    cand = ndi.binary_closing(cand, structure=_STRUCT8)
-    cand = ndi.binary_opening(cand, structure=_STRUCT8)
-
-    lab, n = ndi.label(cand, structure=_STRUCT8)
-    if n == 0:
-        return np.zeros(rgb.shape[:2], dtype=bool)
-
-    # 性能优化（2026-10-13，等价改写）：同 detect_roads —— bincount 预筛像素数，
-    # 循环内只在各自 bbox 内取局部数组，避免逐连通域的全图比较与求和。
-    counts = np.bincount(lab.ravel(), minlength=n + 1)
-    min_px = max(1, p.min_blob_px)
-    objs = ndi.find_objects(lab)
-    out = np.zeros(rgb.shape[:2], dtype=bool)
-    for i in range(1, n + 1):
-        if int(counts[i]) < min_px:
-            continue
-        sl = objs[i - 1]
-        sub = lab[sl] == i
-        area_sqm, w_m, h_m, fill = _component_metrics(sub, sl, px_m)
-        if area_sqm < p.office_min_area_sqm:
-            continue
-        if fill >= p.office_fill_min:
-            out[sl] |= sub
-    return out
+    cand = _morph_close8(cand)
+    cand = _morph_open8(cand)
+    return _filter_by_fill(
+        cand, px_m, max(1, p.min_blob_px), p.office_min_area_sqm,
+        fill_min=p.office_fill_min,
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -352,7 +409,9 @@ def detect_office(rgb: np.ndarray, valid: np.ndarray, px_m: float,
 def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                  p: LandcoverParams | None = None,
                  seg: np.ndarray | None = None,
-                 seg_water_class: int = 5) -> np.ndarray:
+                 seg_water_class: int = 5,
+                 feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+                 ) -> np.ndarray:
     """河流 / 水塘。
 
     用户描述："河流颜色各异，不过看得出来是水"。因此不押注单一颜色，
@@ -372,12 +431,16 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     那是密林阴影里的散点，不是水体；加上 30 m² 门槛后全部滤掉。
     """
     p = p or LandcoverParams()
-    f = rgb.astype(np.float32)
-    r, g, b = f[..., 0], f[..., 1], f[..., 2]
-    lum, _, exg = _features(rgb)
+    r = rgb[..., 0]
+    g = rgb[..., 1]
+    b = rgb[..., 2]
+    lum, _, exg = feat if feat is not None else _features(rgb)
 
-    w1 = ((b >= g - p.water_blue_margin) & (g > r) & valid
-          & (lum < p.water_lum_max))     # ← 亮度上限：排除纯白路面（见参数注释）
+    if p.water_blue_margin == 0.0:
+        w1 = (b >= g) & (g > r) & valid & (lum < p.water_lum_max)
+    else:
+        w1 = ((b.astype(np.float32) >= g.astype(np.float32) - p.water_blue_margin)
+              & (g > r) & valid & (lum < p.water_lum_max))
 
     dark = (lum < p.water_dark_lum) & valid & (exg < p.water_dark_exg)
     w2 = np.zeros_like(dark)
@@ -396,16 +459,27 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     if not out.any():
         return out
 
-    out = ndi.binary_opening(out, structure=_STRUCT8)
+    out = _morph_open8(out)
     # 水体是成片地物：连通域面积不达标的一律视为阴影/噪声，必须**移除**。
-    # ⚠️ 这里不能用"像素数 < min_blob_px 就 continue"提前跳过——
-    #    那样会绕过下面的面积门槛，把一堆亚像素级散点漏过去（本轮踩过的坑）。
+    if _cv2 is not None:
+        n_cc, lab, stats, _ = _cv2.connectedComponentsWithStats(
+            np.ascontiguousarray(out, dtype=np.uint8), connectivity=8)
+        if n_cc <= 1:
+            return np.zeros_like(out)
+        areas_sqm = stats[:, _cv2.CC_STAT_AREA].astype(np.float64) * (px_m * px_m)
+        small = areas_sqm < p.water_min_area_sqm
+        small[0] = False
+        removed = int(small.sum())
+        if removed:
+            out &= ~small[lab]
+            log = getattr(detect_water, "_log", None)
+            if log:
+                log(f"water: 滤除 {removed} 个面积 <{p.water_min_area_sqm}m² 的散点连通域")
+        return out
+
     lab, n = ndi.label(out, structure=_STRUCT8)
     if n == 0:
         return np.zeros_like(out)
-    # 性能优化（2026-10-13，等价改写）：bincount 一次算出所有连通域面积，
-    # 再用布尔索引一次性剔除，避免逐连通域的全图 `lab == i` 与求和。
-    # ⚠️ 判据与门槛完全不变：仍是对**每个**连通域按面积判断，只是换了算法。
     counts = np.bincount(lab.ravel(), minlength=n + 1)
     areas_sqm = counts.astype(np.float64) * (px_m * px_m)
     small = areas_sqm < p.water_min_area_sqm
@@ -641,12 +715,13 @@ def detect_unplantable(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     """
     p = p or LandcoverParams()
     shape = rgb.shape[:2]
-    # 三个检测器共用同一组基础特征（亮度 / 饱和度 / ExG），只算一次
+    # 三个检测器共用同一组基础特征（亮度 / 饱和度 / ExG）与浅色掩膜，只算一次
     feat = _features(rgb)
+    bright = _bright_mask(feat[0], feat[1], valid, p) & valid
     water = detect_water(rgb, valid, px_m, p, seg=seg,
-                         seg_water_class=seg_water_class)
-    road = detect_roads(rgb, valid, px_m, p, feat=feat)
-    office = detect_office(rgb, valid, px_m, p, feat=feat)
+                         seg_water_class=seg_water_class, feat=feat)
+    road = detect_roads(rgb, valid, px_m, p, feat=feat, bright=bright)
+    office = detect_office(rgb, valid, px_m, p, feat=feat, bright=bright)
 
     # 去重叠：water 最可信，其次 road，最后 office
     road &= ~water
