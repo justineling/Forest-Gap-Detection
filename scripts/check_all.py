@@ -293,6 +293,12 @@ def main() -> int:
                  "test_cells（分单元相位 / 合成对照）")
     rec("cells", ok, dt)
 
+    # ---- 12f. CPU 加速等价性（OpenCV 可选后端与纯 SciPy 零像素差异）----
+    print("\n[12f] CPU 加速等价性（OpenCV vs SciPy 零精度漂移）")
+    ok, dt = run([str(PY), "scripts/test_accel_equiv.py"], ROOT,
+                 "test_accel_equiv（OpenCV / 跳过冗余 RGB 逐像素等价）")
+    rec("accel-equiv", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

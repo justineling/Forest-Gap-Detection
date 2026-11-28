@@ -26,6 +26,8 @@ interface Props {
   onSwitchBlock?: (job: string) => void
   /** 正在切换（禁用下拉，避免连点触发两次重启） */
   blockBusy?: boolean
+  /** 返回任务中心（Home Page） */
+  onGoHome?: () => void
 }
 
 /**
@@ -65,6 +67,7 @@ export default function TopToolbar({
   blockJob,
   onSwitchBlock,
   blockBusy,
+  onGoHome,
 }: Props) {
   const [help, setHelp] = useState(false)
   const backendOnline = useAppStore((s) => s.backendOnline)
@@ -105,6 +108,18 @@ export default function TopToolbar({
 
   return (
     <header className="toolbar">
+      {/* 返回任务中心（Home Page）：一键回到多任务列表与批量运行视图 */}
+      {onGoHome && (
+        <button
+          type="button"
+          className="btn tiny tb-home-btn"
+          onClick={onGoHome}
+          title={locale === 'en' ? 'Back to Task Center (manage & batch-detect multiple images)' : '返回任务中心（管理全部任务 / 批量检测）'}
+        >
+          ← {locale === 'en' ? 'Tasks' : '任务中心'}
+        </button>
+      )}
+
       {/* 品牌块：压缩体大写 + 一行微标签，左侧一道青色信号条（外壳的"系统在跑"标记）。
           这套体系里**不放 logo、不放图标** —— 字本身就是标识。 */}
       <div className="tb-brand" title="Forest Gap Detection · 油棕园空地智能检测">

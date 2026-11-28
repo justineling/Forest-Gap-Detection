@@ -1,0 +1,856 @@
+import { useMemo, useState } from 'react'
+import {
+  cancelQueueTask,
+  createTask,
+  deleteTask,
+  enqueueDetectTasks,
+  isTauri,
+  pickFile,
+  pickImageFiles,
+  updateTask,
+  type QueueStatus,
+  type TaskView,
+} from '../api/backend'
+import {
+  basenameOf,
+  canBatchDetect,
+  filterTasks,
+  formatRelativeTime,
+  summarizeTaskStats,
+  taskPhaseMeta,
+  type TaskFilterTab,
+} from '../lib/tasks'
+import { formatHa } from '../lib/estimate'
+import { useI18n } from '../lib/useI18n'
+import { useAppStore } from '../store/useAppStore'
+
+interface Props {
+  tasks: TaskView[]
+  loading: boolean
+  queue: QueueStatus
+  onRefresh: () => Promise<void> | void
+  onOpenTask: (taskId: string) => Promise<void> | void
+  onOpenSettings: () => void
+}
+
+/**
+ * 任务中心（Home Page）。
+ *
+ * 1 个 Task = 1 张正射影像 + 对应的检测结果 / 复核进度 / 导出状态。
+ * 解决两个核心痛点：
+ *   1. 打开软件不再直接面对几十个 GIS 控件，先清晰管理要作业的地块；
+ *   2. 支持勾选多个任务加入后台串行检测队列，且队列运行时仍可点开已完成任务进行复核（边跑边审）。
+ */
+export default function HomePage({
+  tasks,
+  loading,
+  queue,
+  onRefresh,
+  onOpenTask,
+  onOpenSettings,
+}: Props) {
+  const { locale, toggleLocale } = useI18n()
+  const isEn = locale === 'en'
+  const detectParams = useAppStore((s) => s.detectParams)
+
+  const [tab, setTab] = useState<TaskFilterTab>('all')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [busyMsg, setBusyMsg] = useState<string | null>(null)
+  const [errMsg, setErrMsg] = useState<string | null>(null)
+  const [openingId, setOpeningId] = useState<string | null>(null)
+
+  // 新建任务弹窗
+  const [showCreate, setShowCreate] = useState(false)
+  const [newImage, setNewImage] = useState('')
+  const [newGaps, setNewGaps] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newNotes, setNewNotes] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  // 重命名弹窗（行内轻量态）
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameVal, setRenameVal] = useState('')
+
+  const stats = useMemo(() => summarizeTaskStats(tasks), [tasks])
+  const visible = useMemo(() => filterTasks(tasks, tab, query), [tasks, tab, query])
+
+  const eligibleVisible = useMemo(() => visible.filter(canBatchDetect), [visible])
+  const allVisibleSelected =
+    eligibleVisible.length > 0 && eligibleVisible.every((t) => selected.has(t.id))
+
+  const toggleOne = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelected((prev) => {
+        const next = new Set(prev)
+        for (const t of eligibleVisible) next.delete(t.id)
+        return next
+      })
+    } else {
+      setSelected((prev) => {
+        const next = new Set(prev)
+        for (const t of eligibleVisible) next.add(t.id)
+        return next
+      })
+    }
+  }
+
+  const buildBatchParams = () => ({
+    workers: detectParams.workers,
+    target_density_per_ha: detectParams.targetDensity,
+    elevation_core_chm: detectParams.chmCore,
+    elevation_veto_chm: detectParams.chmVeto,
+  })
+
+  const runBatch = async (ids: string[]) => {
+    if (ids.length === 0) return
+    setErrMsg(null)
+    setBusyMsg(isEn ? `Queueing ${ids.length} task(s)…` : `正在加入检测队列（${ids.length} 个任务）…`)
+    try {
+      await enqueueDetectTasks(ids, buildBatchParams())
+      setSelected((prev) => {
+        const next = new Set(prev)
+        for (const id of ids) next.delete(id)
+        return next
+      })
+      await onRefresh()
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusyMsg(null)
+    }
+  }
+
+  const handleOpen = async (id: string) => {
+    setErrMsg(null)
+    setOpeningId(id)
+    try {
+      await onOpenTask(id)
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOpeningId(null)
+    }
+  }
+
+  const handleDelete = async (t: TaskView) => {
+    const msg = isEn
+      ? `Remove "${t.name}" from Task Center? (Original .tif and result files on disk will NOT be deleted.)`
+      : `从任务列表中移除「${t.name}」？\n（仅从列表移除，不会删除磁盘上的原始 .tif 影像与检测结果文件。）`
+    if (!window.confirm(msg)) return
+    setErrMsg(null)
+    try {
+      await deleteTask(t.id)
+      setSelected((prev) => {
+        const next = new Set(prev)
+        next.delete(t.id)
+        return next
+      })
+      await onRefresh()
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const handleBatchImport = async () => {
+    if (!isTauri()) {
+      setErrMsg(isEn ? 'Available in desktop app only.' : '批量导入仅在桌面端可用。')
+      return
+    }
+    setErrMsg(null)
+    const files = await pickImageFiles()
+    if (files.length === 0) return
+    setBusyMsg(isEn ? `Importing ${files.length} image(s)…` : `正在导入 ${files.length} 张影像…`)
+    try {
+      const createdIds: string[] = []
+      for (const f of files) {
+        const tv = await createTask({ image: f })
+        createdIds.push(tv.id)
+      }
+      await onRefresh()
+      if (createdIds.length > 0) {
+        setSelected((prev) => {
+          const next = new Set(prev)
+          for (const id of createdIds) next.add(id)
+          return next
+        })
+      }
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusyMsg(null)
+    }
+  }
+
+  const submitCreate = async (openImmediately: boolean) => {
+    if (!newImage.trim()) {
+      setErrMsg(isEn ? 'Please select an orthomosaic (.tif) file.' : '请先选择正射影像（.tif）')
+      return
+    }
+    setCreating(true)
+    setErrMsg(null)
+    try {
+      const tv = await createTask({
+        image: newImage.trim(),
+        name: newName.trim() || undefined,
+        gaps: newGaps.trim() || undefined,
+        notes: newNotes.trim() || undefined,
+      })
+      setShowCreate(false)
+      setNewImage('')
+      setNewGaps('')
+      setNewName('')
+      setNewNotes('')
+      await onRefresh()
+      if (openImmediately) {
+        await handleOpen(tv.id)
+      }
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const commitRename = async (id: string) => {
+    const trimmed = renameVal.trim()
+    setRenamingId(null)
+    if (!trimmed) return
+    try {
+      await updateTask({ task_id: id, name: trimmed })
+      await onRefresh()
+    } catch {
+      /* 忽略 */
+    }
+  }
+
+  const activeSelectedIds = [...selected].filter((id) => {
+    const t = tasks.find((x) => x.id === id)
+    return t ? canBatchDetect(t) : false
+  })
+
+  return (
+    <div className="home-root">
+      <header className="home-header">
+        <div className="tb-brand">
+          <b>Forest Gap</b>
+          <span className="tb-brand-sub">{isEn ? 'Task Center' : '任务中心'}</span>
+        </div>
+
+        <div className="home-header-actions">
+          <button
+            type="button"
+            className="btn tiny mono"
+            onClick={toggleLocale}
+            title={isEn ? 'Switch language' : '切换中英文'}
+          >
+            {locale === 'zh' ? 'EN' : '中文'}
+          </button>
+          <button
+            type="button"
+            className="btn tiny"
+            onClick={onOpenSettings}
+            title={isEn ? 'Configure default detection parameters' : '配置批量与默认检测参数'}
+          >
+            {isEn ? 'Detect Params' : '检测参数'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void handleBatchImport()}
+            title={isEn ? 'Select multiple GeoTIFF images to create tasks in batch' : '一次选多张正射影像，快速创建多个任务'}
+          >
+            {isEn ? 'Batch Import…' : '批量导入影像…'}
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              setErrMsg(null)
+              setShowCreate(true)
+            }}
+          >
+            {isEn ? '+ New Task' : '+ 新建任务'}
+          </button>
+        </div>
+      </header>
+
+      <div className="home-main">
+        {/* 顶部 4 个紧凑统计块 */}
+        <section className="home-kpis" aria-label={isEn ? 'Overview' : '任务概览'}>
+          <div className="home-kpi">
+            <span className="hk-label">{isEn ? 'Total Tasks' : '全部任务'}</span>
+            <b className="hk-val mono">{stats.total}</b>
+          </div>
+          <div className="home-kpi">
+            <span className="hk-label">{isEn ? 'Ready / Reviewing' : '待复核 / 复核中'}</span>
+            <b className="hk-val mono accent">{stats.readyReview}</b>
+          </div>
+          <div className="home-kpi">
+            <span className="hk-label">{isEn ? 'Exported' : '已导出交付'}</span>
+            <b className="hk-val mono ok">{stats.exported}</b>
+          </div>
+          <div className="home-kpi">
+            <span className="hk-label">{isEn ? 'Queue Active' : '后台检测队列'}</span>
+            <b className="hk-val mono warn">{stats.running + stats.queued}</b>
+          </div>
+        </section>
+
+        {/* 后台多任务检测队列实时状态卡片 */}
+        {(queue.running || queue.pending.length > 0) && (
+          <section className="home-queue-card" aria-label="后台检测队列">
+            <div className="hq-head">
+              <div className="hq-title">
+                <span className="dot ok" aria-hidden />
+                <b>
+                  {isEn ? 'Batch Detection Queue Running' : '后台批量检测运行中'}
+                </b>
+                <span className="mono dim">
+                  {queue.total_batch > 0
+                    ? `${Math.min(queue.completed_batch + 1, queue.total_batch)} / ${queue.total_batch}`
+                    : ''}
+                </span>
+                <span className="hq-tip dim">
+                  {isEn
+                    ? 'You can open any completed task to review while the queue runs.'
+                    : '排队检测期间，你可以直接点开其他已完成任务进入复核（互不阻塞）。'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn tiny danger"
+                onClick={() => void cancelQueueTask(null).then(() => onRefresh())}
+              >
+                {isEn ? 'Stop All' : '全部中止'}
+              </button>
+            </div>
+
+            {queue.active && (
+              <div className="hq-active">
+                <div className="hq-active-row">
+                  <span className="hq-name">{queue.active.name}</span>
+                  <span className="hq-stage dim">{queue.active.stage}</span>
+                  <b className="mono accent">{Math.round(queue.active.pct)}%</b>
+                  <button
+                    type="button"
+                    className="btn tiny"
+                    onClick={() => void cancelQueueTask(queue.active!.task_id).then(() => onRefresh())}
+                  >
+                    {isEn ? 'Skip' : '跳过此块'}
+                  </button>
+                </div>
+                <div className="hq-track">
+                  <div
+                    className="hq-fill"
+                    style={{ width: `${Math.max(2, Math.min(100, queue.active.pct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {queue.pending.length > 0 && (
+              <div className="hq-pending">
+                <span className="dim">{isEn ? 'Up next:' : '排队中：'}</span>
+                {queue.pending.map((p, idx) => (
+                  <span key={p.task_id} className="hq-chip">
+                    <span className="mono dim">#{idx + 1}</span> {p.name}
+                    <button
+                      type="button"
+                      className="hq-chip-x"
+                      title={isEn ? 'Remove from queue' : '移出队列'}
+                      onClick={() => void cancelQueueTask(p.task_id).then(() => onRefresh())}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {(errMsg || busyMsg) && (
+          <div className={errMsg ? 'home-banner err' : 'home-banner info'} role="status">
+            <span>{errMsg ?? busyMsg}</span>
+            {errMsg && (
+              <button type="button" className="btn tiny" onClick={() => setErrMsg(null)}>
+                ✕
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 筛选 + 批量操作条 */}
+        <div className="home-toolbar">
+          <div className="home-tabs" role="tablist">
+            {(
+              [
+                ['all', isEn ? 'All' : '全部', stats.total],
+                ['idle', isEn ? 'Pending' : '待检测', stats.idle + stats.running + stats.queued],
+                ['review', isEn ? 'Review' : '待复核', stats.readyReview],
+                ['exported', isEn ? 'Exported' : '已导出', stats.exported],
+              ] as const
+            ).map(([k, label, n]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                className={tab === k ? 'home-tab active' : 'home-tab'}
+                onClick={() => setTab(k)}
+              >
+                {label} <span className="mono dim">{n}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="home-toolbar-right">
+            <input
+              type="search"
+              className="home-search"
+              placeholder={isEn ? 'Search tasks or image path…' : '搜索任务名或影像路径…'}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => void onRefresh()}
+              disabled={loading}
+              title={isEn ? 'Refresh task list' : '刷新任务状态'}
+            >
+              {isEn ? 'Refresh' : '刷新'}
+            </button>
+          </div>
+        </div>
+
+        {/* 批量选择与批量运行条 */}
+        <div className="home-batch-bar">
+          <label className="chk home-sel-all">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              disabled={eligibleVisible.length === 0}
+              onChange={toggleAllVisible}
+            />
+            <span>
+              {activeSelectedIds.length > 0
+                ? isEn
+                  ? `${activeSelectedIds.length} selected`
+                  : `已勾选 ${activeSelectedIds.length} 个任务`
+                : isEn
+                  ? 'Select tasks for batch detection'
+                  : '勾选多个任务可一键加入后台批量检测队列'}
+            </span>
+          </label>
+          <div className="home-batch-actions">
+            {activeSelectedIds.length > 0 && (
+              <>
+                <span className="dim mono home-batch-params">
+                  {detectParams.workers}W · {detectParams.targetDensity} /ha · CHM{' '}
+                  {detectParams.chmCore.toFixed(1)}/{detectParams.chmVeto.toFixed(1)}
+                </span>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => void runBatch(activeSelectedIds)}
+                >
+                  {isEn
+                    ? `▶ Run Batch Detect (${activeSelectedIds.length})`
+                    : `▶ 批量运行检测（${activeSelectedIds.length} 个）`}
+                </button>
+                <button
+                  type="button"
+                  className="btn tiny"
+                  onClick={() => setSelected(new Set())}
+                >
+                  {isEn ? 'Clear' : '取消勾选'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* 任务列表 */}
+        {loading && tasks.length === 0 ? (
+          <div className="home-empty">{isEn ? 'Loading tasks…' : '正在读取任务列表…'}</div>
+        ) : visible.length === 0 ? (
+          <div className="home-empty">
+            <p>
+              {tasks.length === 0
+                ? isEn
+                  ? 'No tasks yet. Create your first task by selecting an orthomosaic GeoTIFF.'
+                  : '还没有任务。点击右上角「+ 新建任务」或「批量导入影像…」，为每张无人机影像建立独立作业任务。'
+                : isEn
+                  ? 'No tasks match the current filter.'
+                  : '当前筛选条件下没有匹配的任务。'}
+            </p>
+            {tasks.length === 0 && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => setShowCreate(true)}
+              >
+                {isEn ? '+ Create First Task' : '+ 创建第一个任务'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="home-grid">
+            {visible.map((t) => {
+              const meta = taskPhaseMeta(t, locale)
+              const selectable = canBatchDetect(t)
+              const isChecked = selected.has(t.id)
+              const reviewPct =
+                t.review_total > 0 ? Math.min(100, Math.round((t.reviewed_count / t.review_total) * 100)) : 0
+              const isBusyOpen = openingId === t.id
+
+              return (
+                <article
+                  key={t.id}
+                  className={`task-card${isChecked ? ' checked' : ''}${t.current ? ' is-current' : ''}`}
+                >
+                  <div className="tc-top">
+                    <label
+                      className="chk tc-chk"
+                      title={
+                        selectable
+                          ? isEn
+                            ? 'Select for batch detection'
+                            : '勾选加入批量检测'
+                          : isEn
+                            ? 'Not eligible right now'
+                            : '当前不可勾选（影像缺失或已在队列中）'
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={!selectable}
+                        onChange={() => toggleOne(t.id)}
+                      />
+                    </label>
+
+                    <div className="tc-title-wrap">
+                      {renamingId === t.id ? (
+                        <input
+                          className="tc-rename-input"
+                          autoFocus
+                          value={renameVal}
+                          onChange={(e) => setRenameVal(e.target.value)}
+                          onBlur={() => void commitRename(t.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void commitRename(t.id)
+                            if (e.key === 'Escape') setRenamingId(null)
+                          }}
+                        />
+                      ) : (
+                        <h3
+                          className="tc-name"
+                          title={t.name}
+                          onDoubleClick={() => {
+                            setRenamingId(t.id)
+                            setRenameVal(t.name)
+                          }}
+                        >
+                          {t.name}
+                          {t.current && (
+                            <span className="tc-cur-tag">{isEn ? 'Active' : '当前'}</span>
+                          )}
+                        </h3>
+                      )}
+                      <div className="tc-path mono dim" title={t.image}>
+                        {basenameOf(t.image)}
+                      </div>
+                    </div>
+
+                    <span className={`tc-badge tone-${meta.tone}`}>
+                      {meta.label}
+                      {t.queue_position === 0 && t.progress_pct != null
+                        ? ` ${Math.round(t.progress_pct)}%`
+                        : ''}
+                    </span>
+                  </div>
+
+                  {/* 实时进度条（运行中）或复核进度条（已有结果） */}
+                  {t.queue_position === 0 ? (
+                    <div className="tc-prog">
+                      <div className="tc-prog-head">
+                        <span className="dim">{t.progress_stage ?? '检测中…'}</span>
+                        <span className="mono accent">{Math.round(t.progress_pct ?? 0)}%</span>
+                      </div>
+                      <div className="tc-prog-track">
+                        <div
+                          className="tc-prog-fill"
+                          style={{ width: `${Math.max(2, Math.min(100, t.progress_pct ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="tc-meta-row">
+                      <span>
+                        {t.gap_count != null
+                          ? `${t.gap_count.toLocaleString()} ${isEn ? 'gaps' : '块空地'}`
+                          : t.gaps_exists
+                            ? isEn
+                              ? 'Result ready'
+                              : '已有检测结果'
+                            : isEn
+                              ? 'Not detected'
+                              : '尚未检测'}
+                      </span>
+                      {t.total_area_sqm != null && t.total_area_sqm > 0 && (
+                        <span className="mono">{formatHa(t.total_area_sqm)}</span>
+                      )}
+                      {t.review_total > 0 && (
+                        <span className="mono dim">
+                          {isEn ? 'Reviewed' : '已核'} {t.reviewed_count}/{t.review_total} ({reviewPct}%)
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="tc-tags">
+                    <span className={t.image_exists ? 'tc-tag ok' : 'tc-tag err'}>
+                      {t.image_exists ? (isEn ? 'TIF OK' : '影像就绪') : isEn ? 'TIF Missing' : '影像缺失'}
+                    </span>
+                    <span className={t.chm_exists ? 'tc-tag ok' : 'tc-tag dim'}>
+                      {t.chm_exists ? 'CHM ✓' : isEn ? 'No CHM' : '无 CHM'}
+                    </span>
+                    {t.notes && (
+                      <span className="tc-tag dim" title={t.notes}>
+                        {t.notes}
+                      </span>
+                    )}
+                    <span className="tc-time mono dim">
+                      {formatRelativeTime(t.updated_at, undefined, locale)}
+                    </span>
+                  </div>
+
+                  {t.last_error && t.status === 'error' && (
+                    <div className="tc-err" title={t.last_error}>
+                      ⚠ {t.last_error}
+                    </div>
+                  )}
+
+                  <div className="tc-actions">
+                    <button
+                      type="button"
+                      className="btn primary tc-open-btn"
+                      disabled={!t.image_exists || isBusyOpen}
+                      onClick={() => void handleOpen(t.id)}
+                    >
+                      {isBusyOpen
+                        ? isEn
+                          ? 'Opening…'
+                          : '正在打开…'
+                        : t.gaps_exists
+                          ? isEn
+                            ? 'Open & Review →'
+                            : '进入复核 →'
+                          : isEn
+                            ? 'Open Workspace →'
+                            : '进入工作区 →'}
+                    </button>
+
+                    {t.queue_position != null ? (
+                      <button
+                        type="button"
+                        className="btn tiny"
+                        onClick={() => void cancelQueueTask(t.id).then(() => onRefresh())}
+                      >
+                        {isEn ? 'Cancel' : '取消排队'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn tiny"
+                        disabled={!t.image_exists}
+                        onClick={() => void runBatch([t.id])}
+                        title={
+                          t.gaps_exists
+                            ? isEn
+                              ? 'Queue re-detection for this task'
+                              : '加入检测队列重新检测'
+                            : isEn
+                              ? 'Queue detection for this task'
+                              : '加入检测队列运行检测'
+                        }
+                      >
+                        {t.gaps_exists ? (isEn ? 'Re-run' : '重跑') : isEn ? 'Detect' : '运行检测'}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn tiny"
+                      onClick={() => {
+                        setRenamingId(t.id)
+                        setRenameVal(t.name)
+                      }}
+                      title={isEn ? 'Rename task' : '重命名任务'}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      className="btn tiny"
+                      disabled={t.queue_position != null}
+                      onClick={() => void handleDelete(t)}
+                      title={isEn ? 'Remove from list' : '从任务列表移除（不删文件）'}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 新建任务弹窗 */}
+      {showCreate && (
+        <div
+          className="ds-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !creating) setShowCreate(false)
+          }}
+        >
+          <div className="home-modal" role="dialog" aria-modal="true" aria-label="新建任务">
+            <div className="ds-head">
+              <b>{isEn ? 'Create New Task' : '新建影像检测任务'}</b>
+              <button
+                type="button"
+                className="btn tiny"
+                disabled={creating}
+                onClick={() => setShowCreate(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="hm-body">
+              <label className="hm-field">
+                <span>
+                  {isEn ? 'Orthomosaic Image (.tif)' : '正射影像（.tif）'}{' '}
+                  <i className="req">{isEn ? 'Required' : '必填'}</i>
+                </span>
+                <div className="hm-pick-row">
+                  <input
+                    type="text"
+                    value={newImage}
+                    onChange={(e) => setNewImage(e.target.value)}
+                    placeholder={isEn ? 'Select a GeoTIFF file…' : '选择无人机正射影像文件…'}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      const p = await pickFile('image')
+                      if (p) {
+                        setNewImage(p)
+                        if (!newName.trim()) {
+                          setNewName(basenameOf(p).replace(/\.[^.]+$/, ''))
+                        }
+                      }
+                    }}
+                  >
+                    {isEn ? 'Browse…' : '浏览…'}
+                  </button>
+                </div>
+              </label>
+
+              <label className="hm-field">
+                <span>{isEn ? 'Task Name' : '任务名称'}</span>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={isEn ? 'Defaults to image filename' : '留空则默认使用影像文件名'}
+                />
+              </label>
+
+              <label className="hm-field">
+                <span>
+                  {isEn ? 'Existing Result (.geojson)' : '已有检测结果（.geojson）'}{' '}
+                  <i className="dim">{isEn ? 'Optional' : '可选'}</i>
+                </span>
+                <div className="hm-pick-row">
+                  <input
+                    type="text"
+                    value={newGaps}
+                    onChange={(e) => setNewGaps(e.target.value)}
+                    placeholder={isEn ? 'Leave empty to detect later' : '留空则稍后运行检测'}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      const p = await pickFile('gaps')
+                      if (p) setNewGaps(p)
+                    }}
+                  >
+                    {isEn ? 'Browse…' : '浏览…'}
+                  </button>
+                </div>
+              </label>
+
+              <label className="hm-field">
+                <span>{isEn ? 'Notes' : '备注'}</span>
+                <input
+                  type="text"
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder={isEn ? 'Block / flight date / age…' : '如：2026-11 航拍 / 幼龄林…'}
+                />
+              </label>
+            </div>
+
+            <div className="hm-foot">
+              <button
+                type="button"
+                className="btn"
+                disabled={creating}
+                onClick={() => setShowCreate(false)}
+              >
+                {isEn ? 'Cancel' : '取消'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={creating || !newImage.trim()}
+                onClick={() => void submitCreate(false)}
+              >
+                {isEn ? 'Save to List' : '仅创建（留在列表）'}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={creating || !newImage.trim()}
+                onClick={() => void submitCreate(true)}
+              >
+                {creating
+                  ? isEn
+                    ? 'Creating…'
+                    : '创建中…'
+                  : isEn
+                    ? 'Create & Open →'
+                    : '创建并进入工作区 →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

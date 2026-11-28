@@ -7,7 +7,10 @@ import type { DetectProgress } from '../types'
  * 订阅 Tauri 宿主的 sidecar NDJSON 事件流与日志流，驱动检测进度条、告警日志和结果重载。
  * 浏览器模式下 `onSidecarEvent` 返回空退订函数，不会触碰 Tauri IPC。
  */
-export function useSidecarEvents(onReloadRerun: () => Promise<void> | void): void {
+export function useSidecarEvents(
+  onReloadRerun: () => Promise<void> | void,
+  activeJob?: string | null,
+): void {
   const pushLog = useAppStore((s) => s.pushLog)
   const detectBegin = useAppStore((s) => s.detectBegin)
   const detectProgress = useAppStore((s) => s.detectProgress)
@@ -20,6 +23,13 @@ export function useSidecarEvents(onReloadRerun: () => Promise<void> | void): voi
     let unLog: (() => void) | undefined
 
     void onSidecarEvent((ev) => {
+      // 边跑队列边复核：如果这条 sidecar 事件来自后台队列里的**其它区块**，
+      // 不要污染当前工作区的进度条，也不要重载当前区块的结果。
+      const evJob = typeof ev._job === 'string' && ev._job ? ev._job : null
+      if (evJob && activeJob && evJob !== activeJob) {
+        return
+      }
+
       const t = String(ev.event ?? '')
       if (t === 'started') {
         detectBegin()
@@ -81,5 +91,5 @@ export function useSidecarEvents(onReloadRerun: () => Promise<void> | void): voi
       unEvent?.()
       unLog?.()
     }
-  }, [onReloadRerun, pushLog, detectBegin, detectProgress, detectFinish, markWorkflow])
+  }, [onReloadRerun, activeJob, pushLog, detectBegin, detectProgress, detectFinish, markWorkflow])
 }

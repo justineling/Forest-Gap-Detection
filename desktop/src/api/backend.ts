@@ -872,3 +872,263 @@ export async function buildOverviews(
 ): Promise<OverviewBuildResult> {
   return tauriInvoke<OverviewBuildResult>('build_overviews', { mode })
 }
+
+// ============================================================================
+//  任务中心（Home Page）与后台多任务检测队列
+// ============================================================================
+
+export interface TaskView {
+  id: string
+  name: string
+  job: string
+  image: string
+  gaps: string | null
+  chm: string | null
+  notes: string | null
+  status: 'idle' | 'queued' | 'running' | 'done' | 'error' | 'canceled' | string
+  last_error: string | null
+  gap_count: number | null
+  total_area_sqm: number | null
+  reviewed_count: number
+  review_total: number
+  exported_at: number
+  created_at: number
+  updated_at: number
+  image_exists: boolean
+  gaps_exists: boolean
+  chm_exists: boolean
+  current: boolean
+  queue_position: number | null
+  progress_pct: number | null
+  progress_stage: string | null
+}
+
+export interface QueueItemStatus {
+  task_id: string
+  job: string
+  name: string
+  state: 'running' | 'queued' | string
+  pct: number
+  stage: string
+}
+
+export interface QueueStatus {
+  running: boolean
+  active: QueueItemStatus | null
+  pending: QueueItemStatus[]
+  total_batch: number
+  completed_batch: number
+}
+
+const EMPTY_QUEUE: QueueStatus = {
+  running: false,
+  active: null,
+  pending: [],
+  total_batch: 0,
+  completed_batch: 0,
+}
+
+/** 浏览器预览用的示例任务列表（仅非 Tauri 预览时生效） */
+function browserPreviewTasks(): TaskView[] {
+  const now = Math.floor(Date.now() / 1000)
+  return [
+    {
+      id: 'wgr17-002',
+      name: 'WGR17-002（主园东区）',
+      job: 'wgr17-002',
+      image: 'D:/data/drone data/WGR17-002.tif',
+      gaps: 'D:/data/output/wgr17-002-gaps.geojson',
+      chm: 'D:/data/output/wgr17-002-chm.tif',
+      notes: '成熟林标准区块',
+      status: 'done',
+      last_error: null,
+      gap_count: 602,
+      total_area_sqm: 269279,
+      reviewed_count: 148,
+      review_total: 602,
+      exported_at: 0,
+      created_at: now - 7200,
+      updated_at: now - 180,
+      image_exists: true,
+      gaps_exists: true,
+      chm_exists: true,
+      current: true,
+      queue_position: null,
+      progress_pct: null,
+      progress_stage: null,
+    },
+    {
+      id: 'wgr17-003',
+      name: 'WGR17-003（北坡区块）',
+      job: 'wgr17-003',
+      image: 'D:/data/drone data/WGR17-003.tif',
+      gaps: null,
+      chm: 'D:/data/output/wgr17-003-chm.tif',
+      notes: '待批量运行检测',
+      status: 'idle',
+      last_error: null,
+      gap_count: null,
+      total_area_sqm: null,
+      reviewed_count: 0,
+      review_total: 0,
+      exported_at: 0,
+      created_at: now - 3600,
+      updated_at: now - 3600,
+      image_exists: true,
+      gaps_exists: false,
+      chm_exists: true,
+      current: false,
+      queue_position: null,
+      progress_pct: null,
+      progress_stage: null,
+    },
+    {
+      id: 'wgr17-004',
+      name: 'WGR17-004（已交付示范块）',
+      job: 'wgr17-004',
+      image: 'D:/data/drone data/WGR17-004.tif',
+      gaps: 'D:/data/output/wgr17-004-gaps.geojson',
+      chm: 'D:/data/output/wgr17-004-chm.tif',
+      notes: null,
+      status: 'done',
+      last_error: null,
+      gap_count: 418,
+      total_area_sqm: 184520,
+      reviewed_count: 418,
+      review_total: 418,
+      exported_at: now - 86400,
+      created_at: now - 172800,
+      updated_at: now - 86400,
+      image_exists: true,
+      gaps_exists: true,
+      chm_exists: true,
+      current: false,
+      queue_position: null,
+      progress_pct: null,
+      progress_stage: null,
+    },
+  ]
+}
+
+export async function listTasks(): Promise<TaskView[]> {
+  if (!isTauri()) return browserPreviewTasks()
+  try {
+    return await tauriInvoke<TaskView[]>('list_tasks')
+  } catch {
+    return []
+  }
+}
+
+export async function createTask(input: {
+  image: string
+  name?: string
+  gaps?: string
+  notes?: string
+}): Promise<TaskView> {
+  if (!isTauri()) throw new Error('浏览器预览模式无法创建本地任务 —— 请使用桌面应用')
+  return tauriInvoke<TaskView>('create_task', {
+    image: input.image,
+    name: input.name ?? null,
+    gaps: input.gaps ?? null,
+    notes: input.notes ?? null,
+  })
+}
+
+export async function updateTask(input: {
+  task_id: string
+  name?: string
+  notes?: string
+  reviewed_count?: number
+  review_total?: number
+  exported_at?: number
+  gap_count?: number
+  total_area_sqm?: number
+}): Promise<TaskView | null> {
+  if (!isTauri()) return null
+  try {
+    return await tauriInvoke<TaskView>('update_task', {
+      taskId: input.task_id,
+      name: input.name ?? null,
+      notes: input.notes ?? null,
+      reviewedCount: input.reviewed_count ?? null,
+      reviewTotal: input.review_total ?? null,
+      exportedAt: input.exported_at ?? null,
+      gapCount: input.gap_count ?? null,
+      totalAreaSqm: input.total_area_sqm ?? null,
+    })
+  } catch {
+    return null
+  }
+}
+
+export async function deleteTask(taskId: string): Promise<boolean> {
+  if (!isTauri()) return false
+  return tauriInvoke<boolean>('delete_task', { taskId })
+}
+
+export async function openTask(taskId: string): Promise<AppStatus> {
+  if (!isTauri()) {
+    return {
+      backend: 'browser',
+      tile_running: true,
+      image: null,
+      gaps: null,
+      job: taskId,
+      data_root: '',
+      needs_setup: false,
+    }
+  }
+  return tauriInvoke<AppStatus>('open_task', { taskId })
+}
+
+export async function enqueueDetectTasks(
+  taskIds: string[],
+  paramsOverrides?: Record<string, unknown>,
+): Promise<QueueStatus> {
+  if (!isTauri()) {
+    throw new Error('浏览器预览模式无法启动后台检测队列 —— 请使用桌面应用')
+  }
+  return tauriInvoke<QueueStatus>('enqueue_detect_tasks', {
+    taskIds,
+    paramsOverrides: paramsOverrides ?? null,
+  })
+}
+
+export async function cancelQueueTask(taskId?: string | null): Promise<QueueStatus> {
+  if (!isTauri()) return EMPTY_QUEUE
+  return tauriInvoke<QueueStatus>('cancel_queue_task', { taskId: taskId ?? null })
+}
+
+export async function getQueueStatus(): Promise<QueueStatus> {
+  if (!isTauri()) return EMPTY_QUEUE
+  try {
+    return await tauriInvoke<QueueStatus>('get_queue_status')
+  } catch {
+    return EMPTY_QUEUE
+  }
+}
+
+export async function onTaskQueueUpdate(
+  cb: (status: QueueStatus) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {}
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<QueueStatus>('task-queue-update', (e) => cb(e.payload))
+}
+
+/** 批量选择多张正射影像（用于任务中心一键创建多个任务） */
+export async function pickImageFiles(): Promise<string[]> {
+  if (!isTauri()) return []
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const picked = await open({
+    multiple: true,
+    directory: false,
+    filters: [
+      { name: '正射影像 (GeoTIFF)', extensions: ['tif', 'tiff'] },
+      { name: '全部文件', extensions: ['*'] },
+    ],
+  })
+  if (typeof picked === 'string') return [picked]
+  if (Array.isArray(picked)) return picked.filter((x): x is string => typeof x === 'string')
+  return []
+}

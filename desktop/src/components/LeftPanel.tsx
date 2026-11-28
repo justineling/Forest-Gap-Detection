@@ -21,6 +21,9 @@ interface Props {
 
 export default function LeftPanel({ collapsed = false, onToggle }: Props) {
   const [help, setHelp] = useState(false)
+  // 默认收起「排坑退让距离 / 最小起种门槛」，把左栏高度完整留给「图层与类别」列表，
+  // 避免类别行被挤进狭窄的局部滚动条。需要调口径时点一行摘要即可展开。
+  const [paramsOpen, setParamsOpen] = useState(false)
   const gaps = useAppStore((s) => s.gaps)
   const visibleClasses = useAppStore((s) => s.visibleClasses)
   const toggleClass = useAppStore((s) => s.toggleClass)
@@ -265,88 +268,109 @@ export default function LeftPanel({ collapsed = false, onToggle }: Props) {
         })}
       </div>
 
-      <div className="card est-params">
-        <div className="est-params-head">
-          <b>{t('lp.clearance')}</b>
-          <span className="mono accent">{clearanceM.toFixed(1)} m</span>
-        </div>
-        <div className="seg">
-          {CLEARANCE_PRESETS.map((p) => (
-            <button
-              key={p.value}
-              className={clearanceM === p.value ? 'seg-btn active' : 'seg-btn'}
-              onClick={() => setClearance(p.value)}
-              title={p.hint}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <div className="kpi-hint">{CLEARANCE_PRESETS.find((p) => p.value === clearanceM)?.hint}</div>
+      <div className={`card est-params lp-drawer${paramsOpen ? ' is-open' : ''}`}>
+        <button
+          type="button"
+          className="lp-drawer-toggle"
+          onClick={() => setParamsOpen((v) => !v)}
+          aria-expanded={paramsOpen}
+          title={locale === 'en' ? 'Expand or collapse planting clearance & threshold settings' : '展开或收起排坑退让与最小起种门槛'}
+        >
+          <b>{locale === 'en' ? 'Planting Rules' : '口径设置'}</b>
+          <span className="lp-drawer-summary mono">
+            {clearanceM.toFixed(1)}m ·{' '}
+            {minPlantAreaSqm > 0 ? `≥${minPlantTrees}${t('rp.treesUnit')}` : t('lp.unlimited')}
+          </span>
+          <span className="lp-drawer-caret" aria-hidden>
+            {paramsOpen ? '▴' : '▾'}
+          </span>
+        </button>
 
-        <div className="est-params-head" style={{ marginTop: 10 }}>
-          <b>{t('lp.minThreshold')}</b>
-          <span className="mono accent">
-            {minPlantAreaSqm > 0
-              ? `≥${minPlantTrees} (${formatHa(minPlantAreaSqm)})`
-              : t('lp.unlimited')}
-          </span>
-        </div>
-        <div className="seg">
-          {MIN_TREES_PRESETS.map((p) => {
-            const active =
-              p.value === 1
-                ? minPlantAreaSqm <= 0
-                : minPlantAreaSqm > 0 && minPlantTrees === p.value
-            return (
-              <button
-                key={p.value}
-                type="button"
-                className={active ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setMinPlantTrees(p.value)}
-                title={p.hint}
-              >
-                {p.value === 1 ? t('lp.unlimited') : `≥${p.value}`}
-              </button>
-            )
-          })}
-        </div>
-        <div className="lp-threshold-inputs">
-          <label className="ds-num-box" title="按最小株数即时调整（0/1=不限）">
-            <input
-              type="number"
-              min={0}
-              max={500}
-              step={1}
-              value={minPlantTrees}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                if (Number.isFinite(v) && v >= 0) setMinPlantTrees(v)
-              }}
-              aria-label="左侧栏最小起种株数"
-            />
-            <span className="ds-unit">{t('rp.treesUnit')}</span>
-          </label>
-          <span className="ds-link-arrow" aria-hidden>
-            ↔
-          </span>
-          <label className="ds-num-box" title="按最小公顷即时调整">
-            <input
-              type="number"
-              min={0}
-              max={100}
-              step={0.01}
-              value={minPlantAreaSqm > 0 ? Number(sqmToHa(minPlantAreaSqm).toFixed(3)) : 0}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
-              }}
-              aria-label="左侧栏最小起种面积（公顷）"
-            />
-            <span className="ds-unit">ha</span>
-          </label>
-        </div>
-        <div className="kpi-hint">{t('lp.thresholdFoot')}</div>
+        {paramsOpen && (
+          <div className="lp-drawer-body">
+            <div className="est-params-head">
+              <b>{t('lp.clearance')}</b>
+              <span className="mono accent">{clearanceM.toFixed(1)} m</span>
+            </div>
+            <div className="seg">
+              {CLEARANCE_PRESETS.map((p) => (
+                <button
+                  key={p.value}
+                  className={clearanceM === p.value ? 'seg-btn active' : 'seg-btn'}
+                  onClick={() => setClearance(p.value)}
+                  title={p.hint}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="kpi-hint">{CLEARANCE_PRESETS.find((p) => p.value === clearanceM)?.hint}</div>
+
+            <div className="est-params-head" style={{ marginTop: 10 }}>
+              <b>{t('lp.minThreshold')}</b>
+              <span className="mono accent">
+                {minPlantAreaSqm > 0
+                  ? `≥${minPlantTrees} (${formatHa(minPlantAreaSqm)})`
+                  : t('lp.unlimited')}
+              </span>
+            </div>
+            <div className="seg">
+              {MIN_TREES_PRESETS.map((p) => {
+                const active =
+                  p.value === 1
+                    ? minPlantAreaSqm <= 0
+                    : minPlantAreaSqm > 0 && minPlantTrees === p.value
+                return (
+                  <button
+                    key={p.value}
+                    type="button"
+                    className={active ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setMinPlantTrees(p.value)}
+                    title={p.hint}
+                  >
+                    {p.value === 1 ? t('lp.unlimited') : `≥${p.value}`}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="lp-threshold-inputs">
+              <label className="ds-num-box" title="按最小株数即时调整（0/1=不限）">
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  step={1}
+                  value={minPlantTrees}
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    if (Number.isFinite(v) && v >= 0) setMinPlantTrees(v)
+                  }}
+                  aria-label="左侧栏最小起种株数"
+                />
+                <span className="ds-unit">{t('rp.treesUnit')}</span>
+              </label>
+              <span className="ds-link-arrow" aria-hidden>
+                ↔
+              </span>
+              <label className="ds-num-box" title="按最小公顷即时调整">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={0.01}
+                  value={minPlantAreaSqm > 0 ? Number(sqmToHa(minPlantAreaSqm).toFixed(3)) : 0}
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    if (Number.isFinite(v) && v >= 0) setMinPlantAreaHa(v)
+                  }}
+                  aria-label="左侧栏最小起种面积（公顷）"
+                />
+                <span className="ds-unit">ha</span>
+              </label>
+            </div>
+            <div className="kpi-hint">{t('lp.thresholdFoot')}</div>
+          </div>
+        )}
       </div>
 
       <div className="panel-foot">

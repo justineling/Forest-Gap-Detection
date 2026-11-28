@@ -95,6 +95,8 @@ export default function ReviewList({ mode }: Props) {
   const usingCustom = customArea.trim() !== ''
   /** 键盘操作的提示条（标完一块闪一下） */
   const [flash, setFlash] = useState<string>('')
+  /** 排序 / 面积聚焦 / 专业模式折叠态：默认收起，把右栏主要高度还给空地清单 */
+  const [controlsOpen, setControlsOpen] = useState<boolean>(false)
   const flashTimer = useRef<number | null>(null)
 
   /**
@@ -743,35 +745,9 @@ export default function ReviewList({ mode }: Props) {
             ))}
           </div>
 
-          {/* 面积档 + 自定义值同一行：档位是"常见值"，地块差异大，必须允许任意值。
-              单位 m² 用伪元素贴在输入框右侧，不再单独占一列 —— 300px 宽里
-              "最小面积" 四个字 + 5 个档位 + 输入框 + 单位，单独占列就会挤成竖排。 */}
-          {/* 模式切换（U4 简化 / 专业） */}
-          <div className="rv-row-filter">
-            <span className="fld-label">{t('rv.mode')}</span>
-            <div className="seg" role="group" aria-label="复核模式切换">
-              <button
-                type="button"
-                className={reviewStyle === 'simple' ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setReviewStyle('simple')}
-                title="简化模式：3键快速复核（1可种 / 2不可种 / 3不确定），按完自动跳下一块"
-              >
-                {t('rv.modeSimple')}
-              </button>
-              <button
-                type="button"
-                className={reviewStyle === 'pro' ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setReviewStyle('pro')}
-                title="专业模式：数字键 1–9 细分改判，保留全部具体类别"
-              >
-                {t('rv.modePro')}
-              </button>
-            </div>
-          </div>
-
-          {/* 简化模式大动作按钮（U4） */}
+          {/* 简化模式紧凑单行动作条（U4）：去掉两行副标题冗余，把高度还给列表 */}
           {reviewStyle === 'simple' && (
-            <div className="rv-simple-actions" role="group" aria-label="简化复核快捷操作">
+            <div className="rv-simple-actions compact" role="group" aria-label="简化复核快捷操作">
               <button
                 type="button"
                 className="btn-simple btn-simple-plant"
@@ -779,10 +755,7 @@ export default function ReviewList({ mode }: Props) {
                 title="1: 可种（确需补种：连片空地 / 株位空缺）"
               >
                 <kbd>1</kbd>
-                <div className="btn-simple-text">
-                  <b>{t('rv.btnPlant')}</b>
-                  <span>{t('rv.btnPlantSub')}</span>
-                </div>
+                <b>{t('rv.btnPlant')}</b>
               </button>
               <button
                 type="button"
@@ -791,10 +764,7 @@ export default function ReviewList({ mode }: Props) {
                 title="2: 不可种（人工排除 / 林间空隙 / 道路水体等）"
               >
                 <kbd>2</kbd>
-                <div className="btn-simple-text">
-                  <b>{t('rv.btnExclude')}</b>
-                  <span>{t('rv.btnExcludeSub')}</span>
-                </div>
+                <b>{t('rv.btnExclude')}</b>
               </button>
               <button
                 type="button"
@@ -803,61 +773,93 @@ export default function ReviewList({ mode }: Props) {
                 title="3: 不确定（存疑待复核）"
               >
                 <kbd>3</kbd>
-                <div className="btn-simple-text">
-                  <b>{t('rv.btnUncertain')}</b>
-                  <span>{t('rv.btnUncertainSub')}</span>
-                </div>
+                <b>{t('rv.btnUncertain')}</b>
               </button>
             </div>
           )}
 
-          {/* 键盘槽位（2026-10-25）：**常驻 20px**，平时显示快捷键，操作后显示结果。
-              为什么常驻而不是"有 flash 才渲染"：后者会让列表在每次击键时上下跳 20px，
-              而行正跟着键盘走 —— 跳一次眼睛就丢一次位置。
-              为什么不浮层：浮层会盖住第一行，而键盘流恰恰是"按完就看下一行"。 */}
+          {/* 键盘槽位（常驻 20px） */}
           <div className={flash ? 'rv-flash-bar is-on' : 'rv-flash-bar'} aria-live="polite">
             {flash ||
               (reviewStyle === 'simple'
                 ? order === 'nearest'
-                  ? '1 可种 · 2 不可种 · 3 不确定 · N 就近 · Del 删除 · Ctrl+Z 撤销'
-                  : '1 可种 · 2 不可种 · 3 不确定 · ↑↓ 切换 · Del 删除 · Ctrl+Z 撤销'
+                  ? '1 可种 · 2 不可种 · 3 不确定 · N 就近 · Del 删'
+                  : '1 可种 · 2 不可种 · 3 不确定 · ↑↓ 切换 · Del 删'
                 : order === 'nearest'
-                  ? '↑↓ 切换 · N 就近下一块 · 1–9 改判 · Del 删除 · Ctrl+Z 撤销'
-                  : '↑↓ 切换 · 1–9 改判 · Del 删除 · Ctrl+Z 撤销')}
+                  ? '↑↓ 切换 · N 就近 · 1–9 改判 · Del 删'
+                  : '↑↓ 切换 · 1–9 改判 · Del 删')}
           </div>
 
-          <div className="rv-row-filter">
-            {/* 排序方式切换（U2） */}
-            <span className="fld-label">{t('rv.order')}</span>
-            <div className="seg" role="group" aria-label="复核清单排序方式">
-              <button
-                type="button"
-                className={order !== 'nearest' ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setReviewFilter({ order: 'area' })}
-                title="按面积降序：优先清查大斑块（二八定律）"
-              >
-                {t('rv.orderArea')}
-              </button>
-              <button
-                type="button"
-                className={order === 'nearest' ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setReviewFilter({ order: 'nearest' })}
-                title="就近排序：减少地图来回飞，按 N 键直接跳至离当前最近的未复核地块"
-              >
-                {t('rv.orderNearest')}
-              </button>
-            </div>
-            {order === 'nearest' && (
-              <span className="rv-order-hint dim">按 N 跳最近未复核</span>
-            )}
-          </div>
+          {/* 排序 / 聚焦 / 模式 收纳为 1 行可展开条，避免 6 层控制条把清单挤到角落 */}
+          <div className={`rv-controls-drawer${controlsOpen ? ' is-open' : ''}`}>
+            <button
+              type="button"
+              className="rv-controls-toggle"
+              onClick={() => setControlsOpen((v) => !v)}
+              aria-expanded={controlsOpen}
+              title="展开或收起排序、面积筛选与复核模式"
+            >
+              <span className="rv-ctrl-sum">
+                {order === 'nearest' ? t('rv.orderNearest') : t('rv.orderArea')} ·{' '}
+                {minArea > 0 ? `≥${minArea}m²` : '不限面积'} ·{' '}
+                {reviewStyle === 'simple' ? t('rv.modeSimple') : t('rv.modePro')}
+              </span>
+              <span className="rv-ctrl-btn">
+                {controlsOpen ? '收起 ▴' : '筛选/模式 ▾'}
+              </span>
+            </button>
 
-          <div className="rv-row-filter">
-            {/* U6：与左栏全局「最小起种门槛」区分，此处仅用于当前列表临时聚焦浏览 */}
-            <span className="fld-label" title="仅控制当前清单的浏览范围，不影响地图、放样点与导出">
-              {t('rv.focus')}
-            </span>
-            <div className="seg" role="group" aria-label="列表最小面积聚焦（m²）">
+            {controlsOpen && (
+              <div className="rv-controls-body">
+                <div className="rv-row-filter">
+                  <span className="fld-label">{t('rv.mode')}</span>
+                  <div className="seg" role="group" aria-label="复核模式切换">
+                    <button
+                      type="button"
+                      className={reviewStyle === 'simple' ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewStyle('simple')}
+                      title="简化模式：3键快速复核（1可种 / 2不可种 / 3不确定），按完自动跳下一块"
+                    >
+                      {t('rv.modeSimple')}
+                    </button>
+                    <button
+                      type="button"
+                      className={reviewStyle === 'pro' ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewStyle('pro')}
+                      title="专业模式：数字键 1–9 细分改判，保留全部具体类别"
+                    >
+                      {t('rv.modePro')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rv-row-filter">
+                  <span className="fld-label">{t('rv.order')}</span>
+                  <div className="seg" role="group" aria-label="复核清单排序方式">
+                    <button
+                      type="button"
+                      className={order !== 'nearest' ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewFilter({ order: 'area' })}
+                      title="按面积降序：优先清查大斑块（二八定律）"
+                    >
+                      {t('rv.orderArea')}
+                    </button>
+                    <button
+                      type="button"
+                      className={order === 'nearest' ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setReviewFilter({ order: 'nearest' })}
+                      title="就近排序：减少地图来回飞，按 N 键直接跳至离当前最近的未复核地块"
+                    >
+                      {t('rv.orderNearest')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rv-row-filter">
+                  <span className="fld-label" title="仅控制当前清单的浏览范围，不影响地图、放样点与导出">
+                    {t('rv.focus')}
+                  </span>
+                  <div className="seg" role="group" aria-label="列表最小面积聚焦（m²）">
               {AREAS.map((a) => {
                 const shadowed =
                   a.v > 0 && minPlantAreaSqm > 0 && !showBelowThreshold && a.v < minPlantAreaSqm
@@ -894,6 +896,9 @@ export default function ReviewList({ mode }: Props) {
               title="输入任意最小面积（m²），输入即生效"
               aria-label="自定义最小面积"
             />
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}

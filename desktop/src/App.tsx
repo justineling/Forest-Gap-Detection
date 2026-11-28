@@ -23,22 +23,31 @@ import { useHotkeys } from './hooks/useHotkeys'
 import { useSidecarEvents } from './hooks/useSidecarEvents'
 import { useDraftAutosave } from './hooks/useDraftAutosave'
 import WelcomeWizard from './components/WelcomeWizard'
+import HomePage from './components/HomePage'
+import QueueBanner from './components/QueueBanner'
 import {
   fetchGaps,
+  getQueueStatus,
   getStatus,
   isTauri,
+  listTasks,
+  onTaskQueueUpdate,
   openPath,
+  openTask as apiOpenTask,
   pickRoiFile,
   preflightDetect,
   probeBackend,
   readTextFile,
   runDetect,
   switchBlock as apiSwitchBlock,
+  updateTask as apiUpdateTask,
   waitBackend,
   type AppStatus,
+  type QueueStatus,
+  type TaskView,
 } from './api/backend'
+import { isUnreviewed } from './lib/selection'
 import {
-  computeSteps,
   exportStaleReason,
   nextAction,
   toInput,
@@ -60,7 +69,32 @@ import type {
 } from './types'
 
 export default function App() {
-  const { locale, stpLabel } = useI18n()
+  const { locale } = useI18n()
+  /**
+   * 顶层视图：任务中心（home）vs 单影像工作区（workspace）。
+   *
+   * 桌面端默认先进入任务中心（解决"一进来一堆按钮、切影像难"的痛点）；
+   * 浏览器模式下若带了回归/预览参数（?mock / ?detect / ?settings / ?roi / ?wizard / ?pf / ?val / ?blocks / ?help）
+   * 直接进工作区，保持 verify_render.mjs 全部自动化断言不受影响；带 `?home=1` 可直接预览任务中心。
+   */
+  const [view, setView] = useState<'home' | 'workspace'>(() => {
+    if (typeof window === 'undefined') return 'workspace'
+    const qs = new URLSearchParams(window.location.search)
+    if (qs.has('home')) return 'home'
+    if (isTauri()) return 'home'
+    const wsFlags = ['mock', 'detect', 'settings', 'roi', 'wizard', 'pf', 'val', 'blocks', 'help', 'resume', 'derived', 'gapsError', 'p1', 'p2']
+    if (wsFlags.some((k) => qs.has(k))) return 'workspace'
+    return 'home'
+  })
+  const [tasks, setTasks] = useState<TaskView[]>([])
+  const [tasksLoading, setTasksLoading] = useState(false)
+  const [queueStatus, setQueueStatus] = useState<QueueStatus>({
+    running: false,
+    active: null,
+    pending: [],
+    total_batch: 0,
+    completed_batch: 0,
+  })
   const [drawIntent, setDrawIntent] = useState<DrawIntent>('none')
   /**
    * 绘制结束的回调。
@@ -247,8 +281,6 @@ export default function App() {
   const detect = useAppStore((s) => s.detect)
   // 工作流（五步向导）需要的东西
   const backendOnline = useAppStore((s) => s.backendOnline)
-  /** 瓦片真值：`backendOnline` 只证明 /meta 应答，画不出来要单独说 */
-  const tilesState = useAppStore((s) => s.tilesState)
   const gaps = useAppStore((s) => s.gaps)
   const wfFlags = useAppStore((s) => s.workflow)
   const markWorkflow = useAppStore((s) => s.markWorkflow)
@@ -530,8 +562,12 @@ export default function App() {
         return
       }
       if (st.needs_setup || force) {
-        setWizard(st)
-        pushLog('还没有选择正射影像 —— 已显示引导，选好文件即可开始')
+        // 桌面端默认在任务中心引导用户新建任务，不强行弹单图向导遮住首页；
+        // 只有浏览器显式 `?wizard=1` 或已在工作区时才弹单图向导。
+        if (force || !isTauri()) {
+          setWizard(st)
+          pushLog('还没有选择正射影像 —— 已显示引导，选好文件即可开始')
+        }
         return
       }
       await probeAndLoad()
@@ -850,9 +886,95 @@ export default function App() {
     [absorbStatus, probeAndLoad, pushLog, pushNotice, setGaps, setRoi],
   )
 
-  // 检测事件流订阅（已拆至 hooks/useSidecarEvents.ts）
+  /** 刷新任务中心列表 + 后台队列快照 */
+  const refreshTasks = useCallback(async () => {
+    setTasksLoading(true)
+    try {
+      const [list, q] = await Promise.all([listTasks(), getQueueStatus()])
+      setTasks(list)
+      setQueueStatus(q)
+    } finally {
+      setTasksLoading(false)
+    }
+  }, [])
+
+  // 启动时加载任务列表并订阅后台队列实时更新（支持“边跑队列边复核”）
+  useEffect(() => {
+    void refreshTasks()
+    let alive = true
+    let unsub: (() => void) | undefined
+    void onTaskQueueUpdate((q) => {
+      if (!alive) return
+      setQueueStatus(q)
+      void listTasks().then((list) => {
+        if (alive) setTasks(list)
+      })
+    }).then((u) => {
+      if (alive) unsub = u
+      else u()
+    })
+    return () => {
+      alive = false
+      unsub?.()
+    }
+  }, [refreshTasks])
+
+  /** 从任务中心打开指定任务进入工作区（支持未检测/已检测的任意任务） */
+  const onOpenTaskFromHome = useCallback(
+    async (taskId: string) => {
+      setSwitchingBlock(true)
+      try {
+        const st = await apiOpenTask(taskId)
+        absorbStatus(st)
+        setGaps([])
+        setGapsError(null)
+        skipNextLoad.current = false
+        resumePending.current = false
+        setPendingResume(null)
+        setResumeAsk(null)
+        setRoi(null)
+        setView('workspace')
+        if (isTauri()) {
+          const ok = await waitBackend(60_000)
+          if (!ok) {
+            pushNotice('打开任务后影像服务 60 秒内没有应答。请点右上角状态灯重试，或查看 app.log。')
+          }
+        }
+        await probeAndLoad({ fromWizard: true })
+        void refreshTasks()
+      } finally {
+        setSwitchingBlock(false)
+      }
+    },
+    [absorbStatus, probeAndLoad, pushNotice, refreshTasks, setGaps, setRoi],
+  )
+
+  // 把当前工作区的复核进度 / 导出状态轻量回写到 tasks.json，确保返回任务中心时进度准确
+  useEffect(() => {
+    const job = appStatus?.job
+    if (!isTauri() || !job || view !== 'workspace' || gaps.length === 0) return
+    const timer = window.setTimeout(() => {
+      let reviewed = 0
+      let totalArea = 0
+      for (const f of gaps) {
+        if (!isUnreviewed(f)) reviewed++
+        totalArea += f.properties.area_sqm ?? 0
+      }
+      void apiUpdateTask({
+        task_id: job,
+        gap_count: gaps.length,
+        total_area_sqm: Math.round(totalArea * 100) / 100,
+        reviewed_count: reviewed,
+        review_total: gaps.length,
+        exported_at: exportSnap ? Math.floor(Date.now() / 1000) : undefined,
+      })
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [appStatus?.job, view, gaps, editRev, exportSnap])
+
+  // 检测事件流订阅（已拆至 hooks/useSidecarEvents.ts），传入当前 job 隔离后台队列事件
   const onReloadRerun = useCallback(() => loadGaps({ rerun: true }), [loadGaps])
-  useSidecarEvents(onReloadRerun)
+  useSidecarEvents(onReloadRerun, appStatus?.job ?? null)
 
   /**
    * 拼检测参数。
@@ -1075,9 +1197,6 @@ export default function App() {
 
   // 复核草稿自动保存（已拆至 hooks/useDraftAutosave.ts）
   useDraftAutosave()
-  /** 当前步（给顶部索引条用；StepRail 内部自己也算一次，纯函数，各算各的最省心） */
-  const steps = useMemo(() => computeSteps(workflowInput), [workflowInput])
-  const curStep = steps.find((st) => st.status === 'active') ?? steps[steps.length - 1]
 
   /**
    * 「下一步」卡片的动作分发。
@@ -1190,6 +1309,31 @@ export default function App() {
     shouldShowOverviewNotice(meta?.has_overviews, overviewDismissed) &&
     (isTauri() || overviewPreview)
 
+  if (view === 'home') {
+    return (
+      <div className="app app-home">
+        <ErrorBoundary area="数据提示">
+          <NoticeBar items={notices} onDismiss={() => setNotices([])} />
+        </ErrorBoundary>
+        <ErrorBoundary area="任务中心">
+          <HomePage
+            tasks={tasks}
+            loading={tasksLoading}
+            queue={queueStatus}
+            onRefresh={refreshTasks}
+            onOpenTask={onOpenTaskFromHome}
+            onOpenSettings={() => openSettings('edit')}
+          />
+        </ErrorBoundary>
+        {showSettings && (
+          <ErrorBoundary area="检测参数">
+            <DetectSettings onClose={closeSettings} />
+          </ErrorBoundary>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="app" style={layoutVars}>
       {/* 后端启动阶段的提示（配置损坏 / 迁移 / 缓存合并 / 归属异常）。
@@ -1206,6 +1350,10 @@ export default function App() {
           <TopToolbar
             workflow={workflowInput}
             onJumpStep={onJumpStep}
+            onGoHome={() => {
+              setView('home')
+              void refreshTasks()
+            }}
             onChangeData={() => setWizard(appStatus ?? ({} as AppStatus))}
             onReloadGaps={() => void loadGaps()}
             onOpenSettings={() => openSettings('edit')}
@@ -1243,41 +1391,15 @@ export default function App() {
         )}
       </div>
 
-      {/* 索引条：一行等宽小字，把"现在处理哪一块、第几步、多少块、哪张影像"钉在顶部。
-          ⚠️ 只放真实数据 —— 编造系统码/通道号是最容易露怯的地方（skill 的 Avoid 第一条）。 */}
-      <div className="ark-kicker" aria-label="运行状态">
-        <span>
-          BLOCK <b className="k-val">{appStatus?.job ?? '—'}</b>
-        </span>
-        <span className="k-sep" />
-        <span>
-          STEP <b className="k-signal">{String(curStep.no).padStart(2, '0')}</b>
-          <b className="k-val">/05</b> <b className="k-val">{stpLabel(curStep.key)}</b>
-        </span>
-        <span className="k-sep" />
-        <span>
-          RECORDS <b className="k-val">{workflowInput.gapCount.toLocaleString()}</b>
-        </span>
-        <span className="k-right">
-          <span className="ark-ticks" aria-hidden>
-            {steps.map((st) => (
-              <i
-                key={st.key}
-                className={st.status === 'done' ? 'done' : st.status === 'active' ? 'now' : ''}
-              />
-            ))}
-          </span>
-          <span style={{ marginLeft: 10 }}>
-            {/* 三种状态，不是一个布尔：服务没连 / 连上了但影像读不出来 / 正常。
-                "读不出来"必须单独一个词 —— 那时舞台是黑的，而用户正要靠影像判断。 */}
-            {!backendOnline
-              ? 'SERVICE OFFLINE'
-              : tilesState === 'failed'
-                ? 'TILES UNAVAILABLE'
-                : 'SERVICE ONLINE'}
-          </span>
-        </span>
-      </div>
+      {/* 后台队列轻提示条（仅在后台检测其它任务时出现，不打扰当前复核） */}
+      <QueueBanner
+        queue={queueStatus}
+        currentJob={appStatus?.job ?? null}
+        onGoHome={() => {
+          setView('home')
+          void refreshTasks()
+        }}
+      />
 
       {/* 检测进度**不再占顶部一条带**：它和「下一步」命令条共用地图列底部的
           同一个 64px 槽位（见 DetectBar 的注释）。挪到下面 map-cell 里。 */}
