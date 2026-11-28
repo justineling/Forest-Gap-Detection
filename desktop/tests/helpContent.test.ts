@@ -134,6 +134,16 @@ console.log('\nG. 文案里提到的键位必须在实现里真的存在')
   check(texts.includes('Ctrl+Z'), '有帮助提到撤销')
 }
 
+// ---------- H. 导出说明不写死文件数（2026-11-28 第二次踩：写 21 实际 15；改成 10~20 后实际 26） ----------
+console.log('\nH. 导出文件数交给导出窗逐项列出，帮助里不出现任何"N 个文件"')
+{
+  const items = [LEFT_HELP, RIGHT_HELP, HEADER_HELP].flatMap((d) => d.sections.flatMap((s) => s.items))
+  const exportItem = items.find((i) => i.term.includes('导出交付'))
+  check(!!exportItem, '找到「导出交付」条目', exportItem?.term ?? '缺失')
+  const counted = items.filter((i) => /\d+\s*(?:[~～\-–]\s*\d+\s*)?(?:个|件)(?:文件|成果)/.test(i.desc))
+  check(counted.length === 0, '没有写死文件数的说明', counted.map((i) => i.term).join('、') || '无')
+}
+
 if (failures > 0) {
   console.error(`\n❌ ${failures} 项不通过`)
   process.exit(1)
