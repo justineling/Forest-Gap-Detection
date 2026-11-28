@@ -29,7 +29,13 @@ function baseName(p: string): string {
  * 导出内容由后端 `export_arcgis.py` 权威生成（WGS84 + UTM49N 双坐标系
  * GeoJSON / Shapefile、8 分类 KML、按类别分包、放样点位、一页报告）。
  */
-export default function ExportDialog({ onClose }: { onClose: () => void }) {
+export default function ExportDialog({
+  onClose,
+  onOpenRules,
+}: {
+  onClose: () => void
+  onOpenRules?: () => void
+}) {
   const gaps = useAppStore((s) => s.gaps)
   const clearanceM = useAppStore((s) => s.clearanceM)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
@@ -223,6 +229,17 @@ export default function ExportDialog({ onClose }: { onClose: () => void }) {
                 : isEn
                   ? 'No minimum'
                   : '不限(含单株)'}
+              {onOpenRules && !busy && (
+                <button
+                  type="button"
+                  className="kpi-rules-link"
+                  style={{ marginLeft: 8 }}
+                  onClick={onOpenRules}
+                  title={t('lp.filteredClickTitle')}
+                >
+                  {isEn ? 'Edit rules ↗' : '改口径 ↗'}
+                </button>
+              )}
             </b>
           </div>
           <div>

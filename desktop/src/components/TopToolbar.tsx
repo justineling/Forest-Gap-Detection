@@ -3,6 +3,7 @@ import { useAppStore } from '../store/useAppStore'
 import { probeBackend } from '../api/backend'
 import StepRail from './StepRail'
 import MoreMenu from './MoreMenu'
+import PlantingRulesMenu from './PlantingRulesMenu'
 import BlockSwitcher from './BlockSwitcher'
 import HelpDialog from './HelpDialog'
 import { getHelpDoc } from '../lib/helpContent'
@@ -29,6 +30,9 @@ interface Props {
   blockBusy?: boolean
   /** 返回任务中心（Home Page） */
   onGoHome?: () => void
+  /** 顶栏「补种口径」全局规则弹层是否打开（受控，便于左栏提示条/导出窗一键打开） */
+  rulesOpen?: boolean
+  onRulesOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -70,8 +74,13 @@ export default function TopToolbar({
   onSwitchBlock,
   blockBusy,
   onGoHome,
+  rulesOpen,
+  onRulesOpenChange,
 }: Props) {
   const [help, setHelp] = useState(false)
+  const [localRulesOpen, setLocalRulesOpen] = useState(false)
+  const isRulesOpen = rulesOpen ?? localRulesOpen
+  const setRulesOpen = onRulesOpenChange ?? setLocalRulesOpen
   const backendOnline = useAppStore((s) => s.backendOnline)
   const setBackend = useAppStore((s) => s.setBackend)
   /**
@@ -179,6 +188,8 @@ export default function TopToolbar({
         >
           {t('tb.outlineOnly')}
         </button>
+
+        <PlantingRulesMenu open={isRulesOpen} onOpenChange={setRulesOpen} />
 
         <button
           type="button"

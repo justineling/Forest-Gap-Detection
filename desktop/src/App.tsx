@@ -47,6 +47,7 @@ export default function App() {
   const onDrawDone = useCallback(() => setDrawIntent('none'), [])
   const [showExport, setShowExport] = useState(false)
   const [showDerived, setShowDerived] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const [reviewPeek, setReviewPeek] = useState(0)
 
   // —— 布局尺寸、响应折叠与拖拽手柄（hooks/usePanelResize.ts）——
@@ -291,6 +292,8 @@ export default function App() {
               )
             }}
             onExportDiag={() => void tc.onExportDiag()}
+            rulesOpen={rulesOpen}
+            onRulesOpenChange={setRulesOpen}
           />
         </ErrorBoundary>
 
@@ -324,7 +327,11 @@ export default function App() {
         className={`body${leftOpen ? '' : ' left-collapsed'}${rightOpen ? '' : ' right-collapsed'}`}
       >
         <ErrorBoundary area="图层面板">
-          <LeftPanel collapsed={!leftOpen} onToggle={toggleLeft} />
+          <LeftPanel
+            collapsed={!leftOpen}
+            onToggle={toggleLeft}
+            onOpenRules={() => setRulesOpen(true)}
+          />
         </ErrorBoundary>
         <Resizer
           dir="col"
@@ -424,7 +431,13 @@ export default function App() {
 
       {showExport && (
         <ErrorBoundary area="导出">
-          <ExportDialog onClose={() => setShowExport(false)} />
+          <ExportDialog
+            onClose={() => setShowExport(false)}
+            onOpenRules={() => {
+              setShowExport(false)
+              setRulesOpen(true)
+            }}
+          />
         </ErrorBoundary>
       )}
 

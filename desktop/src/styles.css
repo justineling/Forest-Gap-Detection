@@ -4110,3 +4110,109 @@ kbd {
   border: 1px solid rgba(34, 197, 94, 0.45);
   background: rgba(34, 197, 94, 0.14);
 }
+
+/* ---------- 顶栏「补种口径」全局规则弹层 ---------- */
+.rules-wrap {
+  position: relative;
+}
+
+.tb-rules-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: rgba(24, 209, 255, 0.35);
+}
+
+.tb-rules-val {
+  color: var(--accent);
+}
+
+.tb-rules-caret {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.rules-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 960;
+  width: 318px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: 0;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+.rules-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rules-head b {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.rules-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+
+.rules-body {
+  padding: 10px 12px;
+}
+
+.rules-foot {
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* 左栏门槛过滤条可点击跳开顶栏「补种口径」 */
+.kpi-threshold-trigger {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kpi-threshold-trigger:hover {
+  text-decoration: underline;
+  color: #fff;
+}
+
+.kpi-hint-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kpi-rules-link {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.kpi-rules-link:hover {
+  text-decoration: underline;
+}

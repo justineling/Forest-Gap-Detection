@@ -71,10 +71,10 @@ console.log('\nC. 分组名必须与 GROUP_META 逐字一致')
   }
 }
 
-// ---------- D. 退让档位与 CLEARANCE_PRESETS 一致 ----------
+// ---------- D. 退让档位与 CLEARANCE_PRESETS 一致（已迁移至顶栏全局「口径」→ HEADER_HELP） ----------
 console.log('\nD. 排坑退让距离的三档与 CLEARANCE_PRESETS 一致')
 {
-  const items = section(LEFT_HELP, '排坑退让距离').items
+  const items = section(HEADER_HELP, '排坑退让距离').items
   const terms = items.map((i) => i.term)
   check(CLEARANCE_PRESETS.length === 3, 'CLEARANCE_PRESETS 是三档')
   for (const p of CLEARANCE_PRESETS) {

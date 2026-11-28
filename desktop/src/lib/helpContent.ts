@@ -61,7 +61,7 @@ const CLASS_MEANING: Record<GapClass, string> = {
 export const LEFT_HELP: HelpDoc = {
   title: '图层与类别 · 说明',
   intro:
-    '这一栏控制"地图上显示什么"。它不改数据，只改显示 —— 勾掉一类只是看不见，不会删除。',
+    '这一栏是 100% 纯视野与汇总看板：控制地图上显示什么、框选能命中什么。它不改数据，也绝不影响最终导出交付包 —— 勾掉一类只是看不见，不会删除。',
   sections: [
     {
       h: '这一栏怎么用',
@@ -69,12 +69,12 @@ export const LEFT_HELP: HelpDoc = {
         {
           term: '勾选框',
           desc:
-            '决定该类是否画在地图上。默认只勾「确定需补种」这一组（连片空地 + 株位空缺 + 人工新增）' +
+            '决定该类是否画在地图上（默认联动右侧复核清单）。默认只勾「确定需补种」这一组（连片空地 + 株位空缺 + 人工新增）' +
             '—— 一上来就显示 1,700 多块会看不清园区本身。勾分组会连带勾上组内所有类别。',
         },
         {
           term: '右侧的数字',
-          desc: '「块数 · 面积」。例如「420 · 128,340 m²」= 这一类有 420 块，合计 12.8 公顷。',
+          desc: '「块数 · 面积」（跟随顶栏 ha / m² 单位切换）。例如「420 · 12.83 ha」= 这一类有 420 块，合计 12.83 公顷。',
         },
         {
           term: '顶部的「确定需补种」',
@@ -85,6 +85,10 @@ export const LEFT_HELP: HelpDoc = {
         {
           term: '⚠️ 框选只认勾上的类别',
           desc: '这是防误删护栏：隐藏的道路、水体就算被框住也不会被选中。要批量改它们，先在这一栏勾上。',
+        },
+        {
+          term: '想调排坑退让或起种门槛？',
+          desc: '它们属于影响放样和导出的全局规则，已放在顶部工具栏「口径」按钮里（也可直接点左栏的门槛提示条打开）。',
         },
       ],
     },
@@ -101,33 +105,6 @@ export const LEFT_HELP: HelpDoc = {
         term: CLASS_STYLES[c].label,
         desc: CLASS_MEANING[c] ?? '',
       })),
-    },
-    {
-      h: '排坑退让距离',
-      items: [
-        {
-          term: '它是什么',
-          desc: '补种点位距离空地「边界」要退让多少米。它只影响放样点位（挖坑的位置），不影响地块本身。',
-        },
-        {
-          term: '为什么需要',
-          desc:
-            '空地边界画的是「树冠外缘」，不是「树干位置」。树冠半径约 4.5~8.3 m，' +
-            '如果贴着边界排点，坑会落在已有树冠底下 —— 挖了也长不好。',
-        },
-        {
-          term: '0.5 m（默认）',
-          desc: '业务拍板的档位。实测：改成 2 m 会让 123 块窄条单行缺株带完全排不出点。',
-        },
-        {
-          term: '1.0 m / 2.0 m',
-          desc: '1.0 m 适合边界贴得比较紧的地块；2.0 m 很保守，株数会明显偏少。',
-        },
-        {
-          term: '对结果的影响',
-          desc: '退让越大，能排的点越少，报告里的苗木量跟着变。改这个不需要重跑检测，只重算点位。',
-        },
-      ],
     },
   ],
 }
@@ -156,9 +133,9 @@ export const RIGHT_HELP: HelpDoc = {
             '在就近模式下按 N 键可直接跳到离当前最近的未复核地块。',
         },
         {
-          term: '筛选（全部 / 待复核 / 已改过 / 人工新增）',
+          term: '筛选（全部 / 待复核 / 已复核 / 人工新增）',
           desc:
-            '「待复核」是证据不足的那些，最该先看。「已改过」是你动过手的地块，' +
+            '「待复核」是证据不足的那些，最该先看。「已复核」包含你确认无误（已确认）与改判类别（已改判）的地块，' +
             '交付前复查一遍防止改错。',
         },
         {
@@ -297,8 +274,18 @@ export const HEADER_HELP: HelpDoc = {
       ],
     },
     {
-      h: '右上角的图标',
+      h: '顶部全局规则与图标',
       items: [
+        {
+          term: '口径（如 0.5m · ≥5株）',
+          desc:
+            '全局补种规则，含「排坑退让距离」（点位距树冠外缘退让 0.5/1.0/2.0 m）与「最小起种门槛」（如 ≥5 株 / 0.034 ha）。' +
+            '即时生效，不删原始检测图斑，但直接影响全园统计、复核范围、放样点位与导出交付包。',
+        },
+        {
+          term: 'ha / m²',
+          desc: '全局面积单位切换，左栏、右栏、状态栏、导出预览与任务中心同步切换。',
+        },
         {
           term: '状态灯（绿 / 红）',
           desc: '影像服务是否就绪。红的点一下会重新探测；仍未连上就换影像。',
@@ -316,6 +303,33 @@ export const HEADER_HELP: HelpDoc = {
           desc:
             '换影像或结果文件、重新载入结果、检测参数（进程数 / 目标密度 / 树龄档位）、' +
             '手工补画、框选多选、估算可种植数量、打开输出目录。',
+        },
+      ],
+    },
+    {
+      h: '排坑退让距离',
+      items: [
+        {
+          term: '它是什么',
+          desc: '补种点位距离空地「边界」要退让多少米（在顶栏「口径」里调整）。它直接影响放样点位与导出株数，不删地块本身。',
+        },
+        {
+          term: '为什么需要',
+          desc:
+            '空地边界画的是「树冠外缘」，不是「树干位置」。树冠半径约 4.5~8.3 m，' +
+            '如果贴着边界排点，坑会落在已有树冠底下 —— 挖了也长不好。',
+        },
+        {
+          term: '0.5 m（默认）',
+          desc: '业务拍板的档位。实测：改成 2 m 会让 123 块窄条单行缺株带完全排不出点。',
+        },
+        {
+          term: '1.0 m / 2.0 m',
+          desc: '1.0 m 适合边界贴得比较紧的地块；2.0 m 很保守，株数会明显偏少。',
+        },
+        {
+          term: '对结果的影响',
+          desc: '退让越大，能排的点越少，报告里的苗木量跟着变。改这个不需要重跑检测，只重算点位（第 ⑤ 步会提示需重导）。',
         },
       ],
     },
@@ -390,22 +404,26 @@ const CLASS_MEANING_EN: Record<GapClass, string> = {
 const LEFT_HELP_EN: HelpDoc = {
   title: 'Layers & Classes · Guide',
   intro:
-    'Controls what is visible on the map without modifying data. Unchecking a class only hides it.',
+    '100% pure view & summary dashboard. Controls what is visible on the map and hittable by box-select without ever changing data or export deliverables.',
   sections: [
     {
       h: 'How to Use This Panel',
       items: [
         {
           term: 'Checkboxes',
-          desc: 'Toggle visibility per group or class. Only "Definite Replant" is checked by default to keep the map readable.',
+          desc: 'Toggle visibility per group or class (synced with the right Review list by default). Only "Definite Replant" is checked by default to keep the map readable.',
         },
         {
           term: 'Counts & Area',
-          desc: 'Shown as "count · area" (e.g. 420 · 12.8 ha).',
+          desc: 'Shown as "count · area" following the top toolbar ha / m² unit toggle.',
         },
         {
           term: 'Box Select Guard',
           desc: 'Box selection only hits currently visible classes so hidden roads or water are never accidentally edited.',
+        },
+        {
+          term: 'Looking for Clearance or Min Threshold?',
+          desc: 'Because those global rules affect stakeout points and exports, they live in the top toolbar "Rules" menu (or click the threshold banner here).',
         },
       ],
     },
@@ -422,23 +440,6 @@ const LEFT_HELP_EN: HelpDoc = {
         term: classLabel(c, 'en'),
         desc: CLASS_MEANING_EN[c] ?? '',
       })),
-    },
-    {
-      h: 'Edge Clearance',
-      items: [
-        {
-          term: 'What it is',
-          desc: 'Minimum distance (meters) from the gap boundary when placing planting points. Only affects stakeout points, not gap polygons.',
-        },
-        {
-          term: '0.5 m (Default)',
-          desc: 'Recommended production setting. Gap polygons trace canopy edges rather than trunks, so 0.5 m preserves narrow single-row gaps.',
-        },
-        {
-          term: '1.0 m / 2.0 m',
-          desc: 'More conservative buffers that reduce total planting points; recalculates immediately without re-running detection.',
-        },
-      ],
     },
   ],
 }
@@ -511,6 +512,36 @@ const HEADER_HELP_EN: HelpDoc = {
         { term: '3. Run Detection', desc: 'Runs a quick preflight check, then detects gaps with a live progress bar.' },
         { term: '4. Review Results', desc: 'Verify large or uncertain gaps, exclude false positives, or draw missed areas.' },
         { term: '5. Export Bundle', desc: 'Generates ArcGIS Shapefiles, Esri JSON, GeoJSON, KML, GPS planting points, and a printable one-page report.' },
+      ],
+    },
+    {
+      h: 'Global Toolbar Controls',
+      items: [
+        {
+          term: 'Rules (e.g. 0.5m · ≥5)',
+          desc: 'Global planting rules: Edge Clearance (0.5 / 1.0 / 2.0 m from canopy edge) and Min Planting Threshold. Applies instantly without deleting raw polygons, and directly drives stats, review scope, planting points, and export deliverables.',
+        },
+        {
+          term: 'ha / m²',
+          desc: 'Switches global area unit across all panels, status bar, and export preview.',
+        },
+      ],
+    },
+    {
+      h: 'Edge Clearance',
+      items: [
+        {
+          term: 'What it is',
+          desc: 'Minimum distance (meters) from the gap boundary when placing planting points (configured in top toolbar "Rules"). Affects stakeout points and export totals without deleting polygons.',
+        },
+        {
+          term: '0.5 m (Default)',
+          desc: 'Recommended production setting. Gap polygons trace canopy edges rather than trunks, so 0.5 m preserves narrow single-row gaps.',
+        },
+        {
+          term: '1.0 m / 2.0 m',
+          desc: 'More conservative buffers that reduce total planting points; recalculates immediately without re-running detection.',
+        },
       ],
     },
     {
