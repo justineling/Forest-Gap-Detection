@@ -2511,6 +2511,11 @@ summary:focus-visible {
   color: var(--ark-state);
   border-color: rgba(200, 235, 33, 0.3);
 }
+.tc-tag.signal {
+  color: var(--ark-signal);
+  border-color: var(--ark-signal-dim);
+  background: rgba(24, 209, 255, 0.08);
+}
 .tc-tag.err {
   color: var(--ark-error);
   border-color: rgba(255, 90, 95, 0.4);

@@ -21,6 +21,7 @@ import {
   type TaskFilterTab,
 } from '../lib/tasks'
 import { formatHa } from '../lib/estimate'
+import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
 import { useAppStore } from '../store/useAppStore'
 
@@ -71,6 +72,57 @@ export default function HomePage({
   // 重命名弹窗（行内轻量态）
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameVal, setRenameVal] = useState('')
+
+  // 单任务独立参数弹窗（支持混跑幼龄林/成熟林及控制是否启用该任务已存 ROI）
+  const [cfgTask, setCfgTask] = useState<TaskView | null>(null)
+  const [cfgPreset, setCfgPreset] = useState<ChmPreset>('mature')
+  const [cfgDensity, setCfgDensity] = useState('150')
+  const [cfgUseRoi, setCfgUseRoi] = useState(true)
+  const [cfgSaving, setCfgSaving] = useState(false)
+
+  const openTaskConfig = (t: TaskView) => {
+    const dp = t.detect_params
+    const core = dp?.chmCore ?? detectParams.chmCore
+    const veto = dp?.chmVeto ?? detectParams.chmVeto
+    setCfgPreset(dp?.chmPreset ?? matchPreset(core, veto))
+    setCfgDensity(String(dp?.targetDensity ?? detectParams.targetDensity))
+    setCfgUseRoi(dp?.useRoi ?? true)
+    setCfgTask(t)
+  }
+
+  const saveTaskConfig = async (resetToGlobal: boolean) => {
+    if (!cfgTask) return
+    setCfgSaving(true)
+    try {
+      if (resetToGlobal) {
+        await updateTask({ task_id: cfgTask.id, detect_params: null })
+      } else {
+        const spec = presetByKey(cfgPreset)
+        const parsedDensity = Number(cfgDensity)
+        const density =
+          Number.isFinite(parsedDensity) && parsedDensity >= 50 && parsedDensity <= 300
+            ? parsedDensity
+            : detectParams.targetDensity
+        await updateTask({
+          task_id: cfgTask.id,
+          detect_params: {
+            ...(cfgTask.detect_params ?? {}),
+            chmPreset: cfgPreset,
+            chmCore: spec ? spec.core : (cfgTask.detect_params?.chmCore ?? detectParams.chmCore),
+            chmVeto: spec ? spec.veto : (cfgTask.detect_params?.chmVeto ?? detectParams.chmVeto),
+            targetDensity: density,
+            useRoi: cfgUseRoi,
+          },
+        })
+      }
+      setCfgTask(null)
+      await onRefresh()
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCfgSaving(false)
+    }
+  }
 
   const stats = useMemo(() => summarizeTaskStats(tasks), [tasks])
   const visible = useMemo(() => filterTasks(tasks, tab, query), [tasks, tab, query])
@@ -623,9 +675,42 @@ export default function HomePage({
                     <span className={t.image_exists ? 'tc-tag ok' : 'tc-tag err'}>
                       {t.image_exists ? (isEn ? 'TIF OK' : '影像就绪') : isEn ? 'TIF Missing' : '影像缺失'}
                     </span>
-                    <span className={t.chm_exists ? 'tc-tag ok' : 'tc-tag dim'}>
-                      {t.chm_exists ? 'CHM ✓' : isEn ? 'No CHM' : '无 CHM'}
+                    <span className={t.chm_exists ? 'tc-tag ok' : t.has_dsm ? 'tc-tag signal' : 'tc-tag dim'}>
+                      {t.chm_exists
+                        ? 'CHM ✓'
+                        : t.has_dsm
+                          ? isEn
+                            ? 'Auto-CHM Ready'
+                            : '将自动建 CHM'
+                          : isEn
+                            ? 'No CHM'
+                            : '无 CHM'}
                     </span>
+                    {t.roi_geojson && (
+                      <span
+                        className="tc-tag signal"
+                        title={isEn ? 'Custom ROI polygon saved for this task' : '已保存专属圈选范围，批量检测时自动只跑圈内'}
+                      >
+                        {isEn ? 'ROI Saved' : '已存 ROI'}
+                      </span>
+                    )}
+                    {t.detect_params && (
+                      <span
+                        className="tc-tag signal"
+                        title={isEn ? 'Task-specific detection parameters configured' : '已配置该任务专属参数（批量运行时优先使用）'}
+                      >
+                        {presetByKey(
+                          t.detect_params.chmPreset ??
+                            matchPreset(
+                              t.detect_params.chmCore ?? detectParams.chmCore,
+                              t.detect_params.chmVeto ?? detectParams.chmVeto,
+                            ),
+                        )?.label ?? (isEn ? 'Custom' : '自定义')}
+                        {t.detect_params.targetDensity
+                          ? ` · ${t.detect_params.targetDensity}/ha`
+                          : ''}
+                      </span>
+                    )}
                     {t.notes && (
                       <span className="tc-tag dim" title={t.notes}>
                         {t.notes}
@@ -693,6 +778,14 @@ export default function HomePage({
                     <button
                       type="button"
                       className="btn tiny"
+                      onClick={() => openTaskConfig(t)}
+                      title={isEn ? 'Configure task-specific age preset & density' : '配置此任务专属参数（林龄档位 / 密度 / ROI 开关）'}
+                    >
+                      ⚙
+                    </button>
+                    <button
+                      type="button"
+                      className="btn tiny"
                       onClick={() => {
                         setRenamingId(t.id)
                         setRenameVal(t.name)
@@ -717,6 +810,121 @@ export default function HomePage({
           </div>
         )}
       </div>
+
+      {/* 单任务独立参数配置弹窗（支持幼龄林 / 成熟林混合批跑 + 独立 ROI 开关） */}
+      {cfgTask && (
+        <div
+          className="ds-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !cfgSaving) setCfgTask(null)
+          }}
+        >
+          <div className="home-modal" role="dialog" aria-modal="true" aria-label="任务专属参数">
+            <div className="ds-head">
+              <b>
+                {isEn ? 'Task Parameters' : '任务专属参数'} · {cfgTask.name}
+              </b>
+              <button
+                type="button"
+                className="btn tiny"
+                disabled={cfgSaving}
+                onClick={() => setCfgTask(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="hm-body">
+              <div className="hm-field">
+                <span>{isEn ? 'Palm Age Preset (CHM Threshold)' : '林龄档位（决定多高才算树）'}</span>
+                <div className="seg">
+                  {CHM_PRESETS.map((spec) => (
+                    <button
+                      key={spec.key}
+                      type="button"
+                      className={cfgPreset === spec.key ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setCfgPreset(spec.key as ChmPreset)}
+                      title={`${spec.realHeight}｜救援 ${spec.core}m / 否决 ${spec.veto}m`}
+                    >
+                      {spec.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="dim">
+                  {(() => {
+                    const sp = presetByKey(cfgPreset)
+                    return sp
+                      ? `${sp.realHeight} · CHM ${sp.core}m / ${sp.veto}m`
+                      : isEn
+                        ? 'Custom CHM threshold'
+                        : '自定义高度图阈值'
+                  })()}
+                </span>
+              </div>
+
+              <label className="hm-field">
+                <span>{isEn ? 'Target Density (trees / ha)' : '目标密度（1 ha = xx 株，50~300）'}</span>
+                <input
+                  type="text"
+                  value={cfgDensity}
+                  onChange={(e) => setCfgDensity(e.target.value)}
+                  placeholder="150"
+                />
+              </label>
+
+              {cfgTask.roi_geojson && (
+                <label className="chk home-sel-all">
+                  <input
+                    type="checkbox"
+                    checked={cfgUseRoi}
+                    onChange={(e) => setCfgUseRoi(e.target.checked)}
+                  />
+                  <span>
+                    {isEn
+                      ? 'Apply saved ROI polygon when batch-detecting this task'
+                      : '批量检测时只运行该任务已保存的 ROI 圈选范围'}
+                  </span>
+                </label>
+              )}
+
+              {!cfgTask.chm_exists && cfgTask.has_dsm && (
+                <div className="home-banner info">
+                  {isEn
+                    ? 'DSM found next to image: batch queue will auto-generate CHM before detection.'
+                    : '检测到影像旁有 dsm.tif：批量运行时会自动前置生成高度图（CHM），再执行空地检测。'}
+                </div>
+              )}
+            </div>
+
+            <div className="hm-foot">
+              <button
+                type="button"
+                className="btn tiny"
+                disabled={cfgSaving}
+                onClick={() => void saveTaskConfig(true)}
+              >
+                {isEn ? 'Use Global Default' : '恢复跟随全局'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={cfgSaving}
+                onClick={() => setCfgTask(null)}
+              >
+                {isEn ? 'Cancel' : '取消'}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={cfgSaving}
+                onClick={() => void saveTaskConfig(false)}
+              >
+                {cfgSaving ? (isEn ? 'Saving…' : '保存中…') : isEn ? 'Save' : '保存任务参数'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 新建任务弹窗 */}
       {showCreate && (

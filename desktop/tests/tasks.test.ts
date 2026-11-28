@@ -39,10 +39,13 @@ function makeTask(overrides: Partial<TaskView> = {}): TaskView {
     image_exists: true,
     gaps_exists: false,
     chm_exists: false,
+    has_dsm: false,
     current: false,
     queue_position: null,
     progress_pct: null,
     progress_stage: null,
+    detect_params: null,
+    roi_geojson: null,
     ...overrides,
   }
 }

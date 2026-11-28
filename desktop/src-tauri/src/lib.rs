@@ -3349,12 +3349,7 @@ fn spawn_detect_process(
                 };
 
                 if let Some(nj) = next_job {
-                    if let Err(e) = spawn_detect_process(
-                        &app_out,
-                        &st,
-                        nj.params.clone(),
-                        Some((nj.task_id.clone(), nj.job.clone())),
-                    ) {
+                    if let Err(e) = start_queued_job_with_auto_chm(&app_out, &st, nj.clone()) {
                         log_line(&format!("队列任务 {} 启动失败：{e}", nj.task_id));
                         update_task_runtime_status(
                             &app_out,
@@ -3390,6 +3385,269 @@ fn spawn_detect_process(
     Ok((job, gaps_out_path))
 }
 
+/// 启动一个队列任务：若缺少本区块高度图（`<job>-chm.tif`）但影像旁存在 `dsm.tif`，
+/// 自动在后台先跑 `build_derived.py` 前置生成 CHM（与森林掩膜），成功后再无缝进入 `sidecar.py` 检测。
+fn start_queued_job_with_auto_chm(
+    app: &tauri::AppHandle,
+    state: &Services,
+    nj: tasks::QueuedJob,
+) -> Result<(), String> {
+    let base = data_base(app);
+    let input_str = nj
+        .params
+        .get("input")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let img_pb = {
+        let p = PathBuf::from(&input_str);
+        if p.is_absolute() { p } else { base.join(p) }
+    };
+
+    let has_chm = usable_chm(&base, &nj.job, &img_pb).is_some();
+    let dsm_path = if has_chm {
+        None
+    } else {
+        find_companion(img_pb.parent(), &base, "dsm.tif")
+    };
+
+    let Some(dsm) = dsm_path else {
+        spawn_detect_process(
+            app,
+            state,
+            nj.params.clone(),
+            Some((nj.task_id.clone(), nj.job.clone())),
+        )?;
+        return Ok(());
+    };
+
+    // 缺少 CHM 但同目录有 dsm.tif → 自动前置生成高度图
+    let backend =
+        resolve_backend(app).ok_or("找不到后端（打包运行时与 .venv 都不存在）")?;
+    let out_chm = job_chm_path(&base, &nj.job);
+    let out_mask = job_mask_path(&base, &nj.job);
+    let seg_opt = find_companion(img_pb.parent(), &base, "segment.tif");
+    let ti_opt = find_companion(img_pb.parent(), &base, "tree_info.json");
+
+    let mut args: Vec<String> = Vec::new();
+    if let Backend::Dev { root, .. } = &backend {
+        let script = root.join("scripts").join("build_derived.py");
+        if !script.exists() {
+            return Err(format!("找不到 {}", script.display()));
+        }
+        args.push(script.to_string_lossy().to_string());
+    } else {
+        args.push("--build-derived".into());
+    }
+    args.push("--ortho".into());
+    args.push(img_pb.to_string_lossy().to_string());
+    args.push("--dsm".into());
+    args.push(dsm.to_string_lossy().to_string());
+    if let Some(s) = seg_opt {
+        args.push("--segment".into());
+        args.push(s.to_string_lossy().to_string());
+    }
+    if let Some(ti) = ti_opt {
+        args.push("--tree-info".into());
+        args.push(ti.to_string_lossy().to_string());
+    }
+    args.push("--out-chm".into());
+    args.push(out_chm.to_string_lossy().to_string());
+    args.push("--out-mask".into());
+    args.push(out_mask.to_string_lossy().to_string());
+
+    let data_root = bundled_data_root(app);
+    let mut cmd = build_command(&backend, &args, &data_root);
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    log_line(&format!(
+        "队列任务 {} 缺少高度图但发现 {}，自动前置生成 → {}",
+        nj.task_id,
+        dsm.display(),
+        out_chm.display()
+    ));
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("启动前置高度图生成失败：{e}"))?;
+    let stdout = child.stdout.take().ok_or("拿不到前置生成 stdout")?;
+    let stderr = child.stderr.take().ok_or("拿不到前置生成 stderr")?;
+
+    *state.derive.lock().map_err(|e| e.to_string())? = Some(child);
+    update_task_runtime_status(
+        app,
+        state,
+        Some(&nj.task_id),
+        &nj.job,
+        "running",
+        None,
+        None,
+        None,
+        None,
+    );
+    if let Ok(mut q) = state.queue.lock() {
+        q.active_pct = 1.0;
+        q.active_stage = "前置生成高度图 (CHM)…".into();
+        let snap = q.snapshot();
+        drop(q);
+        let _ = app.emit("task-queue-update", snap);
+    }
+
+    let app_err = app.clone();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let _ = app_err.emit("derived-log", line);
+        }
+    });
+
+    let app_out = app.clone();
+    std::thread::spawn(move || {
+        let mut derive_err: Option<String> = None;
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(t) {
+                let ev = val.get("event").and_then(|v| v.as_str()).unwrap_or("");
+                if ev == "progress" {
+                    let ratio = val.get("ratio").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                    let msg = val
+                        .get("message")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("前置生成高度图 (CHM)…");
+                    if let Some(st) = app_out.try_state::<Services>() {
+                        if let Ok(mut q) = st.queue.lock() {
+                            // 前置阶段占进度条 0~10%，直观区别于后续检测 10~100%
+                            q.active_pct = (ratio * 10.0).clamp(1.0, 10.0);
+                            q.active_stage = format!("前置生成 CHM · {msg}");
+                            let snap = q.snapshot();
+                            drop(q);
+                            let _ = app_out.emit("task-queue-update", snap);
+                        }
+                    }
+                } else if ev == "error" {
+                    derive_err = val
+                        .get("message")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
+                }
+                let _ = app_out.emit("derived-event", val);
+            }
+        }
+
+        let Some(st) = app_out.try_state::<Services>() else {
+            return;
+        };
+        let mut exit_ok = false;
+        if let Ok(mut g) = st.derive.lock() {
+            if let Some(mut c) = g.take() {
+                exit_ok = c.wait().map(|s| s.success()).unwrap_or(false);
+            }
+        }
+
+        let was_canceled = if let Ok(mut q) = st.queue.lock() {
+            let matched = q.canceling_id.as_deref() == Some(nj.task_id.as_str());
+            if matched {
+                q.canceling_id = None;
+            }
+            matched
+        } else {
+            false
+        };
+
+        if was_canceled {
+            update_task_runtime_status(
+                &app_out,
+                &st,
+                Some(&nj.task_id),
+                &nj.job,
+                "canceled",
+                None,
+                None,
+                None,
+                None,
+            );
+            advance_queue_after_spawn_error(&app_out, &st);
+            return;
+        }
+
+        if !exit_ok || !out_chm.is_file() {
+            let msg = derive_err
+                .map(|m| format!("前置高度图生成失败：{m}"))
+                .unwrap_or_else(|| "前置高度图（CHM）生成失败，请检查同目录 dsm.tif".into());
+            log_line(&format!("队列任务 {} {msg}", nj.task_id));
+            update_task_runtime_status(
+                &app_out,
+                &st,
+                Some(&nj.task_id),
+                &nj.job,
+                "error",
+                Some(msg),
+                None,
+                None,
+                None,
+            );
+            advance_queue_after_spawn_error(&app_out, &st);
+            return;
+        }
+
+        // 前置生成成功：写回 tasks.json 并把新 CHM / 掩膜路径注入本次检测参数
+        let mut next_params = nj.params.clone();
+        if let Some(obj) = next_params.as_object_mut() {
+            obj.insert(
+                "chm_path".into(),
+                serde_json::Value::String(out_chm.to_string_lossy().to_string()),
+            );
+            if out_mask.is_file() {
+                obj.insert(
+                    "forest_mask_path".into(),
+                    serde_json::Value::String(out_mask.to_string_lossy().to_string()),
+                );
+            }
+        }
+        {
+            let _lk = st.tasks_lock.lock();
+            let path = tasks::tasks_file(&data_base(&app_out));
+            let mut store = tasks::load_tasks_from(&path);
+            if let Some(rec) = store.tasks.iter_mut().find(|t| t.id == nj.task_id) {
+                rec.chm = Some(out_chm.display().to_string());
+                rec.updated_at = tasks::now_unix();
+                let _ = tasks::save_tasks_to(&path, &store);
+            }
+        }
+        if let Ok(mut q) = st.queue.lock() {
+            q.active_stage = "高度图就绪，启动空地检测…".into();
+            let snap = q.snapshot();
+            drop(q);
+            let _ = app_out.emit("task-queue-update", snap);
+        }
+
+        if let Err(e) = spawn_detect_process(
+            &app_out,
+            &st,
+            next_params,
+            Some((nj.task_id.clone(), nj.job.clone())),
+        ) {
+            log_line(&format!("队列任务 {} 检测启动失败：{e}", nj.task_id));
+            update_task_runtime_status(
+                &app_out,
+                &st,
+                Some(&nj.task_id),
+                &nj.job,
+                "error",
+                Some(e),
+                None,
+                None,
+                None,
+            );
+            advance_queue_after_spawn_error(&app_out, &st);
+        }
+    });
+
+    Ok(())
+}
+
 fn advance_queue_after_spawn_error(app: &tauri::AppHandle, state: &Services) {
     loop {
         let next_job = if let Ok(mut q) = state.queue.lock() {
@@ -3413,12 +3671,7 @@ fn advance_queue_after_spawn_error(app: &tauri::AppHandle, state: &Services) {
             None
         };
         let Some(nj) = next_job else { break };
-        match spawn_detect_process(
-            app,
-            state,
-            nj.params.clone(),
-            Some((nj.task_id.clone(), nj.job.clone())),
-        ) {
+        match start_queued_job_with_auto_chm(app, state, nj.clone()) {
             Ok(_) => break,
             Err(e) => {
                 log_line(&format!("队列任务 {} 启动失败：{e}", nj.task_id));
@@ -4003,6 +4256,8 @@ fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> tasks::Task
                 exported_at: 0,
                 created_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
                 updated_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
+                detect_params: None,
+                roi_geojson: None,
             });
             changed = true;
         }
@@ -4040,6 +4295,8 @@ fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> tasks::Task
                     exported_at: 0,
                     created_at: now,
                     updated_at: now,
+                    detect_params: None,
+                    roi_geojson: None,
                 });
                 changed = true;
             }
@@ -4108,6 +4365,7 @@ fn build_task_view(
         .map(PathBuf::from)
         .unwrap_or_else(|| job_chm_path(data, &rec.job));
     let chm_exists = chm_path.is_file();
+    let has_dsm = image_exists && find_companion(img_path.parent(), data, "dsm.tif").is_some();
     let current = cur_img
         .map(|ci| image_exists && same_file_path(ci, img_path))
         .unwrap_or(false);
@@ -4152,10 +4410,13 @@ fn build_task_view(
         image_exists,
         gaps_exists,
         chm_exists,
+        has_dsm,
         current,
         queue_position: qpos,
         progress_pct,
         progress_stage,
+        detect_params: rec.detect_params.clone(),
+        roi_geojson: rec.roi_geojson.clone(),
     }
 }
 
@@ -4271,6 +4532,8 @@ fn create_task(
         exported_at: 0,
         created_at: now,
         updated_at: now,
+        detect_params: None,
+        roi_geojson: None,
     };
     store.tasks.push(rec.clone());
     tasks::save_tasks_to(&path, &store)?;
@@ -4292,6 +4555,9 @@ fn update_task(
     exported_at: Option<u64>,
     gap_count: Option<u64>,
     total_area_sqm: Option<f64>,
+    detect_params: Option<serde_json::Value>,
+    roi_geojson: Option<serde_json::Value>,
+    clear_roi: Option<bool>,
 ) -> Result<tasks::TaskView, String> {
     let _guard = state.tasks_lock.lock();
     let data = data_base(&app);
@@ -4325,6 +4591,14 @@ fn update_task(
     }
     if let Some(ta) = total_area_sqm {
         rec.total_area_sqm = Some(ta);
+    }
+    if let Some(dp) = detect_params {
+        rec.detect_params = if dp.is_null() { None } else { Some(dp) };
+    }
+    if clear_roi == Some(true) {
+        rec.roi_geojson = None;
+    } else if let Some(roi) = roi_geojson {
+        rec.roi_geojson = if roi.is_null() { None } else { Some(roi) };
     }
     rec.updated_at = tasks::now_unix();
     let cloned = rec.clone();
@@ -4421,9 +4695,6 @@ fn enqueue_detect_tasks(
         return Err("请至少选择一个要运行的任务".into());
     }
     let store = sync_tasks_with_disk(&app, &state);
-    let overrides = params_overrides
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
 
     let mut to_add: Vec<tasks::QueuedJob> = Vec::new();
     for tid in &task_ids {
@@ -4433,24 +4704,17 @@ fn enqueue_detect_tasks(
         if !Path::new(&rec.image).is_file() {
             return Err(format!("任务「{}」的影像不存在：{}", rec.name, rec.image));
         }
-        let mut p = serde_json::Map::new();
-        p.insert("input".into(), serde_json::Value::String(rec.image.clone()));
-        p.insert("workers".into(), serde_json::Value::Number(4.into()));
-        p.insert(
-            "target_density_per_ha".into(),
-            serde_json::Value::Number(150.into()),
+        let merged = tasks::merge_task_detect_params(
+            &rec.image,
+            rec.detect_params.as_ref(),
+            rec.roi_geojson.as_ref(),
+            params_overrides.as_ref(),
         );
-        for (k, v) in &overrides {
-            // 不允许覆盖单任务自己的 input / job
-            if k != "input" && k != "job" {
-                p.insert(k.clone(), v.clone());
-            }
-        }
         to_add.push(tasks::QueuedJob {
             task_id: rec.id.clone(),
             job: rec.job.clone(),
             task_name: rec.name.clone(),
-            params: serde_json::Value::Object(p),
+            params: merged,
         });
     }
 
@@ -4499,12 +4763,7 @@ fn enqueue_detect_tasks(
     let _ = app.emit("task-queue-update", snap.clone());
 
     if let Some(first) = start_now {
-        if let Err(e) = spawn_detect_process(
-            &app,
-            &state,
-            first.params.clone(),
-            Some((first.task_id.clone(), first.job.clone())),
-        ) {
+        if let Err(e) = start_queued_job_with_auto_chm(&app, &state, first.clone()) {
             update_task_runtime_status(
                 &app,
                 &state,
@@ -4578,6 +4837,12 @@ fn cancel_queue_task(
     }
     if kill_active {
         if let Ok(mut guard) = state.detect.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+        if let Ok(mut guard) = state.derive.lock() {
             if let Some(mut child) = guard.take() {
                 let _ = child.kill();
                 let _ = child.wait();

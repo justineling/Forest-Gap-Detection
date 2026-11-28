@@ -8,7 +8,7 @@
  * `scripts/sidecar.py` 的 NDJSON 契约调用，不走 HTTP。
  */
 import type { OverviewPlan } from '../lib/overview'
-import type { GapCollection, PreflightResult, RasterMeta } from '../types'
+import type { DetectParams, GapCollection, PolygonGeometry, PreflightResult, RasterMeta } from '../types'
 
 /**
  * 本地瓦片/辅助服务地址。
@@ -897,10 +897,16 @@ export interface TaskView {
   image_exists: boolean
   gaps_exists: boolean
   chm_exists: boolean
+  /** 影像旁存在 dsm.tif（缺 CHM 时批量队列自动前置生成） */
+  has_dsm: boolean
   current: boolean
   queue_position: number | null
   progress_pct: number | null
   progress_stage: string | null
+  /** 单任务独立保存的检测参数（林龄档位 / 密度 / CHM 阈值等） */
+  detect_params: Partial<DetectParams> | null
+  /** 单任务独立保存的圈选 ROI */
+  roi_geojson: PolygonGeometry | null
 }
 
 export interface QueueItemStatus {
@@ -952,10 +958,13 @@ function browserPreviewTasks(): TaskView[] {
       image_exists: true,
       gaps_exists: true,
       chm_exists: true,
+      has_dsm: true,
       current: true,
       queue_position: null,
       progress_pct: null,
       progress_stage: null,
+      detect_params: null,
+      roi_geojson: null,
     },
     {
       id: 'wgr17-003',
@@ -963,7 +972,7 @@ function browserPreviewTasks(): TaskView[] {
       job: 'wgr17-003',
       image: 'D:/data/drone data/WGR17-003.tif',
       gaps: null,
-      chm: 'D:/data/output/wgr17-003-chm.tif',
+      chm: null,
       notes: '待批量运行检测',
       status: 'idle',
       last_error: null,
@@ -976,11 +985,14 @@ function browserPreviewTasks(): TaskView[] {
       updated_at: now - 3600,
       image_exists: true,
       gaps_exists: false,
-      chm_exists: true,
+      chm_exists: false,
+      has_dsm: true,
       current: false,
       queue_position: null,
       progress_pct: null,
       progress_stage: null,
+      detect_params: { chmPreset: 'young', chmCore: 3.0, chmVeto: 0.8, targetDensity: 136 },
+      roi_geojson: null,
     },
     {
       id: 'wgr17-004',
@@ -1002,10 +1014,13 @@ function browserPreviewTasks(): TaskView[] {
       image_exists: true,
       gaps_exists: true,
       chm_exists: true,
+      has_dsm: false,
       current: false,
       queue_position: null,
       progress_pct: null,
       progress_stage: null,
+      detect_params: null,
+      roi_geojson: null,
     },
   ]
 }
@@ -1043,6 +1058,9 @@ export async function updateTask(input: {
   exported_at?: number
   gap_count?: number
   total_area_sqm?: number
+  detect_params?: Partial<DetectParams> | null
+  roi_geojson?: PolygonGeometry | null
+  clear_roi?: boolean
 }): Promise<TaskView | null> {
   if (!isTauri()) return null
   try {
@@ -1055,6 +1073,9 @@ export async function updateTask(input: {
       exportedAt: input.exported_at ?? null,
       gapCount: input.gap_count ?? null,
       totalAreaSqm: input.total_area_sqm ?? null,
+      detectParams: input.detect_params === undefined ? null : input.detect_params,
+      roiGeojson: input.roi_geojson === undefined ? null : input.roi_geojson,
+      clearRoi: input.clear_roi ?? null,
     })
   } catch {
     return null

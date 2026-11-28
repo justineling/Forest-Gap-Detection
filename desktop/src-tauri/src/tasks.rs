@@ -54,6 +54,12 @@ pub struct TaskRecord {
     pub created_at: u64,
     #[serde(default)]
     pub updated_at: u64,
+    /// 该任务独立的检测参数（如 targetDensity / chmCore / chmVeto / chmPreset / workers / useRoi）
+    #[serde(default)]
+    pub detect_params: Option<serde_json::Value>,
+    /// 该任务独立保存的圈选 ROI（GeoJSON Polygon / MultiPolygon 几何体）
+    #[serde(default)]
+    pub roi_geojson: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
@@ -90,11 +96,15 @@ pub struct TaskView {
     pub image_exists: bool,
     pub gaps_exists: bool,
     pub chm_exists: bool,
+    /// 影像同目录/数据根是否存在伴随 dsm.tif（缺 CHM 时队列可自动前置生成）
+    pub has_dsm: bool,
     pub current: bool,
     /// 0 = 正在队列中运行；1.. = 排队位次；None = 不在队列中
     pub queue_position: Option<usize>,
     pub progress_pct: Option<f64>,
     pub progress_stage: Option<String>,
+    pub detect_params: Option<serde_json::Value>,
+    pub roi_geojson: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug)]
@@ -235,6 +245,77 @@ pub fn same_path_str(a: &str, b: &str) -> bool {
     }
 }
 
+/// 合并单任务独立参数 + 批量全局参数 + 默认值，产出可直接喂给 sidecar 的 payload。
+///
+/// 优先级（高 → 低）：
+///   1. 单任务自己保存的 `detect_params` / `roi_geojson`（不同区块可混用幼龄林/成熟林及各自 ROI）
+///   2. 批量运行传入的 `overrides`（全局兜底）
+///   3. 引擎安全默认值（workers=4, target_density_per_ha=150）
+pub fn merge_task_detect_params(
+    image: &str,
+    task_params: Option<&serde_json::Value>,
+    task_roi: Option<&serde_json::Value>,
+    overrides: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    let mut out = serde_json::Map::new();
+    out.insert("workers".into(), serde_json::Value::Number(4.into()));
+    out.insert(
+        "target_density_per_ha".into(),
+        serde_json::Value::Number(150.into()),
+    );
+
+    // 1) 应用批量全局覆盖
+    if let Some(ov) = overrides.and_then(|v| v.as_object()) {
+        for (k, v) in ov {
+            if k != "input" && k != "job" {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+
+    // 2) 应用单任务专属配置（支持前端 camelCase 与 sidecar snake_case 两种键名）
+    let mut use_roi = true;
+    if let Some(tp) = task_params.and_then(|v| v.as_object()) {
+        if let Some(v) = tp.get("workers") {
+            out.insert("workers".into(), v.clone());
+        }
+        if let Some(v) = tp
+            .get("target_density_per_ha")
+            .or_else(|| tp.get("targetDensity"))
+        {
+            out.insert("target_density_per_ha".into(), v.clone());
+        }
+        if let Some(v) = tp
+            .get("elevation_core_chm")
+            .or_else(|| tp.get("chmCore"))
+        {
+            out.insert("elevation_core_chm".into(), v.clone());
+        }
+        if let Some(v) = tp
+            .get("elevation_veto_chm")
+            .or_else(|| tp.get("chmVeto"))
+        {
+            out.insert("elevation_veto_chm".into(), v.clone());
+        }
+        if let Some(b) = tp.get("useRoi").and_then(|v| v.as_bool()) {
+            use_roi = b;
+        }
+    }
+
+    // 3) 若任务存有 ROI 且未关闭 useRoi，则带上 roi_geojson
+    if use_roi {
+        if let Some(roi) = task_roi {
+            if !roi.is_null() {
+                out.insert("roi_geojson".into(), roi.clone());
+            }
+        }
+    }
+
+    // 4) input 永远以任务自身影像为准，不可被覆盖
+    out.insert("input".into(), serde_json::Value::String(image.to_string()));
+    serde_json::Value::Object(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +342,8 @@ mod tests {
             exported_at: 0,
             created_at: 1,
             updated_at: 1,
+            detect_params: None,
+            roi_geojson: None,
         });
         let id2 = alloc_task_id(&list, "wgr17-002");
         assert_eq!(id2, "wgr17-002-2");
@@ -289,13 +372,70 @@ mod tests {
             exported_at: 0,
             created_at: 100,
             updated_at: 200,
+            detect_params: Some(serde_json::json!({
+                "targetDensity": 136,
+                "chmCore": 3.0,
+                "chmVeto": 0.8,
+                "chmPreset": "young",
+                "workers": 4
+            })),
+            roi_geojson: Some(serde_json::json!({
+                "type": "Polygon",
+                "coordinates": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]
+            })),
         });
         save_tasks_to(&p, &st).expect("save");
         let loaded = load_tasks_from(&p);
         assert_eq!(loaded.tasks.len(), 1);
         assert_eq!(loaded.tasks[0].id, "blk-a");
         assert_eq!(loaded.tasks[0].gap_count, Some(120));
+        assert_eq!(
+            loaded.tasks[0].detect_params.as_ref().unwrap()["chmPreset"],
+            "young"
+        );
+        assert!(loaded.tasks[0].roi_geojson.is_some());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn merge_task_params_prefers_per_task_over_batch_overrides() {
+        let overrides = serde_json::json!({
+            "input": "evil.tif",
+            "workers": 2,
+            "target_density_per_ha": 150,
+            "elevation_core_chm": 5.2,
+            "elevation_veto_chm": 1.2
+        });
+        let task_params = serde_json::json!({
+            "targetDensity": 136,
+            "chmCore": 3.0,
+            "chmVeto": 0.8,
+            "useRoi": true
+        });
+        let roi = serde_json::json!({ "type": "Polygon", "coordinates": [] });
+
+        let merged = merge_task_detect_params(
+            "D:/young.tif",
+            Some(&task_params),
+            Some(&roi),
+            Some(&overrides),
+        );
+        assert_eq!(merged["input"], "D:/young.tif");
+        assert_eq!(merged["workers"], 2);
+        assert_eq!(merged["target_density_per_ha"], 136);
+        assert_eq!(merged["elevation_core_chm"], 3.0);
+        assert_eq!(merged["elevation_veto_chm"], 0.8);
+        assert!(merged.get("roi_geojson").is_some());
+
+        // useRoi=false 时即使存了 roi 也不带上
+        let no_roi_params = serde_json::json!({ "useRoi": false });
+        let merged_no_roi = merge_task_detect_params(
+            "D:/young.tif",
+            Some(&no_roi_params),
+            Some(&roi),
+            Some(&overrides),
+        );
+        assert!(merged_no_roi.get("roi_geojson").is_none());
     }
 
     #[test]

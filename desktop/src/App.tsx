@@ -919,11 +919,16 @@ export default function App() {
     }
   }, [refreshTasks])
 
-  /** 从任务中心打开指定任务进入工作区（支持未检测/已检测的任意任务） */
+  /** 标识当前工作区已完成哪个 job 的任务参数/ROI 回填，避免切换瞬间把上一块 ROI 误写进新块 */
+  const hydratedTaskJob = useRef<string | null>(null)
+
+  /** 从任务中心打开指定任务进入工作区（支持未检测/已检测的任意任务，并恢复该任务独立的 ROI 与检测参数） */
   const onOpenTaskFromHome = useCallback(
     async (taskId: string) => {
       setSwitchingBlock(true)
+      hydratedTaskJob.current = null
       try {
+        const pickedTask = tasks.find((t) => t.id === taskId || t.job === taskId) ?? null
         const st = await apiOpenTask(taskId)
         absorbStatus(st)
         setGaps([])
@@ -932,7 +937,11 @@ export default function App() {
         resumePending.current = false
         setPendingResume(null)
         setResumeAsk(null)
-        setRoi(null)
+        // 恢复该任务独立保存的检测参数与圈选 ROI
+        if (pickedTask?.detect_params) {
+          useAppStore.getState().setDetectParam(pickedTask.detect_params)
+        }
+        setRoi(pickedTask?.roi_geojson ?? null)
         setView('workspace')
         if (isTauri()) {
           const ok = await waitBackend(60_000)
@@ -941,13 +950,30 @@ export default function App() {
           }
         }
         await probeAndLoad({ fromWizard: true })
+        hydratedTaskJob.current = st.job ?? pickedTask?.job ?? null
         void refreshTasks()
       } finally {
         setSwitchingBlock(false)
       }
     },
-    [absorbStatus, probeAndLoad, pushNotice, refreshTasks, setGaps, setRoi],
+    [absorbStatus, probeAndLoad, pushNotice, refreshTasks, setGaps, setRoi, tasks],
   )
+
+  // 工作区内编辑 ROI 或调整检测参数时，自动同步回当前任务的 tasks.json（单任务独立持久化）
+  useEffect(() => {
+    const job = appStatus?.job
+    if (!isTauri() || !job || view !== 'workspace') return
+    if (hydratedTaskJob.current !== job) return
+    const timer = window.setTimeout(() => {
+      void apiUpdateTask({
+        task_id: job,
+        detect_params: detectParams,
+        roi_geojson: roi ?? undefined,
+        clear_roi: roi == null,
+      })
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [appStatus?.job, view, roi, detectParams])
 
   // 把当前工作区的复核进度 / 导出状态轻量回写到 tasks.json，确保返回任务中心时进度准确
   useEffect(() => {
