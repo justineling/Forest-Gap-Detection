@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>周期图与相位：从一堆树心里找出种植格网 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="6">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 6 课</p>
+  <h1>周期图与相位：从一堆树心里找出种植格网</h1>
+  <p class="lead">
+    油棕按等边三角形格网种植：同一行里每隔约 8.5 m 一棵（第五轮交付文件里，周期图测得株距 8.55 m、行距 7.41 m），相邻两行错开半个株距。只要知道这张格网在哪里，
+    就能回答"这块空地本该有几棵树、每棵该种在哪个点"。这一课不依赖本项目的代码，用 numpy 从 823 个带噪声、缺 15% 的树心里，
+    把株距、行方向和格点位置找回来。用到的工具是二维傅里叶分析里最朴素的两样：周期图找"多密、朝哪"，相位找"从哪开始"。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 30 分钟</span>
+    <span class="chip">以 numpy 2.4.6 验证</span>
+    <span class="chip">练习：练习代码/basics_6_lattice.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>用"波纹打分"的方式解释周期图，并说出为什么三角格网要同时看三个方向</li>
+      <li>由傅里叶系数的辐角求出格网相位，用相干度判断"这些点到底有没有规律"</li>
+      <li>为相干度设一个随点数变化的门槛，并用随机点做对照</li>
+    </ul>
+  </div>
+
+  <h2 id="lattice">1. 格网由三样东西决定</h2>
+  <p>
+    一张二维
+    <span class="term"
+          data-plain="像铺地砖：只要知道一块砖多大、朝哪个方向铺、第一块砖放在哪，整片地面每块砖的位置就都确定了。"
+          data-pro="格网（lattice）：由两个基矢 a1、a2 生成的点集 {origin + i·a1 + j·a2}。本项目的等边三角形种植格网：a1 = 株距 × 行方向单位向量，a2 = 半个株距 × 行方向 + 行距 × 垂直方向，行距 = 株距 × sin60°。代码见 scripts/grid_prior.py 的 _lattice_vectors。">格网</span>
+    需要三类参数：<strong>尺度</strong>（株距、行距；本园约 8.5 m 与 7.4 m）、<strong>方向</strong>（行方位角）、<strong>相位</strong>（某一个格点的坐标）。
+    前两类描述"格网长什么样"，第三类描述"格网钉在哪里"。练习里的真值是株距 8.35 m、方位 17°、某个格点在 (3, −2)。
+  </p>
+
+  <h2 id="periodogram">2. 周期图：用波纹给点集打分</h2>
+  <p>
+    想象在地面上铺一层平行的波纹，波峰间距为 d、朝向为 θ。把每个树心所在位置的"波纹相位"看成一个单位箭头，全部加起来：
+    如果树心恰好都落在波峰上，箭头方向一致，加起来很长；如果树心乱分布，箭头互相抵消，加起来接近零。
+    对所有 (d, θ) 打分，得分最高的那组就是格网的周期和方向。这张"得分随 (d, θ) 变化的图"叫
+    <span class="term"
+          data-plain="像用不同间距的梳子去梳一排插好的筷子：梳齿间距和筷子间距正好一样、方向也对上时，每根筷子都卡进齿缝，手感最顺；不对的梳子到处卡住。"
+          data-pro="周期图（periodogram）：对点集 P 计算 E(k) = |Σ exp(2πi·k·p)|² / N，k 为波矢（模 = 1/周期，方向 = 波纹法向）。点集在 k 方向有周期 1/|k| 的排列时 E(k) 出现尖峰，随机点的 E 期望约为 1。本项目 grid_prior.py 的 lattice_from_tops 在 |k| ∈ [1/7.9, 1/6.8] m⁻¹、θ ∈ [0°, 60°) 上网格搜索，再在最优点附近细化。">周期图</span>。
+  </p>
+  <p>
+    三角格网有一个特点：它在三个互成 60° 的方向上都有同样的周期。只看一个方向，草地里的一排排车辙也能得高分；
+    三个方向的能量加起来才打分，就只有真正的三角格网能拿到高分。练习里的 <code>energy()</code> 正是这样做的：
+  </p>
+  <script type="text/x-code" data-name="练习代码/basics_6_lattice.py（节选）" data-lang="text">
+def energy(th, km):
+    e = 0.0
+    for d in (0, np.pi / 3, 2 * np.pi / 3):       # 三角格网的三个等价方向
+        k = km * np.array([np.cos(th + d), np.sin(th + d)])
+        e += np.square(abs(np.exp(2j * np.pi * (P @ k)).sum()))
+    return e / len(P)
+  </script>
+  <p>
+    搜到的最优波矢模长是 1/行距，所以株距 = 行距 / sin60°。练习输出：估计株距 <strong>8.34 m</strong>（真值 8.35），方位 <strong>17.0°</strong>（真值 17.0）。
+    峰值能量与同半径其他方向能量中位数之比是 <strong>2,190</strong>，这个
+    <span class="term"
+          data-plain="像在嘈杂的房间里听一个人说话：他的声音比背景噪音大多少倍，决定了你能不能确定「真的有人在说话」。"
+          data-pro="对比度（contrast）：峰值能量 / 同 |k| 环上其他方向能量的中位数，衡量周期性相对背景有多突出。随机点约为个位数；本项目把 50 设为下限（process_image.py 的 LATTICE_MIN_CONTRAST），本园真实树冠顶点约为 1,000。低于下限说明不是规整种植，退回旧的勘察方法。">对比度</span>
+    衡量的是"有没有格网"，不是"格网在哪"。
+  </p>
+
+  <h2 id="phase">3. 相位：格网钉在哪里</h2>
+  <p>
+    知道了株距和方向，还差最后一个问题：格点具体落在哪。还是那些箭头，这次不看总长度，而看总和指向的角度。
+    对两个基矢方向各算一次，就得到两个角度，换算回去就是一个格点的坐标。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        一排路灯每隔 8 米一盏，你知道间距，但不知道第一盏在哪。拿一把每 8 米一格的卷尺，在路上来回平移，看每盏灯落在卷尺格子里的哪个位置：
+        如果所有灯都落在"刻度 3 米"处，那么格点就在刻度 3 米。灯越整齐，这个读数越一致；灯是乱放的，读数就东一个西一个，平均下来没有意义。
+        （不同的是，真实计算不是平移卷尺试，而是把每盏灯的读数当成钟面上的指针，一次加总求出平均方向。）
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        取对偶的
+        <span class="term"
+              data-plain="像一套和地砖配套的量规：每把量规只对其中一个方向的砖缝敏感，量的是「这个点在那个方向上走了几块砖」。"
+              data-pro="倒格矢（reciprocal vectors）：满足 k_i·a_j = δ_ij 的一对向量 k1、k2。对任一点 p，k1·p 的小数部分就是它在 a1 方向上相对格点的偏移（以格为单位）。lattice_phase_origin 中 z_i = mean(exp(2πi·k_i·(p − c)))，相位偏移 off = K⁻¹ · (arg z1, arg z2) / 2π，格点 = c + off。">倒格矢</span>
+        k1、k2，计算 <code>z = mean(exp(2πi·k·p))</code>。z 的辐角给出相位，模长 |z| 是
+        <span class="term"
+              data-plain="像检阅方阵时看队伍有多齐：每个人站的位置偏离标准点越少，方阵越整齐，打分越接近满分。"
+              data-pro="相干度（coherence）：|z| ∈ [0, 1]，所有点都在格点上时为 1，毫无周期性时期望约为 1/√N。本项目取 min(|z1|, |z2|)，作为相位是否可信的依据。">相干度</span>。
+        练习里估计的格点与真值相差 [0.001, 0.001] 个格（即整数个格点，等价于同一个格网），相干度 0.94；同样数量的随机点相干度只有 0.023。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="threshold">4. 门槛要随点数变</h2>
+  <p>
+    随机点的相干度不是零，而是一个随点数减小而增大的随机数：点越少，碰巧排得"像有规律"的机会越大。
+    固定门槛 0.2 对 N = 12 个点来说太松，纯随机点也有约 40% 的概率通过。
+    统计上，随机点的 |z| 近似服从
+    <span class="term"
+          data-plain="像连续掷硬币算正面比例：只掷 10 次，出现 7 成正面不奇怪；掷 1000 次还出现 7 成，就几乎可以肯定硬币有问题。门槛要跟着次数调。"
+          data-pro="Rayleigh 分布：N 个独立随机相位单位向量的平均值模长近似服从参数为 1/√(2N) 的 Rayleigh 分布，单个方向 P(|z| &gt; t) = exp(−N t²)；本项目取 min(|z1|, |z2|)，两个方向都要超过 t，概率为 exp(−2N t²)。令它等于假阳性率 α = 1%，得门槛 t = √(ln(1/α) / (2N))，即 lattice_coherence_threshold，并以 0.2 为下限：N = 12 → 0.438，N = 31 → 0.273，N ≥ 65 → 0.2。">Rayleigh 分布</span>，
+    可以据此算出"随机点只有 1% 机会超过"的门槛。本项目在局部相位判定里就是这样设的。
+  </p>
+
+  <h2 id="project">5. 在本项目中</h2>
+  <ol class="steps">
+    <li><strong>树心从哪来</strong>：<code>chm_tree_tops</code> 在 CHM 上找局部极大值，高度 ≥ 3 m、相互间距 ≥ 4 m 的点当作树冠顶点。注意它用的是 CHM，不是大疆的 <code>tree_info.json</code>，后者被留作独立裁判（第二门课第 6 课）。</li>
+    <li><strong>全园格网</strong>：<code>lattice_from_tops</code> 用全部顶点做周期图，得到株距、行距、方位和对比度。</li>
+    <li><strong>每块空地各定相位</strong>：<code>relabel_with_local_lattice</code> 只取空地周围 40 m 内的顶点，用 <code>lattice_phase_origin</code> 求局部相位；大块空地按 80 m 单元分别求。为什么要这样做、放样点因此从 P50 3.32 m 降到 0.54 m，是第二门课第 5 课的主题。</li>
+  </ol>
+  <div class="callout callout--warn">
+    <p>
+      <strong>一个被误读过的数字</strong>：早期统计"树心到最近格点的中位距离 3.15 m"，有人据此说"比随机还差"（拿一维基准 8.45 / 4 = 2.11 m 比）。
+      二维格网的随机基准是 r₅₀ = √(A / 2π)，A 为单个格点占的面积（8.45 × 7.3179 = 61.836 m²），算出 3.137 m，1 m 内的概率 π / A = 5.08%。
+      实测 3.15 m / 5.1% 恰好等于随机，说明当时的相位与真实树行毫无关系。基准选错，结论就会反过来（<a class="file" href="../../../../desktop/README.md">desktop/README.md</a> 已知坑第 11 条）。
+    </p>
+  </div>
+  <p>
+    代码位置：<a class="file" href="../../../../scripts/grid_prior.py">scripts/grid_prior.py</a>（<code>chm_tree_tops</code>、<code>lattice_from_tops</code>、<code>lattice_phase_origin</code>），
+    <a class="file" href="../../../../scripts/process_image.py">scripts/process_image.py</a>（<code>lattice_coherence_threshold</code>）。
+    自测：<code>scripts/test_lattice.py</code> 用合成格网和随机对照验证了株距、方位、分块相位与基矢约定。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的命令，核对：树心 823 个；株距 8.34 m、方位 17.0°；对比度约 2,190；格点相差约 [0.001, 0.001]；相干度 0.94；随机点 0.023。</li>
+    <li>把噪声从 0.4 m 加到 2.0 m（<code>rng.normal(0, 2.0, …)</code>），预测相干度会怎样变化，再运行验证。想一想：相干度下降时，株距估计是否也会变差？</li>
+    <li>把缺树比例从 15% 改成 70%（<code>&gt; 0.70</code>），观察对比度与相干度，体会"点少但排得整齐"和"点多但乱"哪个更容易被认出来。</li>
+    <li>选做：只保留 12 个树心（<code>P = P[:12]</code>），反复换 <code>default_rng</code> 的种子跑随机对照，统计随机点相干度超过 0.2 的次数，和第 4 节的 40% 对照。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_6_lattice.py
+.venv/Scripts/python.exe scripts/test_lattice.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 为什么 energy() 要把三个互成 60° 方向的能量加起来，而不是只看一个方向？</p>
+    <div class="quiz__opts">
+      <button>为了让计算更快</button>
+      <button>只有三角格网在三个方向上同时有相同周期；单方向的条纹（如车辙、田垄）只能在一个方向上得高分</button>
+      <button>因为一个方向的能量太小，需要放大三倍才能看见</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      三个方向一起打分是一种形状约束：它奖励"三个方向都对得上"的结构，惩罚只在一个方向上有周期的结构。它让计算慢了三倍，而不是更快；
+      能量大小本身不重要，重要的是峰值相对背景的对比度。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 周期图的对比度很高，是否说明某块空地周围的局部相位一定可信？</p>
+    <div class="quiz__opts">
+      <button>是，对比度高说明格网规整，相位自然可信</button>
+      <button>是，只要株距估计正确，相位就一定正确</button>
+      <button>不是，对比度回答"有没有格网、多密、朝哪"，相位可信要看这块空地周围那些点的相干度，还要按点数设门槛</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      全园对比度高只说明全园平均来看是规整种植。不同种植块可能各有各的相位（补种、换苗、施工偏差），一块空地周围可能只有十几个点，
+      相干度要和随点数变化的门槛比较。第二门课第 5 课会看到，全园共用一个相位时，大块空地的放样点几乎和随机撒点一样。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 树心到最近格点的中位距离为 3.15 m，格点面积 A = 61.8 m²。这说明什么？</p>
+    <div class="quiz__opts">
+      <button>与二维随机基准 √(A/2π) ≈ 3.14 m 相同，说明格点位置与真实树行没有关系</button>
+      <button>比一维基准 2.11 m 还大，说明比随机还差</button>
+      <button>3 m 左右已经足够准，可以直接用来放样</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      点到二维格网最近格点的距离，应该和二维随机基准比，而不是和一维的"株距 / 4"比。等于随机基准说明相位完全没对上，既不是"比随机差"，更谈不上能用于放样：
+      株距才 8.5 m 左右，偏 3 m 的点很可能落在别的树上。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>格网 = 尺度 + 方向 + 相位；周期图找前两样，傅里叶系数的辐角给出相位。</li>
+    <li>对比度衡量"有没有格网"，相干度衡量"这些点对这张格网有多一致"；门槛要随点数变，并用随机点做对照。</li>
+    <li>基准选对，结论才对。技术入门课到这里结束，下一门课《从零构建空地检测》讲本项目怎样一步步用上这些工具，又在哪里栽了跟头。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

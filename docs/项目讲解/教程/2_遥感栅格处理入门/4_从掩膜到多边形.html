@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>从掩膜到多边形：形态学、连通域与矢量化 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="4">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 4 课</p>
+  <h1>从掩膜到多边形：形态学、连通域与矢量化</h1>
+  <p class="lead">
+    算法判断完每个像素"是不是树冠"之后，得到的是一张真假二值图。交付给 ArcGIS 的却是一块块带面积的多边形。
+    中间要过三道工序：去掉不该算的细缝，把相连的像素归成一块，再把每块的边界描成多边形。这一课用一个可以心算的小例子把三道工序走一遍。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">以 scipy 1.17.1 / rasterio 1.4.4 验证</span>
+    <span class="chip">练习：练习代码/basics_4_mask.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>解释开运算为什么能"断开细颈、抹掉窄缝"，并按要断开的宽度选结构元半径</li>
+      <li>用连通域标记统计每块的面积，用 rasterio.features.shapes 把掩膜变成多边形</li>
+      <li>说出多边形简化和面积门槛为什么要在米制坐标系里做</li>
+    </ul>
+  </div>
+
+  <h2 id="mask">1. 掩膜与补集</h2>
+  <p>
+    一张与影像同尺寸、每个像素只有真或假的数组叫
+    <span class="term"
+          data-plain="像在复印件上用荧光笔涂：涂了的格子是「要的」，没涂的是「不要的」，纸上只有这两种状态。"
+          data-pro="二值掩膜（binary mask）：dtype=bool 的数组，True 表示属于目标类别。本项目先得到树冠掩膜 canopy，再取补集 gap = ~canopy &amp; valid 作为空地候选（scripts/detect.py 的 complement），valid 排除了无数据区。">掩膜</span>。
+    本项目先算树冠掩膜，再取补集得到空地候选。问题马上就来了：油棕成排种植，相邻树冠之间本来就有窄缝，
+    取补集后得到的不是一块块独立的空地，而是一张连成一片的"通道网"。
+  </p>
+
+  <h2 id="opening">2. 开运算：按宽度过滤</h2>
+  <p>
+    要把"正常的株间缝隙"和"缺了一棵树的空洞"分开，用的是
+    <span class="term"
+          data-plain="像用一枚硬币在纸上的涂色区域里滚：硬币能整个放进去的地方留下，放不进去的窄缝、尖角都被擦掉。硬币越大，擦掉的缝越宽。"
+          data-pro="形态学开运算（morphological opening）：先腐蚀再膨胀，opening(A, B) = dilate(erode(A, B), B)。结果保留所有能完整容纳结构元 B 的位置的并集。圆盘半径为 r 时，宽度小于 2r 的部分被抹掉，较大区域的轮廓基本保留（凸角会被磨圆）。scipy.ndimage.binary_opening 实现；本项目用等价的两次距离变换实现以提速。">开运算</span>。
+    关键参数是<span class="term" data-plain="像饼干模具：拿什么形状、多大的模具去压，决定了面团上哪些部分能被完整压出来。" data-pro="结构元（structuring element）：形态学运算中用来探测图像的小模板，常用圆盘、方形、十字形。圆盘结构元各方向同等对待，最适合按「宽度」过滤；方形结构元对角方向会比边方向多抹掉约 41%。练习中用 xx*xx + yy*yy &lt;= r*r 构造半径 8 像素的圆盘。">结构元</span>的半径 r：宽度小于 2r 的部分会消失。本项目要断开宽度不足 1.6 m 的连接，所以 r = 0.8 m。
+  </p>
+  <p>练习里造了这样一张 0.1 m 像素的图：两个 6 × 6 m 的空地 A、B，中间一条 1 m 宽的细颈连着；下方还有一条 0.3 m 宽、28 m 长的行间缝。</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>连通块数</th><th>各块面积</th><th>发生了什么</th></tr></thead>
+      <tbody>
+        <tr><td>开运算前</td><td>2</td><td>76.0 m²、8.4 m²</td><td>A + 细颈 + B 连成一块（36 + 4 + 36）；行间缝自成一块（0.3 × 28）</td></tr>
+        <tr><td>开运算后（r = 0.8 m）</td><td>2</td><td>35.2 m²、35.2 m²</td><td>细颈（1 m &lt; 1.6 m）断开、行间缝（0.3 m）消失，剩下 A、B 两块</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    块数前后都是 2，但含义完全不同：之前是"一大片 + 一条缝"，之后是"两块独立空地"。只看块数会误判，要看每块是什么。
+    另外，A、B 各从 36 m² 变成 35.2 m²：圆盘放不进方块的四个直角，角被磨圆了，这是开运算的固有代价。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        想象一只直径 1.6 m 的圆形扫地机器人在空地里转。凡是它能整个开进去的地方保留下来，开不进去的窄缝就算作"不是空地"。
+        树行之间的缝只有几十厘米，机器人进不去；缺了一棵树的空洞有好几米，它能在里面转圈。
+        （不同的是，真实的机器人卡在直角里会留下死角，开运算也一样：方块的四角会被磨圆一点。）
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        开运算 = 腐蚀后膨胀。用距离变换实现时：腐蚀 = 内部距背景距离大于 r 的像素；膨胀 = 到腐蚀结果距离不超过 r 的像素，再与原掩膜求交。
+        这与圆盘结构元的 <code>binary_opening</code> 数学上等价，但距离变换是 O(n)，圆盘卷积是 O(r²) 每像素。
+        本项目 2304² 的瓦片、r = 24 像素时，圆盘卷积要 11.7 s，距离变换 1.95 s；换成 OpenCV 的精确欧氏距离变换后再降到 0.13 s，
+        与 SciPy 结果逐像素差异为 0（<code>scripts/detect.py</code> 的 <code>separate_gap_units</code> 文档字符串）。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="label">3. 连通域：把相连的像素归成一块</h2>
+  <p>
+    掩膜里的真值像素需要按"是否连在一起"分组，这一步叫
+    <span class="term"
+          data-plain="像给一幅涂色画里的每块颜色编号：手指沿着同色区域一直能摸到的地方都算同一块，断开了就是另一块。"
+          data-pro="连通域标记（connected component labeling）：为掩膜中互相连通的像素分配同一整数标签。连通性有 4 邻域（只算上下左右）与 8 邻域（加上对角）之分；scipy.ndimage.label 默认 4 邻域，OpenCV connectedComponentsWithStats 可选并同时返回每块面积。本项目用它统计每个候选单元并删除小于 min_blob_px 的碎块。">连通域标记</span>。
+    练习里 <code>ndi.label</code> 返回标签数组和块数，再用 <code>ndi.sum</code> 按标签统计面积。
+    4 邻域还是 8 邻域会影响结果：两个只在对角相接的像素，在 4 邻域下是两块，在 8 邻域下是一块。
+  </p>
+
+  <h2 id="vectorize">4. 矢量化：描出边界</h2>
+  <p>
+    最后一步是
+    <span class="term"
+          data-plain="像描红：把每块颜色的边缘用笔描一圈，得到一条闭合的线。以后只需要保存这条线，不需要保存里面每一个格子。"
+          data-pro="栅格矢量化（polygonize）：沿像素边界追踪每个连通区域的轮廓，输出多边形坐标。rasterio.features.shapes(mask, mask=mask, transform=affine) 逐个返回 GeoJSON 几何与像素值；传入仿射变换后坐标直接是地理坐标。轮廓沿像素边缘走，所以是锯齿状的阶梯线。">矢量化</span>。
+    <code>rasterio.features.shapes</code> 传入仿射变换，返回的坐标直接是地理坐标。练习里两块多边形的外接框分别是 (2.0, 12.0, 8.2, 18.0) 和 (11.8, 12.0, 18.0, 18.0)：
+    A 右侧多出 0.2 m、B 左侧多出 0.2 m，是细颈被磨掉后留在两端的小凸起。
+  </p>
+  <p>
+    沿像素边缘描出的轮廓是锯齿状的，一块几十平方米的空地可能有几百个顶点。交付前要做
+    <span class="term"
+          data-plain="像把一条用尺子一格一格画出的阶梯线，改成用几笔直线概括：形状基本不变，但笔画少了很多。"
+          data-pro="多边形简化（simplify）：Douglas–Peucker 类算法，删除偏离折线不超过容差的顶点。shapely 的 g.simplify(tol, preserve_topology=True) 保证结果仍是有效多边形。容差必须用米制单位才有物理意义，所以本项目在 UTM 里简化（默认 --simplify-m 0.3）。">多边形简化</span>。
+    简化和面积门槛（默认 <code>--min-area 30</code> m²）都必须在 UTM 里做：在经纬度里，"容差 0.3"是 0.3 度，大约 33 公里。
+  </p>
+  <script type="text/x-code" data-name="scripts/detect.py" data-lang="text">
+    for geom, val in rio_shapes(mask.astype(np.uint8), mask=mask, transform=affine):
+        # …
+        g_utm = shp_transform(fwd, g)                      # 先投影到 UTM（米）
+        if simplify_m > 0:
+            g_utm = g_utm.simplify(simplify_m, preserve_topology=True)
+        a = g_utm.area
+        if a < min_area_sqm:                               # 面积门槛也在米制里判断
+            continue
+        geoms.append((shp_transform(bwd, g_utm), g_utm, a))
+  </script>
+
+  <h2 id="project">5. 在本项目中</h2>
+  <p>
+    三道工序分别在 <a class="file" href="../../../../scripts/detect.py">scripts/detect.py</a> 的 <code>complement</code>、<code>separate_gap_units</code>、<code>to_polygons</code>。
+    1.6 m 是默认的最小空地宽度 W_min：半径 r = 0.8 m，按 0.033 m 的像素换算约 24 像素，这就是第 2 节性能数字里的"r = 24"。参数的含义与取值依据见
+    <a class="file" href="../../../算法与实测/空地分离算法讲解.html">空地分离算法讲解</a>。
+    开运算是整条流水线里最慢的一步（优化前占 85%），所以它也是性能优化最集中的地方。
+  </p>
+  <div class="callout">
+    <p>
+      后来项目又把"多边形简化"从瓦片阶段挪到了缝合之后，只做一次（第四轮"一次简化"）：两块瓦片各自简化同一条缝两侧的边，
+      简化结果对不齐，缝合时会留下细缝。这个问题属于矢量几何，下一课和第二门课第 4 课会接着讲。
+    </p>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的命令，对照第 2 节表格确认四个面积数（76.0、8.4 → 35.2、35.2）。</li>
+    <li>把 <code>r = 8</code> 改成 <code>r = 4</code>（只断开宽度 &lt; 0.8 m 的连接），预测：细颈还会断吗？行间缝呢？运行后看块数和面积。</li>
+    <li>把细颈宽度从 1 m 改成 2 m（<code>canopy[40:60, 80:120] = False</code>），保持 r = 8，观察 A、B 是否还会被分开。</li>
+    <li>在 <code>features.shapes</code> 之前加一行 <code>opened = opened[::-1]</code>（上下翻转数组但不改变换），看外接框怎样变化，体会"数组方向"和"坐标方向"必须一致。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_4_mask.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 开运算前后连通块数都是 2，说明开运算在这个例子里没起作用吗？</p>
+    <div class="quiz__opts">
+      <button>是的，块数没变说明掩膜没有变化</button>
+      <button>不是，之前是"A+细颈+B 一大块 + 一条缝"，之后是"A、B 两块独立空地"，组成完全不同</button>
+      <button>不是，但只是因为四个角被磨圆了</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      块数只是一个汇总数，掩膜内容变化很大：细颈断开让一块变两块，行间缝消失让一块变零块，两者相抵块数不变。
+      角被磨圆是真实的副作用，但它只让面积从 36 变成 35.2，不是这个例子的主要变化。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 如果把多边形简化放在经纬度坐标里做，容差仍写 0.3，会怎样？</p>
+    <div class="quiz__opts">
+      <button>容差变成 0.3 度（约 33 km），所有小多边形会被简化成几乎没有面积的形状</button>
+      <button>没有区别，shapely 会根据 CRS 自动换算单位</button>
+      <button>只会让顶点稍微多一点</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      shapely 不知道坐标系，0.3 就按坐标数值理解。在经纬度里 0.3 远大于空地本身的尺度（几十米 ≈ 0.0003°），简化会把形状压成退化的线或点。
+      这就是 <code>to_polygons</code> 先投影到 UTM、简化和判断面积门槛之后再投回来的原因。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">3. 项目把圆盘开运算换成"两次距离变换"，主要是为了什么？</p>
+    <div class="quiz__opts">
+      <button>距离变换的结果更准确，能找出更多空地</button>
+      <button>距离变换能自动选出合适的半径</button>
+      <button>两者数学上等价，但距离变换是 O(n)，在 r = 24 像素时把单块瓦片从 11.7 s 降到 1.95 s</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      这是纯性能优化：结果等价（SciPy 版差异像素 0.04%，几乎全落在会被瓦片缓冲丢弃的边缘；OpenCV 版差异为 0），半径仍由 min_width_m 决定。
+      圆盘卷积每个像素要比较约 r² 次，半径一大就成了整条流水线的瓶颈。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>掩膜取补集得到空地候选；开运算按宽度过滤，r 是要断开宽度的一半。</li>
+    <li>连通域把像素归成块；矢量化沿像素边缘描出多边形，坐标由仿射变换给出。</li>
+    <li>简化和面积门槛在米制坐标系里做。下一课讲多边形之间的运算：并集、裁剪、修复无效几何。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

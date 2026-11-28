@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>面试讲稿 · Forest Gap Detection（作者本人练习用）</title>
+<style data-showcase-base>
+/* dual-explain 展示模式基础层：由 check_showcase.py --sync 内联进页面，不要在页面里直接改这一段。
+   只管"每个项目都一样、写错了读者一眼就能看出来"的部分：主题机制、排版底线、代码块、图片框、表格、窄屏。
+   版面（首屏、卡片、区块节奏）和配色由项目自己写，放在这一段之后的 <style> 里。
+
+   项目必须定义的颜色变量（建议用 light-dark(浅色值, 深色值)，一处同时写出两套主题）：
+     --bg --bg-2 --card --line --text --muted --accent
+   可选变量（有默认值）：
+     --shadow-color --radius --font --mono --wrap --nav-h --code-bg --code-text */
+
+:root {
+  color-scheme: light dark;
+  --radius: 14px;
+  --wrap: 1120px;
+  --nav-h: 56px;
+  --font: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  /* 代码块在两种主题下都是深色，所以不用 light-dark() */
+  --code-bg: #0b0f14;
+  --code-text: #d6e2ee;
+  --shadow-color: light-dark(rgba(15, 23, 32, .12), rgba(0, 0, 0, .45));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + 12px); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.75 var(--font); overflow-wrap: break-word; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+img, svg, video { max-width: 100%; height: auto; }
+img { display: block; }
+h1, h2, h3 { line-height: 1.3; }
+
+/* 行内代码跟随主题；代码块始终深色 */
+code { font-family: var(--mono); font-size: .88em; background: var(--bg-2); border: 1px solid var(--line); padding: .08em .38em; border-radius: 6px; }
+pre { margin: 0; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.65 var(--mono); }
+pre code { background: none; border: 0; padding: 0; font-size: inherit; color: inherit; }
+pre .c { color: #6b7a8c; } pre .k { color: #c792ea; } pre .s { color: #a5d6a7; } pre .f { color: #82aaff; }
+
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 20px; }
+
+/* 顶部导航：锚点列表放不下时横向滚动，不会撑宽页面 */
+.nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 18px; height: var(--nav-h); }
+.nav ul { list-style: none; display: flex; gap: 16px; margin: 0 0 0 auto; padding: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav ul a { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
+.nav ul a:hover { color: var(--text); }
+[data-theme-toggle] { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: 13px var(--font); }
+
+/* 截图框与图注 */
+figure { margin: 0; }
+.shot { border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); overflow: hidden; box-shadow: 0 20px 60px var(--shadow-color); }
+figcaption { color: var(--muted); font-size: 14px; text-align: center; margin-top: 10px; }
+
+/* 宽内容（表格、架构图、目录树）放进 .table / .scroll-x，窄屏时在框内横向滚动 */
+.table, .scroll-x { overflow-x: auto; max-width: 100%; }
+.table { border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+/* 三列以上的表格加 class="stack"、每格写 data-label="列名"：窄屏时一行变成一张卡片，避免列被挤成一字一行 */
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  table.stack tr:last-child { border-bottom: 0; }
+  table.stack td { display: block; width: auto !important; padding: 4px 0; border: 0; white-space: normal !important; }
+  table.stack td:first-child { font-weight: 600; }
+  table.stack td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+}
+
+footer { padding: 40px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); text-align: center; }
+
+@media (max-width: 520px) {
+  .wrap { padding: 0 16px; }
+}
+/* 只关掉基础层自己的动效。不要在这里统一把 transition-duration 改短：
+   transition-property 默认是 all，那样会给每个元素都加上过渡，切换主题时颜色反而变成渐变 */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+</style>
+<script data-showcase-base>
+/* dual-explain 展示模式基础层：由 check_showcase.py --sync 内联进 <head>，不要在页面里直接改这一段。
+   放在 <head> 里同步执行：先套用保存过的主题再绘制，避免浅色用户每次打开先闪一下深色。
+   页面里任何带 data-theme-toggle 的按钮都能切换主题；同一站点的产品手册和技术全景共用一个选择。 */
+(function () {
+  var root = document.documentElement;
+  var KEY = 'showcase-theme';
+  try {
+    var saved = localStorage.getItem(KEY);
+    if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+  } catch (e) {}
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    var current = root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    var next = current === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+  });
+})();
+</script>
+<style>
+:root {
+  --bg: light-dark(#faf8f4, #12110f);
+  --bg-2: light-dark(#f1ece3, #1a1815);
+  --card: light-dark(#ffffff, #1f1d19);
+  --line: light-dark(#e2d9ca, #34302a);
+  --text: light-dark(#1d1a15, #efe9df);
+  --muted: light-dark(#6b6255, #b0a797);
+  --accent: light-dark(#9a4d12, #f0a35a);
+  --say: light-dark(#fff4e6, #2a2117);
+  --fill: light-dark(#7c3aed, #c4b5fd);
+}
+.hero { padding: 54px 0 30px; }
+.hero h1 { font-size: clamp(26px, 3.6vw, 38px); margin: 8px 0 12px; }
+.tag { font: 600 12.5px/1 var(--mono); color: var(--accent); letter-spacing: .06em; }
+.muted { color: var(--muted); }
+section { padding: 44px 0; }
+section.alt { background: var(--bg-2); }
+h2 { font-size: 25px; margin: 0 0 8px; }
+h3 { font-size: 18px; margin: 22px 0 8px; }
+.rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
+.rule { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.rule b { display: block; color: var(--accent); }
+.say { background: var(--say); border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0; padding: 14px 18px; margin: 12px 0; font-size: 17px; line-height: 1.85; transition: filter .2s; }
+.say::before { content: "开口说"; display: block; font: 600 12px/1 var(--mono); color: var(--accent); margin-bottom: 6px; letter-spacing: .1em; }
+.why { color: var(--muted); font-size: 14.5px; margin: 4px 0 14px; }
+.fill { color: var(--fill); font-weight: 600; border-bottom: 1px dashed var(--fill); }
+body.practice .say { filter: blur(6px); cursor: pointer; }
+body.practice .say.shown { filter: none; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.toolbar button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 10px; padding: 8px 14px; cursor: pointer; font: 14px var(--font); }
+.toolbar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.lens { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.num { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.num b { display: block; font: 700 24px/1.2 var(--mono); color: var(--accent); }
+.num .hr { margin: 6px 0 4px; }
+.num small { color: var(--muted); display: block; }
+.story { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 16px 0; }
+.story h3 { margin-top: 0; }
+.star { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.star dt { font: 700 13px/1.9 var(--mono); color: var(--accent); }
+.star dd { margin: 0; }
+.src { font: 12.5px var(--mono); color: var(--muted); }
+details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+summary { cursor: pointer; font-weight: 600; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.two > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; min-width: 0; }
+.two ul { padding-left: 20px; margin: 6px 0; }
+.check { list-style: none; padding: 0; }
+.check li { margin: 8px 0; }
+.check label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.check input { margin-top: 6px; }
+@media (max-width: 860px) {
+  .rules, .nums, .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) { .nav ul { display: none; } }
+</style>
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <b>面试讲稿</b>
+  <ul>
+    <li><a href="#scripts">三种长度</a></li><li><a href="#demo">现场演示</a></li><li><a href="#numbers">关键数字</a></li>
+    <li><a href="#stories">三个故事</a></li><li><a href="#hr">HR 问答</a></li><li><a href="#tech">技术追问</a></li><li><a href="#prep">准备清单</a></li>
+  </ul>
+  <button type="button" data-theme-toggle>切换深浅色</button>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <p class="tag">作者本人的准备材料 · 不对外展示</p>
+  <h1>"介绍一下这个项目"：Forest Gap Detection 怎么讲</h1>
+  <p class="muted">先通读一遍，再打开练习模式：所有"开口说"的段落会被模糊，先自己说，再点一下对照。紫色虚线标出的地方，是仓库里找不到依据、<b>需要你用自己的话补充</b>的内容，不要照念占位文字。</p>
+  <div class="rules">
+    <div class="rule"><b>先说结果</b>第一句就讲"它把什么变成了什么"，不要从技术栈讲起。</div>
+    <div class="rule"><b>每个数字带条件</b>"放样点中位偏差 0.54 米，是拿大疆另外导出的树心当裁判量的"，而不是只说"0.54"。</div>
+    <div class="rule"><b>主动说清 AI 的角色</b>代码主要由 AI 写；你做的是需求、拍板、验收标准和"证明它真的更好"。说具体，经得起追问。</div>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="practice" aria-pressed="false">练习模式：遮住"开口说"</button>
+    <button type="button" id="openAll">全部展开问答</button>
+    <button type="button" id="closeAll">全部收起问答</button>
+  </div>
+</div></header>
+
+<section id="scripts" class="alt"><div class="wrap">
+  <h2>三种长度的讲稿</h2>
+  <p class="muted">后一版是前一版的展开，不是另起一篇。</p>
+  <h3>30 秒电梯版</h3>
+  <div class="say">我做了一个油棕园补种检测的桌面软件。输入是无人机拍的一张 5 个 G 的航拍图，输出是一份"哪里要补种、补多少棵、每棵种在哪"的清单，可以直接导进 ArcGIS，也能发到工人手机上离线导航。示范园 229 公顷，它找出了 596 块需要补种的地，3,363 个坑位。</div>
+  <h3>1 分钟标准版（是什么 / 为什么做 / 怎么做的 / 做成了什么）</h3>
+  <div class="say">
+    这是一个 Windows 桌面软件，帮油棕种植园找"本该有树、实际是空"的地方。<br />
+    为什么做：<span class="fill">【补充：你接触到这个需求的经过，例如谁提出的、原来怎么做、痛在哪里】</span>。原来靠人走园或者盯着航拍图一块块画，上千块地要好几天，换个人画法还不一样。<br />
+    怎么做的：软件把大图切成几百块并行处理，用树的高度和大疆的识别结果一起判断哪里是树，再按油棕的三角形种植规律，区分"缺了一棵树"和"本来就是行间缝隙"。人在地图上确认之后，一次导出 26 个交付文件。<br />
+    做成了什么：示范园 229 公顷，识别出 596 块确定要补的地、26.9 公顷，3,363 个坑位；我们用大疆另外导出的树心位置检验，坑位到真实树行的中位偏差是 0.54 米。代码主要是 AI 写的，我负责需求、关键决策和验收，所有算法改动都要拿出客观数字证明更好才能合进去。
+  </div>
+  <p class="why">为什么这样讲：HR 听得懂"5 个 G 的图变成一张清单"，技术面试官会记住"0.54 米"和"拿数字证明才合进去"，两种人都有接下去问的钩子。</p>
+  <h3>3 分钟展开版（加上难点和一个转折）</h3>
+  <div class="say">
+    在 1 分钟版之后接着说：<br />
+    这个项目有三个难点。第一，图太大，21 亿个像素，只能切块处理，但切块会把一块空地切成两半，两边各算一遍。第二，草和油棕颜色几乎一样，光看颜色分不开，所以我们加了树的高度。第三，补种点必须对准真实的种植行，偏三米苗就种到老树旁边了。<br />
+    转折发生在 10 月底。当时对外报的是 702 块、30.9 万平方米，测试全部通过。评审时我们写了一段很简单的对账：把每块面积加起来，和所有空地合并后的面积比，结果差了 18%，就是同一片地被相邻两块各算了一遍。修完以后，我们又发现"换一种切法总面积只差万分之一"其实证明不了什么，改用"两种切法的结果叠在一起，只在一边出现的面积"来衡量，从 4% 降到了 0.4%。<br />
+    这件事改变了我们的做法：现在每个算法改动都要跑两种切法对比，再用一份算法没用过的独立数据当裁判。我们还没有人工核对过的标准答案，所以我也主动把新功能冻结了，先把 150 块验证样本标完，再决定下一步改哪里。
+  </div>
+  <p class="why">为什么这样讲：转折故事比"一切顺利"可信；"主动冻结功能"体现判断力，是 HR 和技术面都在找的东西。</p>
+</div></section>
+
+<section id="demo"><div class="wrap">
+  <h2>一分钟现场演示</h2>
+  <p class="muted">提前打开软件并载入示范园结果（工作区停在"复核结果"）。按钮名与界面一致。</p>
+  <div class="table">
+    <table class="stack">
+      <thead><tr><th>操作</th><th>屏幕上会看到</th><th>你说</th></tr></thead>
+      <tbody>
+        <tr><td>指一下顶部五步条</td><td data-label="屏幕上会看到">01 选择影像 … 05 导出交付，当前在"复核结果"</td><td data-label="你说">整个软件就五步，第三步检测大概五分钟，我已经提前跑好了。</td></tr>
+        <tr><td>指左栏"确定需补种"</td><td data-label="屏幕上会看到">596 块，26.89 ha</td><td data-label="你说">全园找出 1,258 块空地，其中 596 块确定要补；道路、水塘这些不能种的已经扣掉了。</td></tr>
+        <tr><td>滚轮放大到 50 米比例尺</td><td data-label="屏幕上会看到">成排的油棕，橙色连片空地、红色单棵缺株</td><td data-label="你说">红色小块是"缺了一棵树"，橙色是成片的空地，它们的处理方式不一样。</td></tr>
+        <tr><td>按住 H</td><td data-label="屏幕上会看到">色块暂时消失，露出底图</td><td data-label="你说">不确定的地方按住 H 看底图，自己判断是草还是小树。</td></tr>
+        <tr><td>框选几块 → 批量不可种 → Ctrl+Z</td><td data-label="屏幕上会看到">批量操作栏出现，改判后可一步撤销</td><td data-label="你说">误报可以批量改，改错了一步撤回；重新检测也不会把这些修改冲掉。</td></tr>
+        <tr><td>点"复核完成，去导出"</td><td data-label="屏幕上会看到">导出窗口逐项列出 26 个文件</td><td data-label="你说">导出前会列清楚生成什么：ArcGIS 图层、坐标表、一页报告，还有给工人的手机离线导航页。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="why">备用路线：软件全离线，不怕断网；如果现场电脑没装软件，打开 <a href="产品手册.html">产品手册</a>，按截图顺序讲同样的六步。演示中提到的"重跑不丢修改""撤销""导出清单"都有自动化测试覆盖（store.test.ts、mergeEdits.test.ts）。</p>
+</div></section>
+
+<section id="numbers" class="alt"><div class="wrap">
+  <h2>关键数字</h2>
+  <p class="muted">每个数字配一句给 HR 的说法，和它的测量条件。</p>
+  <div class="nums">
+    <div class="num"><b>596 块 / 26.89 ha</b><p class="hr">"差不多 38 个足球场大小的地需要补种。"</p><small>示范园 229 ha，第五轮正式交付（2026-11-15）</small></div>
+    <div class="num"><b>3,363 个坑位</b><p class="hr">"等于告诉采购要买三千三百多棵苗。"</p><small>连片空地排坑 3,004 + 单棵缺株 359，离边 0.5 m</small></div>
+    <div class="num"><b>0.54 米</b><p class="hr">"坑位离真正那一行树，一般就差半米多。"</p><small>以大疆导出的树心为裁判的中位距离；随机撒点是 3.17 米</small></div>
+    <div class="num"><b>18% → 0</b><p class="hr">"修掉了一个让面积多报近两成的错误。"</p><small>旧版报出面积比自身真实覆盖多 18%；修复后重叠为 0</small></div>
+    <div class="num"><b>0.4%</b><p class="hr">"换一种切图方式，结果几乎不变。"</p><small>两种瓦片切法的空地对称差，第三轮为 4.17%</small></div>
+    <div class="num"><b>约 7 周 · 360+ 次提交</b><p class="hr">"从第一行代码到能交付，用了七周左右。"</p><small>2026-10-12 首次提交，至 2026-11-28 共 363 次</small></div>
+  </div>
+  <p class="why">比方要经得起较真："38 个足球场"按每个约 0.71 公顷算（26.89 / 0.714 ≈ 37.7），保守说"差不多"。不要说"准确率"，项目还没有真值。</p>
+</div></section>
+
+<section id="stories"><div class="wrap">
+  <h2>三个故事（每个约 1 分钟）</h2>
+  <div class="story">
+    <h3>故事一：先质疑测量——总面积对上了，不等于结果对</h3>
+    <dl class="star">
+      <dt>情境</dt><dd>大图要切成几百块处理，换一种切法后总面积只差 0.009%，看起来很稳定。</dd>
+      <dt>任务</dt><dd>证明结果真的和切法无关，而不是碰巧对上。</dd>
+      <dt>行动</dt><dd>不比总面积，改比"只在其中一种结果里出现的面积"（对称差），发现有 4.17%；顺着查到两个原因：高度图按块拉伸对不齐、修复后的不规则多边形被代码悄悄丢掉。</dd>
+      <dt>结果</dt><dd>修完降到 0.40%，此后一直保持；"两种切法对比"成了每次算法改动的固定验收。</dd>
+    </dl>
+    <div class="say">我们一开始看总面积，两种切法只差万分之一，大家都觉得没问题。我坚持换了个算法：把两份结果叠起来，看只在一边出现的面积，结果是 4%。最后查出两个藏得很深的问题，修完降到 0.4%。我学到的是，先确认你的测量方法本身能不能发现问题。</div>
+    <p class="src">出处：评审文档_20261029001.md 第四轮 12.x 节；提交 e6a5f77</p>
+  </div>
+  <div class="story">
+    <h3>故事二：测试全绿，也要看真实数据</h3>
+    <dl class="star">
+      <dt>情境</dt><dd>对外报的补种面积是 309,193 m²，单元测试、类型检查全部通过。</dd>
+      <dt>任务</dt><dd>评审时确认这个最常被引用的数字是否可靠。</dd>
+      <dt>行动</dt><dd>写了一段二十几行的对账脚本：每块面积相加 vs 合并后的面积，并找出互相重叠的多边形，发现 1,449 对重叠；定位到"切块时同一片地被相邻两块各输出一次"。</dd>
+      <dt>结果</dt><dd>修复后 702 块降为 451 块、面积降到真实覆盖，重叠为 0；并核实独立树心密度没有变化，说明删掉的是重复而不是真空地。</dd>
+    </dl>
+    <div class="say">我们有个数字已经对外报了，测试也全绿。我写了二十几行的对账脚本，把每块面积加起来和合并后的面积比，差了 18%，原来同一片地在切块的边界上被算了两遍。修好之后我还专门核对了一个独立指标，确认删掉的确实是重复的部分。</div>
+    <p class="src">出处：评审文档缺陷 A / A′ 与 11.3–11.4 节；提交 f82e87d</p>
+  </div>
+  <div class="story">
+    <h3>故事三：会取舍——主动冻结新功能，保留一个"裁判"</h3>
+    <dl class="star">
+      <dt>情境</dt><dd>算法改了五轮，指标一直在变好，但所有"更好"都是间接证明的，没有人工核对过的标准答案。</dd>
+      <dt>任务</dt><dd>决定下一步是继续加功能、继续调算法，还是先补证据。</dd>
+      <dt>行动</dt><dd>审查方提出两条建议，我判断后都采纳了：先抽 150 块验证样本、标注完成前不做任何改变分类的改动（后来进一步冻结新功能）；不把大疆的树心数据接进算法，把它留作独立裁判，改为在导出物里提示"附近可能有小树，现场确认"。</dd>
+      <dt>结果</dt><dd>验证集与评估脚本已就绪；<span class="fill">【补充：标注进展或最新结果，写课时为 0 / 150】</span>。</dd>
+    </dl>
+    <div class="say">做到第五轮的时候，我发现所有的进步都是间接证明的，从来没有人逐块核对过对错。审查那一方建议先停下来补证据，我同意了：先不加新功能，抽 150 块样本标注完，再决定往哪里改。还有一份数据其实能帮算法认出一部分小树，我也决定先不用它，把它留作检验的裁判，因为一旦用了，就再也没有独立的标准来判断我们是不是真的变好了。</div>
+    <p class="src">出处：执行单 8.4 节、"用户决定（2026-11-15）"、13.1 节；提交 d06293a、8e87f5a</p>
+  </div>
+</div></section>
+
+<section id="hr" class="alt"><div class="wrap">
+  <h2>HR 常见问题</h2>
+  <details open><summary>为什么做这个项目？</summary>
+    <div class="say"><span class="fill">【补充：真实的起因。仓库里没有记录你的动机，不要编。可以讲：谁提出的需求、原来的做法有多费时、你为什么觉得值得做】</span></div>
+    <p class="why">为什么这样答：动机必须是真的，追问一句就能分辨。仓库能支撑的只有"原来靠人工走园或盯图画，上千块要几天"（README"它解决什么问题"）。</p></details>
+  <details><summary>AI 在里面做了多少？</summary>
+    <div class="say">代码大部分是 AI 写的，我不回避这一点。我的做法是把 AI 分成两个角色：一个只负责审查和写整改单，每一条都写清楚问题在哪个文件哪一行、怎么改、怎么验收；另一个负责照单改代码。我在中间拍板，比如什么时候冻结功能、哪份数据不能用。</div>
+    <p class="why">为什么这样答：执行单开头写明了"角色分工（用户 2026-11-05 指定）"，并有多处"用户决定"记录，说法与仓库一致；"都是我写的"经不起追问，"都是 AI 做的"又埋没了你的判断。</p></details>
+  <details><summary>你具体负责什么？</summary>
+    <div class="say">三件事。第一，需求：比如现场反馈复核时只想回答"可种、不可种、不确定"三选一，我把它提成了简化模式；还有按公顷显示、自定义每公顷株数。第二，验收标准：算法改动要跑两种切法对比、用独立数据检验，任何一项变差都要解释，解释不了就回退。第三，关键决策：比如验证集的标注不做简化，由我自己严格标；以及在标完之前先冻结新功能。</div>
+    <p class="why">出处：执行单第 11 节（U4，"用户提出"；"用户 11-17 决定：真值由开发者负责，必须严谨"）、需求单-公顷密度与最小起种门槛_20261127.md、执行单第 4 节执行约束、13 节"用户已同意"。<span class="fill">【补充：你亲手做过的部分，例如标注、现场验证、和种植园的沟通】</span></p></details>
+  <details><summary>最大的困难是什么？</summary>
+    <div class="say">最难的是"怎么知道自己真的做对了"。我们一直没有人工核对过的标准答案，只能靠间接证据，比如换一种切图方式结果变不变、拿一份算法没用过的数据当裁判。有一次总面积看起来完全一致，换了个指标才发现差了 4%。</div>
+    <p class="why">为什么这样答：困难要落在判断上，而不是"环境装不上"；接着可以引出故事一。</p></details>
+  <details><summary>怎么保证代码是对的？</summary>
+    <div class="say">一条命令跑 19 项检查：前端测试、Rust 测试、算法和外壳之间的 127 项接口测试、切图不变性测试等，全部通过才算完成。另外，同一个计算在 Python 和前端各有一份时，我们用同一份测试数据让两边逐点对账，误差要小于 1 厘米。</div>
+    <p class="why">出处：scripts/check_all.py（2026-11-28 实测 19/19）、test_shared_points.py。</p></details>
+  <details><summary>有什么不足？</summary>
+    <div class="say">有几处我会直接说：还没有标准答案，所以给不出准确率；小块空地大约三分之一判断不一致；高草和刚种下的小树分不开，需要人工删；还有一个本机地图服务的安全加固已经设计好，还没做完。下一步就是先把这些按优先级做掉。</div>
+    <p class="why">出处：README"已知限制"、商用级评审_20261128.md、执行单 13 节。主动讲不足比被问出来好。</p></details>
+  <details><summary>和我们这个岗位有什么关系？</summary>
+    <div class="say"><span class="fill">【补充：对照目标岗位的要求挑 1–2 点。例如岗位重视数据分析，就讲对账与对称差；重视 AI 协作，就讲审查方 / 执行方的分工】</span></div>
+    <p class="why">为什么这样答：仓库里没有岗位信息，这一题必须按具体岗位准备。</p></details>
+  <details><summary>个人项目怎么体现协作？</summary>
+    <div class="say">虽然是个人项目，但我按团队的方式管：需求写成需求单，问题写成带编号的整改单，每一项一个小提交，改完要复审；外部 AI 给过一份评审报告，也是先由审查方逐条判断，再由我决定采纳哪些。</div>
+    <p class="why">出处：docs/需求与架构/需求单、执行单 R1–R18、外部AI评审_算法不足与UX优化建议_20261117.md 与执行单 9.1 节"判断"。</p></details>
+  <details><summary>学到了什么？</summary>
+    <div class="say">最重要的一条是：测试全部通过，只能说明代码符合我们的理解；理解本身错了，测试照样全绿。所以我现在会先问"用什么独立的方法能证明它是对的"。</div>
+    <p class="why">对应故事二和执行单 R3a（审查方自己定错阈值、测试却全绿）。</p></details>
+  <details><summary>做了多久？</summary>
+    <div class="say">从第一次提交到现在大约七周，2026 年 10 月 12 日到 11 月 28 日，三百六十多次提交。<span class="fill">【补充：每周大概投入多少时间】</span></div>
+    <p class="why">出处：git log（首次提交 ad6b28e，2026-10-12）。</p></details>
+</div></section>
+
+<section id="tech"><div class="wrap">
+  <h2>技术追问</h2>
+  <div class="table">
+    <table class="stack">
+      <thead><tr><th>问题</th><th>一句话答案</th><th>复习</th></tr></thead>
+      <tbody>
+        <tr><td>大图怎么处理？</td><td data-label="一句话答案">按 2048 像素切块、每块多读 128 像素缓冲，多进程并行；每块只输出核心区，跨缝的碎块最后全局缝合并重新分类。</td><td data-label="复习"><a href="../教程/4_从零构建空地检测/4_跨瓦片缝合.html">构建课第 4 课</a></td></tr>
+        <tr><td>草和树怎么分？</td><td data-label="一句话答案">高度 ≥ 5.2 m 判树、&lt; 1.2 m 判非树，中间听大疆分割图；高度缺失处不表态。</td><td data-label="复习"><a href="../教程/4_从零构建空地检测/3_树冠判定的三次改判.html">构建课第 3 课</a></td></tr>
+        <tr><td>补种点怎么对准树行？</td><td data-label="一句话答案">周期图求全园株距和方向，每块空地用周围的树求傅里叶相位；大空地按 80 m 单元分别求。</td><td data-label="复习"><a href="../教程/2_遥感栅格处理入门/6_周期图与相位.html">入门课第 6 课</a> · <a href="../教程/4_从零构建空地检测/5_种植格网与局部相位.html">构建课第 5 课</a></td></tr>
+        <tr><td>为什么算法不用 HTTP 服务？</td><td data-label="一句话答案">子进程 + 标准输出逐行 JSON：不占端口、随宿主退出、天然流式进度；只有瓦片必须走 HTTP。</td><td data-label="复习"><a href="../教程/4_从零构建空地检测/2_需求与架构选型.html">构建课第 2 课</a></td></tr>
+        <tr><td>中途关掉怎么办？</td><td data-label="一句话答案">每块结果带参数指纹原子落盘，重开只算缺的；参数变了指纹就变，旧缓存自动失效。</td><td data-label="复习"><a href="../教程/5_动手实现空地检测/2_反复出现的设计模式.html">实现课第 2 课</a></td></tr>
+        <tr><td>重新检测会不会冲掉人工修改？</td><td data-label="一句话答案">按几何位置把删除和改判重放到新结果上：主体落入优先，外接框兜底，猜的会提示。</td><td data-label="复习"><a href="../教程/5_动手实现空地检测/5_前端状态与复核.html">实现课第 5 课</a></td></tr>
+        <tr><td>没有真值怎么证明更好？</td><td data-label="一句话答案">切法不变性（对称差）、独立裁判（大疆树心）、账目守恒、可复现；它们测不到分类门槛，所以冻结功能等标注。</td><td data-label="复习"><a href="../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">构建课第 6 课</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<section id="prep" class="alt"><div class="wrap">
+  <h2>该说与不该说</h2>
+  <div class="two">
+    <div><b>该说</b><ul>
+      <li>"代码主要是 AI 写的，我负责需求、决策和验收"，并举一个具体决定。</li>
+      <li>数字带条件："以大疆树心为裁判""两种切法对比"。</li>
+      <li>主动讲不足和下一步：真值、小块、安全加固。</li>
+    </ul></div>
+    <div><b>不该说</b><ul>
+      <li>任何"准确率百分之几"：项目还没有真值。</li>
+      <li>"全是我写的"或"都是 AI 做的"。</li>
+      <li>没做的功能（例如自动剔除压树的坑位）。</li>
+    </ul></div>
+  </div>
+  <h2 style="margin-top:32px">准备清单</h2>
+  <ul class="check">
+    <li><label><input type="checkbox" /> 本机装好软件，载入示范园结果，停在"复核结果"一步</label></li>
+    <li><label><input type="checkbox" /> 按上面六步完整演示一遍，按钮名与屏幕一致</label></li>
+    <li><label><input type="checkbox" /> 出声计时：30 秒版、1 分钟版、3 分钟版各说一遍</label></li>
+    <li><label><input type="checkbox" /> 三个故事各限时 1 分钟</label></li>
+    <li><label><input type="checkbox" /> 复习技术追问表里的 7 题，能各用一句话答出来</label></li>
+    <li><label><input type="checkbox" /> 补齐紫色虚线标出的个人信息，并对照目标岗位改写"和岗位的关系"</label></li>
+    <li><label><input type="checkbox" /> 提前打开产品手册和技术全景，网络或设备出问题时用它们讲</label></li>
+  </ul>
+</div></section>
+
+<footer><div class="wrap">面试讲稿 · 作者本人练习用，不放进 README 或产品手册 · 数字随项目更新同步（写于 2026-11-28）</div></footer>
+<script>
+(function () {
+  var body = document.body;
+  var btn = document.getElementById('practice');
+  btn.addEventListener('click', function () {
+    var on = !body.classList.contains('practice');
+    body.classList.toggle('practice', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    document.querySelectorAll('.say.shown').forEach(function (el) { el.classList.remove('shown'); });
+  });
+  document.addEventListener('click', function (e) {
+    var say = e.target.closest && e.target.closest('.say');
+    if (say && body.classList.contains('practice')) say.classList.toggle('shown');
+  });
+  function setAll(open) {
+    document.querySelectorAll('#hr details').forEach(function (d) { d.open = open; });
+  }
+  document.getElementById('openAll').addEventListener('click', function () { setAll(true); });
+  document.getElementById('closeAll').addEventListener('click', function () { setAll(false); });
+})();
+</script>
+</body>
+</html>

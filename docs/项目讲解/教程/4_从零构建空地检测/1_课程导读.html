@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>课程导读：一张 5 GB 航拍图要变成什么 · 从零构建空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="build" data-lesson="1">
+<main class="lesson">
+  <p class="eyebrow">从零构建空地检测 · 第 1 课</p>
+  <h1>课程导读：一张 5 GB 航拍图要变成什么</h1>
+  <p class="lead">
+    这门课讲 Forest Gap Detection 为什么长成现在这样：每一课围绕一个真实的决定或一个真实的错误，讲当时有哪些选项、为什么选了这个、后来怎样发现自己错了。
+    第一课先把"要解决什么问题、做成了什么、怎样读这个仓库"讲清楚，后面五课才有地方落脚。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 20 分钟</span>
+    <span class="chip">对应提交：ad6b28e（2026-10-12）→ 1ec479c（2026-11-28）</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>用一句话说出项目的输入、输出和"它不做什么"</li>
+      <li>说出交付文件里的八类要素各是什么、哪些计入补种面积</li>
+      <li>知道决定、错误和验收数字分别记录在仓库的哪里，并能自己查到</li>
+    </ul>
+  </div>
+
+  <h2 id="problem">1. 问题：在 229 公顷的油棕园里找"本该有树、实际是空"的地方</h2>
+  <p>
+    输入是一次无人机航测的成果：一张 47,130 × 44,686 像素、约 5 GB 的
+    <span class="term"
+          data-plain="像把一张张斜着拍的照片「掰正、拼平」，变成一张俯视的大地图：图上任意两点的距离，都能按比例尺量出真实距离。"
+          data-pro="正射影像（orthophoto）：经过几何校正、消除了地形起伏与相机倾斜造成的变形，并带地理参考的影像。本项目输入 drone data/WGR17-002.tif（EPSG:4326，像素约 3.3 cm，4 波段 uint8），由大疆智图从航拍照片生成，配套产物还有 dsm.tif 与语义分割图。">正射影像</span>，
+    外加同一次航测生成的<span class="term" data-plain="像给整片园区盖了一层保鲜膜再量膜的高度：树顶处膜高，空地处膜低。减去地面高度，就知道每处的东西有多高。" data-pro="数字表面模型（DSM）：记录地表最高物体（树冠、屋顶）高程的栅格。本项目用 scripts/build_chm.py 由 dsm.tif 估计地面高程并相减，得到冠层高度模型 CHM（output/chm.tif，约 26 cm/像素），用作「这里有没有树」的高度证据。">数字表面模型（DSM）</span>和大疆的语义分割图。
+    输出是一份能直接交给种植园的补种清单：哪些地块要补种、面积多少、每棵苗种在哪个坐标。
+  </p>
+  <p>
+    难点不在"找出不绿的地方"，而在于区分：油棕之间的正常行缝不用补；道路、水塘、办公区不能种；园区里还有一片从没开发过的天然林；
+    高草和幼龄油棕从颜色上几乎分不开。算法给出的是
+    <span class="term"
+          data-plain="像老师批改前先用铅笔圈出「可能有问题」的地方：圈出来不等于一定错，最后由老师逐个确认。"
+          data-pro="候选（candidate）：算法输出的空地多边形，带面积、类别、置信度与理由字段（class_reason），供人工复核。桌面端第 4 步「复核」让用户对候选做确认、改判、删除或补画；交付以复核后的结果为准。README 的定位是「它不替代你的判断」。">候选</span>，
+    最后由人在桌面端里确认。
+  </p>
+
+  <h2 id="output">2. 做成了什么：第五轮正式交付的数字</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>数值</th><th>来源</th></tr></thead>
+      <tbody>
+        <tr><td>识别出的要素</td><td>1,258 块 / 8 类</td><td>output/wgr17-final-gaps.geojson（2026-11-15 重跑）</td></tr>
+        <tr><td>确定需补种</td><td>596 块 / 268,904 m²（占园区 11.73%）</td><td>同上，summary</td></tr>
+        <tr><td><span class="term" data-plain="像施工前在地上打的木桩：每根桩标出一个要挖坑种苗的位置，工人照着桩干活。" data-pro="放样点（planting point）：每棵补种苗的坐标。连片空地内按种植格网排坑（先向内退让 0.5 m），株位空缺取质心或面内点记 1 株，跨空地按 1.05 倍覆盖半径去重。由 scripts/planting_points.py 生成，导出为 CSV / KML，并写进手机离线导航页。">放样点</span></td><td>3,363 个（网格排坑 3,004 + 株位 359，退让 0.5 m）</td><td>执行单第 5.1 节</td></tr>
+        <tr><td>放样点到真实树行的中位距离</td><td>0.54 m（1 m 内 76.9%）</td><td>同上，用大疆树心作裁判</td></tr>
+        <tr><td>换一种瓦片切法，空地并集变化</td><td>0.40%（对称差 1,212 m²）</td><td>同上，2048/128 与 1536/256 对比</td></tr>
+        <tr><td>人工真值准确率</td><td>尚无（150 块验证集已抽样、未标注）</td><td>output/validation-sample-150.json</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    最后一行很重要：本项目目前<strong>没有</strong>一个"准确率百分之多少"的数字。所有"更好"都是用不变性和独立裁判间接证明的，第 6 课专门讲这件事。
+    任何介绍本项目的材料，都不应该写出一个准确率。
+  </p>
+  <p>八类要素里，只有"确定需补种"的两类计入补种面积：</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类别键</th><th>中文名（代码中的标签）</th><th>含义</th><th>块数</th><th>是否补种</th></tr></thead>
+      <tbody>
+        <tr><td>open_patch</td><td>连片空地</td><td>成片缺树，按格网排坑</td><td>237</td><td>确定需补种</td></tr>
+        <tr><td>vacant_slot</td><td>株位空缺</td><td>一个格点上少了一棵树，记 1 株</td><td>359</td><td>确定需补种</td></tr>
+        <tr><td>uncertain</td><td>不确定（界面称"待复核"）</td><td>证据不足，交给人判断</td><td>326</td><td>人工决定</td></tr>
+        <tr><td>alley_gap</td><td>林间空隙</td><td>行间通道里的窄缝</td><td>124</td><td>不补</td></tr>
+        <tr><td>road / water / office</td><td>道路 / 水体 / 办公生活区</td><td>不可种植地物</td><td>103 / 12 / 75</td><td>不补</td></tr>
+        <tr><td>undeveloped</td><td>非种植区</td><td>林地掩膜内的未开发天然林</td><td>22</td><td>不补</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="shape">3. 项目的形状</h2>
+  <div class="flow">
+    <div class="flow__node">正射影像 + DSM + 分割图<small>drone data/</small></div>
+    <div class="flow__node flow__node--key">Python 算法<small>scripts/，约 2.3 万行</small></div>
+    <div class="flow__node">空地 GeoJSON<small>output/*-gaps.geojson</small></div>
+    <div class="flow__node">桌面端复核<small>desktop/，React + Rust</small></div>
+    <div class="flow__node">交付包<small>Shapefile / KML / CSV / 报告</small></div>
+  </div>
+  <p>
+    仓库约 360 次提交，时间从 2026-10-12 到 2026-11-28。Python 算法与工具 36 个文件、约 2.3 万行；桌面端前端约 2 万行 TypeScript；
+    Rust 外壳 13 个文件、约 8,300 行。算法可以完全脱离桌面端，用命令行单独运行（<code>scripts/process_image.py</code>），这是第 2 课要讲的一个关键边界。
+  </p>
+
+  <h2 id="roles">4. 这个项目是怎样协作的</h2>
+  <p>
+    代码大部分由 AI 编写，但不是"让 AI 写完就算"。从 2026-11-05 起，仓库里明确分成两个角色，人在中间拍板：
+  </p>
+  <div class="cols">
+    <div class="card"><h4>审查方</h4><p>读代码、跑探针、写执行单：每一项写清现象、根因（到文件和行）、决策和验收标准。不直接改代码。</p></div>
+    <div class="card"><h4>执行方</h4><p>按执行单逐项修改，每项一个小提交，附实测结果，交回审查方复审。</p></div>
+    <div class="card"><h4>项目作者</h4><p>提出需求，在"待用户决定"的岔路口拍板（例如先冻结新功能等真值），决定什么时候提交、要不要推送。</p></div>
+  </div>
+  <p>
+    这种分工产生了一份很适合教学的材料：
+    <span class="term"
+          data-plain="像装修时的整改单：每一条写着哪里有问题、为什么、怎么改、改完怎么验收，施工队照单干，监理照单验。"
+          data-pro="执行单：docs/项目评审/第四轮审查意见与执行单_20261105.md。按 R1–R18、D1/D2、U0–U5 等编号记录每个执行项的优先级（P0/P1/P2）、现象、根因、决策、验收，以及复审记录与「用户决定」。第 5 节、5.1 节是第四、五轮的验收基线表。">执行单</span>。
+    后面几课引用的大部分"决定"和"错误"都能在里面找到原文，还包括审查方自己判断错了、后来更正的记录（例如第 5 课的 R3a）。
+  </p>
+
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像一个有监理的施工队：施工队（执行方）干活快，但容易漏；监理（审查方）不动手，只负责查、写整改单、验收；业主（项目作者）在关键岔路口拍板，
+        比如"先别加新房间，等验房报告出来再说"。三方都在同一本工程日志上签字，所以事后能查到每个决定是谁、在什么依据下做的。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        审查方的产出是文档而非代码：执行单中每项含优先级、根因位置、决策与验收标准；执行方每项一个小提交（如 R13 = fd1da41、R18 = a2a29e3），
+        附全幅 A/B 实测；审查方按验收标准复审，并在第 7、8、10 节记录复审结论与"用户决定"。这种分工让错误有两道关口：执行方的自测与审查方的独立探针，
+        第 5 课的 R3a 就是审查方纠正自己先前决策的例子。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="where">5. 去哪里找证据</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>想知道</th><th>去哪里</th></tr></thead>
+      <tbody>
+        <tr><td>某个决定的理由</td><td>需求与架构/ 下的需求文档、交接简报、交互需求映射（含"裁定表"）</td></tr>
+        <tr><td>某个错误怎样被发现和修复</td><td><code>git log --grep=fix</code>（64 个 fix 提交）；<a class="file" href="../../../../desktop/README.md">desktop/README.md</a> 第六节"已知坑"（77 条）</td></tr>
+        <tr><td>算法每一轮的效果数字</td><td>执行单第 5 节；<a class="file" href="../../../项目评审/评审文档_20261029001.md">评审文档_20261029001.md</a>（第三至五轮 A/B）</td></tr>
+        <tr><td>现在还有什么问题</td><td><a class="file" href="../../../项目评审/商用级评审_20261128.md">商用级评审_20261128.md</a>；README"已知限制"</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    每个数字都有
+    <span class="term"
+          data-plain="像实验报告里每个数据旁边都写着「第几次实验、用的什么仪器」：别人拿到报告，能照着重做一遍。"
+          data-pro="验收基线（baseline）：一组可重跑的命令及其期望结果。README 列出 npm test、verify_render、cargo test、契约测试与 check_all.py 的通过数；执行单第 5 节列出全幅算法指标。任何一项掉了都算回归。2026-11-28 实测 check_all.py 19 项全部通过，sidecar 契约测试 127 项。">验收基线</span>，
+    这门课引用的数字都来自这些表或当场重跑的命令。
+  </p>
+
+  <h2 id="outline">6. 这门课的六课</h2>
+  <ol class="steps">
+    <li>课程导读（本课）。</li>
+    <li>需求与架构：为什么是 React + Rust + Python 三层，为什么算法主链路走标准输入输出而不是 HTTP，以及这个决定留下的安全缺口。</li>
+    <li>树冠判定：从绿度阈值的三版改判，到高度与分割双证据，再到"缺高度不等于没有树"。</li>
+    <li>跨瓦片缝合：18% 的补种面积是同一片地被算了两遍，怎样发现、怎样修、怎样证明修好了。</li>
+    <li>种植格网：放样点到树行的距离从 3.32 m 降到 0.54 m 的三步，以及一个被平均数掩盖的问题。</li>
+    <li>没有真值时怎样证明更好：对称差、独立裁判、测试门禁，以及为什么现在冻结新功能。</li>
+  </ol>
+  <div class="callout callout--tip">
+    <p>
+      如果你对栅格、坐标系、开运算、周期图这些词不熟，先读《遥感栅格处理入门》；想直接改代码，读完本课程后进入《动手实现空地检测》。
+    </p>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行第一条命令，看最早的 15 个提交，找出"整幅分块处理与断点续跑"是第几天出现的（应为 2026-10-13 的 ee82812）。</li>
+    <li>运行第二条命令，统计 fix 提交数量（写课时为 64），随机挑三条，用 <code>git show --stat &lt;哈希&gt;</code> 看它改了哪些文件。</li>
+    <li>打开执行单，找到第 5.1 节的表，核对本课第 2 节表格中的五个数字。</li>
+    <li>运行快速自检（约 1 分钟，跳过契约测试），确认全部通过。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+git log --reverse --format="%h %ad %s" --date=short | head -15
+git log --oneline --grep="^fix" | wc -l
+.venv/Scripts/python.exe scripts/check_all.py --fast
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">1. 有人想在项目介绍里写"空地识别准确率 95%"。根据本课，应该怎样回应？</p>
+    <div class="quiz__opts">
+      <button>可以写，放样点 1 m 内占 76.9%，再加上人工复核就有 95%</button>
+      <button>可以写，第三轮旧样本里大块 40/40 全对</button>
+      <button>不能写：150 块验证集已抽样但尚未人工标注，目前没有任何真值准确率</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      76.9% 是放样点到大疆树心推出的树行的距离统计，衡量的是点位对不对齐，不是分类准确率；把它"加上复核"凑成 95% 是编造。
+      旧样本的 40/40 来自第三轮之前，缝合改动后 ID 全变，样本已失效，README 明确说它只作历史参考。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">2. 一块地被判为"林间空隙"（alley_gap），交付时会怎样处理？</p>
+    <div class="quiz__opts">
+      <button>计入补种面积，因为它也是没有树冠的地面</button>
+      <button>不计入：它是行间通道里的正常窄缝，不是缺株</button>
+      <button>交给人工复核，复核前不计入</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      取补集后所有没有树冠的地面都是"空地候选"，但油棕成行种植，行间本来就有缝。区分"缺株"和"行缝"正是种植格网要做的事（第 5 课）。
+      交给人工复核的是 uncertain 类，不是 alley_gap。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 想知道"为什么放样点去重阈值是 1.05 倍覆盖半径"，最直接的出处是？</p>
+    <div class="quiz__opts">
+      <button>执行单里的 R3a 条目（现象、决策、验收），以及 planting_points.py 中 dedup_radius 的文档字符串</button>
+      <button>README 的"核心特性"一节</button>
+      <button>用户手册的常见问题</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      README 和用户手册面向使用者，只写结果不写推导。决策的理由、被推翻的旧方案、验收方法都在执行单里，代码的文档字符串又把公式和出处写了一遍。
+      找"为什么"，先找执行单和提交记录。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>输入：5 GB 正射影像 + DSM + 分割图；输出：八类要素、补种面积、放样点；人工复核是流程的一部分。</li>
+    <li>关键数字：596 块 / 268,904 m²、3,363 个放样点、P50 0.54 m、对称差 0.40%；还没有真值准确率。</li>
+    <li>决定看需求与交接文档，错误看 fix 提交和已知坑，效果看执行单基线表。下一课从三层架构开始。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Forest Gap Detection · 技术全景</title>
+<style data-showcase-base>
+/* dual-explain 展示模式基础层：由 check_showcase.py --sync 内联进页面，不要在页面里直接改这一段。
+   只管"每个项目都一样、写错了读者一眼就能看出来"的部分：主题机制、排版底线、代码块、图片框、表格、窄屏。
+   版面（首屏、卡片、区块节奏）和配色由项目自己写，放在这一段之后的 <style> 里。
+
+   项目必须定义的颜色变量（建议用 light-dark(浅色值, 深色值)，一处同时写出两套主题）：
+     --bg --bg-2 --card --line --text --muted --accent
+   可选变量（有默认值）：
+     --shadow-color --radius --font --mono --wrap --nav-h --code-bg --code-text */
+
+:root {
+  color-scheme: light dark;
+  --radius: 14px;
+  --wrap: 1120px;
+  --nav-h: 56px;
+  --font: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  /* 代码块在两种主题下都是深色，所以不用 light-dark() */
+  --code-bg: #0b0f14;
+  --code-text: #d6e2ee;
+  --shadow-color: light-dark(rgba(15, 23, 32, .12), rgba(0, 0, 0, .45));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + 12px); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.75 var(--font); overflow-wrap: break-word; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+img, svg, video { max-width: 100%; height: auto; }
+img { display: block; }
+h1, h2, h3 { line-height: 1.3; }
+
+/* 行内代码跟随主题；代码块始终深色 */
+code { font-family: var(--mono); font-size: .88em; background: var(--bg-2); border: 1px solid var(--line); padding: .08em .38em; border-radius: 6px; }
+pre { margin: 0; background: var(--code-bg); color: var(--code-text); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.65 var(--mono); }
+pre code { background: none; border: 0; padding: 0; font-size: inherit; color: inherit; }
+pre .c { color: #6b7a8c; } pre .k { color: #c792ea; } pre .s { color: #a5d6a7; } pre .f { color: #82aaff; }
+
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 20px; }
+
+/* 顶部导航：锚点列表放不下时横向滚动，不会撑宽页面 */
+.nav { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 18px; height: var(--nav-h); }
+.nav ul { list-style: none; display: flex; gap: 16px; margin: 0 0 0 auto; padding: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav ul a { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
+.nav ul a:hover { color: var(--text); }
+[data-theme-toggle] { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: 13px var(--font); }
+
+/* 截图框与图注 */
+figure { margin: 0; }
+.shot { border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); overflow: hidden; box-shadow: 0 20px 60px var(--shadow-color); }
+figcaption { color: var(--muted); font-size: 14px; text-align: center; margin-top: 10px; }
+
+/* 宽内容（表格、架构图、目录树）放进 .table / .scroll-x，窄屏时在框内横向滚动 */
+.table, .scroll-x { overflow-x: auto; max-width: 100%; }
+.table { border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+/* 三列以上的表格加 class="stack"、每格写 data-label="列名"：窄屏时一行变成一张卡片，避免列被挤成一字一行 */
+@media (max-width: 700px) {
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  table.stack tr:last-child { border-bottom: 0; }
+  table.stack td { display: block; width: auto !important; padding: 4px 0; border: 0; white-space: normal !important; }
+  table.stack td:first-child { font-weight: 600; }
+  table.stack td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+}
+
+footer { padding: 40px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); text-align: center; }
+
+@media (max-width: 520px) {
+  .wrap { padding: 0 16px; }
+}
+/* 只关掉基础层自己的动效。不要在这里统一把 transition-duration 改短：
+   transition-property 默认是 all，那样会给每个元素都加上过渡，切换主题时颜色反而变成渐变 */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+</style>
+<script data-showcase-base>
+/* dual-explain 展示模式基础层：由 check_showcase.py --sync 内联进 <head>，不要在页面里直接改这一段。
+   放在 <head> 里同步执行：先套用保存过的主题再绘制，避免浅色用户每次打开先闪一下深色。
+   页面里任何带 data-theme-toggle 的按钮都能切换主题；同一站点的产品手册和技术全景共用一个选择。 */
+(function () {
+  var root = document.documentElement;
+  var KEY = 'showcase-theme';
+  try {
+    var saved = localStorage.getItem(KEY);
+    if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+  } catch (e) {}
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    var current = root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    var next = current === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+  });
+})();
+</script>
+<style>
+:root {
+  --bg: light-dark(#f6f7f9, #0a0d12);
+  --bg-2: light-dark(#eceff3, #10141b);
+  --card: light-dark(#ffffff, #141a22);
+  --line: light-dark(#d8dee6, #232c38);
+  --text: light-dark(#111820, #e4ebf2);
+  --muted: light-dark(#56616e, #96a3b2);
+  --accent: light-dark(#0b7f99, #22d3ee);
+  --warm: light-dark(#b45309, #f59e0b);
+  --good: light-dark(#15803d, #4ade80);
+}
+.tag { font: 600 12.5px/1 var(--mono); color: var(--accent); letter-spacing: .08em; }
+.hero { padding: 60px 0 40px; background: radial-gradient(900px 380px at 80% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent); }
+.hero h1 { font-size: clamp(28px, 4vw, 44px); margin: 12px 0; letter-spacing: -.01em; }
+.hero h1 em { font-style: normal; color: var(--accent); font-family: var(--mono); }
+.lead { color: var(--muted); font-size: 17.5px; max-width: 820px; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 26px; }
+.metric { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.metric b { display: block; font: 700 28px/1.15 var(--mono); color: var(--accent); }
+.metric span { display: block; font-size: 13.5px; color: var(--muted); }
+section { padding: 54px 0; }
+section.alt { background: var(--bg-2); }
+h2 { font-size: 27px; margin: 6px 0 10px; }
+h2 + p { color: var(--muted); margin-top: 0; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.box h3 { margin: 0 0 6px; font-size: 17px; }
+.box p { margin: 0; color: var(--muted); font-size: 15px; }
+.arch { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 18px; }
+.arch svg { min-width: 880px; width: 100%; display: block; }
+.hl { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 26px; padding: 26px 0; border-top: 1px solid var(--line); }
+.hl > * { min-width: 0; }
+.hl h3 { margin: 0 0 8px; font-size: 20px; }
+.hl .prob { color: var(--warm); font-weight: 600; margin: 0 0 8px; }
+.hl ul { padding-left: 20px; margin: 8px 0; }
+.hl li { margin: 4px 0; }
+.ev { font: 13.5px/1.6 var(--mono); color: var(--good); }
+.cost { font-size: 14px; color: var(--muted); }
+.path { font: 12.5px var(--mono); color: var(--muted); margin: 0 0 6px; }
+.bar { display: grid; grid-template-columns: minmax(0, 15fr) minmax(0, 20fr) minmax(0, 7fr); gap: 12px; align-items: center; margin: 10px 0; font-size: 14.5px; }
+.bar > * { min-width: 0; }
+.track { height: 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.fill { height: 100%; background: var(--accent); border-radius: 99px; }
+.fill.old { background: var(--warm); }
+.bar .v { font-family: var(--mono); text-align: right; }
+.pit { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+.pit h3 { margin: 0 0 6px; font-size: 17px; }
+.pit p { margin: 4px 0; color: var(--muted); font-size: 15px; }
+.pit .sha { font: 12.5px var(--mono); color: var(--accent); }
+.tree { margin: 0; }
+@media (max-width: 900px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .hl { grid-template-columns: minmax(0, 1fr); }
+  .bar { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .bar .v { text-align: left; }
+}
+@media (max-width: 700px) { .nav ul { display: none; } }
+</style>
+</head>
+<body>
+<nav class="nav"><div class="wrap">
+  <b>FGD <span style="color:var(--muted);font-weight:400">技术全景</span></b>
+  <ul>
+    <li><a href="#arch">架构</a></li><li><a href="#stack">技术栈</a></li><li><a href="#highlights">亮点</a></li>
+    <li><a href="#perf">性能</a></li><li><a href="#gates">质量门禁</a></li><li><a href="#pits">踩过的坑</a></li><li><a href="#start">上手</a></li>
+  </ul>
+  <button type="button" data-theme-toggle>切换深浅色</button>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <p class="tag">// FOREST GAP DETECTION · TAURI + REACT + PYTHON</p>
+  <h1>放样点到真实树行的中位距离 <em>0.54 m</em>，随机撒点是 3.17 m</h1>
+  <p class="lead">
+    输入是一张 47,130 × 44,686 像素、约 5 GB 的油棕园正射影像，输出是"哪里该补、补多少、每棵种在哪"的可交付清单。
+    难点有三个：影像太大，必须分块，而分块会把空地切碎、算重；草和油棕在颜色上分不开；油棕按三角格网种植，各种植块的格网起点不同，放样点必须对准当地的树行。
+    下面每个数字都来自仓库里的验收表或 2026-11-28 当场重跑的命令。
+  </p>
+  <div class="metrics">
+    <div class="metric"><b>0.40%</b><span>两种瓦片切法的空地对称差</span><span>2048/128 ↔ 1536/256，第三轮为 4.17%</span></div>
+    <div class="metric"><b>0 / 0</b><span>多边形重叠对 / 跨缝矛盾</span><span>修复前 568 对重叠、135 对矛盾</span></div>
+    <div class="metric"><b>76.9%</b><span>放样点 1 m 内对准树行</span><span>大疆树心作独立裁判，随机约 5%</span></div>
+    <div class="metric"><b>19 / 19</b><span>check_all 自检全部通过</span><span>含 127 项契约、85 项 Rust、npm 断言</span></div>
+  </div>
+</div></header>
+
+<section id="arch"><div class="wrap">
+  <p class="tag">// ARCHITECTURE</p>
+  <h2>三个进程，两条通道</h2>
+  <p>算法完全可以脱离桌面端用命令行运行；桌面端只负责交互、调度和交付。</p>
+  <div class="arch scroll-x" role="img" aria-label="架构图：左侧 WebView 中的 React 前端，经 Tauri 命令与事件连接中间的 Rust 外壳；Rust 外壳按需拉起 Python sidecar 子进程，通过标准输入传参数、从标准输出逐行读取 NDJSON 事件；常驻的 Python 瓦片服务通过本地 HTTP 向前端提供瓦片与结果；检测结果、瓦片缓存与交付包落在本地磁盘">
+    <svg viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+      <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14">
+        <rect x="20" y="30" width="250" height="250" rx="14" style="fill:var(--bg-2);stroke:var(--line)"/>
+        <text x="40" y="58" font-weight="700" style="fill:var(--text)">WebView · React 18 + TS</text>
+        <text x="40" y="84" style="fill:var(--muted)">components → hooks → store</text>
+        <text x="40" y="106" style="fill:var(--muted)">→ lib（纯逻辑，可单测）</text>
+        <text x="40" y="132" style="fill:var(--muted)">MapLibre GL 4 + Terra Draw</text>
+        <text x="40" y="158" style="fill:var(--muted)">zustand：要素 / 撤销栈 / 基线</text>
+        <text x="40" y="184" style="fill:var(--muted)">api/backend.ts：唯一出口</text>
+        <text x="40" y="260" font-size="12.5" style="fill:var(--accent)">desktop/src/ · 约 2 万行</text>
+
+        <rect x="355" y="30" width="250" height="150" rx="14" style="fill:var(--bg-2);stroke:var(--line)"/>
+        <text x="375" y="58" font-weight="700" style="fill:var(--text)">Tauri v2 外壳 · Rust</text>
+        <text x="375" y="84" style="fill:var(--muted)">13 个模块：预检 / 队列 / 任务</text>
+        <text x="375" y="106" style="fill:var(--muted)">单实例 / 原子读写设置</text>
+        <text x="375" y="128" style="fill:var(--muted)">拉起并监督 Python 子进程</text>
+        <text x="375" y="164" font-size="12.5" style="fill:var(--accent)">desktop/src-tauri/ · 约 8,300 行</text>
+
+        <rect x="690" y="30" width="250" height="150" rx="14" style="fill:var(--bg-2);stroke:var(--accent)"/>
+        <text x="710" y="58" font-weight="700" style="fill:var(--text)">sidecar（按需子进程）</text>
+        <text x="710" y="84" style="fill:var(--muted)">process_image：分块 / 判定</text>
+        <text x="710" y="106" style="fill:var(--muted)">缝合 / 局部相位 / 分类</text>
+        <text x="710" y="128" style="fill:var(--muted)">跑完即退出，不常驻</text>
+        <text x="710" y="164" font-size="12.5" style="fill:var(--accent)">scripts/sidecar.py</text>
+
+        <rect x="690" y="220" width="250" height="110" rx="14" style="fill:var(--bg-2);stroke:var(--line)"/>
+        <text x="710" y="248" font-weight="700" style="fill:var(--text)">瓦片服务（常驻）</text>
+        <text x="710" y="274" style="fill:var(--muted)">/tiles/s{gen}/z/x/y、/gaps</text>
+        <text x="710" y="296" style="fill:var(--muted)">/planting-points、/export-async</text>
+        <text x="710" y="318" font-size="12.5" style="fill:var(--accent)">scripts/tile_server.py · 127.0.0.1:8765+</text>
+
+        <rect x="355" y="250" width="250" height="80" rx="14" style="fill:var(--card);stroke:var(--line);stroke-dasharray:5 4"/>
+        <text x="375" y="278" font-weight="700" style="fill:var(--text)">本地磁盘</text>
+        <text x="375" y="302" style="fill:var(--muted)">*-gaps.geojson · 瓦片缓存 · 交付包</text>
+
+        <line x1="270" y1="95" x2="352" y2="95" stroke-width="2" marker-end="url(#ar)" style="stroke:var(--muted)"/>
+        <text x="284" y="86" font-size="12" style="fill:var(--muted)">invoke</text>
+        <line x1="355" y1="125" x2="273" y2="125" stroke-width="2" marker-end="url(#ar)" style="stroke:var(--muted)"/>
+        <text x="282" y="144" font-size="12" style="fill:var(--muted)">emit 事件</text>
+        <line x1="605" y1="80" x2="687" y2="80" stroke-width="2" marker-end="url(#ar)" style="stroke:var(--accent)"/>
+        <text x="612" y="71" font-size="12" style="fill:var(--accent)">spawn + stdin</text>
+        <line x1="690" y1="130" x2="608" y2="130" stroke-width="2" marker-end="url(#ar)" style="stroke:var(--accent)"/>
+        <text x="612" y="150" font-size="12" style="fill:var(--accent)">stdout NDJSON</text>
+        <path d="M690 275 C 520 360, 360 360, 270 240" fill="none" stroke-width="2" marker-end="url(#ar)" style="stroke:var(--muted)"/>
+        <text x="420" y="370" font-size="12" style="fill:var(--muted)">HTTP：瓦片、结果、放样点（唯一的端口）</text>
+        <line x1="760" y1="180" x2="560" y2="248" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#ar)" style="stroke:var(--muted)"/>
+        <text x="612" y="214" font-size="12" style="fill:var(--muted)">原子写出</text>
+      </g>
+    </svg>
+  </div>
+  <p style="font-size:14px;color:var(--muted);margin-top:10px">箭头画的是数据流。代码依赖方向：三块之间没有任何源码互相导入，只通过进程边界交流；前端内部 lib/ 不导入界面层（<code>git grep</code> 统计为 0 次）。</p>
+  <div class="grid3">
+    <div class="box"><h3>依赖规则怎样保证</h3><p>三种语言天然隔离；前端分层靠 git grep 统计（components → lib 71 处，lib → components 0 处），课程第三门第 1 课把命令写成了练习。</p></div>
+    <div class="box"><h3>接口怎样不打架</h3><p>sidecar 的参数、事件、错误码写在推理服务契约里，127 项契约测试以子进程方式真实启动 sidecar 逐行校验。五轮算法改动，这条边界没动过。</p></div>
+    <div class="box"><h3>决策怎样记录</h3><p>审查方写执行单（R1–R18：现象、根因到行、决策、验收），执行方每项一个小提交，作者在"待用户决定"处拍板；推翻的决定原样保留并标注更正。</p></div>
+  </div>
+</div></section>
+
+<section id="stack" class="alt"><div class="wrap">
+  <p class="tag">// STACK</p>
+  <h2>技术栈与选型理由</h2>
+  <div class="table">
+    <table class="stack">
+      <thead><tr><th>领域</th><th>选型</th><th>关键理由</th></tr></thead>
+      <tbody>
+        <tr><td>桌面外壳</td><td data-label="选型">Tauri v2（Rust）+ NSIS</td><td data-label="关键理由">外壳 7 MB；安装包 72 MB，大部分是内置的 Python 运行时（PyInstaller onedir）</td></tr>
+        <tr><td>前端</td><td data-label="选型">React 18 + TypeScript 5.6 + Vite 5</td><td data-label="关键理由">架构文档已冻结并按此分解任务；外部建议的 Vue 3 被裁定驳回（交互需求映射 0.1 节）</td></tr>
+        <tr><td>地图</td><td data-label="选型">MapLibre GL 4 + Terra Draw</td><td data-label="关键理由">47,130 × 44,686 像素影像必须走 GPU 瓦片渲染；Leaflet-Geoman 只支持 Leaflet</td></tr>
+        <tr><td>状态</td><td data-label="选型">zustand 4.5</td><td data-label="关键理由">单仓库、按字段订阅；撤销栈用整体快照（上限 40 步）</td></tr>
+        <tr><td>算法</td><td data-label="选型">Python 3.11 · numpy / scipy / rasterio / shapely / pyproj，可选 OpenCV</td><td data-label="关键理由">GDAL 生态；大部分时间在 C 层，多进程并行；OpenCV 等价替换后逐像素零差异</td></tr>
+        <tr><td>主链路通信</td><td data-label="选型">stdio NDJSON sidecar</td><td data-label="关键理由">不占端口、随宿主生灭、天然流式进度；FastAPI 常驻方案被裁定驳回</td></tr>
+        <tr><td>瓦片</td><td data-label="选型">Python http.server + rasterio</td><td data-label="关键理由">浏览器按 URL 取瓦片，只能是 HTTP；热切换影像靠代数版本号，不重启进程</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<section id="highlights"><div class="wrap">
+  <p class="tag">// HIGHLIGHTS</p>
+  <h2>六个值得细看的地方</h2>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：旧版对外报 309,193 m²，比它自己的并集多出 18%</p>
+      <h3>跨瓦片：唯一所有权 + 全局缝合 + 完整几何重分类</h3>
+      <ul>
+        <li><b>唯一所有权</b>：瓦片只输出核心区内的几何，跨缝的裁开并打标记；在源坐标系里裁，缝上顶点精确相等。</li>
+        <li><b>全局缝合</b>：空地四类不分类别一起并，修掉"一片地两个结论"。</li>
+        <li><b>重分类</b>：在合并后的完整几何上重新分类，面积门槛也在合并后判断。</li>
+      </ul>
+      <p class="ev">证据：逐块相加 = 并集 = 302,841 m²；重叠 0；对称差 0.40%</p>
+      <p class="cost">代价：多一个全局步骤；修复后变成 MultiPolygon 的几何必须拆块保留，否则会丢面积（第三轮对称差 4.17% 的原因之一）。</p>
+    </div>
+    <div>
+      <p class="path">scripts/process_image.py · _own_core</p>
+<pre><code><span class="c"># 完整落在 core 内、且不贴 core 边 → 原样返回</span>
+g_src = shp_transform(bwd, g_utm)
+<span class="k">if</span> g_src.is_valid <span class="k">and</span> g_src.within(core_box) <span class="k">and</span> g_src.distance(core_box.exterior) &gt; _SEAM_EPS:
+    <span class="k">return</span> [(g_src, g_utm, <span class="k">False</span>)]
+<span class="c"># 无效几何必须先修复再裁剪（实测 738 m² 被裁出 8,116 m²）</span>
+<span class="k">if not</span> g_src.is_valid:
+    g_src = shapely.MultiPolygon(<span class="f">_polygon_parts</span>(shapely.make_valid(g_src)))
+<span class="c"># …</span>
+clipped = shapely.<span class="f">clip_by_rect</span>(g_src, xmin, ymin, xmax, ymax)</code></pre>
+    </div>
+  </div>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：全园一个相位时，放样点 P50 3.32 m，与随机相同</p>
+      <h3>CHM 周期图格网 + 每块空地的局部相位 + 80 m 单元</h3>
+      <ul>
+        <li><b>全园周期图</b>：CHM 树冠顶点在三个互成 60° 的方向上求能量峰，得到株距 8.553 m、行距 7.407 m、方位 58.975°（对比度 967）。</li>
+        <li><b>局部相位</b>：每块空地用周围 40 m 内的顶点求傅里叶系数辐角，相干度门槛按点数缩放（Rayleigh，α = 1%）。</li>
+        <li><b>80 m 单元</b>：单圆失败的大空地按世界坐标切单元分别定相位；两阶段补"最近可信单元"，消除要素顺序依赖。</li>
+      </ul>
+      <p class="ev">证据：P50 3.32 → 1.16 → 0.54 m；1 m 内 76.9%</p>
+      <p class="cost">教训：1.16 m 曾是 0.50 m 与 2.54 m 两类点的混合；此后验收一律按相位来源分情形报告。</p>
+    </div>
+    <div>
+      <p class="path">scripts/grid_prior.py · lattice_phase_origin</p>
+<pre><code>_a1, _a2, k1, k2 = <span class="f">_lattice_vectors</span>(pitch, row, skew, az_deg)
+c = points.mean(axis=0) <span class="k">if</span> ref <span class="k">is None else</span> np.asarray(ref, dtype=float)
+Q = points - c
+z1 = np.exp(2j * np.pi * (Q @ k1)).mean()
+z2 = np.exp(2j * np.pi * (Q @ k2)).mean()
+K = np.vstack([k1, k2])
+off = np.linalg.solve(K, np.array([np.angle(z1), np.angle(z2)]) / (2 * np.pi))
+<span class="k">return</span> c + off, float(min(abs(z1), abs(z2)))   <span class="c"># 格点 + 相干度</span></code></pre>
+    </div>
+  </div>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：草地 ExG 83–95、油棕 1–112，颜色区间完全重叠</p>
+      <h3>高度 + 分割双证据：救援与否决</h3>
+      <ul>
+        <li><b>救援</b>：CHM ≥ 5.2 m 无条件判树冠，救回分割图漏检的树（占"其他"的 19.2%）。</li>
+        <li><b>否决</b>：CHM &lt; 1.2 m 无条件非树冠，否决分割图误判的矮草（占"树"的 2.7%）。</li>
+        <li><b>缺证据</b>：CHM 为 NaN 处既不救援也不否决，交给光学证据，不再一律推成空地。</li>
+      </ul>
+      <p class="ev">证据：5 个真值点分离度 +85.3 个百分点；大样本 1,770 万像素</p>
+      <p class="cost">局限：高草与幼龄油棕高度相近，约 12.3 ha 仍需人工删减；阈值按林龄分三档。</p>
+    </div>
+    <div>
+      <p class="path">scripts/elevation.py · fuse_canopy</p>
+<pre><code><span class="k">if</span> has_chm:
+    hi = np.nan_to_num(chm, nan=-1e9) &gt;= p.core_chm   <span class="c"># 救援</span>
+    canopy = optical | hi
+    lo = np.isfinite(chm) &amp; (chm &lt; p.veto_chm)       <span class="c"># 否决（NaN 不参与）</span>
+    canopy = canopy &amp; ~lo
+<span class="k">else</span>:
+    canopy = optical</code></pre>
+    </div>
+  </div>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：任何模块里的一行 print 都会让宿主解析失败</p>
+      <h3>stdio NDJSON 契约：数据通道只属于 emit()</h3>
+      <ul>
+        <li><b>单行 + flush</b>：每个事件一行 JSON，立即刷新；宿主侧 <code>PYTHONUNBUFFERED=1</code>。</li>
+        <li><b>边界隔离</b>：运行期把 <code>sys.stdout</code> 指向 stderr，事件写 import 时保存的句柄。</li>
+        <li><b>保守错误码</b>：只在能明确归类时给具体码，其余 E9001，避免把 IO 错误报成推理错误。</li>
+      </ul>
+      <p class="ev">证据：契约测试 127 项全部通过（约 79 s）</p>
+      <p class="cost">代价：只能一问一答；浏览器取瓦片仍需一个 HTTP 端口，安全加固（令牌、Host、CORS 白名单）已定案、尚未实施。</p>
+    </div>
+    <div>
+      <p class="path">scripts/sidecar.py · main</p>
+<pre><code><span class="k">def</span> <span class="f">main</span>(argv=<span class="k">None</span>) -&gt; int:
+    mp.freeze_support()
+    <span class="c"># stdout 只属于 emit()（NDJSON 数据通道，_STDOUT 在 import 时已取好）</span>
+    real_stdout, sys.stdout = sys.stdout, sys.stderr
+    <span class="k">try</span>:
+        <span class="k">return</span> _main(argv)
+    <span class="k">finally</span>:
+        sys.stdout = real_stdout</code></pre>
+    </div>
+  </div>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：中途关窗口要从头再跑 5 分钟；或者改了参数还拿到旧结果</p>
+      <h3>指纹缓存 + 原子写：可续跑、可复现</h3>
+      <ul>
+        <li><b>指纹</b>：schema 版本、缝合版本、影像名 / 大小 / 修改时间、全部结果相关参数 → SHA-256 前 16 位。</li>
+        <li><b>原子写</b>：先写 .tmp 再 <code>os.replace</code>，读到的要么完整要么不存在。</li>
+        <li><b>失败不算命中</b>：缓存里 status 为 failed 的瓦片必须重算（R11 修过它被永久跳过的 bug）。</li>
+      </ul>
+      <p class="ev">证据：独立重跑与缓存重跑逐位一致：1,258 个 gap_id、面积合计 363,146.9 m²</p>
+      <p class="cost">残留：CHM / 分割图只记路径不记内容（R15，P2）。</p>
+    </div>
+    <div>
+      <p class="path">scripts/process_image.py · atomic_write_json</p>
+<pre><code><span class="k">def</span> <span class="f">atomic_write_json</span>(path: Path, obj: dict) -&gt; <span class="k">None</span>:
+    path.parent.mkdir(parents=<span class="k">True</span>, exist_ok=<span class="k">True</span>)
+    tmp = path.with_suffix(path.suffix + <span class="s">".tmp"</span>)
+    tmp.write_text(json.dumps(obj, ensure_ascii=<span class="k">False</span>, indent=1), encoding=<span class="s">"utf-8"</span>)
+    os.replace(tmp, path)</code></pre>
+    </div>
+  </div>
+
+  <div class="hl">
+    <div>
+      <p class="prob">不这样做：交付 CSV 的点和地图上的点能差一整个株距</p>
+      <h3>Python 与 TypeScript 用同一份夹具逐点对账</h3>
+      <ul>
+        <li><b>两份实现</b>：交付走 Python（UTM + pyproj），地图预览走 TS（按纬度的曲率半径近似）。</li>
+        <li><b>共用夹具</b>：入库的 points-shared.json 含凸形、凹形、带洞、无局部相位等用例和 Python 权威点位。</li>
+        <li><b>逐块比较</b>：要求点数相等、逐点距离 &lt; 1 cm；不整组比，防止跨要素去重掩盖误差。</li>
+      </ul>
+      <p class="ev">证据：test_shared_points --verify 与 sharedPoints.test.ts 均通过；前端常数换算曾偏大 0.67%，现为 0.09%</p>
+      <p class="cost">代价：Python 改了算法必须重新生成夹具；--verify 进 check_all 防止对着过期答案对账。</p>
+    </div>
+    <div>
+      <p class="path">scripts/planting_points.py · dedup_radius</p>
+<pre><code><span class="c"># 去重阈值 = 1.05 × 格网覆盖半径（三角形外接圆半径），上限 0.95 × 最短边</span>
+a = max(float(pitch), 1e-6)
+rr = max(float(row), 1e-6)
+s = float(skew)
+b = math.hypot(s, rr)
+c = math.hypot(a - s, rr)
+den = 2.0 * a * rr
+cover = (a * b * c) / den <span class="k">if</span> den &gt; 1e-9 <span class="k">else</span> a / 2.0
+<span class="k">return</span> min(1.05 * cover, 0.95 * min(a, b, c))   <span class="c"># 本园 5.185 m</span></code></pre>
+    </div>
+  </div>
+</div></section>
+
+<section id="perf" class="alt"><div class="wrap">
+  <p class="tag">// PERFORMANCE</p>
+  <h2>性能：先找到真正慢的那一步</h2>
+  <p>条形长度按同一行内最慢的值归一。数字来自代码注释里的实测记录与提交说明。</p>
+  <div class="bar"><span>开运算（2304² 瓦片，r = 24 px）圆盘卷积</span><div class="track"><div class="fill old" style="width:100%"></div></div><span class="v">11.7 s</span></div>
+  <div class="bar"><span>同上，改用两次距离变换（SciPy）</span><div class="track"><div class="fill" style="width:16.7%"></div></div><span class="v">1.95 s</span></div>
+  <div class="bar"><span>同上，OpenCV 精确欧氏距离变换</span><div class="track"><div class="fill" style="width:1.1%"></div></div><span class="v">0.13 s</span></div>
+  <div class="bar"><span>z=13 瓦片，没有影像金字塔</span><div class="track"><div class="fill old" style="width:100%"></div></div><span class="v">约 104 s</span></div>
+  <div class="bar"><span>z=13 瓦片，建好金字塔后</span><div class="track"><div class="fill" style="width:0.7%"></div></div><span class="v">约 0.7 s</span></div>
+  <p style="margin-top:18px">整体：有分割图时跳过冗余的 RGB 判据（约 0.92 s / 瓦片）并换用 OpenCV，CPU 检测提速 3.8 倍（提交 44298d2）；<code>test_accel_equiv.py</code> 在 530 万像元的真实瓦片上验证逐像素零差异。全园 528 块瓦片（323 块含有效数据）D1 正式重跑 310 s。</p>
+  <p class="cost">试过但不采用：把"局部凹陷度"加为第三条证据，树冠保留率从 97.3% 掉到 68%–88%，无益反损，已在 elevation.py 文档字符串里记录并放弃。</p>
+</div></section>
+
+<section id="gates"><div class="wrap">
+  <p class="tag">// QUALITY GATES</p>
+  <h2>一条命令，19 项检查</h2>
+  <p><code>.venv/Scripts/python.exe scripts/check_all.py</code>，2026-11-28 实测全部通过，约 162 秒。</p>
+  <div class="table">
+    <table class="stack">
+      <thead><tr><th>检查</th><th>拦什么</th><th>实测</th></tr></thead>
+      <tbody>
+        <tr><td>tsc --noEmit · npm test</td><td data-label="拦什么">前端类型；26 个测试文件的断言（几何、估算、合并、撤销、共用夹具……）</td><td data-label="实测">通过</td></tr>
+        <tr><td>cargo test</td><td data-label="拦什么">任务中心、预检、区块归属、配置迁移</td><td data-label="实测">85 项通过</td></tr>
+        <tr><td>ruff · CLI --help 冒烟</td><td data-label="拦什么">未定义名、语法错误；13 个命令行入口能否启动</td><td data-label="实测">通过</td></tr>
+        <tr><td>check_docs · bat 安全</td><td data-label="拦什么">文档单文件自包含、无 Markdown 残留、标签配平；批处理括号陷阱</td><td data-label="实测">通过</td></tr>
+        <tr><td>test_stitch · test_lattice · test_cells</td><td data-label="拦什么">缝合不变性、周期图与局部相位、80 m 单元相位与 R18 降级</td><td data-label="实测">通过</td></tr>
+        <tr><td>planting_points --selftest · test_shared_points --verify</td><td data-label="拦什么">株位吸附最近格点；Python 与 TS 夹具一致</td><td data-label="实测">通过</td></tr>
+        <tr><td>test_accel_equiv · test_tile_hotswitch · 报告 / 外业 / 多期自测</td><td data-label="拦什么">OpenCV 等价；热切换不串影像；交付物结构</td><td data-label="实测">通过</td></tr>
+        <tr><td>test_sidecar_contract</td><td data-label="拦什么">事件顺序、字段、错误码、退出码</td><td data-label="实测">127 项通过</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></section>
+
+<section id="pits" class="alt"><div class="wrap">
+  <p class="tag">// LESSONS</p>
+  <h2>踩过的坑：我们是怎样发现自己错了的</h2>
+  <div class="pit"><h3>测试全绿，面积却虚高 18%</h3>
+    <p>现象：对外报 702 块 / 309,193 m²。为什么之前没发现：单元测试只测单块瓦片。发现方式：一段"逐块相加 vs 并集"的对账脚本，1,655 个要素里 1,449 对互相重叠。根因：按质心判归属、几何原样保留。修复：唯一所有权 + 缝合 + 重分类；回归测试 test_stitch.py。</p>
+    <p class="sha">f82e87d · 评审文档缺陷 A / A′</p></div>
+  <div class="pit"><h3>总面积只差 0.009%，几何却差 4.17%</h3>
+    <p>现象：换瓦片切法，总面积几乎不变。发现方式：改用对称差衡量。根因：证据图按瓦片整块拉伸配准；修复后的 MultiPolygon 被丢弃；第三轮还把原因错误地归到一个在当前模式下根本不生效的步骤上。修复后 0.40%。</p>
+    <p class="sha">e6a5f77 · 评审文档 12.2 节"更正第三轮的错误归因"</p></div>
+  <div class="pit"><h3>审查方定错了去重阈值</h3>
+    <p>现象：0.5 × 株距小于格网覆盖半径（0.577 × 株距），落在三角形中心的另一套相位全部漏网，探针 56 点变 112 点。为什么之前没发现：验收项被换成"等于一个用同样规则写的参考实现"，两边一起错。修复：1.05 × 覆盖半径。</p>
+    <p class="sha">aded963 · 执行单 R3a</p></div>
+  <div class="pit"><h3>界面显示"后端在线"，地图上一个多边形都没有</h3>
+    <p>现象：不报错、不崩溃。根因：结果的正式结构是 <code>blocks[].gaps</code>，前端按 <code>features</code> 读到空数组；内置的离线样例恰好是扁平结构，演示时反而正常。修复：<code>normalizeCollection()</code> 统一摊平。</p>
+    <p class="sha">4f8f25e · desktop/README 已知坑第 9 条</p></div>
+</div></section>
+
+<section id="start"><div class="wrap">
+  <p class="tag">// GET STARTED</p>
+  <h2>上手</h2>
+  <div class="grid3">
+    <div class="box"><h3>跑起来</h3><p><code>scripts\一键配置环境.bat</code> 配环境；<code>1. 启动桌面端.bat</code> 开发态启动；<code>2. 构建安装包.bat</code> 打安装包。</p></div>
+    <div class="box"><h3>只跑算法</h3><p><code>process_image.py --input &lt;tif&gt; --limit 3</code> 约 20 秒试跑 3 块瓦片，输出写到你指定的目录。</p></div>
+    <div class="box"><h3>验证</h3><p><code>check_all.py</code> 19 项；<code>--fast</code> 跳过契约测试。</p></div>
+  </div>
+  <div class="scroll-x" style="margin-top:18px">
+<pre class="tree"><code>├── scripts/              <span class="c"># 算法与工具，全部可独立命令行运行（Python 约 2.3 万行）</span>
+│   ├── process_image.py  <span class="c"># 整幅检测：分块、判定、缝合、局部相位</span>
+│   ├── sidecar.py        <span class="c"># 桌面端调用的 NDJSON 通道</span>
+│   ├── tile_server.py    <span class="c"># 唯一的 HTTP 服务</span>
+│   └── check_all.py      <span class="c"># 19 项自检</span>
+├── desktop/src/          <span class="c"># React 前端</span>
+├── desktop/src-tauri/    <span class="c"># Rust 外壳</span>
+└── docs/                 <span class="c"># 需求、架构、评审执行单、教程与本页</span></code></pre>
+  </div>
+  <p style="margin-top:18px">深入阅读：<a href="../教程/1_教程首页.html">开发者教程（三门课 18 节）</a> · <a href="产品手册.html">产品手册</a> · <a href="../../项目评审/第四轮审查意见与执行单_20261105.md">执行单</a> · <a href="../../需求与架构/推理服务契约.md">推理服务契约</a> · <a href="../课程与展示总目录.html">全部讲解页</a></p>
+  <p class="cost">如实说明：150 块验证集已抽样、尚未人工标注，所以本页没有任何"准确率"；分类门槛从未被真值检验过，项目因此冻结了新功能，等标注完成。</p>
+</div></section>
+
+<footer><div class="wrap">Forest Gap Detection · 技术全景 · 数字随项目更新同步（2026-11-28：check_all 19/19、契约 127、cargo 85、第五轮正式交付）</div></footer>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>树冠判定：从绿度阈值到高度 + 分割双证据 · 从零构建空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="build" data-lesson="3">
+<main class="lesson">
+  <p class="eyebrow">从零构建空地检测 · 第 3 课</p>
+  <h1>树冠判定：从绿度阈值到高度 + 分割双证据</h1>
+  <p class="lead">
+    整条管线的第一个问题是"这个像素是不是油棕树冠"，后面所有步骤都建立在它的答案上。这个问题项目改判了好几次：
+    纯颜色的三版阈值、一次和预训练树冠模型的对比、引入高度和语义分割，最后还纠正了一个"把缺数据当成没有树"的偏差。
+    这一课按时间顺序讲每一次为什么改、改完怎样证明更好。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 30 分钟</span>
+    <span class="chip">对应提交：0338941（混合阈值）、3053bdd（双证据）、e6a5f77（CHM 缺失 = 缺证据）</span>
+    <span class="chip">练习：练习代码/build_3_fuse.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出纯分位阈值和纯绝对阈值各在什么情况下失效，以及混合阈值怎样同时避开两者</li>
+      <li>用"救援"和"否决"两条规则解释高度与分割图怎样互补</li>
+      <li>解释为什么 CHM 缺失的像素既不能判成树、也不能判成空地</li>
+    </ul>
+  </div>
+
+  <h2 id="exg">1. 第一阶段：只有颜色</h2>
+  <p>
+    项目开始时只有 RGB 影像，没有近红外，也没有高度。判断"绿不绿"用的是
+    <span class="term"
+          data-plain="像给每个像素打一个「有多绿」的分数：绿色越突出、红和蓝越少，分越高；裸土、路面、水面的分就低。"
+          data-pro="超绿指数（ExG, Excess Green）：ExG = 2G − R − B，是只用可见光波段区分植被与非植被的常用指数。本项目 detect.py 的 canopy_structural 先对 ExG 做高斯平滑（sigma 默认 5 像素）再与阈值比较。">超绿指数 ExG</span>，
+    关键是阈值。三个版本（<a class="file" href="../../../算法与实测/分割判据说明.html">分割判据说明</a>）：
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>版本</th><th>判据</th><th>结果</th><th>根因</th></tr></thead>
+      <tbody>
+        <tr><td>v1 纯分位</td><td>ExG 高于全图 40% 分位算树冠</td><td>23 × 23 m 一块长满草和灌木的地被整片判成空地</td><td>相对判据：隐含假设"固定有 60% 是树冠"，整体偏暗的区域被迫把一半像素划成空地</td></tr>
+        <tr><td>v2 纯绝对</td><td>ExG &gt; 60 算树冠</td><td>亮航带冠层率 84%，暗航带只剩 31%</td><td>各<span class="term" data-plain="像用拖把一条一条来回拖地：每一条叫一个航带，前后两条拍摄时太阳角度、云层可能不同，所以亮度会不一样。" data-pro="航带（flight strip）：无人机按平行航线往返拍摄，每条航线覆盖的条带。不同航带拍摄时间、太阳高度角与曝光参数不同，拼接成正射影像后会出现成片的亮度差。本园实测各航带 ExG 中位从 37 到 116，相差约 3 倍。">航带</span> ExG 中位从 37 到 116，差了 3 倍，固定数值必然在某个航带失效</td></tr>
+        <tr><td>v3 混合</td><td>阈值 = clip(40% 分位, 40, 80)；或饱和度 &gt; 0.45</td><td>跨航带冠层率稳定在 71%–88%</td><td>分位跟随局部曝光，上下限防止走极端；高饱和度救回偏暗的鲜绿杂草</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    v3 里的
+    <span class="term"
+          data-plain="像考试按年级排名划线：好班坏班各按自己的成绩分布划及格线，同时规定线不能低于 40 分、不能高于 80 分，防止某个班整体太差或太好时划得离谱。"
+          data-pro="自适应阈值（adaptive threshold）：阈值随局部统计量变化，而不是全图一个常数。本项目 process_image.py 的 ExgThresholdField 在世界坐标上每 512 像素（约 17 m）设一个节点，取周围约 76 m 窗口内有效像素平滑 ExG 的 40% 分位，夹在 [40, 80] 之间，每个像素按位置双线性插值。它与瓦片怎么切无关：早先分位按每块瓦片的读取窗口统计，没有分割图时两种切法的空地对称差高达 29.8%。">自适应阈值</span>
+    是纯颜色能做到的最好结果，但它解决的是"曝光不一致"，解决不了另一个问题：<strong>草地和油棕在颜色上就是分不开</strong>。
+    实测草地 ExG 83–95，油棕 1–112，区间完全重叠；纹理、梯度、排列周期性也都重叠，连 DINOv2 深度特征做留一验证，5 个区域只对 1 个。
+  </p>
+
+  <h2 id="deepforest">2. 一个没走的方向：预训练树冠检测模型</h2>
+  <p>
+    颜色不够，自然会想到深度学习。项目用 DeepForest（在北美森林上训练的
+    <span class="term"
+          data-plain="像一个在北方果园练过的摘果工人：认苹果很熟练，第一次进南方油棕园，很多树认不出来，认出来的也框得不准。"
+          data-pro="预训练模型（pretrained model）：在别的数据集上训练好的模型，直接用于新任务或在少量新数据上微调。DeepForest 输出矩形框，训练数据以温带针阔叶林为主。本项目实测见 docs/算法与实测/方法对比-DeepForest与结构法.html。">预训练</span>树冠检测模型）做过对比：
+    大量真实树冠完全没被框住；油棕树冠是放射状的星形，矩形框会多圈进大量背景；框的尺寸还很不稳定，中位宽度有时 1.6 m、有时 5.7 m。
+    结论写在对比文档里："结构法不是更好的 DeepForest，它们是不同场景的工具"；等攒够本园 50–200 张标注切片再考虑微调。这条路至今没有走，原因是还没有标注数据。
+  </p>
+
+  <h2 id="fusion">3. 转折：用高度，加上分割图</h2>
+  <p>
+    2026-10-15 的提交 3053bdd 引入了两条新证据。第一条是
+    <span class="term"
+          data-plain="像量每样东西离地多高：一棵成熟油棕有好几米高，草最多一两米。拍照时光线怎么变，高度都不会变。"
+          data-pro="冠层高度模型（CHM, Canopy Height Model）：CHM = DSM − 地面高程，单位米。高度是物理量，不受航带曝光影响。本项目 build_chm.py 由 dsm.tif 生成 output/chm.tif；大疆的 DSM 被平滑过，冠层高度被系统性低估约 40%（真实 7–15 m 只读到 4–10 m），所以阈值必须在本园实测标定，不能套文献。">冠层高度</span>，
+    第二条是大疆智图自带的
+    <span class="term"
+          data-plain="像一个已经把照片里每个像素都涂好颜色的助手：树涂绿、房子涂红、水涂蓝。它看的是整株树的形状，而不只是颜色。"
+          data-pro="语义分割（semantic segmentation）：为每个像素分配类别标签的模型输出。大疆智图的分割图类别：0 其他、1 树、2 建筑、3 电杆、4 地面、5 水体、255 无数据（elevation.py 的 SEG_* 常量）。它的果树模型支持列表里没有油棕，属域外推断，实测约漏检 20% 的树。">语义分割</span>。
+    两者各有短板，而且错的方向不同：分割图会漏掉一些树，CHM 会把紧挨树冠的草"抬高"。融合规则只有两行：
+  </p>
+  <script type="text/x-code" data-name="scripts/elevation.py（fuse_canopy 节选）" data-lang="text">
+    if has_chm:                                    # 高度救援
+        hi = np.nan_to_num(chm, nan=-1e9) >= p.core_chm
+        # …
+        canopy = optical | hi
+        lo = np.isfinite(chm) & (chm < p.veto_chm)
+        # …
+        canopy = canopy & ~lo                      # 高度否决
+  </script>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像两个证人一起作证：一个视力好但偶尔看漏（分割图），一个用尺子量高度但会把树旁边的草也量高一点（CHM）。
+        规则是：尺子说"足足 5 米多"，那一定是树，哪怕视力好的那位没看见（救援）；尺子说"不到 1.2 米"，那一定不是成熟的树，哪怕视力好的那位说是（否决）；
+        尺子读数在中间时，听视力好的那位的。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        canopy = (seg == tree 或 CHM ≥ 5.2 m) 且 非 (CHM &lt; 1.2 m)。在 5 个 10 m 窗口真值点上，树冠点平均判树 92.8%，非树冠点 7.5%，分离度 85.3 个百分点；
+        在 1,060 万 + 710 万像素的大样本上，分割判"其他"但 CHM ≥ 5.2 的占"其他"的 19.2%（救回漏检），判"树"但 CHM &lt; 1.2 的占"树"的 2.7%（否决误判）。
+        阈值随林龄分档：成熟 5.2 / 1.2，中龄 3.5 / 0.8，幼龄 2.2 / 0.5，由检测参数切换。
+      </p>
+    </div>
+  </div>
+  <p>
+    标定表里还有一条值得注意的记录：其中一个"空地"真值点，原先被误标成了"油棕-南部"。真值本身也会出错，这是第 6 课要回到的话题。
+  </p>
+
+  <h2 id="missing">4. 第四轮的纠偏：缺高度不等于没有树</h2>
+  <div class="callout callout--bad">
+    <p>
+      <strong>旧做法</strong>：<code>canopy &amp;= isfinite(chm)</code>，凡是 CHM 为 NaN 的像素一律判为"非树"。
+      <strong>问题</strong>：DSM 空洞、去尖刺留下的 NaN、阴影处，都会被推成空地候选。这是一条单边先验：缺数据时总是倒向"空地"，补种面积因此系统性偏大。
+      <strong>改法</strong>（2026-11-04，评审文档 10-29 缺陷 D，随第四轮检查点 e6a5f77 提交）：NaN 处既不救援也不否决，交给光学证据，有分割用分割，没有就用 RGB 判据。
+      水面不受影响：build_chm 把水面置为 NaN，而分割图在那里本来就不是"树"，水体另由 <code>detect_water</code> 扣除。
+    </p>
+  </div>
+  <p>
+    这个改动的要点是区分两种"否"：<strong>证据说不是</strong>和<strong>没有证据</strong>。前者可以下结论，后者只能把判断交给别的证据。
+    第 5 课会在完全不同的地方遇到同一个问题：从邻近单元"借来"的格网相位，不足以证明一个格点上缺了树。
+  </p>
+
+  <h2 id="limits">5. 还没解决的部分</h2>
+  <ul>
+    <li><strong>高草与幼龄油棕不可分</strong>：约 122,784 m² 的绿色区域存在混淆，需要人工删减（README"已知限制"）。双证据解决的是成熟林里的草，幼龄林的树和草高度相近。</li>
+    <li><strong>压在活树上的放样点</strong>：执行单 8.2 节实测，3,369 个放样点里 149 个（4.4%）2 m 内有大疆树心；用 CHM 或分割图在点周围找它们，精度只有 2%–5.5%，等于随机。结论是不做自动剔除，等真值。</li>
+  </ul>
+  <p>
+    顺带一个性能副产品：既然有分割图时光学证据直接用分割，纯 RGB 的结构判据就是多余计算。提交 44298d2 在 <code>segment.tif</code> 存在时跳过它，
+    再把滤波和形态学换成 OpenCV，CPU 检测提速 3.8 倍，<code>scripts/test_accel_equiv.py</code> 在 530 万像元的真实瓦片上验证逐像素零差异。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行练习脚本。它直接调用仓库里的 <code>fuse_canopy</code>，用 6 个像素代表 6 种情况。核对输出：成熟油棕→树冠；分割漏检但 6.0 m→树冠（救援）；分割说树但 0.6 m→空地候选（否决）；3.0 m 的高草→空地候选；分割说树、CHM 缺失→树冠；分割说其他、CHM 缺失→空地候选。统计应为救援 1、否决 1、缺失 2。</li>
+    <li>看最后一行：换成幼龄林档位（2.2 / 0.5）后，0.6 m 和 3.0 m 两个像素都变成了树冠。想一想，在成熟林里误用幼龄档位，补种面积会偏大还是偏小？</li>
+    <li>在脚本里模拟旧做法：在 <code>fuse_canopy</code> 之后加一行 <code>canopy &amp;= np.isfinite(chm)</code>，看哪个像素的结论被改变了。</li>
+    <li>选做：运行 <code>scripts/test_accel_equiv.py</code>，确认 OpenCV 与 SciPy 路径逐像素一致。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/build_3_fuse.py
+.venv/Scripts/python.exe scripts/test_accel_equiv.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 混合阈值 clip(40% 分位, 40, 80) 中，上下限 40 和 80 分别在防什么？</p>
+    <div class="quiz__opts">
+      <button>防止分位数计算出错时程序崩溃</button>
+      <button>下限防整块区域太暗（阴影、航带拼接）时阈值被拉得过低，上限防过曝区域阈值过高，正是 v1、v2 各自失效的两种极端</button>
+      <button>把 ExG 限制在 40–80 之间，超出范围的像素直接丢弃</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      clip 夹的是阈值，不是像素值：像素 ExG 仍然可以是 0–255 的任何数，只是拿来比较的阈值被限制在 [40, 80]。分位数本身不会"算错"，
+      问题是它在极端区域会给出不合理的阈值，上下限就是为这两种极端准备的。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 为什么不只用大疆的分割图，而要叠加 CHM？</p>
+    <div class="quiz__opts">
+      <button>因为分割图分辨率太低</button>
+      <button>因为 CHM 比分割图准确，分割图只是辅助</button>
+      <button>因为分割图的果树模型不含油棕、约漏检 20% 的树；CHM 能救回漏检，也能否决分割误判的矮草，两者错的方向不同</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      两条证据各有短板：CHM 被平滑过、会把树旁的草"抬高"，单独用它也不行。融合的价值在于它们的错误不重合：救援规则修分割图的漏检（占"其他"的 19.2%），
+      否决规则修分割图的误判（占"树"的 2.7%）。"谁更准"不是这里的逻辑。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 旧规则把 CHM 为 NaN 的像素一律判为"非树"。这会让补种面积怎样变化？</p>
+    <div class="quiz__opts">
+      <button>系统性偏大：DSM 空洞、阴影处的真树被推成空地候选</button>
+      <button>系统性偏小：缺高度的地方都被当成树</button>
+      <button>没有影响：NaN 像素很少</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      "非树"等于"空地候选"，所以缺数据总是倒向空地，面积只会偏大。第二个选项把方向说反了。NaN 并不少：DSM 空洞、去尖刺、阴影都会产生，
+      而且集中出现时会形成成片的假空地。改法是让 NaN 处"不表态"，交给光学证据。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>纯颜色：分位阈值怕整体偏暗，绝对阈值怕曝光差异；混合阈值解决曝光问题，但解决不了草和油棕颜色重叠。</li>
+    <li>高度 + 分割：救援（CHM ≥ 5.2 m 判树）和否决（CHM &lt; 1.2 m 判非树），在本园实测标定，按林龄分档。</li>
+    <li>"证据说不是"和"没有证据"要分开处理。下一课讲一个数量级更大的错误：同一片空地被相邻瓦片各算了一遍。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

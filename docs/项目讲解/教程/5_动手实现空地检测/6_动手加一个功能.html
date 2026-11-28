@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>动手加一个功能：给放样点去重写一个新测试 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="6">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 6 课</p>
+  <h1>动手加一个功能：给放样点去重写一个新测试</h1>
+  <p class="lead">
+    最后一课自己动手：给项目加一个"放样点体检"命令，检查交付里有没有两个放样点挨得比去重阈值还近，再为它写测试、故意改坏一处、看测试失败，最后还原。
+    整个练习只<strong>新增</strong>两个文件、不改动任何已有代码，所以不会影响同时在进行的其他开发。课里每一步的输出都已在仓库里实际跑过。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读 + 动手约 40 分钟</span>
+    <span class="chip">参考答案：练习代码/impl_6_points_audit.py、impl_6_test_points_audit.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>复用项目已有的入口（<code>generate_planting_points</code>、<code>dedup_radius</code>）写一个新命令，而不是另写一份放样逻辑</li>
+      <li>为新功能写一个能失败的测试，并通过"故意改坏"证明它真的测到了东西</li>
+      <li>用 ruff 和自检确认改动没有引入语法问题，练习后干净地还原</li>
+    </ul>
+  </div>
+
+  <h2 id="why">1. 为什么做这个功能</h2>
+  <p>
+    上一门课第 5 课讲过 R3a：去重阈值一度小于覆盖半径，"落在三角形中心"的点会漏网。修好之后，交付里有没有还漏着的过近点对？现有测试是在合成数据上验证规则的，
+    我们想要一个能在<strong>真实交付文件</strong>上跑的体检：生成全部放样点，找每个点的最近邻，报告最小间距和"比阈值还近"的点对数。这是一个典型的
+    <span class="term"
+          data-plain="像出厂前的抽检：不改生产线，只在成品上量一量关键尺寸，超出范围就报警。"
+          data-pro="不变量检查（invariant check）：对系统输出断言一条应当永远成立的性质，而不重新实现生成逻辑。这里的不变量是「任意两个放样点的距离 ≥ 去重阈值」。它复用 generate_planting_points 与 dedup_radius，体检逻辑本身只有最近邻查询，出错面很小。">不变量检查</span>。
+  </p>
+
+  <h2 id="design">2. 放在哪里、复用什么</h2>
+  <p>按第 1 课第 5 节的表：这是 Python 侧的工具，放在 <code>scripts/</code>，命名遵循已有习惯（工具 <code>xxx.py</code>，测试 <code>test_xxx.py</code>）。需要的东西全部已经存在：</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>需要</th><th>复用</th><th>位置</th></tr></thead>
+      <tbody>
+        <tr><td>读结果、重建格网</td><td>与 <code>planting_points.py</code> 命令行入口相同的 <code>GridModel(…)</code> 构造</td><td>planting_points.py 第 846 行附近</td></tr>
+        <tr><td>生成放样点</td><td><code>generate_planting_points(feats, grid, clearance_m)</code>，返回带 <code>utm_x</code> / <code>utm_y</code> 的点</td><td>planting_points.py</td></tr>
+        <tr><td>阈值</td><td><code>dedup_radius(pitch, row, skew)</code></td><td>planting_points.py</td></tr>
+        <tr><td>最近邻</td><td>
+          <span class="term"
+                data-plain="像把所有人按位置分进一层层的区域档案：找某人的最近邻居时，只翻他附近那几个区域的档案，不用把全城的人挨个量一遍距离。"
+                data-pro="k-d 树（cKDTree）：按坐标轴交替二分空间的树结构，scipy.spatial.cKDTree 实现。tree.query(xy, k=2) 返回每个点最近的 2 个点（第 0 个是自己，距离 0）；tree.query_pairs(r) 返回距离小于 r 的全部点对。3,363 个点的查询在毫秒级完成。">k-d 树</span>
+        </td><td>scipy（项目已依赖）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>核心函数只有十几行。注意 <code>k=2</code>：每个点离自己最近，所以最近邻在第 1 列。</p>
+  <script type="text/x-code" data-name="练习代码/impl_6_points_audit.py（audit_points）" data-lang="text">
+def audit_points(xy: np.ndarray, threshold: float) -> dict:
+    """最近邻体检：xy 为 (N, 2) 的 UTM 坐标（米）。"""
+    if len(xy) < 2:
+        return {"n": int(len(xy)), "min_nn_m": None, "close_pairs": 0}
+    tree = cKDTree(xy)
+    d, _ = tree.query(xy, k=2)          # k=2：第 0 列是点自己（距离 0），第 1 列才是最近邻
+    nn = d[:, 1]
+    close = tree.query_pairs(r=threshold * 0.999)   # 留一点浮点余量
+    return {"n": int(len(xy)), "min_nn_m": float(nn.min()), "close_pairs": len(close)}
+  </script>
+
+  <h2 id="test">3. 先写会失败的测试</h2>
+  <p>
+    测试不依赖交付文件，只用手工构造、能心算出答案的点：直线上等距 8 m 的 5 个点（最近邻应为 8 m、阈值 5 m 下无过近点对）；再插一个只差 3 m 的点（最近邻 3 m、恰好 1 对）；
+    以及只有 1 个点的边界情况。输出格式照搬项目里其他 <code>test_*.py</code> 的 <code>[OK  ] / [FAIL]</code> 风格，失败时<span class="term" data-plain="像快递签收单上的一个勾：0 表示「一切正常」，其他数字表示「出了什么问题」。调度的人不用读详细报告，看这个数就知道要不要停下来。" data-pro="退出码（exit code）：进程结束时返回给调用者的整数，约定 0 为成功、非 0 为失败。check_all.py 按子进程退出码判断每一层是否通过；测试脚本用 sys.exit(1 if fails else 0)。只打印 FAIL 而退出码为 0 的测试，在门禁里等于没有。">退出码</span>为 1，这样它可以直接接进 <code>check_all.py</code>。
+  </p>
+  <p>
+    "期望值来自心算，而不是来自被测函数"是这份测试的关键。上一门课 R3a 的教训正是验收项被换成"等于一个用同样规则写的参考实现"，两边一起错，测试照样全绿。这种测试叫
+    <span class="term"
+          data-plain="像让学生自己出题、自己批改：题目和答案出自同一个人的理解，他理解错了，批改出来照样全对。"
+          data-pro="同义反复测试（tautological test）：期望值由与被测代码相同的逻辑计算得出，因而无论实现是否正确都会通过。防范方法：期望值来自独立来源（手算、物理约束、另一种算法、外部数据），并通过变异测试确认测试能失败。">同义反复测试</span>，要避免。
+  </p>
+
+  <h2 id="mutate">4. 故意改坏一处</h2>
+  <p>
+    一个从来没失败过的测试，不能证明它测到了东西。把 <code>nn = d[:, 1]</code> 改成 <code>nn = d[:, 0]</code>（误把"自己到自己"当成最近邻），再跑测试，实测结果是：
+  </p>
+  <script type="text/x-code" data-name="改坏后运行 test_points_audit.py 的输出" data-lang="text">
+  [FAIL] 等间距 8 m：最近邻 = 8 m  ·  0.0
+  [OK  ] 等间距 8 m：阈值 5 m 下没有过近点对  ·  0
+  [FAIL] 插入近点后：最近邻 = 3 m  ·  0.0
+  [OK  ] 插入近点后：恰好 1 对过近  ·  1
+  [OK  ] 单点：不报错、无点对
+
+❌ 2 项失败
+  </script>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像检查烟雾报警器：不能只看它"一直没响"就认为它是好的，要拿一支点着的香凑过去，看它会不会响。故意改坏代码就是那支香：测试响了，才说明它在工作。
+        注意这次只有两条测试响了，另外三条没反应，说明它们测的是别的东西（点对计数和边界），这也是有用的信息。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        这是手工的
+        <span class="term"
+              data-plain="像故意往一锅汤里多放一勺盐，看试吃的人能不能尝出来：尝不出来，说明试吃这一关形同虚设。"
+              data-pro="变异测试（mutation testing）：对被测代码做小的语义改动（变异体），检查测试套件能否「杀死」它，即至少一个测试失败。存活的变异体说明测试有盲区。这里的变异是把最近邻索引从 1 改成 0；2 条断言失败、变异体被杀死。query_pairs 那条断言没有失败，因为点对计数不依赖 nn，这符合预期。">变异测试</span>：
+        一次只改一处，记录哪些断言失败。被"杀死"说明测试覆盖了这条逻辑；如果改了却没有任何断言失败，就要补测试。练习里应当至少再试一种变异，例如把 <code>threshold * 0.999</code> 改成 <code>threshold * 1.5</code>，看"恰好 1 对"是否还成立。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="real">5. 在真实交付上跑</h2>
+  <p>改回正确版本后，在正式交付文件上运行（约 11 秒），写课时的输出：</p>
+  <script type="text/x-code" data-name="练习：points_audit.py 在正式交付文件上的输出" data-lang="text">
+放样点 3363 个  按来源 {'grid': 3004, 'slot': 359}
+去重阈值 5.185 m（株距 8.553 m）
+最近邻最小距离 7.098 m = 0.830 × 株距
+比去重阈值还近的点对 0
+  </script>
+  <p>
+    3,363 = 3,004 + 359，与执行单 5.1 节的交付基线一致；全园最近的两个点相距 7.098 m，远大于阈值 5.185 m，没有过近点对。
+    这和审查方在 R3a 里报告的"最近邻距离全部 ≥ 0.9 × 株距"略有出入（这里是 0.830），原因是那条结论针对的是第四轮的 3,425 个点；第五轮引入 80 m 单元相位后，
+    单元交界处两套相位相遇，最近距离变小了，但仍在阈值之上。体检工具的价值就在于能随时把这种变化量出来。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li><strong>新增文件</strong>：把参考答案复制到 scripts/（或照着自己写一遍，再和答案对照）。</li>
+    <li><strong>跑测试</strong>：应输出 5 条 [OK] 和"全部通过"，退出码 0。</li>
+    <li><strong>改坏</strong>：按第 4 节把 <code>d[:, 1]</code> 改成 <code>d[:, 0]</code>，再跑测试，应有 2 项失败、退出码 1；改回来。</li>
+    <li><strong>真实数据</strong>：运行体检，对照第 5 节的四行输出。再加 <code>--clearance 2.0</code>，观察点数怎样变化。</li>
+    <li><strong>静态检查</strong>：运行 <span class="term" data-plain="像交稿前用拼写检查扫一遍：不读懂文章内容，但能抓出明显写错的字和没写完的句子。" data-pro="ruff：Python 静态检查工具。本项目只开 F821（未定义名）、F823（赋值前引用）、E9（语法错误）三类规则，在 check_all.py 第 3 层运行。desktop/README.md 已知坑第 77 条：用 heredoc 打补丁把 
+ 写成真换行，带着语法错误进了提交，所以提交前要本地跑 ruff 与 py_compile。">ruff</span>（与 check_all 第 3 层同一条规则）。</li>
+    <li><strong>还原</strong>：删除两个新文件，确认 <code>git status</code> 里没有它们。不要提交。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
+cp docs/项目讲解/教程/练习代码/impl_6_points_audit.py scripts/points_audit.py
+cp docs/项目讲解/教程/练习代码/impl_6_test_points_audit.py scripts/test_points_audit.py
+.venv/Scripts/python.exe scripts/test_points_audit.py; echo "exit $?"
+.venv/Scripts/python.exe scripts/points_audit.py
+.venv/Scripts/ruff.exe check --select F821,F823,E9 scripts/points_audit.py scripts/test_points_audit.py
+rm scripts/points_audit.py scripts/test_points_audit.py && git status --short
+  </script>
+  <div class="callout callout--tip">
+    <p>
+      如果你真的想把它留在项目里，正确的做法是：按项目规范单独提交，并在 <code>scripts/check_all.py</code> 里加一层调用测试文件；在本项目当前的分工下，这类改动由执行方完成、审查方复审。
+      课程练习本身不要提交。
+    </p>
+  </div>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 为什么体检工具调用 generate_planting_points，而不是自己再写一份"在空地里排坑"的逻辑？</p>
+    <div class="quiz__opts">
+      <button>因为自己写会更慢</button>
+      <button>因为要检查的是交付实际用的那份逻辑；另写一份等于检查自己的实现，还会制造第二条需要保持一致的路径</button>
+      <button>因为 generate_planting_points 是唯一能读 GeoJSON 的函数</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      这是第 2 课"唯一入口"模式的应用。另写一份，体检通过只能说明"我的实现没问题"，而交付用的是另一份；以后算法改了，还得记得同步两份。速度不是关键，读 GeoJSON 也不只有它能做。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 把 d[:, 1] 改成 d[:, 0] 后，为什么"恰好 1 对过近"那条测试仍然通过？</p>
+    <div class="quiz__opts">
+      <button>因为点对计数来自 query_pairs，不依赖 nn 这一列；这条断言测的是另一段逻辑</button>
+      <button>因为测试写错了，应该修改</button>
+      <button>因为浮点余量 0.999 掩盖了错误</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      变异测试的结果要逐条解读：没有失败的断言不一定是坏测试，可能只是它覆盖的是别的代码路径。如果所有断言都没失败，那才说明 nn 这条逻辑没有被测到。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">3. 真实交付的最近邻最小距离是 0.830 × 株距，而 R3a 当时写的是"全部 ≥ 0.9 × 株距"。最合理的解读是？</p>
+    <div class="quiz__opts">
+      <button>体检工具算错了</button>
+      <button>R3a 的修复失效了</button>
+      <button>两者针对的数据不同：R3a 那条针对第四轮的 3,425 个点；第五轮的 80 m 单元相位让交界处的点更近，但仍大于 5.185 m 的阈值，没有过近点对</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      数字对不上时先问"是不是同一份数据、同一个口径"。R3a 是第四轮的结论，第五轮之后单元交界处两套相位相遇，最近距离变小是可以预期的；体检同时报告过近点对为 0，说明去重仍在生效。
+      在下结论"算错了"或"修复失效"之前，先核对数据版本。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>新功能复用已有入口：generate_planting_points、dedup_radius、cKDTree；只新增文件，不改已有代码。</li>
+    <li>测试的期望值来自心算；故意改坏一处，确认测试会失败，并逐条解读哪些断言失败、为什么。</li>
+    <li>真实交付：3,363 个点、最近 7.098 m、过近点对 0。三门课到这里全部结束；展示模式的产品手册、技术全景和面试讲稿见教程首页的链接。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

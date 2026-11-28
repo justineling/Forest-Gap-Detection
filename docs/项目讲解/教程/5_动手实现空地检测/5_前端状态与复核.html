@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>前端：状态仓库、撤销栈与重跑合并 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="5">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 5 课</p>
+  <h1>前端：状态仓库、撤销栈与重跑合并</h1>
+  <p class="lead">
+    复核是用户在这个软件里花时间最多的一步：上千块候选，逐块确认、改判、删掉、补画。复核最怕两件事：撤销了却没撤干净，重跑一次检测把半天的人工修改冲掉。
+    这一课读前端的状态仓库，看撤销栈的快照里为什么要存那么多字段，以及重跑后怎样把人工操作重放到全新的算法结果上。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 30 分钟</span>
+    <span class="chip">主要文件：store/useAppStore.ts、lib/mergeEdits.ts、lib/reviewDraft.ts、hooks/useDraftAutosave.ts</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出状态仓库里撤销栈的结构，以及快照为什么要包含基线和种植网格</li>
+      <li>解释重跑合并的两级匹配判据，以及为什么不算真正的多边形交并比</li>
+      <li>用 desktop/ 下的测试验证这些行为，并读懂失败时的输出</li>
+    </ul>
+  </div>
+
+  <h2 id="store">1. 一个仓库装下整个工作区</h2>
+  <p>
+    前端用
+    <span class="term"
+          data-plain="像教室前面的一块大白板：所有人都看这块板，谁要改内容就上去擦了重写，其他人马上看到新内容，不用一个个传话。"
+          data-pro="zustand：轻量的 React 状态管理库。create() 创建一个全局 store，组件用 useAppStore(selector) 订阅其中一部分，只有被选中的字段变化时才重渲染；修改通过 set(fn) 提交新状态对象。本项目 desktop/src/store/useAppStore.ts 约 1,600 行，存放要素、选中、撤销栈、参数、任务与队列快照等。">zustand</span>
+    做全局状态仓库。所有会被多个组件读写的东西都放在这里：当前的空地要素 <code>gaps</code>、被删除的要素快照 <code>deletedFeatures</code>、选中集合、人工增删改计数、
+    检测参数、种植网格、撤销与重做两个栈（<code>past</code> / <code>future</code>）。计算类的逻辑不写在仓库里，而是调用 <code>lib/</code> 的纯函数（例如 <code>mergeManualEdits</code>、<code>polygonAreaM2</code>），
+    这样仓库只管"状态怎样变"，算法可以单独测试。
+  </p>
+
+  <h2 id="undo">2. 撤销栈：快照要存"全部会一起变的东西"</h2>
+  <p>
+    撤销用的是
+    <span class="term"
+          data-plain="像玩游戏前存档：每做一步重要操作就存一个档，读档时整个世界回到那一刻，而不是只把你手里的道具还回来。"
+          data-pro="快照式撤销（snapshot undo）：每次可撤销操作前，把相关状态整体复制一份压入 past 栈（上限 HISTORY_LIMIT = 40）；撤销时弹出最近一份并整体替换当前状态，同时把当前状态压入 future 栈供重做。因为 GeoJSON 要素是不可变地替换，快照只复制引用，成本不高。与之相对的是命令式撤销（记录每个操作的逆操作）。">快照式撤销</span>。
+    难点不在机制，而在"快照里要存哪些字段"。<code>HistoryEntry</code> 除了要素和选中，还有 <code>baseGaps</code>、<code>baseSig</code>、<code>draftRestored</code>、<code>plantingGrid</code>，
+    每一个都是踩过坑之后加进去的：
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>字段</th><th>不存会怎样</th></tr></thead>
+      <tbody>
+        <tr><td><code>baseGaps</code> / <code>baseSig</code>（基线）</td><td>撤销一次"重跑合并"后，要素回到旧结果，基线却还停在新结果上；草稿拿旧数据和新基线比，几乎每块都成了"改过"，草稿膨胀到 12 MB 写不进存储，还谎报"本地存储已满"</td></tr>
+        <tr><td><code>draftRestored</code></td><td>撤销"恢复上次的修改"后，顶部的恢复说明条还挂着</td></tr>
+        <tr><td><code>plantingGrid</code>（R4）</td><td>撤销重跑后要素回到旧轮，预览却用新网格排坑，点位与要素不同步</td></tr>
+        <tr><td><code>rev</code></td><td>导出后的"需要重新导出"判定靠它；不还原就会误报或漏报</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <script type="text/x-code" data-name="desktop/src/store/useAppStore.ts（undo 节选）" data-lang="ts">
+  undo: () =>
+    set((s) => {
+      const prev = s.past[s.past.length - 1]
+      if (!prev) return {}
+      // …
+      const cur = snap(s, prev.label)
+      return {
+        gaps: prev.gaps,
+        deletedFeatures: prev.deletedFeatures,
+        // …
+        baseGaps: prev.baseGaps,
+        baseSig: prev.baseSig,
+        draftRestored: prev.draftRestored,
+        plantingGrid: prev.plantingGrid,
+        past: s.past.slice(0, -1),
+        future: [cur, ...s.future].slice(0, HISTORY_LIMIT),
+        // …
+      }
+    }),
+  </script>
+  <p>
+    撤销还会说出操作名（日志"↶ 撤销：重跑合并"），并在撤销重跑时提醒：磁盘上的结果文件已经是新一轮的，撤销回来的这份只在本次会话有效，要留下请在关闭前导出。
+    这种提醒来自一条原则（评审后的提交 d7caaeb 专门修过界面上"说谎的四处"）：界面上看到的状态和磁盘上的状态不一致时，必须告诉用户。
+  </p>
+
+  <h2 id="merge">3. 重跑合并：把人工操作重放到新结果上</h2>
+  <p>
+    改了参数重跑检测，算法产出一批全新的多边形，<code>gap_id</code> 全部重编，旧的<span class="term" data-plain="像搬家后所有房间重新编号：你原来记的「302 室」在新楼里指的已经是另一间屋子了。" data-pro="标识符稳定性（ID stability）：同一对象在不同版本结果中是否保持相同 ID。本项目 gap_id 由「瓦片号 + 序号」生成，缝合后取面积最大碎块的瓦片号加 -S 序号，任何影响几何或瓦片划分的改动都会让 ID 全变。所以人工操作不能按 ID 重放，只能按几何匹配；验证集样本也因此在第三轮之后失效。">ID</span> 已经对不上。直接替换的话，用户删掉的误报会"复活"，改判的类别会变回算法判断。
+    <code>lib/mergeEdits.ts</code> 的 <code>mergeManualEdits</code> 有两档：<code>keep_manual</code>（默认，保留人工新增、重放删除与改判）和 <code>overwrite</code>（完全回到算法结果）。
+    重放的前提是认出"新结果里的哪一块就是旧结果里被删掉或改判的那一块"，用的是两级判据：
+  </p>
+  <ol class="steps">
+    <li><strong>主体落入（强判据）</strong>：新要素的面内点落在旧多边形内（<span class="term" data-plain="像判断一颗棋子是不是落在某个格子里：从棋子向任意方向画一条线，数它穿过格子边界几次，奇数次就在里面。" data-pro="点在多边形内测试（point-in-polygon）：常用射线法，统计从点出发的射线与多边形边的交点数，奇数为内、偶数为外，带洞多边形对每个环分别计数。lib/geometry.ts 的 pointInGeometry 实现，insidePoint 返回一个保证在面内的点（凹形块的裸质心可能在外面，实测 21% 的连片空地如此）。">点在多边形内</span>），且新要素 ≥ 50% 的面积（8 × 8 网格采样）也在旧多边形内。50% 这一条是 11-03 复审补上的：瓦片接缝处的窄条只要面内点碰巧落进去，就会被误认成同一块。</li>
+    <li><strong>外接框兜底（弱判据）</strong>：<span class="term" data-plain="像比较两张贴纸的重合程度：重叠部分的面积，除以两张合起来覆盖的总面积。完全重合是 1，毫不相干是 0。" data-pro="交并比（IoU, Intersection over Union）：|A ∩ B| / |A ∪ B|。本项目只算外接框（轴对齐矩形）的 IoU，作为弱判据；它是比值，与坐标单位无关，可以直接在经纬度上算。阈值 0.5 是常用的「同一对象」门槛，配合面积比 [0.5, 2] 防止一个大框套住一堆小块。">外接框交并比</span> &gt; 0.5 且面积比在 [0.5, 2] 之间，用于形状变化较大的情况。</li>
+    <li>两级都不命中，就当作新出现的空地原样保留；每次用了哪一级判据写进 <code>warnings</code>，让人能复核"这条重放是不是猜的"。</li>
+  </ol>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像搬家后重新贴便利贴：旧房子里你在几件家具上贴了"扔掉"和"改刷蓝色"。搬到新房子，家具的编号全换了，你只能靠"这件东西放在原来那个位置、而且大半个身子都在那儿"来认出它；
+        实在认不准，就看它的外形尺寸差不多、占地范围大部分重合。两种办法都认不出来的，就当作新买的家具，不贴便利贴。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        这是两个多边形集合之间的近似匹配问题。精确做法是算多边形交并比（IoU），但前端刻意零几何依赖（不引入 turf 或 polygon-clipping），自己写多边形布尔运算要上百行，
+        而且容易在自相交几何上崩溃。两级判据用点在多边形内测试和外接框运算近似实现，复杂度低、不会崩。代价是对形状剧变的要素可能匹配失败，所以每条匹配都记录判据类型供人工复核。
+        合并结果作为一次可撤销操作（"重跑合并"）压入撤销栈，同时切换基线。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="draft">4. 复核草稿：800 毫秒防抖 + 离开时立刻落盘</h2>
+  <p>
+    复核到一半关掉软件，下次打开要能恢复。<code>hooks/useDraftAutosave.ts</code> 在状态变化后等 800 毫秒没有新变化才写一次草稿，这叫
+    <span class="term"
+          data-plain="像电梯门：有人进来就重新计时，等一小会儿没人进了才关门出发，而不是每进一个人就跑一趟。"
+          data-pro="防抖（debounce）：事件连续触发时，只在最后一次触发后静默一段时间才执行一次。本项目每次状态变化重设 800 ms 计时器，到期才把草稿写进本地存储；另在 pagehide / beforeunload 时立刻 flush，避免最后 800 ms 内的修改丢失。11-03 复审还补了一条：基线在防抖窗口内变化时，要用变化前的状态（prev）先把旧草稿写掉。">防抖</span>；
+    关闭窗口时（<code>pagehide</code> / <code>beforeunload</code>）不等计时器，立刻写。草稿只存"相对基线的差异"，所以基线必须和要素一起撤销（第 2 节第一行）。
+    <code>lib/reviewDraft.ts</code> 负责序列化与 <code>applyDraft</code>，<code>desktop/tests/reviewDraft.test.ts</code> 有 61 条断言。
+  </p>
+
+  <h2 id="where">5. 改前端时从哪里下手</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>想改</th><th>先看</th><th>测试</th></tr></thead>
+      <tbody>
+        <tr><td>新增一种可撤销操作</td><td>useAppStore.ts 里已有操作怎样调用 <code>snap(s, label)</code> 压栈</td><td>store.test.ts（137 条断言）</td></tr>
+        <tr><td>重跑后某类修改没有被保留</td><td>mergeEdits.ts 的 <code>matchFeature</code>（返回 <code>MatchKind</code>）与 warnings</td><td>mergeEdits.test.ts（36 条）</td></tr>
+        <tr><td>面积、株数与 Python 对不上</td><td>lib/geometry.ts 的 <code>metersPerDeg</code>、lib/estimate.ts</td><td>estimate.test.ts、sharedPoints.test.ts</td></tr>
+        <tr><td>快捷键冲突</td><td>lib/hotkeys.ts（例如按住 H 看底图，刻意避开已占用的 Space）</td><td>hotkeys.test.ts</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>在 <code>desktop/</code> 下运行 <code>npm test</code>（约 30 秒），确认全部通过。输出很长，用第二条命令只看合并与撤销相关的行。</li>
+    <li>打开 <a class="file" href="../../../../desktop/tests/mergeEdits.test.ts">desktop/tests/mergeEdits.test.ts</a>，找到第 J 节"接缝窄条重叠不算同一块（2026-11-03 复审）"，对照第 3 节的 50% 条件读它的断言。</li>
+    <li>读 <code>lib/mergeEdits.ts</code> 第 95–120 行的 <code>matchFeature</code>，回答：一块空地重跑后面积缩小到原来的 40%、位置不变、面内点仍在旧多边形内，它会被哪一级判据认出？如果面内点落到了外面呢？</li>
+    <li>"改坏一处看测试失败"放在下一课做：那里的练习只新增文件，不改动已有源码，便于和其他正在进行的开发互不干扰。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（desktop/ 目录，Git Bash）" data-lang="bash">
+npm test
+npm test 2>&1 | grep -iE "merge|undo|撤销|合并" | head -30
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">1. 撤销"重跑合并"时，为什么必须连基线（baseGaps / baseSig）一起还原？</p>
+    <div class="quiz__opts">
+      <button>因为基线占用内存很大，必须及时释放</button>
+      <button>因为导出功能只读基线</button>
+      <button>因为草稿只存"相对基线的差异"；要素回到旧结果而基线停在新结果上，几乎每块都会被当成"改过"，草稿暴涨到写不进存储</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      快照的原则是"一起变的状态要一起存、一起还原"。基线和要素是一对：差异 = 要素 − 基线。只还原一半，差异就失真。这在 11-03 复审时真实发生过，表现是草稿 12 MB、误报"本地存储已满"。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 重跑合并为什么不直接算多边形交并比（IoU）来匹配新旧要素？</p>
+    <div class="quiz__opts">
+      <button>前端刻意零几何依赖，自写多边形布尔运算要上百行且容易在自相交几何上崩；两级近似判据够用，并记录判据类型供复核</button>
+      <button>因为 IoU 在经纬度坐标下算不出来</button>
+      <button>因为 IoU 无法区分不同类别</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      IoU 是比值，与坐标单位无关（外接框 IoU 就是直接在经纬度上算的）；类别也不是匹配依据，匹配的目的恰恰是把旧的人工类别重放到新几何上。
+      这是一次明确记录在代码注释里的取舍：用简单可靠的近似换掉复杂易崩的精确算法。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">3. 强判据为什么要加"新要素 ≥ 50% 面积落在旧多边形内"这一条？</p>
+    <div class="quiz__opts">
+      <button>为了让匹配更快</button>
+      <button>只看面内点时，瓦片接缝处的窄条可能碰巧把面内点落进旧多边形，被误认成同一块；要求主体落入才算</button>
+      <button>为了兼容 overwrite 模式</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      面内点只是一个点，对狭长或边缘相接的几何很容易"碰巧"命中。50% 面积条件把判据从"一个点在里面"提高到"大部分在里面"。它让匹配更慢而不是更快；overwrite 模式根本不做匹配。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>zustand 仓库管"状态怎样变"，计算交给 lib/ 纯函数。</li>
+    <li>快照式撤销：一起变的字段一起存（要素、删除快照、选中、基线、恢复说明、种植网格、版本），上限 40 步。</li>
+    <li>重跑合并：主体落入（面内点 + ≥ 50% 面积）→ 外接框兜底 → 否则当作新空地；草稿 800 ms 防抖并在离开时立刻落盘。最后一课自己动手加一个功能。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>坐标系：为什么面积不能在经纬度里算 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="2">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 2 课</p>
+  <h1>坐标系：为什么面积不能在经纬度里算</h1>
+  <p class="lead">
+    补种清单最终要回答"这块空地多少平方米、能种几棵"。如果面积算错 0.7%，全园 26.9 万平方米的补种面积就差出近 1,900 平方米，
+    相当于 30 棵树的位置。这一课讲经纬度和米制坐标的区别、什么时候必须投影、投影到哪一带，以及项目里一个真实的 0.67% 误差是怎么来的。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">以 pyproj 3.7.2 / shapely 2.2.0 验证</span>
+    <span class="chip">练习：练习代码/basics_2_crs.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>解释为什么"1 度 = 111,320 米"在赤道附近也会让面积偏大</li>
+      <li>用 pyproj 把几何从 EPSG:4326 投影到 UTM，再算面积和距离</li>
+      <li>根据经纬度判断应该用哪个 UTM 带，并说出跨带时会发生什么</li>
+    </ul>
+  </div>
+
+  <h2 id="degree">1. 度不是长度</h2>
+  <p>
+    上一课说过，本园影像的坐标系是 EPSG:4326，也就是
+    <span class="term"
+          data-plain="像在一个橘子表面画经纬线：线是画在弯曲的皮上的，同样是「隔一格」，靠近两头的格子比中间窄。"
+          data-pro="WGS84 地理坐标系（EPSG:4326）：用经度、纬度（单位：度）描述椭球面上的位置，GPS 默认输出它。经线在两极汇聚，1° 经度对应的地面距离约为 cos(纬度) × 111.3 km；1° 纬度的长度也随纬度略有变化（赤道附近约 110.6 km，两极附近约 111.7 km），因为地球是扁椭球。">WGS84 经纬度</span>。
+    在 shapely 里对一个经纬度多边形直接调用 <code>.area</code>，得到的是"平方度"，不是平方米，这个数没有物理意义。
+    要得到平方米，有三种做法：
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>做法</th><th>怎么算</th><th>练习里 0.001° 方块的结果</th><th>相对大地测量</th></tr></thead>
+      <tbody>
+        <tr><td>A. 常数换算</td><td>平方度 × 111,320²</td><td>12,392.1 m²</td><td>偏大 0.70%</td></tr>
+        <tr><td>B. 投影到 UTM 49N 再算</td><td>pyproj 投影 + shapely 面积</td><td>12,296.8 m²</td><td>偏小 0.079%</td></tr>
+        <tr><td>C. 椭球面大地测量</td><td>pyproj.Geod 直接在椭球上积分</td><td>12,306.5 m²</td><td>（作为裁判）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    常数法错在哪里？练习的最后一行打印了答案：在北纬 1.19° 处，1° 纬度只有 <strong>110,575 m</strong>，1° 经度是 111,296 m。
+    111,320 是赤道上 1° 经度的长度，拿它同时乘经度和纬度，纬度方向多算了约 0.67%，面积就偏大约 0.7%。
+    哪怕离赤道只有 1°，这个误差也会出现，因为它来自地球是扁的，而不是来自纬度高。
+  </p>
+
+  <h2 id="projection">2. 投影：把弯曲的皮压平</h2>
+  <p>
+    要在平面上用米计算，先做
+    <span class="term"
+          data-plain="像把橘子皮剥下来压平在桌上：总会有地方被拉伸或挤压，但只要只取一小块，变形就小到可以忽略。"
+          data-pro="地图投影（map projection）：把椭球面坐标按数学公式映射到平面直角坐标（单位：米）。任何投影都会在面积、角度、距离中至少一项上产生变形；通过只在小范围内使用（如 UTM 每带 6°）把变形控制在可接受范围。pyproj 的 Transformer.from_crs(src, dst, always_xy=True) 构造坐标转换器，always_xy 保证参数顺序为（经度，纬度）。">投影</span>。
+    遥感与 GIS 里最常用的是
+    <span class="term"
+          data-plain="像把地球切成 60 瓣竖着的橘子瓣，每瓣单独压平、各用各的尺子。在一瓣中间量东西最准，越靠边越不准。"
+          data-pro="UTM（通用横轴墨卡托）：把全球按经度分成 60 个 6° 宽的带，每带用横轴墨卡托投影，中央经线比例因子 0.9996，单位为米。带号 = floor((经度 + 180) / 6) + 1，北半球 EPSG 为 32600 + 带号，南半球为 32700 + 带号。本园在 111.2°E、1.19°N，位于第 49 带（108°–114°E，中央经线 111°E），EPSG:32649。">UTM</span>。
+    本园离 49 带的<span class="term" data-plain="像一把弯尺正中间那条刻度线：贴着它量最准，越往两头尺子越翘，量出来越偏。" data-pro="中央经线（central meridian）：UTM 每带正中的经线，投影在这条线上的比例因子为 0.9996，向两侧逐渐增大，带边缘约 1.0010。第 49 带的中央经线为 111°E。离中央经线越远，面积与距离的变形越大，这也是跨带数据不能硬塞进同一带计算的原因。">中央经线</span>只有 0.2°，练习里 UTM 面积与大地测量只差 0.079%，比常数法准将近 10 倍。
+  </p>
+  <script type="text/x-code" data-name="练习代码/basics_2_crs.py（节选）" data-lang="text">
+to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32649", always_xy=True)
+sq_utm = shapely.transform(sq, lambda xy: np.column_stack(to_utm.transform(xy[:, 0], xy[:, 1])))
+print("UTM 面积 m² =", round(sq_utm.area, 1))     # 12296.8
+  </script>
+  <div class="callout callout--warn">
+    <p>
+      <strong>always_xy=True 不要省。</strong> EPSG:4326 的官方轴顺序是"纬度在前"。不加这个参数时，pyproj 会把你传入的 (111.2, 1.19)
+      当成"纬度 111.2"，结果要么报错、要么投到地球另一边。本项目所有 <code>Transformer.from_crs</code> 调用都带着它。
+    </p>
+  </div>
+
+  <h2 id="geodesic">3. 不想投影时：用曲率半径</h2>
+  <p>
+    有些场合不方便做完整投影，例如浏览器里的前端代码没有 pyproj。这时可以用一点近似：在一小块区域内，
+    把"每度多少米"按当地纬度精确算出来，而不是用常数。需要两个
+    <span class="term"
+          data-plain="像在一个鸡蛋表面不同位置放一把弯尺：沿着竖直方向和沿着横向，蛋壳弯曲的程度不一样，所以「走一度」的长度也不一样。"
+          data-pro="曲率半径：椭球面上某点沿子午圈方向的曲率半径 M = a(1−e²)/(1−e²sin²φ)^1.5，沿卯酉圈方向的 N = a/√(1−e²sin²φ)，a = 6,378,137 m 为 WGS84 长半轴。1° 纬度 ≈ M·π/180，1° 经度 ≈ N·cosφ·π/180。在 φ = 1.18° 处 M 方向每度约 110,577 m。">曲率半径</span>：
+    一个管南北方向，一个管东西方向。小区域里用它们把经纬度差换成米，误差能降到 0.1% 以内。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        常数法像用一把在赤道上校准过的尺子量全世界：在赤道东西方向量得准，换个方向就差一点。
+        投影法像每到一个地区就换一把当地校准的尺子。曲率半径法折中：不换尺子，但在量之前查一下"这里一格实际多长"，按当地读数折算。
+        （不同的是，曲率半径法只在几公里范围内足够准，范围大了要老老实实投影。）
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        三者精度递增、成本递增：常数法 O(1) 但有系统偏差；曲率半径法把局部等距近似的比例因子按纬度修正，对几公里尺度的多边形误差约 0.1%；
+        UTM 投影误差主要来自离中央经线的距离（本园约 0.08%）；大地测量面积（Geod）在椭球上直接积分，是精度上限。
+        本项目的 Python 侧统一投影到 UTM 计算面积与距离；TypeScript 前端没有投影库，用曲率半径法。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="zone">4. 投到哪一带</h2>
+  <p>
+    UTM 带号由经度决定。项目早期把 EPSG:32649 写死，对本园是对的，但换到马来半岛（约 101.7°E，第 47 带）或印尼南半球就会用错带，
+    离中央经线越远，面积和距离的变形越大。后来导出模块改成按数据中心经纬度推导带号，
+    这种按位置选投影的做法叫
+    <span class="term"
+          data-plain="像出国旅行时手机自动切换到当地时区：不用你手动设，按你所在的位置自己选对。"
+          data-pro="动态 UTM 分带：按要素中心经纬度计算带号与半球，选出对应 EPSG。本项目 scripts/planting_points.py 的 utm_crs_for_lonlat(lon, lat) 实现，例如 (111.2, 1.18) → EPSG:32649，(101.7, 3.14) → EPSG:32647，(107.6, −6.9) → EPSG:32748；坐标无效时回退 49N。导出交付包按它给出当地 UTM 坐标（提交 1ad697f）。">动态分带</span>。
+  </p>
+  <script type="text/x-code" data-name="scripts/planting_points.py" data-lang="text">
+def utm_crs_for_lonlat(lon: float, lat: float) -> tuple[str, int, str]:
+    # …（省略无效坐标的回退）
+    zone = max(1, min(60, int(math.floor((lon_f + 180.0) / 6.0)) + 1))
+    hemi = "N" if lat_f >= 0.0 else "S"
+    wkid = (32600 if lat_f >= 0.0 else 32700) + zone
+    return f"EPSG:{wkid}", wkid, f"UTM{zone}{hemi}"
+  </script>
+
+  <h2 id="project">5. 在本项目中：一个只有跑真实数据才暴露的 0.67%</h2>
+  <div class="callout callout--bad">
+    <p>
+      <strong>现象</strong>：桌面端前端估算的补种面积合计，总比 Python 算的大约 0.75%。类型检查和单元测试都通过，因为测试数据没有拿两边对账。
+      <strong>根因</strong>：前端把经纬度差乘以 111,320 换成米，在纬度 1.18° 处纬度方向多算了 0.67%。
+      <strong>修复</strong>：改用子午圈 M 和卯酉圈 N 两个曲率半径（<a class="file" href="../../../../desktop/src/lib/geometry.ts">desktop/src/lib/geometry.ts</a> 的 <code>metersPerDeg</code>），
+      两边差距降到 0.09%。
+      <strong>记录</strong>：<a class="file" href="../../../../desktop/README.md">desktop/README.md</a> 第六节第 6 条，与同批另外两个"只在真实数据上出现"的错误一起修于提交 c904146。
+    </p>
+  </div>
+  <p>
+    这件事的教训比公式更重要：同一个量在两种语言里各算一遍时，必须有一个测试拿真实数据把两边对一次账。
+    项目后来为放样点专门做了 Python 与 TypeScript 共用的测试夹具，第三门课第 2 课会讲。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的命令，确认输出与第 1 节表格一致（常数法偏大 0.70%，UTM 偏差 −0.079%）。</li>
+    <li>把方块移到北纬 45°（把两个 1.19 / 1.191 改成 45 / 45.001），重新运行。预测：常数法的误差会变大还是变小？主要是哪个方向的长度变了？运行后验证。</li>
+    <li>保持北纬 1.19°，把经度改成 114.5（已出 49 带），仍投到 EPSG:32649，观察 UTM 偏差怎样变化；再改用 <code>utm_crs_for_lonlat</code> 推导出的带号对比。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_2_crs.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">1. 本园就在赤道附近（北纬 1.19°），为什么"1° = 111,320 m"还会让面积偏大约 0.7%？</p>
+    <div class="quiz__opts">
+      <button>因为经线在赤道附近已经开始汇聚，经度方向变短了</button>
+      <button>因为 111,320 是四舍五入后的数，本身精度不够</button>
+      <button>因为地球是扁椭球，赤道附近 1° 纬度只有约 110,575 m，常数把纬度方向多算了约 0.67%</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      练习输出显示，北纬 1.19° 处 1° 经度 111,296 m，与常数只差 0.02%，所以问题不在经度方向；1° 纬度 110,575 m，比常数短 0.67%，误差主要来自这里。
+      经线汇聚在高纬度才显著；111,320 本身是赤道 1° 经度的准确值，并不是精度问题。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 在 EPSG:4326 的多边形上直接调用 shapely 的 .area，返回的是什么？</p>
+    <div class="quiz__opts">
+      <button>平方度：一个按经纬度数值算出的数，不能直接当面积用</button>
+      <button>平方米：shapely 会读取 CRS 自动换算</button>
+      <button>平方千米：因为经纬度的尺度很大</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      shapely 只做平面几何，不知道坐标系，几何对象里也不存 CRS，所以它把经纬度当成普通平面坐标计算，得到"平方度"。
+      要得到平方米，必须先投影（或按曲率半径换算），这也是本项目所有面积都在 UTM 里算的原因。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">3. 前端和 Python 各算了一遍面积，测试都通过，数字却差 0.75%。最能防止这类问题再次出现的是？</p>
+    <div class="quiz__opts">
+      <button>给前端加更多单元测试，覆盖各种形状的多边形</button>
+      <button>用同一份真实数据（或共用夹具）让两边的结果互相对账</button>
+      <button>把前端的常数从 111,320 改成 110,575</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      前端自己的单元测试只能证明"代码符合前端作者的理解"，理解本身错了照样全绿；只有拿另一边的结果对账才能暴露。
+      把常数改成 110,575 修好了纬度方向，却让经度方向偏小，而且换个纬度又错了。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>经纬度适合存储和交换位置，不适合直接算面积和距离；计算前投影到米制坐标系。</li>
+    <li>UTM 每带 6°，带号由经度决定；离中央经线越近越准，本园约 0.08%。</li>
+    <li>没有投影库时，用当地纬度的曲率半径换算，不要用全局常数；两种实现之间要用真实数据对账。下一课讲怎样只读 5 GB 影像里的一小块。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

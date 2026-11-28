@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>设计模式：唯一入口、指纹缓存、事件流与共用夹具 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="2">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 2 课</p>
+  <h1>设计模式：唯一入口、指纹缓存、事件流与共用夹具</h1>
+  <p class="lead">
+    读这个仓库的代码，会反复遇到几种相同的解法。它们大多不是一开始就设计好的，而是同一类错误出现了两三次之后才被固定下来。
+    这一课挑出五种，每种都落到具体文件：它解决了什么问题、不用会怎样、什么时候不该用。改代码时认出它们，就知道哪些写法碰不得。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 30 分钟</span>
+    <span class="chip">涉及：process_image.py、sidecar.py、planting_points.py、desktop/tests/fixtures/</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>在仓库里认出唯一入口、指纹缓存与原子写、事件流与错误码、确定性两阶段、共用夹具五种模式</li>
+      <li>说出每种模式对应的真实错误，以及去掉它会怎样</li>
+      <li>判断新代码应该接到哪个已有入口上，而不是另写一份</li>
+    </ul>
+  </div>
+
+  <h2 id="entry">1. 唯一入口：同一件事只在一个函数里做</h2>
+  <p>
+    算法有两个调用方：命令行 <code>process_image.main()</code> 和桌面端 <code>sidecar.run_pipeline()</code>。最初两边各写了一遍"收集瓦片结果 → 后处理 → 输出"，
+    这样的错误在 desktop/README.md 里编号为坑 70，<code>load_cache_hit</code> 的文档字符串写着它"已经第三次复发了"：
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>复发</th><th>现象</th><th>收成的唯一入口</th></tr></thead>
+      <tbody>
+        <tr><td>后处理</td><td>sidecar 那份漏了林地掩膜，桌面端把南部天然林算成需补种</td><td><code>finalize_features()</code>：缝合 → 掩膜 → 局部相位重分类</td></tr>
+        <tr><td>缓存命中</td><td>CLI 只认 status == done；sidecar 写成"指纹对上就算命中"，失败的瓦片此后每次都被静默跳过（R11）</td><td><code>load_cache_hit()</code></td></tr>
+        <tr><td>证据检查</td><td>CHM 与影像不重叠时，命令行会拿别的地块的 CHM 定全园格网（R14）</td><td><code>check_evidence_inputs()</code>、<code>grid_from_chm()</code>（CLI 与 sidecar 共用）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    这个模式叫
+    <span class="term"
+          data-plain="像一家店只有一个收银台：不管从哪个门进来，结账都走同一个台子，价格、折扣、发票规则只写一份，不会出现「东门打九折、西门不打折」。"
+          data-pro="唯一入口（single entry point）：把多个调用方共享的处理流程收进一个函数，调用方只负责准备输入与处理输出。修改时只改一处，结构上杜绝「改一边忘一边」。代价是该函数的参数要覆盖所有调用方的需要（finalize_features 接收 args 命名空间，CLI 用 argparse 生成、sidecar 用 normalize_params 生成，两者字段一致）。">唯一入口</span>。
+    什么时候不该用：两个调用方的需求确实不同、强行合并会让函数长满 if 分支时，宁可拆成两个有清楚边界的函数，再各自写测试。
+  </p>
+
+  <h2 id="cache">2. 指纹缓存 + 原子写：断点续跑的两个前提</h2>
+  <p>
+    全园 528 块瓦片要算 5 分钟以上，中途关窗口、断电都很常见。每块瓦片算完立刻写一个 JSON 到 <code>output/caches/&lt;job&gt;/tiles/</code>，下次只算缺的，这就是<span class="term" data-plain="像看一部长电视剧时每集结束都存个进度：中途关机，下次从上次看完的那一集接着看，不用从头再来。" data-pro="断点续跑（resumable processing）：把长任务拆成可独立完成的单元，每完成一个单元就持久化结果；重启后跳过已完成且仍有效的单元。本项目单元 = 瓦片，判定 = load_cache_hit（文件存在、指纹匹配、status 为 done 或 skipped，失败的必须重算）；--force 全部重算。">断点续跑</span>。
+    这要求两件事同时成立：缓存只有在"影像和参数都没变"时才能复用；缓存文件要么完整、要么不存在。前者靠
+    <span class="term"
+          data-plain="像给每份文件盖一个由「原材料 + 配方」算出来的章：原材料或配方改了一点点，章就完全不一样，一眼就知道这份是不是用当前配方做的。"
+          data-pro="内容指纹（fingerprint）：对影响结果的全部输入做哈希。process_image.py 的 fingerprint() 把 schema_version、stitch_version、影像的名称/大小/修改时间与全部结果相关参数排序后序列化，取 SHA-256 前 16 位。load_tile_result 读到的指纹不符即视为未完成。踩过的坑：改了 --pct 重跑仍得到旧结果；序列化精度从 4 位改 8 位后旧缓存照样命中，新旧格号混用。">内容指纹</span>，后者靠原子写（先写 .tmp 再 <code>os.replace</code>）。
+  </p>
+  <script type="text/x-code" data-name="scripts/process_image.py" data-lang="text">
+    payload = {
+        # ⚠️ 序列化格式的版本必须进指纹：…
+        "schema_version": SCHEMA_VERSION,
+        "stitch_version": STITCH_VERSION,
+        "image": {
+            "name": p.name,
+            "size": st.st_size if st else 0,
+            "mtime": int(st.st_mtime) if st else 0,
+        },
+        "params": {k: v for k, v in sorted(params.items())},
+    }
+    blob = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+  </script>
+  <p>
+    执行单还记录了一个残留风险：指纹只记 CHM 和分割图的<strong>路径</strong>，不记内容（R15，P2）。同名文件被替换后，缓存仍会命中。
+    改指纹时要想清楚"哪些输入变了，结果就该变"。
+  </p>
+
+  <h2 id="events">3. 事件流 + 保守的错误码</h2>
+  <p>
+    上一门课讲过 sidecar 的 NDJSON 事件流。和它配套的是错误分类：<code>classify_exception</code> 把底层异常映射到契约里的错误码，
+    而且是<strong>保守</strong>的：只在能明确归类时给具体码，否则一律 E9001 内部错误。注释写明了理由："宁可让宿主看到内部错误，也不要把 IO 错误误报成推理错误，
+    后者会让用户去查算法，方向完全错。"这是一种
+    <span class="term"
+          data-plain="像医生不确定病因时写「待查」，而不是随便写一个病名：写错的诊断会让后面的人沿着错误方向一直查下去。"
+          data-pro="保守分类（fail-safe classification）：当分类依据不足时，选择信息量少但不会误导的类别。错误码的消费者（界面提示、排障文档）会根据码决定下一步操作，误报的具体码比笼统的内部错误代价更高。sidecar.py 先按 FileNotFoundError、PermissionError、OSError、MemoryError 等明确类型匹配，再按类名匹配 rasterio 异常，其余归 E9001 且 recoverable = False。">保守分类</span>。
+  </p>
+
+  <h2 id="determinism">4. 确定性：排序与两阶段</h2>
+  <p>
+    第一门课反复用"两种瓦片切法结果是否一致"来检验算法，这要求代码里没有依赖处理顺序的地方。仓库里有两种手段：
+  </p>
+  <ul>
+    <li><strong>显式排序</strong>：<code>stitch_seams</code> 末尾按"面积降序、同面积按 ID"排序；放样点去重按 <code>feature_sort_key</code>（相位可信度、株位空缺优先）<span class="term" data-plain="像按身高排队时，两个人一样高就保持他们原来的前后顺序，而不是随手调换。这样同样的名单每次排出来都一模一样。" data-pro="稳定排序（stable sort）：键相等的元素保持输入中的相对顺序。Python 的 sorted 与 list.sort 是稳定的（Timsort）。配合完整的排序键（如面积降序 + ID），可以让输出顺序只取决于数据本身；只用部分键时，相等元素的顺序仍取决于输入顺序，需要确认输入顺序本身是确定的。">稳定排序</span>。</li>
+    <li><strong>两阶段</strong>：<code>relabel_with_local_lattice</code> 先收集所有空地的可信单元，再统一补"最近可信单元"；边算边补会让前面的空地看不到后面的单元。</li>
+  </ul>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像抽签分组：如果规则是"先到的人先挑"，那么换一个到场顺序，分组结果就不同。要让结果只取决于名单本身，要么先把名单按固定规则排好再分（排序），
+        要么等所有人到齐、看到全部名单后再一起分（两阶段）。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        瓦片切法改变的是要素的产生顺序与碎块的划分方式。凡是"贪心地按顺序处理、且后处理的结果受先处理的结果影响"的步骤（去重、补原点、ID 分配），
+        都会把顺序差异放大成结果差异。消除办法是让每一步的输出只依赖输入集合本身：要么先按与切法无关的键排序，要么把"读全局信息"和"写结果"分成两个阶段。
+        单元边界取 UTM 坐标的 80 m 整数倍，也是同一原则：不依赖瓦片或多边形形状。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="fixture">5. 共用夹具：两种语言算同一个量时</h2>
+  <p>
+    放样点在两处计算：导出交付走 Python（UTM 绝对格点 + pyproj 严格换算），地图预览走 TypeScript（局部等距近似）。
+    第四轮之前两边"株位空缺吸附"写法不同，交付点和地图点能差一整个株距，现场按 CSV 放样、办公室在地图上看到的却是另一个位置。
+    R1 之后用
+    <span class="term"
+          data-plain="像两个会计各自用不同的软件记同一本账，月底拿同一叠原始单据分别算一遍，每一笔都要对上，对不上就停下来查。"
+          data-pro="共用夹具（shared fixture）：一份入库的测试数据文件，同时被两种语言的测试读取。desktop/tests/fixtures/points-shared.json 由 scripts/test_shared_points.py 生成，含网格参数、凸形/凹形/带洞/无局部相位等多边形与 Python 权威点位；desktop/tests/sharedPoints.test.ts 逐块调用 estimate()，要求点数相等、逐点距离 &lt; 1 cm。--verify 进 check_all.py，防止改了 Python 却忘了重新生成夹具。">共用夹具</span>
+    把一致性钉死。TS 测试里有一句提醒：别用"整组一起跑"来比较，因为跨要素去重会掩盖各自多算或少算，逐块比较才是严格对账。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行第一条命令，找出 <code>finalize_features</code> 的全部调用方，确认 CLI（<code>main</code>）与 sidecar（<code>run_pipeline</code>）都调用它，且没有第三份后处理。</li>
+    <li>运行第二、三条命令，确认共用夹具在 Python 侧仍一致、TS 侧逐点通过（TS 测试包含在 <code>npm test</code> 里，在 desktop/ 下运行）。</li>
+    <li>读 <code>fingerprint()</code> 的完整参数来源，回答：如果只改了 <code>--workers</code>，缓存还能命中吗？应该命中吗？（提示：看 <code>main()</code> 里组装 params 的那一段。）</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
+git grep -n "finalize_features(" -- scripts
+.venv/Scripts/python.exe scripts/test_shared_points.py --verify
+cd desktop && npm test 2>&1 | grep -i "shared\|共用" | head
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">1. sidecar 漏了林地掩膜。最能防止同类问题再次发生的修法是？</p>
+    <div class="quiz__opts">
+      <button>在 sidecar 的后处理里补上掩膜那一行</button>
+      <button>在契约测试里加一个"掩膜生效"的用例</button>
+      <button>把后处理收进唯一入口 finalize_features，CLI 与 sidecar 从结构上走同一个函数</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      补一行只修了这一次，下次有人只改一边仍会出错；加测试能发现问题但不能阻止它产生，而且要为每一步都写一个"两边一致"的测试。
+      唯一入口让"两边不一致"在结构上不可能发生，这正是仓库在同类错误第三次复发后做的选择（当然，测试也一样要加）。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 指纹里为什么要包含 schema_version，而不只是影像和参数？</p>
+    <div class="quiz__opts">
+      <button>因为输出格式变了（如格网参数从 4 位小数改为 8 位），旧缓存里的数据与新格式不自洽，不让它失效就会新旧混用且不报错</button>
+      <button>因为 schema_version 会影响影像读取速度</button>
+      <button>为了让指纹更长、更难碰撞</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      缓存是否可复用，取决于"结果是否会因此不同"。代码改了输出格式，即使影像和参数不变，旧结果也不再可信。仓库里真实发生过：精度改为 8 位后旧缓存照样命中，
+      一个文件里新旧格号混用。指纹长度与碰撞无关，SHA-256 前 16 位已足够。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">3. 共用夹具的 TS 测试为什么要求"逐块"比较，而不是把所有多边形一起跑再比总点数？</p>
+    <div class="quiz__opts">
+      <button>逐块跑更快</button>
+      <button>整组跑时跨要素去重会让一块多算、另一块少算相互掩盖，总数对上不代表每块都对</button>
+      <button>因为 TS 一次只能处理一个多边形</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      这和第一门课第 4 课"总面积一致不等于几何一致"是同一个道理：汇总量会掩盖方向相反的误差。逐块、逐点比较（&lt; 1 cm）才是严格对账。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>唯一入口：finalize_features、load_cache_hit、check_evidence_inputs，都是"两条路径各写一份"复发后的产物。</li>
+    <li>指纹缓存 + 原子写支撑断点续跑；指纹要包含所有"变了结果就该变"的输入，路径不等于内容。</li>
+    <li>保守错误码、确定性排序与两阶段、共用夹具，分别守住排障方向、切法不变性和跨语言一致性。下一课沿着管线逐段读代码。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

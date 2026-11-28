@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>窗口读取与金字塔：5 GB 的图怎样只读一小块 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="3">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 3 课</p>
+  <h1>窗口读取与金字塔：5 GB 的图怎样只读一小块</h1>
+  <p class="lead">
+    本园正射影像约 21 亿像素，4 个波段，全部读进内存需要 8 GB 以上。处理它有两种完全不同的需求：
+    算法要逐块读全分辨率像素；地图界面要在缩小时快速看全貌。前者靠窗口读取，后者靠金字塔。
+    这一课讲这两样东西怎样工作、各有什么代价，以及项目在"建金字塔"这件事上走过的一次弯路。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">以 rasterio 1.4.4 / GDAL 3.10.3 验证</span>
+    <span class="chip">练习：练习代码/basics_3_window.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>用 <code>Window</code> 只读影像中的一块，并解释内部分块为什么让它很快</li>
+      <li>为一块"核心区"计算带缓冲的读取窗口，处理贴着影像边缘的情况</li>
+      <li>说出金字塔解决什么问题、写在文件内部和外置 .ovr 各有什么代价</li>
+    </ul>
+  </div>
+
+  <h2 id="window">1. 窗口：只读需要的那一块</h2>
+  <p>
+    rasterio 的 <code>read()</code> 接受一个
+    <span class="term"
+          data-plain="像在一大张报纸上放一个取景框：框移到哪里，你就只看框里那几行字，报纸其余部分不用摊开。"
+          data-pro="窗口（Window）：rasterio.windows.Window(col_off, row_off, width, height)，以像素为单位描述影像中的一个矩形区域。ds.read(window=win) 只读该区域的像素；配合 rasterio.windows.from_bounds 可以由地理范围算出窗口。窗口可以超出影像边界，需要用 intersection 或手动夹取限制在影像内。">窗口</span>
+    参数，只读这个矩形里的像素。练习里从 4096 × 4096 的图左上角读 512 × 512，返回形状 <code>(512, 512)</code>，其余部分不进内存。
+  </p>
+  <p>
+    窗口读取快不快，取决于文件内部怎样存像素。如果像素一行接一行存（<span class="term" data-plain="像一卷很长的收银小票：想看中间某一小段，也得从头往后卷，经过前面所有内容。" data-pro="条带存储（stripped TIFF）：像素按若干整行为一个条带（strip）连续存储。读取一个窄而高的窗口时，要解码窗口跨过的每一个完整条带，读到的大部分像素并不需要。大影像通常改用分块存储（tiled），rasterio 写文件时用 tiled=True 开启。">条带存储</span>），读一个小方块要跳过大量不需要的行；
+    如果按小方块存，读一个窗口只需要取出覆盖它的几个小方块。后一种叫
+    <span class="term"
+          data-plain="像把一本大地图册拆成一页页的小图：想看某个街区，只翻那一两页，不用把整张大图从头展开。"
+          data-pro="内部分块（tiled GeoTIFF）：像素按固定大小的块（如 256 × 256）分别存储和压缩，ds.block_shapes 可查看。窗口读取时 GDAL 只解码与窗口相交的块。本园正射影像的内部块为 256 × 256；练习里用 tiled=True, blockxsize=256, blockysize=256 造了同样结构的图。">内部分块</span>。
+    本园影像和练习图都是 256 × 256 分块。
+  </p>
+
+  <h2 id="buffer">2. 核心区与缓冲区</h2>
+  <p>
+    把一张大图切成很多块分别处理时，有一个绕不开的问题：很多运算要看"周围"的像素，例如平滑、形态学运算，
+    在块的边缘会因为看不到邻居而算错。通行做法是每块读取时向外多读一圈，叫
+    <span class="term"
+          data-plain="像拼图时每块都多印了一圈邻居的边：拼的时候能对齐，但最后数图案时，只能数自己那块中间的部分，否则边上的图案会被两块各数一次。"
+          data-pro="重叠缓冲（overlap / buffer）：读取窗口 = 核心区（本块负责输出的范围）向四周各外扩 overlap 像素，并夹到影像范围内。邻域运算在缓冲区上进行，结果只保留核心区内的部分。本项目 process_image.py 的 Tile.buf_window() 实现，默认核心 2048 像素、外扩 128 像素（约 4.2 m）。">重叠缓冲</span>。
+    运算在大窗口上做，输出只保留中间的
+    <span class="term"
+          data-plain="像值班表上每个人负责的那几个小时：交接时两个人都在场，但那段时间的事只记在一个人名下。"
+          data-pro="核心区（core）：本瓦片唯一负责输出的像素范围，相邻瓦片的核心区互不重叠、拼起来正好覆盖整幅影像。本项目 Tile.core_window() 返回它；第二门课第 4 课讲为什么「只保留核心区」这条规则一开始没有被严格执行，导致重叠带里的空地被算了两遍。">核心区</span>。
+  </p>
+  <script type="text/x-code" data-name="scripts/process_image.py" data-lang="text">
+    def buf_window(self, ds) -> Window:
+        """带外扩的读取窗口（自动夹到影像范围内）。"""
+        r0 = max(0, self.row_core - self.overlap)
+        c0 = max(0, self.col_core - self.overlap)
+        r1 = min(ds.height, self.row_core + self.h_core + self.overlap)
+        c1 = min(ds.width, self.col_core + self.w_core + self.overlap)
+        return Window(c0, r0, c1 - c0, r1 - r0)
+  </script>
+  <p>
+    练习里用同样的公式在 4096 × 4096 的图上算了两块：左上角那块的读取窗口从 (0, 0) 开始、宽高 2176（只往右下扩了 128），
+    右下角那块从 (1920, 1920) 开始、宽高 2176（只往左上扩了 128）。贴边的那一侧被 <code>max(0, …)</code> 和 <code>min(…)</code> 夹住了，没有读到影像外面去。
+  </p>
+
+  <h2 id="overview">3. 金字塔：缩小看全貌时不用读全图</h2>
+  <p>
+    地图界面缩小到能看见整个园区时，屏幕上一个像素对应影像的几百个像素。没有准备的话，GDAL 只能把这几百个像素全部读出来再求平均。
+    解决办法是事先存好一系列缩小版本，叫
+    <span class="term"
+          data-plain="像同一张照片洗出大、中、小好几种尺寸：远看用小张，近看用大张，不用每次都拿最大那张去缩印。"
+          data-pro="影像金字塔（overviews）：按 2、4、8… 倍降采样预先存储的低分辨率副本。读取时若请求的输出分辨率较低，GDAL 自动选用最接近的一层。可以写在 GeoTIFF 内部，也可以作为同名 .ovr 外置文件（GDAL 自动挂载）。ds.overviews(1) 列出第 1 波段的各层倍数。">金字塔</span>。
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>练习里的测量</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td>无金字塔，读 64 × 64 缩略图</td><td>26.1 ms</td></tr>
+        <tr><td>建 2–64 六层后，读同样的缩略图</td><td>0.3 ms</td></tr>
+        <tr><td>文件大小</td><td>原始像素 16.8 MB，建金字塔后 22.5 MB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    练习图只有 4096 像素见方，差距已经接近百倍。本园影像宽 47,130 像素，没有金字塔时，瓦片服务实测 z=15 一张瓦片约 35 秒、z=13 约 104 秒，
+    建好后 z=13 降到约 700 毫秒。代价是磁盘：金字塔约为原图的三分之一（练习里 16.8 → 22.5 MB，多出 34%）。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        窗口读取解决"我只想看这一块，别把整本书搬出来"；金字塔解决"我想看全书目录，别让我把每一页都翻一遍"。
+        两者针对不同的场景：算法总是要全分辨率的那一块，所以用窗口；界面缩放时要的是低分辨率的全貌，所以靠金字塔。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        窗口读取把 I/O 量从"全图"降到"与窗口相交的内部块"，前提是文件分块存储；金字塔把低分辨率读取的 I/O 量降到对应层级的像素数，
+        代价是约 1/3 的额外存储。两者正交：<code>ds.read(window=w, out_shape=…)</code> 可以同时指定窗口和输出尺寸，GDAL 会在该窗口上选用合适的金字塔层。
+        算法管线读全分辨率，不受金字塔影响；但纯 RGB 回退路径里的阈值场读的是金字塔层，这一点在执行单 R7 中被单独列为缓存指纹的风险项。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="project">4. 在本项目中：建金字塔差点改坏用户的原图</h2>
+  <div class="callout callout--bad">
+    <p>
+      <strong>现象</strong>：最初的做法是用可写模式打开影像、就地建金字塔。实测 3.48 GB 的 BigTIFF 变成 4.66 GB（+1.19 GB），金字塔被写进了文件内部，
+      而且无法用 rasterio 回退。用户交来的原始数据被悄悄改了（提交 aef987e 记录了这个副作用）。
+      <strong>修复</strong>：提交 10ef645 改成"安全模式"：默认绝不修改源文件。有 <code>gdaladdo</code> 时用 <code>-ro</code> 生成外置 <code>.ovr</code>；没有时复制一份副本再建；
+      就地写入只作为显式选项保留。
+      <strong>再往前一步</strong>：<code>overview_plan()</code> 只做判断不写文件，让桌面端先告诉用户"要花多少磁盘、会不会动原图"，确认后再执行。
+    </p>
+  </div>
+  <p>
+    相关代码都在 <a class="file" href="../../../../scripts/tile_server.py">scripts/tile_server.py</a>：<code>ensure_overviews</code> 选路径，
+    <code>overview_plan</code> 预判，<code>_render_tile</code> 用 <code>from_bounds</code> 由瓦片的地理范围算窗口。
+    底部状态栏显示的"内部金字塔 / 外置 .ovr / 无"就来自 <code>overview_plan</code> 返回的 <code>kind</code>。
+    另一个细节：瓦片在影像范围外时 <code>Window.intersection</code> 会抛 <code>WindowError</code> 而不是返回空窗口，必须捕获后返回透明瓦片（"已知坑"第 1 条）。
+  </p>
+  <p>
+    算法侧怎样切块：<code>plan_tiles()</code> 按 2048 像素的核心区行优先切分。本园 47,130 × 44,686 像素，切成 24 列 × 22 行 = <strong>528 块</strong>，
+    与第五轮正式交付日志里的"528 块瓦片全部新算、失败 0"一致。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的命令。脚本会在 <code>tmp/practice/</code> 生成 4096 × 4096 的测试图，然后依次做窗口读取、缓冲窗口计算和金字塔前后对比。</li>
+    <li>确认两个缓冲窗口都是 2176 × 2176，起点分别是 (0, 0) 和 (1920, 1920)。把 overlap 改成 256，预测新窗口的宽高（应为 2304），再运行验证。</li>
+    <li>记下你机器上两次缩略图耗时，算出倍数。耗时会因磁盘缓存而变化，多跑两次看看哪一个数更稳定。</li>
+    <li>选做：在 Python 里打开本园影像，打印 <code>ds.overviews(1)</code>，再看 <code>drone data/</code> 下有没有同名 <code>.ovr</code> 文件，判断它的金字塔属于哪一种。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_3_window.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 给影像建金字塔，会让算法管线（全分辨率逐块处理）变快吗？</p>
+    <div class="quiz__opts">
+      <button>会，金字塔让所有读取都变快</button>
+      <button>基本不会，算法读的是全分辨率窗口，金字塔只加速低分辨率读取</button>
+      <button>会变慢，因为金字塔让文件变大了三分之一</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      金字塔是预先存好的缩小版本，只有在请求低于原始分辨率的输出时才会被选用。算法要全分辨率像素，读的始终是原始层。
+      文件变大也不会拖慢窗口读取，因为窗口只读与它相交的内部块。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 为什么每块瓦片要多读一圈缓冲，最后却只保留核心区内的结果？</p>
+    <div class="quiz__opts">
+      <button>缓冲区的像素质量比核心区差，所以要丢掉</button>
+      <button>为了节省输出文件的大小</button>
+      <button>邻域运算在边缘需要看邻居才算得对；而缓冲区同时是相邻瓦片的核心区，保留它会让同一位置被输出两次</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      缓冲区像素和核心区像素来自同一张影像，质量没有差别。读缓冲是为了让边缘的运算有足够上下文；只保留核心区是为了保证每个位置只归一块瓦片所有。
+      省文件大小只是附带效果，不是原因。第二门课第 4 课会讲违反第二条时发生了什么。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 用户的原始影像没有金字塔，机器上也没有 gdaladdo。项目的默认策略是？</p>
+    <div class="quiz__opts">
+      <button>复制一份副本，在副本里建内部金字塔，原图不动</button>
+      <button>直接在原图里写入金字塔，因为这样最省磁盘</button>
+      <button>不建金字塔，忍受慢速缩放</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      <code>ensure_overviews</code> 的 auto 模式：有金字塔用原图；有 gdaladdo 用 -ro 外置 .ovr；都没有就复制副本。就地写入只在显式指定 inplace 时才用，
+      因为它会把用户的原始文件改大 1.19 GB 且不可回退。"不建"会让低缩放级瓦片要 35–104 秒，界面基本不可用。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>窗口读取只读需要的矩形；内部分块让它高效。</li>
+    <li>分块处理时读"核心区 + 缓冲"，输出只保留核心区；本园按 2048 + 128 切成 528 块。</li>
+    <li>金字塔加速低分辨率读取，代价约 1/3 存储；不要为了它改动用户的原始文件。下一课从像素走向形状：怎样把掩膜变成多边形。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

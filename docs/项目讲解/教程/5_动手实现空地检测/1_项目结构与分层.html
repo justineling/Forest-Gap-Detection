@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>项目结构与分层：三种语言、两条通道 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="1">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 1 课</p>
+  <h1>项目结构与分层：三种语言、两条通道</h1>
+  <p class="lead">
+    《从零构建空地检测》讲了每个决定的理由；这门课讲代码本身：文件怎样组织、依赖往哪个方向走、一次操作经过哪些函数，以及新代码该放在哪里。
+    第一课先画地图。所有关于"谁依赖谁"的说法，都用命令在仓库里数过，你也可以照着数一遍。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">写课时仓库：1ec479c（2026-11-28）</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出 scripts/、desktop/src/、desktop/src-tauri/ 各管什么，以及它们之间只通过哪两条通道交流</li>
+      <li>用 git grep 验证前端内部的依赖方向，并指出仓库里现存的例外</li>
+      <li>跟着"开始检测"这一次操作，按调用顺序说出经过的文件和函数，直到结果显示在地图上</li>
+    </ul>
+  </div>
+
+  <h2 id="dirs">1. 三块代码</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>目录</th><th>语言</th><th>规模</th><th>管什么</th><th>入口</th></tr></thead>
+      <tbody>
+        <tr><td>scripts/</td><td>Python</td><td>36 个文件，约 2.3 万行</td><td>全部算法与地理处理：检测、缝合、格网、放样点、导出、瓦片服务；每个脚本都能单独从命令行运行</td><td>process_image.py（CLI）、sidecar.py（桌面端调用）、tile_server.py（HTTP）</td></tr>
+        <tr><td>desktop/src-tauri/src/</td><td>Rust</td><td>13 个文件，约 8,300 行</td><td>窗口、单实例、设置与任务注册表的原子读写、拉起并监督 Python 子进程、任务队列、诊断包</td><td>lib.rs 的 <code>run()</code></td></tr>
+        <tr><td>desktop/src/</td><td>TypeScript + React</td><td>约 2 万行</td><td>任务中心、地图、复核、参数与导出对话框；不做重计算</td><td>main.tsx → App.tsx</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    三块之间不共享代码，只通过两条
+    <span class="term"
+          data-plain="像两栋楼之间只修了两座天桥：人和货只能走这两座桥，楼里面怎么装修、怎么改格局，都不影响对面。"
+          data-pro="进程边界（process boundary）：组件运行在不同进程中，只能通过操作系统提供的通信机制交换数据（管道、套接字等），不能直接调用对方的函数或共享内存。本项目 Rust 与 Python 之间只有两条：sidecar 的标准输入输出（NDJSON），以及 tile_server 的本地 HTTP。">进程边界</span>
+    交流：Rust 拉起的 sidecar（标准输入输出上的 NDJSON），以及常驻的瓦片服务（本地 HTTP）。前端调用 Rust 用的是 Tauri 的
+    <span class="term"
+          data-plain="像前台给后台打内线电话：前台不能直接进后厨，但可以拨一个分机号，说好要什么，后厨做完把结果递回来。"
+          data-pro="Tauri 命令（command）：Rust 函数加上 #[tauri::command] 属性并在 generate_handler! 中注册后，前端可通过 @tauri-apps/api/core 的 invoke('命令名', 参数) 异步调用，参数与返回值经 JSON 序列化。本项目在 desktop/src/api/backend.ts 的 tauriInvoke 中统一封装；Rust 向前端推送事件用 app.emit('sidecar-event', …)。">Tauri 命令</span>。
+  </p>
+
+  <h2 id="direction">2. 依赖方向：用命令数出来</h2>
+  <p>前端内部按"界面 → 逻辑"分层。下表每一行都是一条 <code>git grep</code> 命令数出的导入次数（命令见练习）：</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>从</th><th>到</th><th>导入次数</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>components/</td><td>lib/</td><td>71</td><td>组件大量使用纯逻辑函数（几何、类别、估算、合并……）</td></tr>
+        <tr><td>components/</td><td>api/</td><td>14</td><td>组件直接调用后端封装</td></tr>
+        <tr><td>hooks/</td><td>api/</td><td>4</td><td>检测控制、任务中心等领域 Hook</td></tr>
+        <tr><td>lib/</td><td>components/ 或 hooks/</td><td>0</td><td>纯逻辑层从不导入界面</td></tr>
+        <tr><td>lib/</td><td>api/</td><td>3</td><td>全部是 <code>import type</code>（只借类型，不调用）</td></tr>
+        <tr><td>lib/</td><td>store/</td><td>1</td><td>例外：<code>lib/useI18n.ts</code> 是一个读状态仓库的 Hook，却放在 lib/ 下</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    这张表说明了一条实际成立的规则：<strong>lib/ 是不依赖界面的<span class="term" data-plain="像计算器里的芯片：只管按规则把输入算成输出，不管按键长什么样、屏幕亮不亮。换一个外壳，芯片照样能用。" data-pro="纯逻辑层：只包含纯函数与数据类型的模块，不读写 DOM、不订阅状态、不发网络请求；相同输入总是得到相同输出。本项目 desktop/src/lib/ 下的 geometry、estimate、mergeEdits、classes、reviewDraft 等属于此类，可直接用 Node 运行 desktop/tests/*.test.ts 测试。">纯逻辑层</span></strong>，因此可以脱离浏览器直接测试：
+    desktop/tests/ 下 26 个测试文件几乎全部只测 lib/ 的函数。唯一的例外 useI18n 不影响这一点（它不被测试直接导入），但严格说它应该放进 hooks/。
+  </p>
+  <p>
+    Python 侧也数过（只统计 scripts/ 内部模块之间的 import）：<code>process_image</code> 依赖 <code>detect</code>、<code>elevation</code>、<code>grid_prior</code>、<code>landcover</code>；
+    <code>planting_points</code> 依赖 <code>grid_prior</code>；<code>sidecar</code> 在 <code>run_pipeline</code> 函数内部才 <code>import process_image as PI</code>，
+    <code>tile_server</code> 在用到时才导入 <code>planting_points</code> 和 <code>export_bundle</code>。这种
+    <span class="term"
+          data-plain="像出门旅行不把所有行李一次装车，而是到了需要的那一站才去取：出发更快，暂时用不到的东西也不会拖累你。"
+          data-pro="延迟导入（lazy import）：把 import 语句放在函数体内，第一次调用时才加载模块。好处是启动快（sidecar --self-test、--version 不需要加载 rasterio 和整个算法栈），也避免循环导入；代价是依赖关系不在文件顶部一眼可见，需要 grep 函数体。">延迟导入</span>
+    让 <code>sidecar.py --self-test</code> 不必加载整个算法栈，也意味着读依赖关系时不能只看文件顶部。
+  </p>
+
+  <h2 id="layers">3. 分层图</h2>
+  <div class="flow flow--vertical">
+    <div class="flow__node">components/（React 组件）<small>HomePage、MapCanvas、ReviewList、ExportDialog……</small></div>
+    <div class="flow__node">hooks/（领域 Hook）<small>useDetectController、useSidecarEvents、useWorkspaceData、useTaskCenter</small></div>
+    <div class="flow__node">store/useAppStore.ts（zustand）<small>要素、选中、撤销栈、参数、队列快照</small></div>
+    <div class="flow__node flow__node--key">lib/（纯逻辑）<small>geometry、estimate、mergeEdits、classes、reviewDraft……</small></div>
+    <div class="flow__node">api/backend.ts<small>tauriInvoke 与瓦片服务 HTTP 的唯一出口</small></div>
+  </div>
+  <p>
+    图里箭头方向是"上层导入下层"。<code>api/backend.ts</code> 是前端通往外部的唯一出口：所有 <code>invoke()</code> 都在这里（全仓库只有这一个文件出现 <code>invoke(</code>），
+    浏览器原型模式下没有 Tauri 时，它负责<span class="term" data-plain="像停电时商场自动切到应急灯：灯没那么亮，但人还能看清路走出去，而不是一下子全黑。" data-pro="优雅降级（graceful degradation）：依赖的能力缺失时，以受限但可用的方式继续运行，而不是崩溃。backend.ts 在没有 Tauri 运行时（浏览器原型、e2e）时不直接调用 invoke，而是返回明确的失败结果或改走瓦片服务 HTTP，避免未捕获异常让 React 卸载整棵组件树。">优雅降级</span>，避免"直接 invoke 抛错 → React 卸载整棵树 → 白屏"（这条注释在 backend.ts 第 244 行附近）。
+  </p>
+
+  <h2 id="trace">4. 跟着一次"开始检测"走</h2>
+  <ol class="steps">
+    <li><strong>点击</strong>：检测按钮的回调由 <code>App.tsx</code> 交给 <code>hooks/useDetectController.ts</code>（App 里 <code>const det = useDetectController(…)</code>），先弹参数确认窗 <code>components/DetectSettings.tsx</code>。</li>
+    <li><strong>预检</strong>：<code>api/backend.ts</code> 调 <code>preflight_detect</code>；Rust <code>preflight.rs</code> 检查影像、CHM、分割图、林地掩膜与输出目录权限。</li>
+    <li><strong>启动</strong>：确认后调 <code>run_detect</code>；Rust <code>detect_runner.rs</code> 的 <code>spawn_detect_process</code> 用 <code>lib.rs</code> 的 <code>build_command</code> 拉起 Python（开发态 <code>.venv</code> + <code>scripts/sidecar.py</code>，打包态 <code>desktop_entry --sidecar</code>），注入 <code>PYTHONUNBUFFERED=1</code>。</li>
+    <li><strong>计算</strong>：<code>sidecar.py</code> 的 <code>run_pipeline</code> 调 <code>process_image</code> 的瓦片规划、多进程 <code>process_tile</code>、<code>finalize_features</code>（缝合 → 林地掩膜 → 局部相位重分类），<span class="term" data-plain="像先在草稿纸上写好、检查完，再一次性贴到公告栏上：任何时候去看，看到的要么是旧的完整版，要么是新的完整版。" data-pro="原子写入（atomic write）：先写临时文件，再用 os.replace 一步替换目标文件。同一磁盘内的 rename 是原子的，读者不会读到写了一半的文件。process_image.py 的 atomic_write_json 实现；Rust 侧写 settings.json、tasks.json 同样先写临时文件再替换。">原子写出</span> <code>output/&lt;区块&gt;-gaps.geojson</code>。沿途 <code>emit()</code> 进度事件。</li>
+    <li><strong>转发</strong>：Rust 后台线程逐行读 stdout，给每个事件加上 <code>_job</code> 标签，<code>app.emit("sidecar-event", …)</code> 推给前端。</li>
+    <li><strong>显示</strong>：<code>hooks/useSidecarEvents.ts</code> 只响应当前工作区的 job；收到 <code>result</code> 后 <code>useWorkspaceData.ts</code> 从瓦片服务取新结果，经 <code>lib/mergeEdits.ts</code> 把之前的人工操作重放上去，写进状态仓库，<code>MapCanvas.tsx</code> 重绘。</li>
+  </ol>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        像在餐厅点一道要现做的菜：服务员（前端）记下点单，先问清口味（参数确认），交给大堂经理（Rust）；经理查一下食材够不够（预检），
+        叫后厨（Python）开火；后厨每做完一步就在出菜口喊一声（进度事件），经理把喊声转给你那桌的服务员（只转给点这道菜的那桌）；
+        菜做好装盘（写出 GeoJSON），服务员端上来时，还按你之前说的"不要香菜"把配料调好（重放人工操作）。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        调用链跨三个进程：WebView（React）→ Tauri 主进程（Rust）→ Python 子进程，再沿事件流返回。前端与 Rust 之间是请求-响应（invoke）加事件推送（emit / listen）；
+        Rust 与 Python 之间是一次性子进程，参数从命令行或 stdin 传入、事件从 stdout 逐行返回、诊断从 stderr 读取；最终结果不经事件传输，而是落盘为 GeoJSON，
+        由前端通过瓦片服务的 <code>/gaps</code> 读取。"结果落盘、事件只报状态"让进程崩溃时已完成的瓦片缓存仍然可用。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="where">5. 新代码放哪里</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>要加的东西</th><th>放哪里</th><th>别忘了</th></tr></thead>
+      <tbody>
+        <tr><td>新的算法判据或后处理</td><td>scripts/ 对应模块；后处理一律经 <code>finalize_features</code></td><td>影响结果的参数进 <code>fingerprint</code>；跑 test_stitch / test_lattice 与两种切法的 A/B</td></tr>
+        <tr><td>新的检测参数</td><td><code>sidecar.py</code> 的参数表 + 契约文档 + 前端 DetectSettings</td><td>契约测试加用例</td></tr>
+        <tr><td>前端纯计算（面积、估算、合并）</td><td>desktop/src/lib/，配一个 desktop/tests/*.test.ts</td><td>与 Python 同一个量时，用共用夹具对账（下一课）</td></tr>
+        <tr><td>需要读写磁盘或拉起进程的功能</td><td>desktop/src-tauri/src/ 新的领域模块，在 lib.rs 注册命令</td><td>写入用原子替换；在 tests.rs 加单测</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的前三条命令，核对第 2 节表格里的 71、0、3（数字会随仓库演进变化，写课时以 1ec479c 为准）。</li>
+    <li>运行第四条命令，确认 <code>invoke(</code> 只出现在 <code>api/backend.ts</code> 一个文件里。</li>
+    <li>运行第五条命令，找出 Rust 里所有 <code>app.emit("sidecar-event"</code> 的位置，打开 <a class="file" href="../../../../desktop/src-tauri/src/detect_runner.rs">detect_runner.rs</a> 看它前面怎样给事件加 <code>_job</code>。</li>
+    <li>思考题：如果把 <code>lib/useI18n.ts</code> 移到 <code>hooks/</code>，需要改哪些文件的 import？用 <code>git grep -n "useI18n" -- desktop/src</code> 数一数，但不要提交。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
+git grep -n "from '\.\./lib" -- desktop/src/components | wc -l
+git grep -n "from '\.\./components\|from '\.\./hooks" -- desktop/src/lib | wc -l
+git grep -n "from '\.\./api" -- desktop/src/lib
+git grep -c "invoke(" -- desktop/src
+git grep -n 'emit("sidecar-event"' -- desktop/src-tauri/src
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. "lib/ 从不导入界面"这条规则带来的最直接好处是？</p>
+    <div class="quiz__opts">
+      <button>前端打包体积更小</button>
+      <button>lib/ 的函数可以脱离浏览器和 React 直接用 Node 测试，desktop/tests/ 下的测试几乎都是这样写的</button>
+      <button>lib/ 的代码运行得更快</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      分层影响的是可测试性和可替换性，不是体积或速度。纯函数没有 DOM、没有 React 状态，测试只需要传入数据、比较输出。这也是 Python 与 TS 能用同一份夹具对账的前提。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 检测结果（上千个多边形）是怎样从 Python 到达前端的？</p>
+    <div class="quiz__opts">
+      <button>Python 原子写出 GeoJSON 文件，前端收到 result 事件后通过瓦片服务的 /gaps 读取</button>
+      <button>作为 result 事件的一个字段，经 stdout 一次性传给 Rust，再 emit 给前端</button>
+      <button>Python 直接通过 invoke 调用前端的函数</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      事件流只报状态和摘要（out_json 路径、summary），大数据落盘。这样进程中途崩溃时已完成的瓦片缓存仍在，也避免在管道里传几十 MB 的 JSON。
+      Python 无法调用前端函数，进程边界只允许通过管道和 HTTP 交换数据。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">3. 想知道 sidecar.py 依赖哪些算法模块，只看文件顶部的 import 够吗？</p>
+    <div class="quiz__opts">
+      <button>够，Python 规定 import 必须写在文件顶部</button>
+      <button>够，因为 sidecar 只是一个转发层，不依赖算法模块</button>
+      <button>不够，它在 run_pipeline 函数内部才 import process_image（延迟导入），要 grep 函数体</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      Python 允许在任意位置 import，PEP 8 只是建议放顶部。sidecar 恰恰重度依赖算法，只是延迟到真正跑检测时才加载，这样 --self-test 与参数校验可以很快返回。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>三块代码、两条进程通道（NDJSON 管道、本地 HTTP），前端到 Rust 走 Tauri 命令与事件。</li>
+    <li>前端依赖方向：components → hooks / store → lib，api/backend.ts 是唯一出口；规则用 git grep 验证，例外是 lib/useI18n.ts。</li>
+    <li>"开始检测"六步：点击 → 预检 → 拉起 → 计算并落盘 → 转发事件 → 合并重绘。下一课讲这些代码里反复出现的几种解法。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

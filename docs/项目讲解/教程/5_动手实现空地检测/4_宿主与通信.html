@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>宿主与通信：Rust 怎样拉起 Python、读进度、切影像 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="4">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 4 课</p>
+  <h1>宿主与通信：Rust 怎样拉起 Python、读进度、切影像</h1>
+  <p class="lead">
+    Rust 外壳不做任何算法，但它决定了用户感受到的大部分"稳不稳"：程序能不能找到 Python、进度条会不会卡住、换一张影像要不要重启、端口被占了怎么办。
+    这一课读 <code>desktop/src-tauri/src/</code> 里的关键模块和瓦片服务的接口。写这一课时读代码还发现了两处字段名对不上的地方，照实记在第 4 节。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 30 分钟</span>
+    <span class="chip">主要文件：lib.rs、detect_runner.rs、tile_server.rs、scripts/tile_server.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出 Rust 外壳 13 个模块的分工，以及它按什么顺序寻找 Python 后端</li>
+      <li>读懂 detect_runner 里"逐行读 stdout → 打标签 → 推给前端"的循环</li>
+      <li>说出瓦片服务的主要接口，以及热切换影像靠什么让前端丢掉旧瓦片</li>
+    </ul>
+  </div>
+
+  <h2 id="modules">1. 十三个模块</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>模块</th><th>行数</th><th>职责</th></tr></thead>
+      <tbody>
+        <tr><td>lib.rs</td><td>798</td><td>应用入口 <code>run()</code>、命令注册（<code>generate_handler!</code>）、后端寻址、<code>build_command</code></td></tr>
+        <tr><td>detect_runner.rs</td><td>847</td><td>拉起检测与 CHM 生成子进程、读事件流、任务队列推进</td></tr>
+        <tr><td>task_commands.rs / tasks.rs</td><td>927 / 483</td><td>任务中心命令与 tasks.json 注册表、队列快照</td></tr>
+        <tr><td>preflight.rs</td><td>756</td><td>检测前预检：影像、CHM、分割图、掩膜、输出目录权限</td></tr>
+        <tr><td>tile_server.rs</td><td>607</td><td>监督 Python 瓦片服务：端口顺延、就绪探测、重启</td></tr>
+        <tr><td>job_layout.rs / config.rs</td><td>840 / 526</td><td>数据目录布局、旧版迁移、settings.json 原子读写</td></tr>
+        <tr><td>overviews.rs / blocks.rs</td><td>421 / 242</td><td>金字塔预判与构建、区块归属</td></tr>
+        <tr><td>single_instance.rs</td><td>69</td><td>Windows <span class="term" data-plain="像会议室门口挂的「使用中」牌子：第一个人进去时挂上，后来的人看到牌子就知道里面已经有人，不会再进去开第二场会。" data-pro="命名互斥体（named mutex）：操作系统内核对象，可按名字跨进程共享。程序启动时尝试创建一个固定名字的互斥体，若已存在说明已有实例在运行（single_instance.rs 的 already_running）。起因是 2026-10-24 审计：端口顺延让双击两次图标得到两个进程、两个瓦片服务，并同时写同一份 settings.json。进程退出时内核自动释放互斥体，不会像 PID 锁文件那样留下僵尸锁；拿不到句柄时放行，宁可多开也不把软件锁死。">命名互斥体</span>，防止双开</td></tr>
+        <tr><td>tests.rs</td><td>1,826</td><td>Rust 单元测试（<code>cargo test</code>）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    后端寻址按固定顺序尝试（<a class="file" href="../../../../desktop/README.md">desktop/README.md</a> 第二节）：环境变量 <code>FGD_BACKEND</code> → 安装包内的
+    <code>resources/py-runtime/desktop_entry.exe</code> → 主程序同级的 <code>py-runtime/</code> → 仓库里的 <code>.venv</code> 加 <code>scripts/*.py</code>。
+    这种"生产优先、开发兜底"的
+    <span class="term"
+          data-plain="像出门找钥匙：先看口袋，再看包里，再看门口的挂钩，最后才去抽屉里找备用钥匙。顺序固定，所以每次都知道它会先用哪一把。"
+          data-pro="双模寻址：同一份宿主二进制在安装包与开发环境中都能运行，按优先级列表查找后端并记录实际选用的路径。打包态的单一入口 desktop_entry.exe 由 PyInstaller onedir 生成，用 --sidecar / --tile-server 等参数分发到不同功能；打包态的工作目录必须是可写的数据根，而不是只读的安装目录（build_command 中的注释）。">双模寻址</span>
+    让同一份 Rust 代码在开发机和用户机器上都能跑，排障时用 <code>FGD_BACKEND</code> 强制指定。
+  </p>
+
+  <h2 id="spawn">2. 拉起子进程</h2>
+  <script type="text/x-code" data-name="desktop/src-tauri/src/lib.rs（build_command 节选）" data-lang="text">
+        Backend::Bundled(exe) => {
+            let mut c = Command::new(exe);
+            // …（原注释：打包态的工作目录必须是可写的数据根，不能是 exe 所在目录）
+            c.current_dir(bundled_cwd);
+            c
+        }
+        // …
+    // Windows 非控制台管道默认 cp936：中文日志/路径会乱码或抛错；
+    // PYTHONUNBUFFERED 让 progress 事件实时吐出（否则攒满 8 KB 才发）。
+    cmd.env("PYTHONUNBUFFERED", "1")
+  </script>
+  <p>
+    最后一行值得记住：Python 的标准输出写进管道时默认是
+    <span class="term"
+          data-plain="像寄信时攒够一整袋才送一次邮局：省力，但每一封都要等，急信也一样。进度消息就是急信。"
+          data-pro="块缓冲（block buffering）：stdout 连接到管道而非终端时，Python 按块（约 8 KB）缓冲输出，攒满或进程退出才真正写出。设置 PYTHONUNBUFFERED=1 关闭缓冲；sidecar 的 emit() 另外每行显式 flush()，两道保险。Windows 下另需指定 UTF-8 编码，避免 cp936 导致中文乱码或编码异常。">块缓冲</span>
+    的，不设置这个变量，进度条会一直停着，等攒满 8 KB 或进程结束时一下子跳到底。
+  </p>
+
+  <h2 id="loop">3. 读事件流</h2>
+  <p>
+    <code>spawn_detect_process</code> 为 stdout 和 stderr 各起一个线程。stdout 线程逐行解析 JSON，解析失败的行包装成 <code>{"event": "raw"}</code> 而不是丢掉或崩溃，
+    然后给每个事件加上 <code>_job</code>（以及队列任务的 <code>_task_id</code>），推给前端：
+  </p>
+  <script type="text/x-code" data-name="desktop/src-tauri/src/detect_runner.rs（spawn_detect_process 节选）" data-lang="text">
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            let mut val = match serde_json::from_str::<serde_json::Value>(t) {
+                Ok(v) => v,
+                Err(_) => serde_json::json!({ "event": "raw", "line": t }),
+            };
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("_job".into(), serde_json::Value::String(job_for_thread.clone()));
+                // …
+            }
+            // …（更新队列进度、记录终态）
+            let _ = app_out.emit("sidecar-event", val);
+        }
+  </script>
+  <p>
+    <code>_job</code> 标签是"边跑队列边复核"能成立的关键：任务中心可以在后台串行跑多个区块，前端的 <code>useSidecarEvents</code> 只处理与当前工作区 job 相同的事件，
+    其它任务的进度只更新顶部的队列横幅。这是一种
+    <span class="term"
+          data-plain="像广播站给每条消息加上收件班级：全校都能听到广播，但只有被点名的班级会照着做，别的班级只是记一下。"
+          data-pro="事件路由（event routing）：所有子进程事件经同一个 Tauri 事件通道 sidecar-event 广播，消费方按元数据字段（_job、_task_id）过滤。好处是通道只有一个、增减任务不用改订阅；代价是每个消费方都必须记得过滤，漏了就会把别的任务的进度画到当前界面上。">事件路由</span>。
+  </p>
+
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        Rust 外壳像一个同声传译员，坐在后厨（Python）和大堂（前端）之间：后厨每喊一句，他就记一句、在纸条上写上"这是哪桌的菜"，再递给大堂。
+        听不清的话他不会装作没听见，也不会自己编，而是原样写下"这句没听懂"递出去，让大堂知道发生过什么。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        stdout 线程是一个按行的流式解析器：空行跳过；能解析为 JSON 对象的加上 _job / _task_id 元数据后转发；不能解析的包成 <code>{"event": "raw", "line": …}</code> 转发，
+        保证一行异常输出不会中断整个事件流，也不会被悄悄吞掉（第一门课第 2 课那次 stdout 污染，宿主侧就会看到 raw 事件）。stderr 线程把每行作为 <code>sidecar-log</code> 事件转发，显示在前端状态栏。
+        子进程退出后，Rust 根据是否见过 result / error 事件判定终态，再推进队列。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="mismatch">4. 写课时发现的两处字段名不一致</h2>
+  <div class="callout callout--warn">
+    <p>
+      <strong>以下是读代码发现的，尚未在真机上复现，也尚未修复。</strong>
+    </p>
+    <ul>
+      <li><strong>队列进度</strong>：detect_runner.rs 第 320 行附近从 progress 事件读 <code>val.get("pct")</code>，而 sidecar 发出的 progress 事件只有 <code>ratio</code>（0–1，见 sidecar.py 的 <code>emit("progress", …, ratio=…)</code> 与推理服务契约）。
+        推测：后台队列运行检测时，任务中心横幅里的百分比停在 0（CHM 前置步骤用的是 <code>ratio</code>，那一段正常）。</li>
+      <li><strong>结果块数</strong>：同一处从 result 事件读 <code>summary.total_gaps</code>，而结果摘要里的键是 <code>total_gap_count</code>（见交付文件的 summary）。
+        推测：检测完成后 tasks.json 里的 <code>gap_count</code> 与 <code>review_total</code> 不会被这次结果更新。</li>
+    </ul>
+    <p>
+      这两条都属于第 2 课"两种语言各写一份"的同一类问题，只是发生在契约字段上。按本项目的分工，修复交给执行方：确认现象后，Rust 侧改读契约字段（或 Python 侧补发），
+      并在 <code>tests.rs</code> 或契约测试里加一个"用真实事件样本驱动队列状态"的用例。
+    </p>
+  </div>
+
+  <h2 id="tiles">5. 瓦片服务的接口</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>接口</th><th>作用</th><th>写课时实测</th></tr></thead>
+      <tbody>
+        <tr><td>GET /meta</td><td>影像尺寸、坐标系、分辨率、范围、是否有金字塔、瓦片 URL 模板</td><td>47,130 × 44,686、EPSG:4326、0.033 m、229.27 ha、has_overviews = True</td></tr>
+        <tr><td>GET /tiles/s{gen}/{z}/{x}/{y}.png</td><td>按需裁切、重投影、编码 256×256 PNG</td><td>z=18 首次 0.117 s、再次 0.002 s（缓存）；z=13 约 0.1 s</td></tr>
+        <tr><td>GET /gaps</td><td>当前结果 GeoJSON（补上网格锚点）</td><td>返回 <code>schema_version 0.4</code> 的 FeatureCollection 头</td></tr>
+        <tr><td>GET /planting-points</td><td>调用 Python 放样点实现</td><td>全园约 0.9 MB、约 10 s</td></tr>
+        <tr><td>POST /switch-source、/export-async</td><td>热切换影像；异步导出交付包，配 /export-status 轮询</td><td>（本课不调用 POST）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    瓦片 URL 里的 <code>s{gen}</code> 是
+    <span class="term"
+          data-plain="像给每一版地图册印上版次：换了新地图册，版次从 1 变成 2，书店和读者手里的旧版次一眼就能认出来，不会混着用。"
+          data-pro="代数版本号（generation）：tile_server 每次 /switch-source 成功后递增 _source_gen，/meta 返回的 tile_url 随之变为 /tiles/s{新代数}/…。浏览器与 MapLibre 的瓦片缓存以 URL 为键，换了 URL 就不会复用旧影像的瓦片，无需重启进程或手动清缓存。服务端每线程用 LRU 缓存最多 6 个影像句柄。">代数版本号</span>。
+    换影像时服务不重启，只换句柄、版本号加一，前端拿到新的 URL 模板后，旧瓦片自然失效。端口方面，Rust 做<span class="term" data-plain="像去停车场找车位：默认停 65 号，被占了就停 66 号、67 号……最后把实际停的号码告诉同伴，而不是让他去 65 号找你。" data-pro="端口顺延（port fallback）：首选端口被占用时依次尝试后续端口（本项目 8765–8776），选中的端口记入 ACTIVE_PORT，前端通过 backend_url 命令查询而不是硬编码。还要区分「端口被占」与「被占端口上跑的就是本服务」，否则外壳以为服务就绪、前端却拿不到 /meta（tile_server.rs 第 315 行附近的注释）。">端口顺延</span>：从 8765 起最多试到 8776，前端通过 <code>backend_url</code> 命令取实际端口，
+    代码里明确要求"不要硬编码 8765"（tile_server.rs 顶部注释，起因是公司电脑上 8765 被内网工具占住）。
+  </p>
+  <p>
+    实测响应头里还有 <code>Access-Control-Allow-Origin: *</code>，这正是上一门课第 2 课讲的安全缺口，执行单 13.2 节的加固尚未实施。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>用备用端口启动瓦片服务（第一条命令，在单独的终端里运行，Ctrl+C 结束）。用 8799 是为了不和正在运行的桌面端冲突。</li>
+    <li>另开终端运行第二条命令，核对 <code>/meta</code> 里的 width、height、res_m、tile_url。</li>
+    <li>运行第三条命令两次，比较两次 <code>time_total</code>，体会服务端瓦片缓存的效果（坐标 212048 / 130209 是园区中心在 z=18 的瓦片）。</li>
+    <li>运行第四条命令看响应头，找到 CORS 那一行。</li>
+    <li>选做：运行 <code>scripts/test_tile_hotswitch.py</code>，读它怎样验证"热切换后旧代数的瓦片不再返回新影像"。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
+.venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/wgr17-final-gaps.geojson --gaps-locked --port 8799
+curl -s http://127.0.0.1:8799/meta
+curl -s -o /dev/null -w "%{http_code} %{size_download}B %{time_total}s\n" http://127.0.0.1:8799/tiles/s1/18/212048/130209.png
+curl -s -i http://127.0.0.1:8799/meta | grep -i access-control
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">1. 如果去掉 PYTHONUNBUFFERED=1（且 sidecar 不显式 flush），用户最可能看到什么？</p>
+    <div class="quiz__opts">
+      <button>进度条长时间不动，然后一下子跳到接近结束</button>
+      <button>检测速度变慢一倍</button>
+      <button>中文日志变成乱码</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      缓冲只影响输出何时被写出，不影响计算速度。乱码是另一个问题（编码），由 UTF-8 设置解决。管道上的块缓冲让进度事件攒满约 8 KB 才发出一次，
+      前端收到的就是一阵一阵、最后集中到达的进度。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 换一张影像后，为什么前端不会继续显示旧影像的缓存瓦片？</p>
+    <div class="quiz__opts">
+      <button>因为瓦片服务重启了，旧缓存随进程一起消失</button>
+      <button>因为前端在切换时清空了浏览器缓存</button>
+      <button>因为瓦片 URL 里带着代数版本号，切换后 URL 变了，以 URL 为键的缓存自然不会命中</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      热切换的要点恰恰是"不重启"：只换句柄、版本号加一。浏览器缓存无法由页面脚本可靠清空，靠改变 URL 让旧缓存失效是更稳妥的做法。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">3. 第 4 节的两处字段名不一致，为什么类型检查、cargo test 和契约测试都没有发现？</p>
+    <div class="quiz__opts">
+      <button>因为 Rust 编译器不检查 JSON 字段</button>
+      <button>因为 Rust 侧按字符串键读取动态 JSON，读不到时用默认值（0 或 None）继续运行；契约测试只验证 sidecar 的输出，没有用真实事件样本驱动 Rust 的队列逻辑</button>
+      <button>因为这两个字段从来没有被用到</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      <code>val.get("pct").unwrap_or(0.0)</code> 这种写法在字段缺失时安静地给出默认值，不报错也不告警。两边各自的测试都能通过，因为没有一个测试同时跨过两边。
+      这些字段确实被界面使用（横幅百分比、任务卡片），所以不是"没被用到"。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>Rust 外壳 13 个模块，后端按"环境变量 → 安装包 → 同级目录 → 开发 .venv"寻址。</li>
+    <li>子进程：可写工作目录、关闭块缓冲、UTF-8；事件逐行解析、解析失败包成 raw、加 _job 后经 sidecar-event 广播，前端按 job 过滤。</li>
+    <li>瓦片服务：/meta、/tiles/s{gen}、/gaps、/planting-points；热切换靠代数版本号；端口顺延不硬编码。下一课回到前端：状态、撤销和重跑合并。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

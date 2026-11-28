@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>需求与架构：为什么是三层、为什么主链路不走 HTTP · 从零构建空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="build" data-lesson="2">
+<main class="lesson">
+  <p class="eyebrow">从零构建空地检测 · 第 2 课</p>
+  <h1>需求与架构：为什么是三层、为什么主链路不走 HTTP</h1>
+  <p class="lead">
+    项目的头一周只有 Python 命令行脚本，结果是一个 GeoJSON 文件。要让种植园的工程师用起来，必须有一个能看 5 GB 影像、能在地图上改多边形的桌面程序。
+    这一课讲桌面端的技术选型怎样被一条条"裁定"下来，其中最关键的一条是：算法和界面之间用什么通信。这个决定至今仍在起作用，也留下了一个尚未关上的安全缺口。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">对应提交：da468cd（契约固化）、f6f187d（桌面端原型）、051641c（技术栈裁定）</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出五步工作流和"离线、不懂技术的用户、5 GB 影像"三条约束怎样决定了技术栈</li>
+      <li>对比"标准输入输出事件流"和"本地 HTTP 服务"两种进程通信方式的代价</li>
+      <li>解释为什么瓦片必须走 HTTP，以及这个例外带来的安全问题</li>
+    </ul>
+  </div>
+
+  <h2 id="needs">1. 需求：五步工作流和三条约束</h2>
+  <p>需求文档（<a class="file" href="../../../需求与架构/需求文档.md">需求文档.md</a>）把用户要做的事归成五步：</p>
+  <div class="flow">
+    <div class="flow__node">① 导入渲染<small>选影像，看全图</small></div>
+    <div class="flow__node">② 圈选范围<small>只检测某几个区块</small></div>
+    <div class="flow__node flow__node--key">③ 检测<small>3–6 分钟</small></div>
+    <div class="flow__node">④ 复核<small>确认、改判、删、补画</small></div>
+    <div class="flow__node">⑤ 估算导出<small>株数 + 交付包</small></div>
+  </div>
+  <p>
+    三条约束贯穿所有决定：<strong>离线</strong>（园区没有稳定网络，数据也不能上传）；<strong>用户不懂技术</strong>（双击安装、不装 Python）；
+    <strong>影像极大</strong>（47,130 × 44,686 像素，任何"整张读进来"的方案都不可行）。
+  </p>
+
+  <h2 id="stack">2. 技术栈是怎样"裁定"的</h2>
+  <p>
+    2026-10-17 桌面端立项时，外部 AI 给过一套完整方案（Vue 3、Leaflet、FastAPI 本地微服务……）。项目没有照单全收，而是逐项和已冻结的架构文档对比，
+    写成一张裁定表（<a class="file" href="../../../需求与架构/桌面端交互需求与实现映射.md">桌面端交互需求与实现映射.md</a> 第 0 节）：
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>环节</th><th>外部建议</th><th>裁定</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td>桌面外壳</td><td>Tauri</td><td>Tauri v2（Rust）</td><td>一致；安装包 72 MB，其中大部分是内置的 Python 运行时</td></tr>
+        <tr><td>前端框架</td><td>Vue 3</td><td>React 18 + TypeScript</td><td>架构文档已按 React 写好文件树与任务分解</td></tr>
+        <tr><td>地图引擎</td><td>Leaflet 或 MapLibre</td><td>MapLibre GL 4</td><td>影像必须靠 GPU 渲染瓦片，Canvas 方案已判出局</td></tr>
+        <tr><td>绘图编辑</td><td>Leaflet-Geoman</td><td>Terra Draw</td><td>Geoman 只支持 Leaflet</td></tr>
+        <tr><td>Python 后端</td><td>FastAPI 本地微服务</td><td>标准输入输出事件流</td><td>见第 3 节</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    这张表的价值不在于哪个框架更好，而在于记录了"已经决定、不要再提"的事和理由。
+    交接简报第 0 节把它们写成"五个已冻结的技术决策"，并要求想推翻的人先拿出实测依据，避免每来一个协作者就重新争论一遍。
+  </p>
+
+  <h2 id="ipc">3. 关键决定：算法主链路不走 HTTP</h2>
+  <p>
+    桌面端怎样调用 Python 算法？一种做法是让 Python 常驻、监听本地端口提供 REST 接口；另一种是每次检测时拉起一个子进程，
+    通过标准输入传参数、从标准输出逐行读进度。项目选了后者，这个子进程叫
+    <span class="term"
+          data-plain="像摩托车旁边挂的边斗：自己没有发动机，跟着主车走，主车停它就停，主车开走它也不会被落在原地。"
+          data-pro="sidecar（边车进程）：由宿主进程按需拉起、随宿主生灭的辅助子进程。本项目 Rust 外壳在用户点「开始检测」时启动 scripts/sidecar.py（打包后是 desktop_entry --sidecar），检测结束自动退出，不常驻内存。">sidecar</span>，
+    它和宿主之间说的语言是
+    <span class="term"
+          data-plain="像流水线上的传送带，每个托盘上放一张填好的标准表格：下游一次取一个托盘、读一张表，不用等整批货到齐。"
+          data-pro="NDJSON（换行分隔 JSON）：每行一个完整 JSON 对象，以换行符分隔。读方可以逐行解析、实时处理，不需要等整个输出结束。本项目 sidecar 的每个事件都是一行：{&quot;event&quot;: &quot;progress&quot;, &quot;done&quot;: 1, &quot;total&quot;: 3, …}。">NDJSON</span>。
+  </p>
+  <div class="cols">
+    <div class="card">
+      <h4>标准输入输出 + NDJSON（采用）</h4>
+      <p>不占端口，不会被防火墙或杀毒软件拦；子进程随宿主生灭，没有僵尸进程；进度天然是流式的；只有宿主能和它说话。代价：只能一问一答，不适合浏览器直接访问。</p>
+    </div>
+    <div class="card">
+      <h4>本地 HTTP 微服务（未采用）</h4>
+      <p>接口直观、前端可直接调用。代价：要占端口、处理端口冲突；要自己管启停和僵尸进程；进度要另做 SSE 或 WebSocket；本机任何程序都能访问这个端口。</p>
+    </div>
+  </div>
+  <p>
+    这个决定在桌面端之前就做了：第二天（2026-10-13）的提交 da468cd 就把 sidecar 的
+    <span class="term"
+          data-plain="像两家公司签的供货合同：写死了每种货的规格、包装、出错时怎么赔，双方各自按合同干活，不用天天开会对细节。"
+          data-pro="接口契约（contract）：docs/需求与架构/推理服务契约.md 定义参数表、事件类型（started / log / progress / warn / error / result）、错误码（E1001 找不到文件、E1002 参数非法、E2001 影像读取或坐标系错误、E9001 内部错误等）与结果 GeoJSON 结构。宿主与 sidecar 各自按契约实现，互不依赖对方的内部代码。">契约</span>
+    固化了下来，并配了
+    <span class="term"
+          data-plain="像合同的验货清单：每一条都逐项检查，哪一条不符就拒收，不靠双方口头说「应该没问题」。"
+          data-pro="契约测试（contract test）：scripts/test_sidecar_contract.py 以子进程方式真实启动 sidecar，喂各种合法与非法参数，逐行解析 stdout，断言事件顺序、字段、错误码与退出码符合契约。2026-10 时为 95 项，2026-11-28 实测 127 项全部通过，约 79 秒。">契约测试</span>。
+    桌面端后来换了好几轮界面，算法改了五轮，这条边界一直没动。
+  </p>
+  <script type="text/x-code" data-name="scripts/sidecar.py" data-lang="text">
+def emit(event: str, …) -> None:      # 签名中的关键字参数从略
+    """写一个 NDJSON 事件到 stdout 并立即 flush。
+
+    宿主按行读取解析，所以：
+      - 必须单行（json.dumps 默认不产生换行）
+      - 必须 flush（否则宿主收不到实时进度）
+      - 中文不转义（ensure_ascii=False），便于直接显示
+    """
+    obj = {"event": event}
+    obj.update(fields)
+    _STDOUT.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    _STDOUT.flush()
+  </script>
+
+  <h2 id="mistake">4. 踩过的坑：一行 print 污染了数据通道</h2>
+  <div class="callout callout--bad">
+    <p>
+      <strong>现象</strong>：2026-11-04 改了瓦片外扩的换算方式后，契约测试突然失败：宿主解析 stdout 时遇到一行不是 JSON 的文字。
+      <strong>根因</strong>：算法模块里的 <code>log()</code> 是 <code>print()</code> 到标准输出的。网格勘察只在"剔除对偶轴离群块"时打一行日志，
+      契约测试的迷你影像以前恰好不触发这一行；外扩一变、采样一变，它就插进了 NDJSON 通道。这个错误潜伏了很久，只是之前的输入没有走到那个分支。
+      <strong>修复</strong>：<code>sidecar.main()</code> 运行期间把 <code>sys.stdout</code> 指向 stderr，事件走 import 时就取好的 <code>_STDOUT</code>。
+      一次堵住现在和以后的所有 <code>print()</code>，而不是逐处给 <code>log()</code> 加开关（已知坑第 76 条）。
+    </p>
+  </div>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        数据通道像一条专门运零件的传送带，下游的机器人只认识标准托盘。有个工人习惯随手把便条放上传送带，平时他很少写便条，没出过事；
+        某天他写了一张，机器人拿起来读不懂，整条线就停了。与其挨个提醒工人别放便条，不如给他们另开一条专门放便条的传送带。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        stdout 被定义为只承载 NDJSON 的数据通道，人读的日志走 stderr。<code>emit()</code> 写的是模块加载时保存的原始 stdout 句柄 <code>_STDOUT</code>；
+        <code>main()</code> 在调用 <code>_main()</code> 前执行 <code>real_stdout, sys.stdout = sys.stdout, sys.stderr</code>，之后任何模块的 <code>print()</code> 都落到 stderr。
+        Rust 侧对 stderr 单独起线程读取、只记日志，因此诊断信息不会丢。这种"在边界上一次性隔离"的修法，比在每个调用点打补丁更可靠。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="exception">5. 唯一的例外：瓦片走 HTTP，以及它的代价</h2>
+  <p>
+    地图引擎在浏览器环境里运行，它取瓦片的方式是按 URL 发请求（<code>/tiles/{z}/{x}/{y}.png</code>）。这条路没法用管道替代，所以有了常驻的<span class="term" data-plain="像地图店的取件窗口：你报出「第几层、第几行、第几列」，店员马上递给你那一小张地图，而不是把整本地图册塞给你。" data-pro="瓦片服务（tile server）：按 Web 墨卡托的 z/x/y 编号，把影像实时裁切、重投影并编码成 256×256 PNG 返回。本项目 scripts/tile_server.py 基于 Python 标准库 http.server 与 rasterio，每线程缓存影像句柄，支持 POST /switch-source 热切换影像而不重启进程。">瓦片服务</span>
+    <a class="file" href="../../../../scripts/tile_server.py">scripts/tile_server.py</a>，监听 <code>127.0.0.1:8765</code>（被占用时顺延）。
+    裁定表里的原话是：这不是"改用 FastAPI"，而是"只给瓦片开一个最小 HTTP 端点"。
+  </p>
+  <p>
+    但这个端点后来长大了：热切换影像（<code>/switch-source</code>）、导出交付包（<code>/export-async</code>）、读空地结果（<code>/gaps</code>）都加了进来。
+    2026-11-28 的商用级评审读代码后指出：所有响应带 <code>Access-Control-Allow-Origin: *</code>（<span class="term" data-plain="像小区门卫的访客名单：名单上写「所有人」，那么任何陌生人都能进门找你家拿东西。" data-pro="CORS（跨源资源共享）：浏览器的安全机制，默认禁止网页脚本读取其他来源（协议 + 域名 + 端口）的响应，除非服务端在响应头里用 Access-Control-Allow-Origin 声明允许。值为 * 表示任何网页都可以读取。text/plain 等「简单请求」甚至不触发预检，请求会直接到达服务器。">CORS</span> 允许任何来源）、POST 没有鉴权、请求体不看类型直接按 JSON 解析，
+    用户开着软件时，任意网页理论上能读本机文件、往任意目录写导出文件。这是审查方读代码的推断，没有实际构造攻击；
+    执行单第 13.2 节已经给出五层加固决策（会话令牌、校验 Host、CORS 白名单、不回传原始字节、路径限制），<strong>写本课时尚未实施</strong>。
+  </p>
+  <div class="callout callout--warn">
+    <p>
+      第 3 节表格里"安全面：只有宿主能说话"这一条，正是 sidecar 方案的优势；HTTP 例外一旦扩张，就把这个优势让出去了一部分。
+      决策时写下的理由，也是以后检查"这个决定还成立吗"的依据。
+    </p>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行第一条命令。你会看到 13 行 NDJSON：<code>started</code>、6 行"非法参数被正确拒绝"的 <code>log</code>、3 行 <code>progress</code>、1 行 <code>warn</code>、1 行 <code>result</code>，退出码 0。</li>
+    <li>运行第二条命令（空参数）。应只输出 1 行 <code>{"event": "error", "code": "E1002", "message": "缺少必填参数 input（影像路径）", …}</code>，退出码 1。</li>
+    <li>去掉 <code>2&gt;/dev/null</code> 再跑一次，观察 stderr 上是否有人读的日志，体会两条通道的分工。</li>
+    <li>选做（约 80 秒）：运行契约测试，数一数通过项（写课时为 127）。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
+.venv/Scripts/python.exe scripts/sidecar.py --self-test 2>/dev/null; echo "exit $?"
+.venv/Scripts/python.exe scripts/sidecar.py --params-json '{}' 2>/dev/null; echo "exit $?"
+.venv/Scripts/python.exe scripts/test_sidecar_contract.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 为什么"一行 print 污染 stdout"这个错误潜伏了很久才被发现？</p>
+    <div class="quiz__opts">
+      <button>因为契约测试从来不检查 stdout 的内容</button>
+      <button>因为那行日志只在特定分支（剔除离群块）才打印，之前的测试输入恰好没走到这个分支</button>
+      <button>因为 Windows 的控制台会自动过滤非 JSON 行</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      契约测试恰恰是逐行解析 stdout 的，所以一旦触发就立刻失败。问题在于覆盖：测试数据没触发那条分支，bug 就一直在。
+      这也是修复选在边界上"一次性重定向"的原因：不依赖测试能否覆盖到每一个 print。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 既然 sidecar 方案这么好，为什么瓦片不也走管道？</p>
+    <div class="quiz__opts">
+      <button>因为管道传图片太慢</button>
+      <button>因为 Python 不能往管道里写二进制数据</button>
+      <button>因为地图引擎按 URL 发请求取瓦片，这是浏览器环境的工作方式，只能提供 HTTP 端点</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      管道完全可以传二进制，速度也不是瓶颈。决定性的是消费方：MapLibre 运行在 WebView 里，取瓦片用的是 URL 请求。所以裁定是"算法主链路走管道，瓦片例外走 HTTP"。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 外部方案建议用 Vue 3，项目坚持 React。这条裁定最有说服力的理由是？</p>
+    <div class="quiz__opts">
+      <button>架构文档已冻结，文件树、任务分解、依赖清单都按 React 写好，换框架是负收益</button>
+      <button>React 比 Vue 性能更好</button>
+      <button>MapLibre 只支持 React</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      裁定表写的理由是"已冻结、已按此分解任务"，这是工程上的切换成本，而不是框架优劣。MapLibre 与框架无关，Vue 也能用；
+      "React 性能更好"是泛泛之谈，没有实测依据，交接简报恰恰要求推翻决策时拿出实测依据。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>五步工作流 + 离线 + 非技术用户 + 5 GB 影像，决定了 Tauri + React + MapLibre + Python 的组合。</li>
+    <li>算法主链路用 sidecar + NDJSON：不占端口、随宿主生灭、天然流式；契约和契约测试让这条边界五轮未动。</li>
+    <li>瓦片是唯一的 HTTP 例外；它扩张后的安全缺口已被评审指出、决策已定、尚未实施。下一课进入算法本身：怎样判断一个像素是不是树冠。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

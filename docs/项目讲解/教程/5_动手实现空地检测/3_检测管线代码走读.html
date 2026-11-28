@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>检测管线走读：从一块瓦片到一个放样点 · 动手实现空地检测</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="impl" data-lesson="3">
+<main class="lesson">
+  <p class="eyebrow">动手实现空地检测 · 第 3 课</p>
+  <h1>检测管线走读：从一块瓦片到一个放样点</h1>
+  <p class="lead">
+    这一课沿着数据的方向，把 <code>scripts/</code> 里的检测管线从头读到尾：一块 2048 像素的瓦片怎样变成几个带类别的多边形，
+    所有瓦片怎样合成一份交付文件，最后放样点怎样生成。每一步都给出函数名和输入输出。练习里你会在本园真实影像上只跑 3 块瓦片，用 20 秒看完整个流程的日志。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 35 分钟</span>
+    <span class="chip">主要文件：process_image.py、detect.py、elevation.py、landcover.py、grid_prior.py、planting_points.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>按顺序说出 <code>process_tile</code> 里的七个阶段，以及每个阶段读什么、产出什么</li>
+      <li>说出整幅后处理 <code>finalize_features</code> 的三步和放样点生成的三条规则</li>
+      <li>在真实影像上用 <code>--limit</code> 试跑，读懂日志里的每一行，并观察缓存命中与失效</li>
+    </ul>
+  </div>
+
+  <h2 id="main">1. 整体：main() 做的五件事</h2>
+  <ol class="steps">
+    <li><strong>参数与指纹</strong>：组装影响结果的参数，算出指纹（日志"参数指纹 02d7956b7a376eeb"）。</li>
+    <li><strong>瓦片规划</strong>：<code>plan_tiles</code> 按 2048 像素切分；全图 528 块中只有 323 块含有效数据，其余是影像外接矩形里的纯 NoData，直接跳过。</li>
+    <li><strong>全园格网</strong>：<code>grid_from_chm</code> 从 CHM 找树冠顶点、跑周期图（日志"株距 8.553 m / 行距 7.407 m / 方位 58.975° / 对比度 967，14,001 个树冠顶点"）。</li>
+    <li><strong>逐瓦片处理</strong>：多进程跑 <code>process_tile</code>，每块结果原子写进缓存目录。</li>
+    <li><strong>整幅后处理与输出</strong>：<code>finalize_features</code> 后写出 GeoJSON，打印汇总。</li>
+  </ol>
+  <p>
+    第 4 步用的是
+    <span class="term"
+          data-plain="像食堂开好几个打饭窗口：每个窗口的厨师各自打一份，互不打扰；人多的时候窗口越多，排队越快。"
+          data-pro="多进程并行（multiprocessing）：用 multiprocessing.Pool 启动若干 Python 工作进程，每个进程在 _worker_init 里各自打开影像与证据文件，由 _worker_run 处理分到的瓦片。选进程而不是线程，是因为 Python 的全局解释器锁会让纯 Python 部分串行；而本项目大部分时间花在 numpy / scipy / GDAL 的 C 层。--workers 默认 1（与历史行为一致），0 表示自动 min(6, cpu // 2)。">多进程并行</span>；
+    Windows 打包后必须在入口调用 <code>mp.freeze_support()</code>，否则子进程会递归启动自己（<code>sidecar.main()</code> 第一行就是它）。
+  </p>
+
+  <h2 id="tile">2. process_tile：一块瓦片的七个阶段</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>阶段</th><th>函数（文件）</th><th>输入 → 输出</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>读取与有效性</td><td><code>Tile.buf_window</code>、ROI 栅格化（process_image.py）</td><td>带 128 像素缓冲的 RGB 窗口 → <code>valid</code> 掩膜；有效像素过少直接返回 skipped</td></tr>
+        <tr><td>2</td><td>树冠判定</td><td><code>ElevationEvidence.read</code> → <code>fuse_canopy</code>（elevation.py）；无分割图时先 <code>canopy_structural</code>（detect.py）</td><td>RGB + CHM + 分割 → <code>canopy</code> 布尔掩膜</td></tr>
+        <tr><td>3</td><td>草地回检（仅无高度证据时）</td><td>landcover.py 的 <code>detect_grass</code></td><td>启用海拔证据后自动跳过</td></tr>
+        <tr><td>4</td><td>空地候选与分离</td><td><code>complement</code>、<code>separate_gap_units</code>（detect.py）</td><td>取补集 → 开运算断开 &lt; 1.6 m 的连接 → <code>gap_units</code></td></tr>
+        <tr><td>5</td><td>不可种植地物</td><td><code>detect_unplantable</code>（landcover.py）</td><td>道路、水体、办公区掩膜，按<strong>像素</strong>从空地中扣除</td></tr>
+        <tr><td>6</td><td>一次矢量化 + 共享边简化</td><td>标签栅格 → <code>rio_shapes</code> → <code>_coverage_simplify_safe</code></td><td>四类写进同一张标签栅格，只描一次边；相邻地物的共享边只简化一次</td></tr>
+        <tr><td>7</td><td>唯一所有权与分类</td><td><code>_own_core</code>；<code>classify_gaps</code>（grid_prior.py）</td><td>只保留核心区内的部分，跨缝的打 <code>_seam</code>；完整的空地按格网分类</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    第 2 阶段有一个性能细节：有分割图时，<code>fuse_canopy</code> 直接用分割结果替代 RGB 判据，所以先读证据、再决定要不要算 RGB 判据，省下每块约 0.92 秒：
+  </p>
+  <script type="text/x-code" data-name="scripts/process_image.py（process_tile 节选）" data-lang="text">
+    if use_elev:
+        chm_w, seg_w = elevation.read(win_buf, valid.shape)
+
+    need_rgb_canopy = not (use_elev and seg_w is not None and elev_params.use_segment)
+    if need_rgb_canopy:
+        canopy = canopy_structural(rgb, sigma=args.sigma, pct=args.pct,
+                                   # …
+                                   px_m=px_m) & valid
+    else:
+        canopy = None
+  </script>
+  <p>
+    第 5、6 阶段各有一次被推翻的旧做法。旧的不可种植处理是"整块改判"：空地与道路掩膜重叠超过阈值就整块改成道路。实测 1,048 块空地里没有一块是纯道路
+    （道路覆盖率最大 58.2%、中位 0%），阈值放宽后改判面积甚至超过掩膜本身。于是改成按像素做
+    <span class="term"
+          data-plain="像从一张剪纸上把画了道路的部分精确剪掉：剩下的纸就是能种的地，不需要判断「这张纸算不算道路」。"
+          data-pro="几何差集（difference）：在栅格层面执行 gap_units &amp; ~(road | water | office)，再矢量化，补种面积因此不依赖任何重叠阈值。被扣除的掩膜另存为独立图层供 ArcGIS 查看（2026-10-13 设计变更，见 process_tile 内注释）。">几何差集</span>。
+    旧的矢量化是空地和道路各自描边、各自简化，同一条边界两侧各拉各的直线，互相压出亚米级细丝（全幅跨类重叠 288 m²）；改成一张<span class="term" data-plain="像一张填色地图：每个格子只能涂一种颜色，相邻两块颜色的分界线只画一次，自然不会出现两条线互相压着的情况。" data-pro="标签栅格（label raster）：一张 uint8 数组，每个像素存一个类别编码（空地 _LAB_GAP、道路、水体、办公区各一个码）。三类掩膜互斥、空地已按像素扣除，所以每个像素只有一个标签；rio_shapes 一次矢量化得到的相邻多边形共享完全相同的边界顶点，再用 coverage_simplify 让共享边只简化一次。">标签栅格</span>只描一次边之后，重叠为 0。
+  </p>
+
+  <h2 id="classify">3. 分类：看格网，不看颜色</h2>
+  <p>
+    <code>classify_gaps</code> 只依赖几何和格网：空地覆盖了几个格点、形状有多细长、质心离最近格点多远。所以跨缝碎块缝合之后可以直接在完整几何上重新分类，
+    不需要回头再读像素。参数在 sidecar 参数表里：<code>node_tol_ratio</code> 0.35（<span class="term" data-plain="像判断一个人是不是站在指定的格子里：允许他偏离格子中心多远，还算「站在格子上」。" data-pro="株位容差：classify_gaps 中 node_tol = min(node_tol_ratio × pad, 0.45) × min(株距, 行距)，pad = 1 + 0.3 × (1 − 格网规则度)，格网越不规则容差越宽、但不超过 0.45。空地质心到最近格点的距离不超过 node_tol 时才可能判为株位空缺；本园 min(株距, 行距) = 7.41 m，pad 为 1 时约 2.6 m。">株位容差</span>）、<code>elongate_ratio</code> 2.2（区分连片空地与林间空隙的长宽比）、
+    <code>min_coverage_for_slot</code> 等。这些门槛从未被真值检验过，这也是冻结分类改动的原因（上一门课第 6 课）。
+  </p>
+
+  <h2 id="finalize">4. 整幅后处理：finalize_features 的三步</h2>
+  <div class="flow">
+    <div class="flow__node">各瓦片要素<small>含 _seam 碎块</small></div>
+    <div class="flow__node flow__node--key">stitch_seams<small>碎块并集 + 重分类</small></div>
+    <div class="flow__node">_apply_forest_mask<small>沿掩膜切开，内侧标非种植区</small></div>
+    <div class="flow__node">relabel_with_local_lattice<small>局部 / 80 m 单元相位重分类</small></div>
+    <div class="flow__node">GeoJSON<small>blocks[].gaps</small></div>
+  </div>
+  <p>
+    试跑日志里这三步各对应一行："跨瓦片缝合：28 块跨缝碎块 → 合并出 2 块（来自 6 块碎块），11 块合并后仍 &lt; 30 m² 已丢弃"；
+    （本次未传林地掩膜，所以没有掩膜那一行）；"局部格网相位：10 块单圆定相位；0 块……改用 80 m 分单元相位"。
+    输出文件的顶层结构是 <code>{type, crs, planting_grid, blocks: [{block_id, gaps: [...]}], summary, …}</code>，没有顶层 <code>features</code>，
+    GIS 软件读不了，交付要用导出包（下一课）。
+  </p>
+
+  <h2 id="points">5. 放样点：三条规则</h2>
+  <p>放样点不在检测时生成，而是在导出或地图预览时由 <code>planting_points.generate_planting_points</code>（Python）或 <code>estimate()</code>（TS）按需计算：</p>
+  <ol class="steps">
+    <li><strong>连片空地</strong>：多边形先向内<span class="term" data-plain="像在花坛边上留一圈不种花的边带：苗离边界太近，长大后会和外面的老树抢地方。" data-pro="排坑退让距离（clearance）：放样前把空地多边形向内缓冲 −clearance_m，只在收缩后的区域里落点。默认 0.5 m，界面提供三档（提交 ebe95b2）。株位空缺不做退让，直接记 1 株。">退让</span> 0.5 m（<code>buffer(-clearance_m)</code>），在退让后的区域里枚举格点（<code>_grid_points_in</code>）；行号 iy 的每一行单独反解列号范围，否则离原点远的要素一个格点都取不到（已知坑第 4 条）。</li>
+    <li><strong>株位空缺</strong>：记 1 株，点取质心；凹多边形的质心可能落在外面，此时退回<span class="term" data-plain="像在一块 L 形的地里找个保证落在地里的点：几何中心可能落在拐角外面，于是换一个一定在地里面的点。" data-pro="面内点（representative point）：shapely 的 representative_point() 返回一个保证位于多边形内部的点，计算比质心便宜，但不保证在「中心」。_slot_point 先判断质心是否被多边形包含，不包含时才用它。">面内点</span>（<code>_slot_point</code>），否则"现场按那个点去种就种到树上了"。</li>
+    <li><strong>去重</strong>：按 <code>feature_sort_key</code> 排序后，用 1.05 × 覆盖半径的网格哈希去重（<code>_PointDedup</code>）；有 <code>lattice_cells</code> 的大空地按点所在单元选原点。</li>
+  </ol>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        检测像勘察员在图上圈出"这几块地缺树"，并写下每块地附近的树是按什么节奏排的；放样像施工员拿着这份图，在每块地里按同样的节奏钉木桩，
+        离地边留半米，不让桩钉到邻居的树根上；两块地挨着的地方，同一个位置只钉一根桩。勘察只做一次，钉桩可以按不同的退让距离反复重做。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        检测结果存的是几何、类别和格网相位（<code>planting_grid</code> 与每块空地的 <code>lattice_origin_utm</code> / <code>lattice_cells</code>），不存放样点。
+        放样点是这些数据加上退让距离的确定性函数，因此用户在导出前改退让档位（三档）不需要重跑检测。Python 与 TS 两份实现由共用夹具逐点对账（&lt; 1 cm）。
+        tile_server 的 <code>/planting-points</code> 端点调用 Python 实现，供导出使用；地图预览用 TS 实现，避免每次缩放都请求后端。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行第一条命令（约 20 秒，输出写到 tmp/practice/，不碰正式结果）。对照第 1、4 节，在日志里找到：参数指纹、"含有效数据 323 块"、CHM 周期图那一行、缝合那一行、局部格网相位那一行。写课时的汇总：确定需补种 6 块 / 1,045 m²、待复核 4 块 / 268 m²、不可种植地物 6 块 / 322 m²。</li>
+    <li>原样再跑一次，应看到"新算 0 · 命中缓存 3"，参数指纹不变（02d7956b7a376eeb）。</li>
+    <li>加上 <code>--min-area 50</code> 再跑，指纹变成 af75c63eaa97db14，3 块全部重算。想一想：为什么改一个"只在矢量化之后才用"的面积门槛，也要让瓦片缓存失效？</li>
+    <li>打开 <code>tmp/practice/caches/tutorial-demo/tiles/</code> 下任一个 JSON，找到 <code>fingerprint</code>、<code>status</code> 和带 <code>_seam</code> 的要素。</li>
+    <li>练习完删除 <code>tmp/practice/caches</code> 与 <code>tmp/practice/tutorial-demo-gaps.geojson</code>。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe scripts/process_image.py --input "drone data/WGR17-002.tif" --limit 3 --job tutorial-demo --work-dir tmp/practice/caches --out-json tmp/practice/tutorial-demo-gaps.geojson --workers 1
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 不可种植地物为什么改成"按像素扣除"，而不是"重叠超过阈值就整块改判"？</p>
+    <div class="quiz__opts">
+      <button>按像素扣除运行得更快</button>
+      <button>道路天然与周边裸土连成一片，几乎没有"纯道路"的空地；整块改判要么扣不掉路，要么把大量裸土误标成道路，差集则不依赖任何阈值</button>
+      <button>因为 ArcGIS 只接受按像素扣除后的结果</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      实测道路覆盖率中位数为 0%、最大 58.2%：0.5 的门槛只扣掉实际路网的 2%，放宽到 0.3 后改判面积反而超过掩膜本身。问题出在"整块"这个粒度上，
+      与速度、与 ArcGIS 都无关。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 放样点为什么不在检测时生成并存进结果文件？</p>
+    <div class="quiz__opts">
+      <button>因为放样点太多，文件放不下</button>
+      <button>因为检测时还不知道格网</button>
+      <button>因为它是几何、相位与退让距离的确定性函数；不存它，用户在导出前改退让档位就不需要重跑 3–6 分钟的检测</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      检测时格网已经确定（main 的第 3 步）。全园只有约 3,400 个点，存下来毫无压力。把派生量留到需要时再算，是为了让"可调的参数"不绑死在"昂贵的计算"上。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 试跑时只改了 --min-area，为什么 3 块瓦片全部重算？</p>
+    <div class="quiz__opts">
+      <button>min_area 在瓦片阶段就用来丢弃不跨缝的小多边形，会改变瓦片缓存的内容，所以它在指纹里</button>
+      <button>因为每次改参数都会清空整个缓存目录</button>
+      <button>因为 --limit 让缓存失效</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      process_tile 里不跨缝的多边形面积小于 min_area 就直接丢弃（跨缝碎块留到缝合后再判），所以瓦片缓存的内容取决于它。指纹只包含"会改变结果"的参数：
+      第二次原样重跑时缓存全部命中，说明 --limit 和缓存目录都没有被清空；--workers 不在指纹里，因为它不影响结果。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>main：指纹 → 规划 → 全园格网 → 多进程 process_tile → finalize_features → 输出。</li>
+    <li>process_tile 七阶段：读取 → 树冠判定 → （草地回检）→ 空地分离 → 按像素扣不可种植 → 一次矢量化 → 唯一所有权与分类。</li>
+    <li>放样点是派生量：退让、株位取面内点、按覆盖半径去重，Python 与 TS 逐点一致。下一课离开 Python，看 Rust 外壳和瓦片服务。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

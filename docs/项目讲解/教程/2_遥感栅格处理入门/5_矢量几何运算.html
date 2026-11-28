@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>矢量几何：并集、裁剪、修复与空间索引 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="5">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 5 课</p>
+  <h1>矢量几何：并集、裁剪、修复与空间索引</h1>
+  <p class="lead">
+    有了多边形，后面的工作几乎都是多边形之间的运算：把被瓦片切开的空地缝回去、扣掉道路和水体、判断一个点在不在空地里。
+    这些运算在教科书里很简单，在真实数据上却经常因为"几何无效"悄悄算错。这一课用 shapely 把五种最常用的运算各做一遍，并讲清楚哪些情况必须先修复再计算。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">以 shapely 2.2.0（GEOS）验证</span>
+    <span class="chip">练习：练习代码/basics_5_geom.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>用矩形裁剪和并集把跨越两块瓦片的多边形拆开、再缝回原样</li>
+      <li>识别无效几何，说出不修复会导致的错误，并用 make_valid 修复</li>
+      <li>用空间索引把"成千上万个多边形两两比较"降到只比较候选</li>
+    </ul>
+  </div>
+
+  <h2 id="clip">1. 裁剪：只要框里的部分</h2>
+  <p>
+    第 3 课讲过，每块瓦片只该输出自己核心区里的东西。对多边形来说，就是用核心区矩形去裁它，这叫
+    <span class="term"
+          data-plain="像用裁纸刀沿着一张卡片的边裁一张大海报：卡片范围内的留下，外面的切掉。"
+          data-pro="矩形裁剪（clip by rect）：shapely.clip_by_rect(geom, xmin, ymin, xmax, ymax) 返回几何落在轴对齐矩形内的部分，比通用的 intersection 快，且裁出的新顶点坐标精确等于矩形边界值。对无效输入的结果没有定义，所以必须先修复。本项目 scripts/process_image.py 的 _own_core 用它把空地裁到瓦片核心区。">矩形裁剪</span>。
+    练习里一块 40 × 30 m 的空地横跨 x = 100 这条瓦片边界，裁成左半 300 m²、右半 900 m²，两半相加正好 1,200 m²。
+  </p>
+
+  <h2 id="union">2. 并集：把碎块缝回去</h2>
+  <p>
+    两半要还原成一块，用
+    <span class="term"
+          data-plain="像把两张撕开的纸沿着撕口拼回去，再用胶带封上：拼口完全吻合时，看起来就是一张完整的纸。"
+          data-pro="并集（union）：unary_union(geoms) 返回覆盖所有输入的最小几何；相邻且共享边的多边形会合并成一个，共享边消失。两侧共享边的顶点坐标必须完全相等才能无缝合并，差几个浮点精度单位就可能留下零面积的细缝或细条。">并集</span>。
+    练习里 <code>unary_union([a, b])</code> 返回一个 <code>Polygon</code>，面积 1,200 m²。之所以能合得严丝合缝，是因为矩形裁剪在缝上生成的顶点坐标都恰好等于 100，两边一模一样。
+  </p>
+  <div class="callout callout--warn">
+    <p>
+      <strong>要在哪个坐标系里裁？</strong> 瓦片核心区在影像原坐标系（经纬度）里是轴对齐矩形，投影到 UTM 后就成了略微倾斜的四边形。
+      如果在 UTM 里裁，两侧的交点要各自用浮点数算出来，差几个
+      <span class="term"
+            data-plain="像两个人各自用计算器算同一道很长的除法，最后一位小数可能不一样：单看都对，放在一起就对不上。"
+            data-pro="ulp（unit in the last place）：浮点数最后一位有效数字的单位，是两个相邻可表示浮点数之间的间隔。两条独立的计算路径算出「同一个」交点时，结果可能相差几个 ulp。几何运算用精确的坐标相等来判断共享边，几个 ulp 的差别就足以让两条边被当成不同的边。">ulp</span>，
+      并集后会留下约 1 mm 宽的缝。所以本项目在源坐标系里裁剪，再投影到 UTM 算面积（<code>_own_core</code> 文档字符串里专门写了这条）。
+    </p>
+  </div>
+
+  <h2 id="valid">3. 无效几何：看起来对，算出来错</h2>
+  <p>
+    多边形要满足一些规则才算
+    <span class="term"
+          data-plain="像一份合格的平面图：墙不能互相穿过，房间不能套着自己转圈。画得不合规的图，量出的面积没有意义。"
+          data-pro="有效几何（valid geometry）：OGC 简单要素规范的约束，包括外环不自交、内环在外环内且不互相重叠、环至少 4 个点且首尾相同等。shapely 中 geom.is_valid 检查，shapely.explain_validity 给出原因。无效几何上的面积、裁剪、并集结果没有定义，GEOS 可能返回错误数值或抛出异常。">有效几何</span>。
+    最常见的无效形状是自交的"8 字形"。练习里的 8 字形 <code>is_valid = False</code>，<code>.area = 0.0</code>：两个三角形一正一反，按<span class="term" data-plain="像记账时收入记正、支出记负：一笔收入和一笔等额支出放在一起，账面合计是零，但并不是什么都没发生。" data-pro="带符号面积（signed area）：鞋带公式 A = ½ Σ (x_i·y_{i+1} − x_{i+1}·y_i) 的结果，逆时针环为正、顺时针环为负。对简单多边形取绝对值即面积；对自交环，各部分按绕行方向正负相抵，得到无意义的数值。练习中的 8 字形两半面积各 25，符号相反，合计 0。">带符号面积</span>公式相互抵消了。
+    <code>shapely.make_valid</code> 把它拆成两个三角形组成的 <code>MultiPolygon</code>，面积 50。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        沿着 8 字形走一圈，上半圈是顺时针，下半圈是逆时针。算面积的公式把顺时针算正、逆时针算负，两块正好抵消，于是报告面积为零。
+        修复就是在交叉点把它剪成两个独立的圈，各自按正确方向重新计数。修完以后得到的是"两块"，不是"一块"，后续代码必须能处理多块。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        shapely 的 <code>area</code> 对自交环按鞋带公式求带符号面积，结果依赖顶点顺序；<code>make_valid</code> 在自交点处断开并重建拓扑，返回有效的 Polygon、MultiPolygon 或 GeometryCollection。
+        修复后类型可能变化，是最常见的二次错误来源：若代码只接受 Polygon、把 MultiPolygon 当作"修复失败"丢掉，面积就会悄悄丢失。
+        本项目的 <code>_polygon_parts()</code> 统一把任意几何拆成有效的单多边形列表，"一块面积都不丢"。
+      </p>
+    </div>
+  </div>
+
+  <h2 id="index">4. 空间索引：不要两两比较</h2>
+  <p>
+    缝合时要回答"这块合并结果覆盖了哪些碎块"。如果有 n 个碎块，两两比较就是 n² 次。
+    办法是先建
+    <span class="term"
+          data-plain="像图书馆按楼层、书架编好的目录：找一本书时先查目录定位到一两个书架，而不是把整座图书馆的书都翻一遍。"
+          data-pro="空间索引（STRtree）：基于 Sort-Tile-Recursive 打包的 R 树，按外接框组织几何。tree.query(g) 返回外接框与 g 的外接框相交的候选下标，再对候选做精确判断。查询复杂度约 O(log n + k)。本项目 stitch_seams 用 STRtree 找每块合并结果覆盖的碎块，_PointDedup 则用边长等于阈值的网格哈希实现同样的「只查邻近」思想。">空间索引</span>。
+    练习里 1 万个小方块中，用 5 × 5 的查询框只得到 9 个候选。候选是"外接框相交"，不是"真的相交"，最后一步仍要做精确判断。
+  </p>
+
+  <h2 id="project">5. 在本项目中：三个真实的几何错误</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>现象</th><th>根因</th><th>修法（scripts/process_image.py）</th></tr></thead>
+      <tbody>
+        <tr><td>一个 738 m² 的空地被裁出 8,116 m²</td><td>反投影把 UTM 里有效的多边形变成自交（两个近乎相切的顶点在经纬度里交叉），clip_by_rect 对无效输入的结果无定义</td><td><code>_own_core</code>：先 make_valid 再裁剪</td></tr>
+        <tr><td>全幅 1536 切法时整块瓦片处理失败，结果缺一块</td><td>GEOS 矩形裁剪对个别自相接触的环抛出 "Invalid number of points in LinearRing"</td><td>先修复再裁；仍失败就退回通用 intersection</td></tr>
+        <tr><td>换一种瓦片切法，空地并集差 4.17%</td><td>修复后变成 MultiPolygon 的几何被"不是 Polygon 就跳过"的分支丢掉（另一半原因是证据图配准误差，见第二门课第 4 课）</td><td><code>_polygon_parts</code>：拆成单多边形全部保留</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    三个错误都不会报错退出（第二个只让一块瓦片失败），结果"看起来正常"。它们是在拿两种瓦片切法的结果做对称差时才被发现的，
+    第二门课第 4 课和第 6 课会讲这种验证方法。代码见 <a class="file" href="../../../../scripts/process_image.py">scripts/process_image.py</a> 的 <code>_own_core</code>、<code>_polygon_parts</code>、<code>stitch_seams</code>。
+  </p>
+  <script type="text/x-code" data-name="scripts/process_image.py（_own_core 节选）" data-lang="text">
+    if not g_src.is_valid:
+        g_src = shapely.MultiPolygon(_polygon_parts(shapely.make_valid(g_src)))
+        if g_src.is_empty:
+            return []
+    xmin, ymin, xmax, ymax = core_box.bounds
+    try:
+        clipped = shapely.clip_by_rect(g_src, xmin, ymin, xmax, ymax)
+    except Exception:  # noqa: BLE001
+        # …先修复再裁，仍失败退回通用求交
+  </script>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>运行下面的命令，确认：左右两半 300 + 900 = 1200；缝合后是一个 Polygon、面积 1200；8 字形修复前面积 0、修复后 50、2 块；索引候选 9。</li>
+    <li>把右侧核心区改成 <code>box(100.000000001, 0, 200, 100)</code>（缝的两边差 1 纳米），重新运行。预期：缝合后变成 <code>MultiPolygon</code>，面积 1199.99999997，两半之间留了一条看不见的缝。</li>
+    <li>对 8 字形调用 <code>shapely.is_valid_reason(bow)</code>，应输出 <code>Self-intersection[5 5]</code>，即两条边在 (5, 5) 交叉。</li>
+    <li>把查询框换成圆 <code>c = Point(13, 13).buffer(3.2)</code>（需要 <code>from shapely.geometry import Point</code>），分别运行 <code>tree.query(c)</code> 和 <code>tree.query(c, predicate="intersects")</code>。预期 16 个候选里只有 13 个真正相交：圆的外接框角落里的 3 个方块是"候选但不相交"。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_5_geom.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">1. 为什么本项目在影像原坐标系里做核心区裁剪，而不是先投影到 UTM 再裁？</p>
+    <div class="quiz__opts">
+      <button>因为 UTM 坐标数值太大，shapely 处理不了</button>
+      <button>因为原坐标系里的面积更准</button>
+      <button>因为核心区在原坐标系里是轴对齐矩形，裁出的缝上顶点精确等于边界值，相邻两块能严丝合缝地并起来</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      面积恰恰要在 UTM 里算，所以第二个选项说反了。UTM 坐标在几十万米量级，双精度完全够用。关键是精确相等：在 UTM 里核心区是斜的，两侧各自算交点，
+      相差几个 ulp，并集后留下约 1 mm 的缝。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">2. 一段代码对每个几何做"修复，如果结果不是 Polygon 就跳过"。最可能出什么问题？</p>
+    <div class="quiz__opts">
+      <button>修复成 MultiPolygon 的空地被整块丢掉，面积悄悄变少，且不报错</button>
+      <button>程序会因为类型不匹配而崩溃</button>
+      <button>没有问题，MultiPolygon 本来就是错误的几何</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      MultiPolygon 是完全合法的有效几何，自交多边形修复后常常就是它。跳过它不会报错，只会丢面积，这正是本项目换切法后并集差 4.17% 的原因之一。
+      正确做法是拆成多个 Polygon 全部保留。
+    </p>
+  </div>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">3. STRtree.query() 返回了 9 个候选，这说明什么？</p>
+    <div class="quiz__opts">
+      <button>有 9 个方块与查询框真正相交</button>
+      <button>有 9 个方块的外接框与查询框的外接框相交，还要逐个做精确判断</button>
+      <button>索引出错了，因为 5 × 5 的框应该覆盖更多方块</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      空间索引只按外接框过滤，返回的是"可能相交"的候选。对方块来说外接框就是它自己，所以这里候选和真实结果恰好接近；对弯曲的多边形，候选会明显多于真实结果。
+      练习第 4 步换成圆形查询后，16 个候选里只有 13 个真正相交。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>裁剪和并集是一对：在原坐标系里按轴对齐矩形裁，缝上的顶点才能精确相等、无缝合并。</li>
+    <li>先 is_valid / make_valid，再做任何运算；修复后要能处理 MultiPolygon，不能丢块。</li>
+    <li>空间索引先筛候选再精确判断。最后一课讲本项目最"数学"的一步：从树心找出种植格网。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

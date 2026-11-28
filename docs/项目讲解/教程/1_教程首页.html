@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>教程 · Forest Gap Detection</title>
+<link rel="stylesheet" href="3_公共资源/1_教程样式.css" />
+</head>
+<body data-page="home">
+<header class="topbar">
+  <a class="topbar__logo" href="1_教程首页.html" aria-label="教程首页"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="3" fill="#fff" stroke="#23211e" stroke-width="1.6"/><path d="M8 8.5h8M8 12h8M8 15.5h5" stroke="#23211e" stroke-width="1.6" stroke-linecap="round"/></svg></a>
+  <div class="topbar__crumbs"><a href="../../文档索引.md">项目文档</a> / <a href="../课程与展示总目录.html">课程与展示</a> / 教程</div>
+</header>
+
+<div class="home">
+  <p class="eyebrow">Forest Gap Detection · 开发者教程</p>
+  <h1>一个油棕补种检测项目，是怎样从一张航拍图做到可交付的</h1>
+  <p class="lead">
+    这套教程以本仓库为教材：约 360 次提交、7 周（2026-10-12 至 11-28）、Python 约 2.3 万行、TypeScript 约 2 万行、Rust 约 8,300 行，
+    五轮算法评审与执行单，77 条记录在案的开发坑。三门课分别回答"用到的技术是什么""为什么这样设计""代码怎么写、怎么改"。
+    每课的运行结果都在仓库里实际跑过。
+  </p>
+
+  <div class="course-grid">
+    <a class="course" data-course-card="basics">
+      <span class="chip">6 节课 · 每课 20–40 分钟</span>
+      <h2>遥感栅格处理入门</h2>
+      <p>不依赖本项目也能学：从 GeoTIFF 与仿射变换开始，经过坐标系与米制面积、窗口读取与金字塔、开运算与矢量化、矢量几何运算，到用周期图从树心里找回种植格网。每课都有可运行的练习脚本。</p>
+      <ol></ol>
+      <div class="bar"><span></span></div>
+      <small></small>
+    </a>
+    <a class="course" data-course-card="build">
+      <span class="chip">6 节课 · 每课 20–40 分钟</span>
+      <h2>从零构建空地检测</h2>
+      <p>按时间讲项目的决定与错误：三层架构与 sidecar 契约、树冠判定的三次改判、18% 重复计数与跨瓦片缝合、放样点从 3.32 m 到 0.54 m，以及没有真值时怎样证明"更好"、为什么现在冻结新功能。</p>
+      <ol></ol>
+      <div class="bar"><span></span></div>
+      <small></small>
+    </a>
+    <a class="course" data-course-card="impl">
+      <span class="chip">6 节课 · 每课 20–40 分钟</span>
+      <h2>动手实现空地检测</h2>
+      <p>讲代码本身：用 git grep 验证的分层与依赖方向、五种反复出现的设计模式、检测管线逐段走读、Rust 宿主与瓦片服务、前端撤销栈与重跑合并，最后亲手加一个"放样点体检"命令并用测试证明它。</p>
+      <ol></ol>
+      <div class="bar"><span></span></div>
+      <small></small>
+    </a>
+  </div>
+
+  <h2>怎么读：双层讲解</h2>
+  <p>
+    每个新概念都讲两遍：先打个比方帮你建立直觉，再准确地说清它在本项目中的定义和实现位置。
+    正文里带虚线下划线的词就是这样的术语，例如
+    <span class="term"
+          data-plain="像两个人各自从不同方向数同一片停车场的车：一个从东边开始、一个从西边开始，如果数法没问题，两人报出的数字应该一样；不一样，就说明数法里有依赖起点的漏洞。"
+          data-pro="瓦片切法不变性：同一影像与参数下，用两种瓦片配置（2048 / 128 与 1536 / 256）全幅各跑一遍，比较空地四类并集的对称差。第三轮 4.17%，第四、五轮 0.40%（1,212 m²）。它是本项目在没有真值时最主要的客观证据之一，见《从零构建空地检测》第 4、6 课。">瓦片切法不变性</span>
+    ——把鼠标移上去、用 Tab 键聚焦或者点一下，就能看到两层解释。每课末尾会自动汇总"本课术语"。
+  </p>
+  <div class="dual">
+    <div class="dual__plain"><h4>打个比方</h4><p>适合第一次接触这个概念、想先知道"它大概是个什么东西"的时候。只用生活中的事物类比，不引入新术语。</p></div>
+    <div class="dual__pro"><h4>准确地说</h4><p>适合要动手改代码、或者要向别人解释清楚的时候。给出严谨定义、关键机制，以及在本仓库中的文件和函数位置。</p></div>
+  </div>
+
+  <h2>每节课都有</h2>
+  <div class="cols">
+    <div class="card"><h4>真实的决定</h4><p>为什么这样做、考虑过哪些别的方案、为什么没选。出处多在执行单、评审文档与裁定表里。</p></div>
+    <div class="card"><h4>真实的错误</h4><p>开发中真正出过的问题，以及它们是怎么被发现的，包括审查方自己定错、后来更正的决策。</p></div>
+    <div class="card"><h4>能动手的练习</h4><p>在本仓库里能实际运行的命令和练习脚本（<code>练习代码/</code>），附写课时的实测输出。</p></div>
+    <div class="card"><h4>自测题</h4><p>每课 3 道选择题，考理解不考记忆，解析说明错误选项为什么错。</p></div>
+  </div>
+
+  <h2>需要的基础</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>知识</th><th>最低要求</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Python</strong></td><td>能读函数、列表推导、numpy 数组切片</td><td>三门课都会读 scripts/ 下的代码</td></tr>
+        <tr><td><strong>命令行</strong></td><td>会在仓库根目录运行命令（Git Bash 或 PowerShell）</td><td>练习命令以 Git Bash 语法给出</td></tr>
+        <tr><td><strong>遥感 / GIS</strong></td><td>不需要</td><td>不熟悉的话先读《遥感栅格处理入门》</td></tr>
+        <tr><td><strong>TypeScript / Rust</strong></td><td>能读懂即可</td><td>只在《动手实现》第 4、5 课出现</td></tr>
+        <tr><td><strong>环境</strong></td><td>已按 README 配好 .venv 与 desktop/node_modules</td><td>部分练习需要本机的 drone data/ 与 output/（不入库）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout callout--tip">
+    <p><strong>建议的读法</strong>：零基础从《遥感栅格处理入门》开始；熟悉栅格与 GIS 的读者可以直接进《从零构建空地检测》；只想改代码，读完《从零构建》第 1 课后进《动手实现》。
+    读的时候把仓库在编辑器里打开，课里的文件链接以仓库根目录为站点根（在仓库根目录运行 <code>python -m http.server 8000</code> 后打开 <code>http://localhost:8000/docs/项目讲解/教程/1_教程首页.html</code>）。</p>
+  </div>
+
+  <h2>同一系列的展示页</h2>
+  <ul>
+    <li><a href="../展示/产品手册.html">产品手册</a>：给使用者看，带真实界面截图。</li>
+    <li><a href="../展示/技术全景.html">技术全景</a>：给开发者看的一页式架构、亮点与数字。</li>
+    <li><a href="../课程与展示总目录.html">课程与展示总目录</a>：全部页面的入口。</li>
+  </ul>
+</div>
+
+<script src="3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>

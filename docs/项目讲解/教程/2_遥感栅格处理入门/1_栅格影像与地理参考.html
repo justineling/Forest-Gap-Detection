@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>栅格影像：像素怎样知道自己在地球上哪里 · 遥感栅格处理入门</title>
+<link rel="stylesheet" href="../3_公共资源/1_教程样式.css" />
+</head>
+<body data-course="basics" data-lesson="1">
+<main class="lesson">
+  <p class="eyebrow">遥感栅格处理入门 · 第 1 课</p>
+  <h1>栅格影像：像素怎样知道自己在地球上哪里</h1>
+  <p class="lead">
+    一张普通照片只知道"第几行第几列"，一张无人机正射影像还知道"这个像素在东经多少、北纬多少"。
+    这一课讲清楚这条信息存在哪里、怎么读出来、怎么在像素和坐标之间来回换算。学完你会自己造一张带地理参考的小图，再把它读回来。
+  </p>
+  <div class="meta">
+    <span class="chip">阅读约 25 分钟</span>
+    <span class="chip">以 rasterio 1.4.4 / GDAL 3.10.3 验证</span>
+    <span class="chip">练习：练习代码/basics_1_raster.py</span>
+  </div>
+  <div class="goals">
+    <h3>学完本课你将能够</h3>
+    <ul>
+      <li>说出一张 GeoTIFF 里除了像素还存了哪几样东西，各管什么</li>
+      <li>用仿射变换在"行列号"和"地理坐标"之间互相换算，并解释为什么像素高度是负数</li>
+      <li>不读像素、只读文件头，就判断一张影像的大小、波段、坐标系和无数据值</li>
+    </ul>
+  </div>
+
+  <h2 id="raster">1. 栅格：一张写满数字的方格纸</h2>
+  <p>
+    遥感影像在计算机里是
+    <span class="term"
+          data-plain="像一张方格纸，每个格子里写一个数字。格子越小，同样大小的纸上格子越多，画面越清楚。"
+          data-pro="栅格（raster）：按行列排列的规则网格，每个单元（像素）存一个或多个数值。与之相对的是矢量（vector），用点、线、多边形的坐标描述对象。本项目的输入影像、CHM 高度图、语义分割图都是栅格，检测结果（空地多边形、放样点）是矢量。">栅格</span>：
+    一个按行列排好的数字矩阵。和照片的区别在于，同一个位置可以叠好几层数字，每一层叫一个
+    <span class="term"
+          data-plain="像同一张地图的几张透明胶片叠在一起：一张只画红色，一张只画绿色，一张只画蓝色，叠起来才是彩色。"
+          data-pro="波段（band）：栅格中的一个数值层。RGB 影像有红、绿、蓝 3 个波段；本园正射影像 WGR17-002.tif 有 4 个波段，第 4 个是恒为 255 的 Alpha（透明度）层。rasterio 中波段编号从 1 开始，ds.read(2) 读出的是绿波段。">波段</span>。
+    每个像素的数值有固定的数据类型：本园正射影像是 <code>uint8</code>（0–255 的整数），CHM 高度图是 <code>float32</code>（带小数的米数）。
+  </p>
+  <p>
+    光有数字还不够。要把这张方格纸"钉"到地球上，还需要两样东西：格子从哪里开始、每个格子多大（仿射变换），以及这些坐标是用哪套规则量出来的（坐标参考系）。
+    这两样连同尺寸、波段数、数据类型，一起写在
+    <span class="term"
+          data-plain="像快递包裹外面贴的面单：不用拆箱就知道里面多重、寄到哪里、从哪里来。"
+          data-pro="GeoTIFF：在 TIFF 图像格式里用标准标签（tag）记录地理参考信息的文件格式。坐标参考系、仿射变换、无数据值、内部分块、金字塔都存在文件里；rasterio.open() 只解析文件头，不读像素，所以打开一个 5 GB 的文件也只需要毫秒级时间。">GeoTIFF</span>
+    的文件头里。
+  </p>
+
+  <h2 id="affine">2. 仿射变换：从行列号算出坐标</h2>
+  <p>
+    "第 r 行第 c 列在哪里"用一组 6 个数回答，叫
+    <span class="term"
+          data-plain="像电影院的座位号换算：知道第一排第一座在哪里、每个座位多宽多深，就能算出任何一个座位号在影厅里的位置，反过来也行。"
+          data-pro="仿射变换（affine transform）：x = a·c + b·r + xoff，y = d·c + e·r + yoff。a 是像素宽，e 是像素高（北在上的影像里为负数，因为行号往下增大而纬度往下减小），b、d 是旋转项（正射影像通常为 0），(xoff, yoff) 是左上角像素的左上角坐标。rasterio 中为 ds.transform，ds.xy(r, c) 与 ds.index(x, y) 分别做正反换算。">仿射变换</span>。
+    最常见的情况下它只有四个数有用：左上角坐标 <code>(xoff, yoff)</code>、像素宽 <code>a</code>、像素高 <code>e</code>。
+  </p>
+  <div class="dual">
+    <div class="dual__plain">
+      <h4>打个比方</h4>
+      <p>
+        把影像想成铺在地上的一块瓷砖地板。你只要知道最左上那块瓷砖的角落钉在哪里、每块瓷砖多宽多长，
+        就能说出"第 300 排第 500 块"踩在哪个位置。瓷砖从上往下数，地图上的北却在上方，
+        所以往下走一排，纬度是减小的，这就是像素高度写成负数的原因。
+      </p>
+    </div>
+    <div class="dual__pro">
+      <h4>准确地说</h4>
+      <p>
+        练习里的小图 <code>transform = from_origin(111.2, 1.19, 3e-7, 3e-7)</code>，读回来 <code>a = 3e-07</code>、<code>e = -3e-07</code>。
+        <code>ds.xy(0, 0)</code> 默认返回像素<strong>中心</strong>，所以是 <code>(111.20000015, 1.18999985)</code>，比左上角各偏半个像素；
+        <code>ds.index(111.20003, 1.19)</code> 返回列 100，因为 0.00003 / 3e-7 = 100。
+        中心与角点差半个像素，在 3.3 cm 的像素上看似无关紧要，但做跨文件对齐时，差半个像素的系统偏移会让两张图整体错开。
+      </p>
+    </div>
+  </div>
+  <script type="text/x-code" data-name="练习代码/basics_1_raster.py（节选）" data-lang="text">
+transform = from_origin(111.2, 1.19, px, px)   # 左上角经纬度 + 像素大小
+with rasterio.open(path) as ds:
+    print("像素(0,0)中心 =", ds.xy(0, 0))        # 行列 -> 坐标（默认取像素中心）
+    print("经度 111.20003 落在列", ds.index(111.20003, 1.19)[1])  # 坐标 -> 行列
+  </script>
+
+  <h2 id="crs">3. 坐标参考系：同一组数字的"单位和规则"</h2>
+  <p>
+    仿射变换给出的 <code>111.2, 1.19</code> 是度还是米？由
+    <span class="term"
+          data-plain="像报地址时先说清楚用的是哪个城市的门牌系统：同样是「88 号」，在不同城市指的是完全不同的地方。"
+          data-pro="坐标参考系（CRS，Coordinate Reference System）：规定坐标数值的含义，包括基准椭球、原点、单位与投影方式。用 EPSG 代码标识：EPSG:4326 是 WGS84 经纬度（单位：度），EPSG:32649 是 UTM 第 49 带北半球（单位：米）。本园正射影像与 CHM 都是 EPSG:4326；算法内部计算面积、距离统一投影到 EPSG:32649（process_image.py 中的 TARGET_CRS）。">坐标参考系</span>
+    决定。本园影像是 EPSG:4326，像素大小写的是 <code>2.965e-07</code> 度。度不是长度单位，下一课会专门讲为什么面积必须换到米制坐标系里算。
+  </p>
+
+  <h2 id="nodata">4. 无数据值：没拍到的地方填什么</h2>
+  <p>
+    正射影像的外轮廓通常不是规整矩形，矩形里没拍到的角落也得填个数。约定一个特殊值表示"这里没有数据"，叫
+    <span class="term"
+          data-plain="像考试答题卡上专门留的「缺考」标记：它不是 0 分，是根本没有成绩，算平均分时不能把它算进去。"
+          data-pro="无数据值（NoData）：栅格中表示缺测的约定值，存在文件头的 nodata 字段。本园正射影像 nodata = 0（RGB 全 0 视为影像外）；CHM 用 NaN。处理时必须先用它构造有效掩膜再统计，否则影像外的大片 0 会拉低绿度分位数。本项目在 elevation.py 中明确把 CHM 的 NaN 当作「缺证据」，既不判为树也不判为空地。">无数据值</span>。
+    本园正射影像是 0，CHM 是 NaN。把无数据当成真实数值参与计算，是遥感处理里最常见的一类错误。
+  </p>
+
+  <h2 id="project">5. 在本项目中</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>文件</th><th>坐标系</th><th>尺寸 / 波段 / 类型</th><th>像素大小</th><th>无数据</th></tr></thead>
+      <tbody>
+        <tr><td>drone data/WGR17-002.tif（正射影像）</td><td>EPSG:4326</td><td>47,130 × 44,686 / 4 / uint8</td><td>2.965e-7°，约 3.3 cm</td><td>0</td></tr>
+        <tr><td>output/chm.tif（冠层高度）</td><td>EPSG:4326</td><td>5,891 × 5,585 / 1 / float32</td><td>2.37e-6°，约 26 cm</td><td>NaN</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    这两行数字是在仓库里用 rasterio 打开文件、只读文件头得到的，没有读一个像素。正射影像约 21 亿像素，
+    所以后面的课要解决"怎样只读一小块"（第 3 课）。另外两个细节在项目里都出过错：
+  </p>
+  <div class="callout callout--warn">
+    <p>
+      <strong>第 4 波段是 Alpha。</strong> 瓦片服务最初把 4 个波段全部送进目标为 3 波段的重投影，直接报错，瓦片全黑。
+      修法是只取 1–3 波段。这条记录在 <a class="file" href="../../../../desktop/README.md">desktop/README.md</a> 第六节"已知坑"第 2 条。
+      教训是：打开一张新影像，先看 <code>count</code> 和每个波段是什么，再决定读哪几个。
+    </p>
+  </div>
+  <p>
+    正射影像与 CHM 的像素大小相差约 8 倍。算法读取时要把 CHM 重采样到与正射影像同一网格上，这一步在
+    <a class="file" href="../../../../scripts/elevation.py">scripts/elevation.py</a> 的 <code>ElevationEvidence._read_aligned</code> 里完成，
+    第二门课第 3 课会讲它为什么不能"按行列号直接对齐"。
+  </p>
+
+  <h2 id="practice">动手练习</h2>
+  <ol class="steps">
+    <li>在仓库根目录运行下面的命令。脚本会在 <code>tmp/practice/</code> 造一张 200 × 100 像素、3 波段的小图，再读回来。</li>
+    <li>对照输出确认：尺寸 200 100、波段 3、CRS EPSG:4326；<code>a = 3e-07</code>、<code>e = -3e-07</code>；像素 (0,0) 中心为 <code>(111.20000015, 1.18999985)</code>；经度 111.20003 落在第 100 列；绿波段左半均值 180、右半 0。</li>
+    <li>把 <code>from_origin</code> 的像素大小改成 <code>6e-7</code> 再运行，预测第 100 列会变成第几列，再看输出验证（应为 50）。</li>
+    <li>选做：用同样的几行代码打开 <code>output/chm.tif</code>，打印 <code>ds.nodata</code> 和 <code>ds.res</code>，和第 5 节的表格对照。</li>
+  </ol>
+  <script type="text/x-code" data-name="终端（仓库根目录）" data-lang="bash">
+.venv/Scripts/python.exe docs/项目讲解/教程/练习代码/basics_1_raster.py
+  </script>
+
+  <h2 id="quiz">自测</h2>
+  <div class="quiz" data-answer="2">
+    <p class="quiz__q">1. 一张北在上的正射影像，仿射变换里的像素高度 e 为什么是负数？</p>
+    <div class="quiz__opts">
+      <button>因为影像在南半球，纬度本来就是负的</button>
+      <button>因为行号往下增大，而地理坐标往下减小，两者方向相反</button>
+      <button>因为 GeoTIFF 规定所有像素尺寸都用负数存储</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      e 描述"行号加 1 时 y 坐标变化多少"。行号从上往下数，北在上时 y 往下减小，所以 e 小于 0。
+      本园在北纬 1.19°，纬度是正的，e 照样为负，可见它和南北半球无关；像素宽 a 是正数，也说明并没有"统一存负数"的规定。
+    </p>
+  </div>
+  <div class="quiz" data-answer="3">
+    <p class="quiz__q">2. 用 rasterio.open() 打开 5 GB 的 WGR17-002.tif 只用了几毫秒，原因是？</p>
+    <div class="quiz__opts">
+      <button>rasterio 在后台多线程把像素读进了内存</button>
+      <button>文件有金字塔，打开时只读了最小的一层</button>
+      <button>open 只解析文件头里的尺寸、坐标系、变换等元数据，像素要等 read() 时才读</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      打开文件只读元数据，像素按需读取，这是后面"窗口读取"能成立的前提。金字塔确实存在（2–64 共 6 层），但它影响的是读缩略图的速度，
+      与 open 快慢无关；如果 open 真把 21 亿像素读进内存，需要 8 GB 以上。
+    </p>
+  </div>
+  <div class="quiz" data-answer="1">
+    <p class="quiz__q">3. 统计全图绿度的分位数时，如果忘了排除 nodata = 0 的像素，最可能发生什么？</p>
+    <div class="quiz__opts">
+      <button>影像外的大片 0 被当成"很不绿"的像素，分位数被拉低，阈值偏松</button>
+      <button>程序报错，因为 0 不是合法的 uint8 值</button>
+      <button>没有影响，因为 0 值像素在统计里会被自动忽略</button>
+    </div>
+    <p class="quiz__explain" hidden>
+      0 是合法的 uint8 值，不会报错，也不会被自动跳过，只有显式用有效掩膜过滤才会排除。错误会悄无声息地改变阈值，
+      这正是无数据值危险的地方：结果看起来正常，数字却偏了。
+    </p>
+  </div>
+
+  <h2 id="recap">小结</h2>
+  <ul>
+    <li>GeoTIFF = 像素矩阵 + 文件头（尺寸、波段、类型、仿射变换、坐标系、无数据值、分块、金字塔）。</li>
+    <li>仿射变换把行列号换成坐标；<code>xy()</code> 默认给像素中心，<code>index()</code> 做反算；北在上时像素高度为负。</li>
+    <li>先看文件头再读像素：波段数、无数据值、坐标系都会决定后面的代码怎么写。下一课讲坐标系里最容易出错的一件事：面积。</li>
+  </ul>
+</main>
+<script src="../3_公共资源/2_教程脚本.js"></script>
+</body>
+</html>
