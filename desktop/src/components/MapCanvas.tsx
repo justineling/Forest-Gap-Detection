@@ -7,7 +7,7 @@ import { useAppStore, selectVisibleGaps } from '../store/useAppStore'
 import { useI18n } from '../lib/useI18n'
 import { classColorExpr } from '../lib/classes'
 import { clampContextMenuPos } from '../lib/layout'
-import { tileUrlTemplate } from '../api/backend'
+import { mapTransformRequest, tileUrlTemplate } from '../api/backend'
 import {
   featureBBox,
   isDegenerateBox,
@@ -107,6 +107,8 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       center: FALLBACK_CENTER,
       zoom: FALLBACK_ZOOM,
       attributionControl: false,
+      // 执行单 13.2：瓦片请求带会话令牌头（令牌不进 URL）
+      transformRequest: (url) => mapTransformRequest(url),
     })
     // 缩放控件放**右上角**。
     //

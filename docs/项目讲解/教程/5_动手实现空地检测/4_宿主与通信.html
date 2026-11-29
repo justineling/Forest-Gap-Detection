@@ -165,22 +165,26 @@
     代码里明确要求"不要硬编码 8765"（tile_server.rs 顶部注释，起因是公司电脑上 8765 被内网工具占住）。
   </p>
   <p>
-    实测响应头里还有 <code>Access-Control-Allow-Origin: *</code>，这正是上一门课第 2 课讲的安全缺口，执行单 13.2 节的加固尚未实施。
+    写课时实测响应头里还有 <code>Access-Control-Allow-Origin: *</code>，这正是上一门课第 2 课讲的安全缺口。2026-11-28 按执行单 13.2 节加固后：不带 <code>X-FGD-Token</code> 的请求一律 401，只有桌面端自身来源能拿到 <code>Access-Control-Allow-Origin</code>，所以直接用 curl 访问时要先带上令牌头。
   </p>
 
   <h2 id="practice">动手练习</h2>
   <ol class="steps">
-    <li>用备用端口启动瓦片服务（第一条命令，在单独的终端里运行，Ctrl+C 结束）。用 8799 是为了不和正在运行的桌面端冲突。</li>
-    <li>另开终端运行第二条命令，核对 <code>/meta</code> 里的 width、height、res_m、tile_url。</li>
-    <li>运行第三条命令两次，比较两次 <code>time_total</code>，体会服务端瓦片缓存的效果（坐标 212048 / 130209 是园区中心在 z=18 的瓦片）。</li>
-    <li>运行第四条命令看响应头，找到 CORS 那一行。</li>
+    <li>用备用端口启动瓦片服务（第一条命令，在单独的终端里运行，Ctrl+C 结束）。用 8799 是为了不和正在运行的桌面端冲突。
+      单独启动时它会自己生成一个会话令牌，打印在启动横幅的"会话令牌"一行（桌面端里令牌由外壳经环境变量传入，不会打印）。</li>
+    <li>另开终端，把那 32 位令牌填进第二条命令，然后运行第三条，核对 <code>/meta</code> 里的 width、height、res_m、tile_url 和 <code>"auth": "token-v1"</code>。</li>
+    <li>运行第四条命令两次，比较两次 <code>time_total</code>，体会服务端瓦片缓存的效果（坐标 212048 / 130209 是园区中心在 z=18 的瓦片）。</li>
+    <li>运行第五条：不带令牌应得到 <code>401</code>。再运行最后两条看 CORS：桌面端来源拿到 <code>Access-Control-Allow-Origin</code>，外来网页什么都拿不到（输出 0）。</li>
     <li>选做：运行 <code>scripts/test_tile_hotswitch.py</code>，读它怎样验证"热切换后旧代数的瓦片不再返回新影像"。</li>
   </ol>
   <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
 .venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/wgr17-final-gaps.geojson --gaps-locked --port 8799
-curl -s http://127.0.0.1:8799/meta
-curl -s -o /dev/null -w "%{http_code} %{size_download}B %{time_total}s\n" http://127.0.0.1:8799/tiles/s1/18/212048/130209.png
-curl -s -i http://127.0.0.1:8799/meta | grep -i access-control
+TOKEN=把启动横幅里的32位令牌粘贴到这里
+curl -s -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/meta
+curl -s -o /dev/null -w "%{http_code} %{size_download}B %{time_total}s\n" -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/tiles/s1/18/212048/130209.png
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8799/meta
+curl -s -i -X OPTIONS -H "Origin: http://tauri.localhost" http://127.0.0.1:8799/meta | grep -i access-control-allow-origin
+curl -s -i -X OPTIONS -H "Origin: https://evil.example" http://127.0.0.1:8799/meta | grep -ci access-control-allow-origin
   </script>
 
   <h2 id="quiz">自测</h2>

@@ -10,6 +10,23 @@ pub(crate) const BACKEND_PORT: u16 = 8765;
 /// 公司电脑实测：8765 被内网工具占住时，旧版直接失败并弹一句"请检查影像文件"的猜测。
 pub(crate) const BACKEND_PORT_TRIES: u16 = 12;
 
+/// 会话令牌（执行单 13.2 · P0-2）：`(会话令牌, 外壳专用管理令牌)`，各 128 位，每次启动新生成。
+///
+/// - 会话令牌：前端经 `backend_token` 命令拿到，所有 HTTP 请求带 `X-FGD-Token`；
+/// - 管理令牌：只有外壳自己用（`/switch-source`、`/allow-root`），**不交给前端**，
+///   这样即使会话令牌泄露，也不能换影像、不能放开导出目录。
+/// 两者都经**环境变量**交给 `tile_server.py`（命令行参数在进程列表里看得到），
+/// 绝不写进 URL、日志或诊断包。
+pub(crate) fn session_tokens() -> &'static (String, String) {
+    static TOKENS: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    TOKENS.get_or_init(|| {
+        let mut buf = [0u8; 32];
+        getrandom::fill(&mut buf).expect("系统安全随机数不可用，无法生成会话令牌");
+        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        (hex(&buf[..16]), hex(&buf[16..]))
+    })
+}
+
 /// 本次实际使用的端口。前端通过 `backend_url` 命令取它，**不要**硬编码 8765。
 pub(crate) static ACTIVE_PORT: AtomicU16 = AtomicU16::new(BACKEND_PORT);
 
@@ -52,6 +69,10 @@ pub(crate) fn same_file_path(a: &Path, b: &Path) -> bool {
 /// `wanted` 为 None（还没有选影像）时只校验身份 —— 此时没有"正确影像"可比。
 pub(crate) fn should_reuse_service(meta_body: &str, wanted: Option<&Path>) -> bool {
     if !is_our_meta(meta_body) {
+        return false;
+    }
+    // 执行单 13.2：上一个版本留下的服务不认会话令牌，复用它前端会全部连不上
+    if !meta_supports_auth(meta_body) {
         return false;
     }
     let Some(want) = wanted else { return true };
@@ -194,7 +215,11 @@ pub(crate) fn http_get_meta(port: u16) -> Result<String, String> {
     let _ = stream.set_write_timeout(Some(Duration::from_millis(1500)));
     stream
         .write_all(
-            b"GET /meta HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+            format!(
+                "GET /meta HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FGD-Token: {}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+                session_tokens().0
+            )
+            .as_bytes(),
         )
         .map_err(|e| format!("写请求失败：{e}"))?;
 
@@ -213,6 +238,19 @@ pub(crate) fn http_get_meta(port: u16) -> Result<String, String> {
         return Err(format!("/meta 返回 {status}"));
     }
     Ok(body.to_string())
+}
+
+/// 服务是否支持会话令牌（执行单 13.2，`/meta` 的 `auth == "token-v1"`）。
+///
+/// 为什么要单独判：前端改成带 `X-FGD-Token` 之后，**旧的冻结运行时**
+/// （`py-runtime/desktop_entry.exe` 没重建）CORS 不放行这个头，前端所有请求
+/// 都是"Failed to fetch"，界面只会显示"连不上"。外壳能绕过 CORS 读到 `/meta`，
+/// 由它认出"是自己人但版本太旧"，诊断面板才能说清该重建运行时。
+pub(crate) fn meta_supports_auth(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("auth").and_then(|x| x.as_str()).map(|s| s == "token-v1"))
+        .unwrap_or(false)
 }
 
 /// `/meta` 的应答是不是本应用的瓦片服务。
@@ -241,6 +279,8 @@ pub(crate) struct TileDiag {
     pub(crate) port_open: bool,
     /// 应答 `/meta` 的是不是本应用的服务（身份校验结果）
     pub(crate) ours: bool,
+    /// 是自己人且支持会话令牌（false 且 ours=true → 运行时版本过旧，需重建）
+    pub(crate) auth_ok: bool,
     /// `/meta` 应答前 300 字（不是自己人时，这就是"别人长什么样"）
     pub(crate) meta_head: String,
     /// 探活失败原因（连不上 / 无应答 / 非 200）
@@ -262,13 +302,18 @@ pub(crate) struct TileDiag {
 pub(crate) fn tile_diagnose(app: tauri::AppHandle, state: tauri::State<'_, Services>) -> TileDiag {
     let port = active_port();
     let open = port_open(port);
-    let (ours, head, perr) = if open {
+    let (ours, auth_ok, head, perr) = if open {
         match http_get_meta(port) {
-            Ok(body) => (is_our_meta(&body), clip_chars(&body, 300), String::new()),
-            Err(e) => (false, String::new(), e),
+            Ok(body) => (
+                is_our_meta(&body),
+                meta_supports_auth(&body),
+                clip_chars(&body, 300),
+                String::new(),
+            ),
+            Err(e) => (false, false, String::new(), e),
         }
     } else {
-        (false, String::new(), "端口没有监听".to_string())
+        (false, false, String::new(), "端口没有监听".to_string())
     };
 
     // 顺手 try_wait 一次：万一监视线程还没轮到，这里也能立刻拿到退出码
@@ -291,6 +336,7 @@ pub(crate) fn tile_diagnose(app: tauri::AppHandle, state: tauri::State<'_, Servi
         port,
         port_open: open,
         ours,
+        auth_ok,
         meta_head: head,
         probe_error: perr,
         child_alive: alive,
@@ -572,7 +618,9 @@ pub(crate) fn http_post_switch_source(
     })
     .to_string();
     let req = format!(
-        "POST /switch-source HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "POST /switch-source HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FGD-Token: {}\r\nX-FGD-Admin: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        session_tokens().0,
+        session_tokens().1,
         body_json.len(),
         body_json
     );
@@ -595,6 +643,40 @@ pub(crate) fn http_post_switch_source(
     Ok(body.to_string())
 }
 
+
+/// 把用户在系统对话框里选过的目录登记为瓦片服务的"允许根"（执行单 13.2 第 5 层）。
+/// 只有外壳持有管理令牌，所以网页即便拿到会话令牌也不能放开任意目录。
+pub(crate) fn http_post_allow_root(port: u16, dir: &Path) -> Result<(), String> {
+    let addr: SocketAddr = format!("127.0.0.1:{port}")
+        .parse()
+        .map_err(|e| format!("端口解析失败：{e}"))?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(800))
+        .map_err(|e| format!("连不上 127.0.0.1:{port}（{e}）"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(3000)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(2000)));
+    let body_json = serde_json::json!({ "path": dir.to_string_lossy().to_string() }).to_string();
+    let req = format!(
+        "POST /allow-root HTTP/1.1\r\nHost: 127.0.0.1\r\nX-FGD-Token: {}\r\nX-FGD-Admin: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        session_tokens().0,
+        session_tokens().1,
+        body_json.len(),
+        body_json
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("写请求失败：{e}"))?;
+    let mut raw = Vec::new();
+    stream
+        .take(64 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("读应答失败：{e}"))?;
+    let text = String::from_utf8_lossy(&raw).to_string();
+    let status = text.lines().next().unwrap_or("").trim().to_string();
+    if !status.contains(" 200") {
+        return Err(format!("/allow-root 返回 {status}"));
+    }
+    Ok(())
+}
 
 /// 8765 上是否真的是本应用的瓦片服务在跑。
 pub(crate) fn is_our_service() -> bool {

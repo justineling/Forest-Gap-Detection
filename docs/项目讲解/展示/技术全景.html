@@ -367,7 +367,7 @@ off = np.linalg.solve(K, np.array([np.angle(z1), np.angle(z2)]) / (2 * np.pi))
         <li><b>保守错误码</b>：只在能明确归类时给具体码，其余 E9001，避免把 IO 错误报成推理错误。</li>
       </ul>
       <p class="ev">证据：契约测试 127 项全部通过（约 79 s）</p>
-      <p class="cost">代价：只能一问一答；浏览器取瓦片仍需一个 HTTP 端口，安全加固（令牌、Host、CORS 白名单）已定案、尚未实施。</p>
+      <p class="cost">代价：只能一问一答；浏览器取瓦片仍需一个 HTTP 端口，这个端口按五层加固（会话令牌、Host 校验、CORS 白名单、不回传原始字节、导出目录限制），23 项攻击模拟测试进了自检。</p>
     </div>
     <div>
       <p class="path">scripts/sidecar.py · main</p>

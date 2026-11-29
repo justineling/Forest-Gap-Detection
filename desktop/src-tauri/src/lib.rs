@@ -261,7 +261,10 @@ pub(crate) fn build_command(backend: &Backend, args: &[String], bundled_cwd: &Pa
     // PYTHONUNBUFFERED 让 progress 事件实时吐出（否则攒满 8 KB 才发）。
     cmd.env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8")
-        .env("PYTHONUTF8", "1");
+        .env("PYTHONUTF8", "1")
+        // 执行单 13.2：令牌只走环境变量，不进命令行参数（进程列表看得到）
+        .env("FGD_TOKEN", &session_tokens().0)
+        .env("FGD_ADMIN_TOKEN", &session_tokens().1);
 
     #[cfg(windows)]
     {
@@ -600,6 +603,22 @@ fn backend_url() -> String {
     format!("http://127.0.0.1:{}", active_port())
 }
 
+/// 前端请求瓦片服务要带的会话令牌（执行单 13.2）。只给会话令牌，管理令牌留在外壳。
+#[tauri::command]
+fn backend_token() -> String {
+    session_tokens().0.clone()
+}
+
+/// 导出前登记用户选的目录（执行单 13.2 第 5 层）。前端在调 `/export` 之前先调它。
+#[tauri::command]
+fn allow_export_dir(path: String) -> Result<(), String> {
+    let p = PathBuf::from(path.trim());
+    if !p.is_absolute() || !p.is_dir() {
+        return Err(format!("不是已存在的绝对目录：{}", p.display()));
+    }
+    http_post_allow_root(active_port(), &p)
+}
+
 #[tauri::command]
 fn service_status(app: tauri::AppHandle) -> ServiceStatus {
     ServiceStatus {
@@ -626,6 +645,8 @@ pub fn run() {
         .manage(Services::default())
         .invoke_handler(tauri::generate_handler![
             backend_url,
+            backend_token,
+            allow_export_dir,
             service_status,
             tile_server::tile_diagnose,
             overviews::restart_tile_server,

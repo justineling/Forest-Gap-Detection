@@ -80,15 +80,22 @@ def make_stub_image(path: Path) -> None:
         d.write(np.zeros((4, 512, 512), dtype="uint8"))
 
 
+# 执行单 13.2：服务要求会话令牌；本脚本自己起服务，就自己发一个，经环境变量交给它
+import secrets as _secrets  # noqa: E402
+TOKEN = _secrets.token_hex(16)
+
+
 def get_json(url: str, timeout: float = 180.0) -> dict:
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+    req = urllib.request.Request(url, headers={"X-FGD-Token": TOKEN})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def post_json(url: str, body: dict, timeout: float = 300.0) -> dict:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}, method="POST"
+        url, data=data, headers={"Content-Type": "application/json", "X-FGD-Token": TOKEN},
+        method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
@@ -164,6 +171,8 @@ def main() -> int:
             [str(PY), str(REPO_ROOT / "scripts" / "tile_server.py"),
              "--source", str(img), "--gaps", str(explicit), "--port", str(args.port)],
             cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            # 临时数据根不在仓库里：登记为允许根，导出才不会被 403
+            env={**os.environ, "FGD_TOKEN": TOKEN, "FGD_ALLOWED_ROOTS": str(root)},
         )
         if not wait_ready(args.port, proc):
             out = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""

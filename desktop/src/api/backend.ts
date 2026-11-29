@@ -21,6 +21,16 @@ const DEFAULT_PORT = 8765
 let backendPort = DEFAULT_PORT
 let portReady: Promise<void> | null = null
 
+/**
+ * 会话令牌（执行单 13.2 · P0-2）：瓦片服务对每个请求校验 `X-FGD-Token`，不符 401。
+ * 桌面端由 Rust 外壳每次启动生成，经 `backend_token` 命令取得；浏览器开发模式读
+ * `VITE_FGD_TOKEN`（单独启动 tile_server.py 时它会打印一个）。
+ * ⚠️ 令牌只放请求头，**不要**拼进 URL —— URL 会进访问日志与诊断包。
+ */
+export const TOKEN_HEADER = 'X-FGD-Token'
+let backendTokenValue: string =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_FGD_TOKEN ?? ''
+
 async function ensurePort(): Promise<void> {
   if (portReady) return portReady
   portReady = (async () => {
@@ -29,11 +39,50 @@ async function ensurePort(): Promise<void> {
       const url = await invoke<string>('backend_url')
       const m = /:(\d+)\s*$/.exec(url)
       if (m) backendPort = Number(m[1])
+      backendTokenValue = await invoke<string>('backend_token')
     } catch {
-      // 浏览器 / 单测环境没有 Tauri：保持默认端口（测试里 stub 了 fetch）
+      // 浏览器 / 单测环境没有 Tauri：保持默认端口与 VITE_FGD_TOKEN（测试里 stub 了 fetch）
     }
   })()
   return portReady
+}
+
+/** 当前会话令牌（MapLibre 的 transformRequest 在每个瓦片请求时读它） */
+export function backendToken(): string {
+  return backendTokenValue
+}
+
+/** 仅供测试：指定令牌 */
+export function setBackendToken(token: string): void {
+  backendTokenValue = token
+}
+
+/** 访问瓦片服务要带的请求头 */
+export function backendHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return backendTokenValue ? { ...extra, [TOKEN_HEADER]: backendTokenValue } : { ...extra }
+}
+
+/**
+ * MapLibre 的 `transformRequest`：只给发往本机瓦片服务的请求加令牌头，
+ * 其它地址（理论上没有，底图是离线空白）原样放行，避免把令牌发给别人。
+ */
+export function mapTransformRequest(url: string): { url: string; headers?: Record<string, string> } {
+  if (url.startsWith(backendBase() + '/')) return { url, headers: backendHeaders() }
+  return { url }
+}
+
+/**
+ * 导出前把用户选的目录登记给瓦片服务（执行单 13.2 第 5 层：导出目录必须在允许根内）。
+ * 只有 Rust 外壳持有登记用的管理令牌，所以这里走 Tauri 命令；浏览器环境没有外壳，忽略。
+ */
+async function allowExportDir(dir: string | undefined): Promise<void> {
+  if (!dir) return
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('allow_export_dir', { path: dir })
+  } catch {
+    // 浏览器 / 单测：没有外壳。目录不在允许根内时，服务会返回 403 并说明原因
+  }
 }
 
 /** 当前后端地址（端口可能不是 8765 —— 8765 被占时外壳会自动换） */
@@ -58,7 +107,7 @@ async function getJson<T>(path: string, timeoutMs = 8000): Promise<T> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(`${backendBase()}${path}`, { signal: ctrl.signal })
+    const res = await fetch(`${backendBase()}${path}`, { signal: ctrl.signal, headers: backendHeaders() })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return (await res.json()) as T
   } finally {
@@ -73,7 +122,7 @@ async function postJson<T>(path: string, body: unknown, timeoutMs = 120000): Pro
   try {
     const res = await fetch(`${backendBase()}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: backendHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: ctrl.signal,
     })
@@ -661,6 +710,8 @@ export interface TileDiag {
   port_open: boolean
   /** 应答 `/meta` 的是不是本应用的服务 */
   ours: boolean
+  /** 是自己人且支持会话令牌；ours=true 而它为 false → 运行时版本过旧（执行单 13.2） */
+  auth_ok?: boolean
   /** `/meta` 应答前 300 字 —— 不是自己人时，这就是"别人长什么样" */
   meta_head: string
   probe_error: string
@@ -799,6 +850,7 @@ export interface ExportProgress {
 }
 
 export async function exportBundle(req: ExportRequest): Promise<ExportResponse> {
+  await allowExportDir(req.outdir)
   return postJson<ExportResponse>('/export', req)
 }
 
@@ -813,6 +865,7 @@ export async function exportBundleWithProgress(
   onProgress?: (p: ExportProgress) => void,
 ): Promise<ExportResponse> {
   let started: ExportProgress
+  await allowExportDir(req.outdir)
   try {
     started = await postJson<ExportProgress>('/export-async', req, 30000)
   } catch (e) {

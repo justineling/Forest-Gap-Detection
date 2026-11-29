@@ -58,6 +58,123 @@ JOB_MAX_LEN = 40
 #    job-9"，症状又是"检测成功了但界面没有空地"。
 JOB_MAX_TRIES = 99
 WEB_MERCATOR = "EPSG:3857"
+
+
+# --------------------------------------------------------------------------
+# 本机服务加固（执行单 13.2 · P0-2，2026-11-28）
+#
+# 服务只听 127.0.0.1，但浏览器里打开的**任何网页**都能向它发请求。加固前：
+# CORS 是 `*`、POST 不鉴权且不看 Content-Type（text/plain 不触发预检），
+# 于是网页可以 /switch-source 把 gaps 指向任意本机文件、再 GET /gaps 读回原始字节，
+# 或 /export 往任意目录写文件。现在五层：
+#   1. 会话令牌：每个请求（OPTIONS 除外）带 `X-FGD-Token`，常量时间比较，不符 401。
+#      令牌只经环境变量传入、只放请求头，**绝不进 URL 与日志**。
+#      `/switch-source` 与 `/allow-root` 只有 Rust 外壳能调，另需 `X-FGD-Admin`。
+#   2. Host 头只认 127.0.0.1 / localhost / [::1]（防 DNS 重绑定），不符 403。
+#   3. CORS 白名单：只给桌面端自身来源回显 Allow-Origin；POST 必须 application/json，否则 415。
+#   4. /gaps 解析失败返回 422，不回传文件字节；gaps 只接受 .geojson / .json。
+#   5. /export 的 outdir 必须在允许的根目录内（规范化后比较，消掉 .. 与大小写差异），否则 403。
+# **没有"关闭鉴权"的开关。**
+# --------------------------------------------------------------------------
+TOKEN_ENV = "FGD_TOKEN"
+ADMIN_TOKEN_ENV = "FGD_ADMIN_TOKEN"
+ALLOWED_ROOTS_ENV = "FGD_ALLOWED_ROOTS"
+TOKEN_HEADER = "X-FGD-Token"
+ADMIN_HEADER = "X-FGD-Admin"
+ALLOWED_ORIGINS = frozenset({
+    "http://tauri.localhost",   # Tauri 2 / Windows 打包态
+    "tauri://localhost",        # Tauri 2 / macOS、Linux
+    "http://localhost:5173",    # 开发模式（vite）
+})
+ALLOWED_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
+GAPS_SUFFIXES = (".geojson", ".json")
+
+
+class GapsUnreadable(ValueError):
+    """结果文件不是合法 JSON：/gaps 返回 422，且**不回传文件内容**。"""
+
+
+def _canon(p: object) -> str:
+    """规范绝对路径：展开 ~、解析 .. 与符号链接，Windows 下统一大小写。"""
+    return os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+
+
+def _within(child: str, root: str) -> bool:
+    try:
+        return os.path.commonpath([child, root]) == root
+    except ValueError:      # 不同盘符
+        return False
+
+
+class _Auth:
+    """令牌与允许根目录（进程级，测试可用 configure_auth 重设）。"""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.token = ""
+        self.admin_token = ""
+        self.roots: list[str] = []
+
+    def roots_snapshot(self) -> list[str]:
+        with self.lock:
+            return list(self.roots)
+
+    def add_root(self, p: object) -> str:
+        c = _canon(p)
+        with self.lock:
+            if c not in self.roots:
+                self.roots.append(c)
+        return c
+
+
+AUTH = _Auth()
+
+
+def configure_auth(token: str | None = None, admin_token: str | None = None,
+                   roots: list | None = None) -> tuple[str, str]:
+    """设置令牌与允许根。没给令牌时自己生成（单独用命令行启动时）。返回 (token, admin_token)。"""
+    import secrets
+    AUTH.token = token or secrets.token_hex(16)            # 128 位
+    AUTH.admin_token = admin_token or secrets.token_hex(16)
+    with AUTH.lock:
+        AUTH.roots = []
+    for r in (roots if roots is not None else _default_roots()):
+        if r:
+            AUTH.add_root(r)
+    return AUTH.token, AUTH.admin_token
+
+
+def _default_roots() -> list:
+    """应用自己的数据根（打包态是可写工作目录，开发态是仓库根）+ 外壳传来的额外根。"""
+    extra = [s for s in os.environ.get(ALLOWED_ROOTS_ENV, "").split(os.pathsep) if s.strip()]
+    return [ROOT, Path.cwd(), *extra]
+
+
+def path_allowed(p: object) -> bool:
+    c = _canon(p)
+    return any(_within(c, r) for r in AUTH.roots_snapshot())
+
+
+def _host_ok(host_header: str | None, port: int) -> bool:
+    h = (host_header or "").strip().lower()
+    if not h:
+        return False
+    if h.startswith("["):                       # [::1] 或 [::1]:port
+        name, _, rest = h.partition("]")
+        name += "]"
+        port_s = rest[1:] if rest.startswith(":") else ""
+    else:
+        name, _, port_s = h.partition(":")
+    if name not in ALLOWED_HOSTNAMES:
+        return False
+    return port_s == "" or port_s == str(port)
+
+
+def _token_ok(given: str | None, expected: str) -> bool:
+    import hmac
+    if not expected or not given:
+        return False
+    return hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
 WGS84 = "EPSG:4326"
 R_EARTH = 6378137.0
 
@@ -605,6 +722,9 @@ class TileServer:
                 #    盲信会直接跳过启动 → 前端永远拿不到 /meta（2026-10-20 事故）。
                 #    改这里必须同步 `desktop/src-tauri/src/lib.rs` 的 TILE_APP_ID。
                 "app": "fgd-tile-server",
+                # 执行单 13.2：声明本服务要求会话令牌。外壳据此识别"旧运行时"
+                # （没有这个字段 = 不认令牌、CORS 也不放行 X-FGD-Token，新前端连不上）。
+                "auth": "token-v1",
                 "ok": True,
                 "source": str(self.source),
                 "width": ds.width,
@@ -886,6 +1006,13 @@ class TileServer:
             raw = path.read_bytes()
             try:
                 obj = json.loads(raw)
+            except Exception as e:  # noqa: BLE001
+                # 13.2 第 4 层：以前这里"原样返回"文件字节 —— 配合 /switch-source
+                # 能读出本机任意文件。现在只说明原因，绝不回传内容。
+                self._gaps_cache = None
+                self._gaps_sig = None
+                raise GapsUnreadable(f"结果文件不是合法的 JSON：{path.name}（{type(e).__name__}）") from None
+            try:
                 grid = obj.get("planting_grid")
                 if isinstance(grid, dict) and "anchor_lon" not in grid:
                     obj["planting_grid"] = _enrich_grid_anchor(obj, grid)
@@ -1461,9 +1588,28 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- CORS ----
     def _cors(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        # 13.2 第 3 层：只给桌面端自身来源回显；别的网页拿不到响应
+        origin = self.headers.get("Origin") or ""
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", f"Content-Type, {TOKEN_HEADER}")
+            # 自定义头让每个瓦片都先发一次预检；缓存 10 分钟，否则请求数翻倍（实测 12 瓦片 = 12 次预检）
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def _guard(self, admin: bool = False) -> bool:
+        """Host + 令牌校验。不通过时已经写好响应，调用方直接 return。"""
+        if not _host_ok(self.headers.get("Host"), self.server.server_address[1]):
+            self._json({"ok": False, "error": "Host 不被允许"}, 403)
+            return False
+        if not _token_ok(self.headers.get(TOKEN_HEADER), AUTH.token):
+            self._json({"ok": False, "error": "缺少或错误的会话令牌"}, 401)
+            return False
+        if admin and not _token_ok(self.headers.get(ADMIN_HEADER), AUTH.admin_token):
+            self._json({"ok": False, "error": "该接口只允许桌面端外壳调用"}, 403)
+            return False
+        return True
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
         self.send_response(code)
@@ -1488,12 +1634,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
+        if not self._guard():
+            return
         path = urlparse(self.path).path
         if path in ("/meta", "/"):
             self._json(self.tile_server.meta())
             return
         if path == "/gaps":
-            self._send(200, self.tile_server.gaps_json(), "application/geo+json")
+            try:
+                body = self.tile_server.gaps_json()
+            except GapsUnreadable as e:
+                self._json({"ok": False, "error": str(e)}, 422)
+                return
+            self._send(200, body, "application/geo+json")
             return
         if path == "/planting-points":
             qs = parse_qs(urlparse(self.path).query)
@@ -1556,6 +1709,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
+        if not self._guard(admin=path in ("/switch-source", "/allow-root")):
+            return
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            # 13.2 第 3 层：text/plain 等"简单请求"不触发预检，必须在这里拒掉
+            self._json({"ok": False, "error": "Content-Type 必须是 application/json"}, 415)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -1572,6 +1732,10 @@ class Handler(BaseHTTPRequestHandler):
                 if stem.lower().endswith("-gaps"):
                     job = stem[: -len("-gaps")]
             outdir = export_outdir(payload.get("outdir"), job)
+            if not path_allowed(outdir):
+                self._json({"ok": False, "error": f"导出目录不在允许范围内：{outdir}"
+                            "（请通过导出对话框重新选择目录）"}, 403)
+                return
             base_obj = None
             if gp and Path(gp).exists():
                 try:
@@ -1596,6 +1760,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             gaps_raw = payload.get("gaps")
             gaps_p = Path(str(gaps_raw).strip()) if gaps_raw else None
+            if gaps_p is not None and gaps_p.suffix.lower() not in GAPS_SUFFIXES:
+                self._json({"ok": False, "error": "gaps 只接受 .geojson / .json 文件"}, 400)
+                return
             gaps_locked = bool(payload.get("gaps_locked", False))
             try:
                 new_meta = self.tile_server.switch_source(Path(src_raw), gaps_p, gaps_locked=gaps_locked)
@@ -1604,6 +1771,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": str(e)}, 404)
             except Exception as e:  # noqa: BLE001
                 self._json({"ok": False, "error": f"热切换影像失败：{e}"}, 500)
+            return
+
+        if path == "/allow-root":
+            # 用户在系统对话框里选过的目录，由 Rust 外壳登记进来（13.2 第 5 层）
+            p = Path(str(payload.get("path") or "").strip())
+            if not str(p) or not p.is_absolute() or not p.is_dir():
+                self._json({"ok": False, "error": "path 必须是已存在的绝对目录"}, 400)
+                return
+            self._json({"ok": True, "root": AUTH.add_root(p)})
             return
 
         if path == "/detect":
@@ -1724,6 +1900,13 @@ def main() -> int:
           f"/planting-points?clearance=0.5  /export", file=sys.stderr)
     print("=" * 66, file=sys.stderr)
     sys.stderr.flush()
+
+    env_token = os.environ.get(TOKEN_ENV, "").strip()
+    tok, _adm = configure_auth(env_token or None, os.environ.get(ADMIN_TOKEN_ENV, "").strip() or None)
+    if not env_token:
+        # 单独用命令行启动（浏览器原型 / e2e）：自己生成并打印，前端开发模式用 VITE_FGD_TOKEN 读取。
+        # 桌面端经环境变量传入令牌时**不打印**，日志与诊断包里不会出现。
+        print(f"  会话令牌  : {tok}（请求头 {TOKEN_HEADER}；开发模式设 VITE_FGD_TOKEN）", file=sys.stderr)
 
     Handler.tile_server = ts
     srv = ThreadingHTTPServer((args.host, args.port), Handler)

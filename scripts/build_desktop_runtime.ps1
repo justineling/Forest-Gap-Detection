@@ -257,10 +257,12 @@ if ($Smoke) {
     Say '  [通过] 自检 OK' '  [PASS] self-test OK'
     Write-Host ''
     Say '  ② 瓦片服务 /meta（另起进程，5 秒后自动结束）：' '  [2] Tile service /meta - separate process, auto-stops after 5 seconds:'
+    # 执行单 13.2：服务要求会话令牌，经环境变量传入（子进程继承），请求头带上
+    $env:FGD_TOKEN = [guid]::NewGuid().ToString('N')
     $srv = Start-Process -FilePath $OutExe -ArgumentList '--run-tile-server','--port','8799' -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 6
     try {
-        $meta = Invoke-RestMethod -Uri 'http://127.0.0.1:8799/meta' -TimeoutSec 20
+        $meta = Invoke-RestMethod -Uri 'http://127.0.0.1:8799/meta' -TimeoutSec 20 -Headers @{ 'X-FGD-Token' = $env:FGD_TOKEN }
         Say ('  [通过] /meta ok=' + $meta.ok + '  金字塔=' + $meta.has_overviews + '  中心=' + ($meta.center -join ',')) ('  [PASS] /meta ok=' + $meta.ok + '  overviews=' + $meta.has_overviews + '  center=' + ($meta.center -join ','))
     } catch {
         Say ('  [失败] /meta 请求失败：' + $_.Exception.Message) ('  [FAIL] /meta request failed: ' + $_.Exception.Message)

@@ -18,6 +18,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 会话令牌（执行单 13.2）：系统安全随机数。getrandom 0.3 已是 tauri 的传递依赖、
+# 在 Cargo.lock 与本机 cargo 缓存里，提成直接依赖不新增下载。
+getrandom = "0.3"
 
 # 单实例保护（命名互斥体）与"已在运行"提示框。
 #

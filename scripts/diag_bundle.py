@@ -48,7 +48,14 @@ def _probe_meta(port: int) -> dict | None:
         return None
     url = f"http://127.0.0.1:{port}/meta"
     try:
-        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        # 执行单 13.2：服务要求会话令牌。令牌由外壳经环境变量传入，只放请求头，
+        # **不写进诊断包**（本文件不收集环境变量）。
+        import os
+        hdrs = {"Accept": "application/json"}
+        tok = os.environ.get("FGD_TOKEN", "")
+        if tok:
+            hdrs["X-FGD-Token"] = tok
+        req = urllib.request.Request(url, headers=hdrs)
         with urllib.request.urlopen(req, timeout=1.5) as resp:
             return json.loads(resp.read(64 * 1024).decode("utf-8", "replace"))
     except Exception as e:  # noqa: BLE001

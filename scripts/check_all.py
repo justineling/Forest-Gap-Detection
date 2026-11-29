@@ -325,6 +325,14 @@ def main() -> int:
                    "change_detect --selftest（多期空间变化分类与补种成活率）")
     rec("report-diag-hs-loop", ok_rep and ok_diag and ok_hs and ok_fc and ok_cd, time.time() - t0)
 
+    # ---- 12h. 本机影像服务加固（执行单 13.2 · P0-2，2026-11-28）----
+    # 守的是"浏览器里任意网页都能读本机文件、往任意目录写文件"：令牌 / Host / CORS 白名单 /
+    # 415 / 422 不回传字节 / 导出目录限制 / 外壳专用接口。起真 HTTP 服务，秒级，进 --fast。
+    print("\n[12h] 本机影像服务加固（令牌 / Host / CORS / 422 / 路径限制）")
+    ok, dt = run([str(PY), "scripts/test_tile_security.py"], ROOT,
+                 "test_tile_security（13.2 验收 23 项）")
+    rec("tile-security", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

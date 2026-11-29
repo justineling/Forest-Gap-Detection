@@ -1348,7 +1348,7 @@ fn http_get_meta_rejects_non_200() {
 
 #[test]
 fn reuse_only_when_source_matches() {
-    let ours = r#"{"app":"fgd-tile-server","source":"D:/a/WGR17-002.tif"}"#;
+    let ours = r#"{"app":"fgd-tile-server","auth":"token-v1","source":"D:/a/WGR17-002.tif"}"#;
     // 身份对 + 影像一致 → 复用
     assert!(should_reuse_service(ours, Some(Path::new("D:/a/WGR17-002.tif"))));
     // 身份对 + 影像不同 → 不复用（僵尸服务指向旧影像）
@@ -1359,6 +1359,11 @@ fn reuse_only_when_source_matches() {
     assert!(!should_reuse_service(r#"{"ok":true}"#, None));
     // 是我们的但 meta 里没有 source → 无法确认，保守不复用
     assert!(!should_reuse_service(r#"{"app":"fgd-tile-server"}"#, Some(Path::new("D:/a/x.tif"))));
+    // 执行单 13.2：是我们的、影像也对，但不认会话令牌（旧运行时）→ 不复用
+    let old = r#"{"app":"fgd-tile-server","source":"D:/a/WGR17-002.tif"}"#;
+    assert!(!should_reuse_service(old, Some(Path::new("D:/a/WGR17-002.tif"))));
+    assert!(meta_supports_auth(ours));
+    assert!(!meta_supports_auth(old));
 }
 
 /// 两个都不存在的路径：不能因为"都 canonicalize 失败"就判成一致

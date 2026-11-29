@@ -110,6 +110,15 @@ async function main(): Promise<void> {
   }
 
   {
+    // 执行单 13.2：自己人、活着、但不认会话令牌 → 运行时版本过旧，不是端口问题
+    const e = explain(diag({ port_open: true, ours: true, auth_ok: false, child_alive: true }), false)
+    check(e.title.includes('版本过旧'), '旧运行时：标题点明版本过旧', e.title)
+    check(e.steps.some((s) => s.includes('build_desktop_runtime.ps1')), '旧运行时：给出重建命令')
+    const ok = explain(diag({ port_open: true, ours: true, auth_ok: true, child_alive: true }), false)
+    check(!ok.title.includes('版本过旧'), '新运行时：不误报版本过旧', ok.title)
+  }
+
+  {
     const e = explain(diag({ port_open: true, ours: false }), true)
     check(e.title.includes('8765'), '端口被占：标题点明是端口问题', e.title)
     check(

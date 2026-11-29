@@ -88,6 +88,19 @@ export function explain(
     }
   }
 
+  // ②′ 是本应用的服务、也在运行，但不认会话令牌：py-runtime 是旧版本（执行单 13.2）。
+  //    前端带 X-FGD-Token 的请求过不了它的 CORS 预检，界面只会显示"连不上"。
+  if (d && d.ours && d.auth_ok === false) {
+    return {
+      title: '影像服务运行时版本过旧（不支持会话令牌）',
+      steps: [
+        '界面已经升级，但随附的 Python 运行时还是旧版本，两边对不上，所以连不上影像服务。',
+        '开发者：重新构建运行时 —— 在项目根目录运行 scripts\\build_desktop_runtime.ps1，再重新打包。',
+        '现场用户：请安装同一版本的完整安装包，不要只替换主程序。',
+      ],
+    }
+  }
+
   // ② 端口被别人占 —— 只有"我们的进程没留下退出码"时才成立
   if (foreign || (d && d.port_open && !d.ours && d.exit_code == null)) {
     const port = d?.port ?? 8765

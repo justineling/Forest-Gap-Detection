@@ -7,6 +7,7 @@ import {
   probeBackend,
   readTextFile,
   switchBlock as apiSwitchBlock,
+  tileDiagnose,
   waitBackend,
   type AppStatus,
 } from '../api/backend'
@@ -224,10 +225,20 @@ export function useWorkspaceData({
             `${st.meta?.res_m.toFixed(2)} m/px）`,
         )
       } else {
-        pushLog(
-          '影像服务未连接。若是第一次使用，请点右上角「⋯ 更多 → 更换影像或结果文件」；' +
-            '已选过则稍等几秒（首次要建索引），仍不行请查看日志文件。',
-        )
+        // 执行单 13.2：服务是自己人、但运行时太旧（不认会话令牌）时，前端只能看到
+        // "Failed to fetch"。外壳能绕过 CORS 认出来 —— 有这条证据就直接说真因。
+        const d = isTauri() ? await tileDiagnose() : null
+        if (d && d.ours && d.auth_ok === false) {
+          pushLog(
+            '影像服务运行时版本过旧（不支持会话令牌），界面连不上它。' +
+              '开发者请重新运行 scripts\\build_desktop_runtime.ps1 重建运行时；现场请安装同版本的完整安装包。',
+          )
+        } else {
+          pushLog(
+            '影像服务未连接。若是第一次使用，请点右上角「⋯ 更多 → 更换影像或结果文件」；' +
+              '已选过则稍等几秒（首次要建索引），仍不行请查看日志文件。',
+          )
+        }
       }
       await loadGaps(opts?.fromWizard ? { fromWizard: true } : undefined)
     },
