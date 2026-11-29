@@ -219,7 +219,7 @@ fn product_mutex_name_is_stable() {
 <tr><th>检查</th><th>结果</th></tr>
 <tr><td>PowerShell 持有 <code>Local\fgd-desktop-single-instance</code>（等同开着桌面端），跑 <code>cargo test --offline</code></td><td>88 / 88 通过</td></tr>
 <tr><td>反例：同条件下用 <code>git stash</code> 退回旧代码跑 <code>second_instance_is_detected</code></td><td>失败："第一次必须放行"</td></tr>
-<tr><td><code>check_all.py</code> 全量</td><td>除 <code>cargo test</code> 外全部通过；<code>cargo test</code> 层在本机因工具链迁移后含中文路径的构建目录失败（环境问题），改用纯英文 <code>CARGO_TARGET_DIR</code> 时 88 / 88 通过</td></tr>
+<tr><td><code>check_all.py</code> 全量</td><td>21 / 21 通过（编译产物移到项目根 <code>src-tauri\target</code> 之后；之前一度因旧目录的只读属性失败，与本改动无关，见 2026-11-29 构建目录那篇讲解）</td></tr>
 </table></div>
 <div class="callout warn"><b>没测到的</b><p>产品的真实防多开（双击两次图标弹"已经在运行了"）没有手工点验。产品路径只改成了一行转调，名字由新测试钉住，机制由 <code>second_instance_is_detected</code> 覆盖。</p></div>
 </section>

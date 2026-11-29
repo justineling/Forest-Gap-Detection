@@ -34,6 +34,8 @@ drone data/
 .idea/
 .vscode/
 .claude/
+# Rust 编译产物（desktop/src-tauri/.cargo/config.toml 的 build.target-dir）
+/src-tauri/target/
 *.swp
 .DS_Store
 Thumbs.db

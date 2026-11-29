@@ -109,7 +109,7 @@ echo.
 
 
 rem 中和 CARGO_TARGET_DIR：安装包产物固定到项目内
-rem   desktop\src-tauri\target\release\bundle\nsis\
+rem   src-tauri\target\release\bundle\nsis\（项目根，见 _环境准备.bat 的 resolve_target_dir）
 call "%~dp0_环境准备.bat" prepare_build_env
 set "FG_REL=%FG_TARGET%\release"
 set "FG_STALE_DIR=%FG_REL%\bundle\_stale"

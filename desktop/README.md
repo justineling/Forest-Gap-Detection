@@ -90,8 +90,15 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
 > 因为要检查影像与结果文件，放根目录路径更直观。脚本内部用 `pushd "%~dp0desktop"`
 > 进前端工程跑 npm，跑完 `popd`。
 
-**编译产物固定在项目内**：`desktop\src-tauri\target\`，安装包在
-`desktop\src-tauri\target\release\bundle\nsis\`。
+**编译产物固定在项目根的 `src-tauri\target\`**（与本机其它 Tauri 项目的布局一致），安装包在
+`src-tauri\target\release\bundle\nsis\`。位置由 `desktop\src-tauri\.cargo\config.toml` 的
+`build.target-dir` 决定，`cargo test`、`tauri dev`、`tauri build`、`check_all.py` 都读它；
+`_环境准备.bat` 的 `FG_TARGET` 必须与它一致。
+
+> **为什么不是 `desktop\src-tauri\target`**（2026-11-29）：本机 `D:\学习目标_笔记` 下**已有目录**全部带
+> Windows"只读"属性（新建的目录不带）。`autocfg`（`indexmap` 等的构建脚本）会检查 `OUT_DIR` 的只读位，
+> 报 `output path is not a writable directory`，依赖一重编就整体失败。换到一个新建目录即可，与中文路径无关。
+> 旧的 `desktop\src-tauri\target`（约 4.5 GB）已不再使用，可以手动删除。
 
 > 脚本会在编译前**临时清空当前进程的 `CARGO_TARGET_DIR`**（只影响这一次运行，
 > 不动系统环境变量），否则 cargo 会把产物甩到那个变量指向的目录去。
@@ -109,7 +116,7 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
   （前端跟随实际端口，见坑 48）
 - **旧产物归档**：构建前把上次的安装包挪到 `bundle/_stale/`，构建后查找**只可能**命中本次产物。
   零命中就如实说"本次未产出"，**绝不弹上一次的旧包**
-- **搬家自愈**：编译缓存里记的是绝对路径，项目移动后自动清理（**仅限项目内 `src-tauri/target`**，
+- **搬家自愈**：编译缓存里记的是绝对路径，项目移动后自动清理（**仅限项目根的 `src-tauri/target`**，
   `CARGO_TARGET_DIR` 指向项目外时跳过 —— 那是多项目共用目录，删了会伤到别人）
 
 > ⚠️ 四个 `.bat` 必须存成 **UTF-8 无 BOM + CRLF 行尾**。

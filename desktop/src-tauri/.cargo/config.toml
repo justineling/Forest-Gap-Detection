@@ -1,0 +1,14 @@
+# Rust 编译产物放在项目根的 src-tauri\target（与本机其它 Tauri 项目的布局一致）。
+#
+# 相对路径以本 .cargo 目录的上一级（desktop\src-tauri）为基准，
+# 所以 "../../src-tauri/target" 指向 <项目根>\src-tauri\target。
+# cargo test、npm run tauri:dev、npm run tauri:build、check_all.py 都会读到这里。
+#
+# ⚠️ 改这里必须同步 _环境准备.bat 的 resolve_target_dir / prepare_build_env 里的 FG_TARGET，
+#    否则「2. 构建安装包.bat」找不到安装包。
+#
+# 为什么不用默认的 desktop\src-tauri\target（2026-11-29）：本机 D:\学习目标_笔记 下已有目录
+# 全部带"只读"属性，autocfg 检查 OUT_DIR 的只读位后报 "output path is not a writable directory"，
+# 依赖重编时整个构建失败。新建的目录不带只读位，换一个新目录即可。
+[build]
+target-dir = "../../src-tauri/target"

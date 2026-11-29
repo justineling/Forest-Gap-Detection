@@ -18,7 +18,7 @@ call "%~dp0_环境准备.bat" detect_move
 if errorlevel 1 exit /b 1
 
 rem Artifacts root: resolved by resolve_target_dir (fixed inside the project:
-rem desktop\src-tauri\target unless FGD_USE_EXTERNAL_TARGET=1 is set)
+rem src-tauri\target at the project root unless FGD_USE_EXTERNAL_TARGET=1 is set)
 call "%~dp0_环境准备.bat" resolve_target_dir
 rem FG_REL / FG_STALE_DIR are finalized only after :prepare_build_env (see stage 4)
 
@@ -114,7 +114,7 @@ echo.
 
 
 rem Neutralize CARGO_TARGET_DIR: installers always go to
-rem   desktop\src-tauri\target\release\bundle\nsis\
+rem   src-tauri\target\release\bundle\nsis\ (project root)
 call "%~dp0_环境准备.bat" prepare_build_env
 set "FG_REL=%FG_TARGET%\release"
 set "FG_STALE_DIR=%FG_REL%\bundle\_stale"

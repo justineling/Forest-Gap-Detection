@@ -589,13 +589,18 @@ rem  本机把 CARGO_TARGET_DIR 指到了 D:\forest-gap-tools\rust\target（省 
 rem  写死 src-tauri\target 会让「2. 构建安装包.bat」找不到产物，所以统一走这个函数。
 rem ============================================================================
 :resolve_target_dir
-rem 编译产物**固定在项目内**（`desktop\src-tauri\target`），与其他项目保持一致。
+rem 编译产物**固定在项目内**（项目根的 `src-tauri\target`），与其他项目保持一致。
+rem 位置由 desktop\src-tauri\.cargo\config.toml 的 build.target-dir 决定，这里必须同步。
+rem 为什么不放在 desktop\src-tauri\target（2026-11-29）：本机 D:\学习目标_笔记 下已有目录
+rem    全部带"只读"属性，autocfg（indexmap 等的构建脚本）会检查 OUT_DIR 的只读位，
+rem    报 "output path is not a writable directory"；新建的目录不带只读位，
+rem    所以换到一个新目录即可编译。
 rem 不再跟随 CARGO_TARGET_DIR —— 那是个用户级环境变量，会把产物甩到项目外
 rem （本机曾指到 D:\forest-gap-tools\rust\target），卸载/清理/交付都很别扭。
 rem 想临时改回来：给脚本设 FGD_USE_EXTERNAL_TARGET=1 即可（排障用）。
 rem ⚠️ 先给默认值再按需覆盖：`if A if B (X) else (Y)` 在 A 为假时会**整条跳过**，
 rem    包括 else 分支 —— 那样 FG_TARGET 会变成空（实测踩过）。
-set "FG_TARGET=%~dp0desktop\src-tauri\target"
+set "FG_TARGET=%~dp0src-tauri\target"
 if defined FGD_USE_EXTERNAL_TARGET if defined CARGO_TARGET_DIR set "FG_TARGET=%CARGO_TARGET_DIR%"
 exit /b 0
 
@@ -616,7 +621,7 @@ if defined CARGO_TARGET_DIR (
     )
 )
 set "CARGO_TARGET_DIR="
-set "FG_TARGET=%~dp0desktop\src-tauri\target"
+set "FG_TARGET=%~dp0src-tauri\target"
 exit /b 0
 
 
@@ -656,7 +661,7 @@ rem    本机把 CARGO_TARGET_DIR 指到了 D://forest-gap-tools//rust//target/u
 rem    那是**多个项目可能共用**的外部目录：里面没有本项目的路径标记，
 rem    .d 文件记录的也是别的项目路径 → 会被误判成"搬家"然后 rmdir 清空，
 rem    直接把别人的编译缓存删掉。这种破坏性误判必须从源头掐掉。
-set "FG_LOCAL_TARGET=%~dp0desktop\src-tauri\target"
+set "FG_LOCAL_TARGET=%~dp0src-tauri\target"
 if /i not "%FG_TARGET%"=="%FG_LOCAL_TARGET%" (
     if "%FG_LANG%"=="en" (echo   [NOTE] CARGO_TARGET_DIR points outside the project %FG_TARGET%; skipping the move check.) else (echo   [提示] CARGO_TARGET_DIR 指向项目外（%FG_TARGET%），跳过搬家检测。)
     exit /b 0
@@ -724,7 +729,7 @@ exit /b 0
 :mark_project_path
 call :resolve_target_dir
 rem 只在项目内 target 时写标记（外部共享目录不写，避免污染别的项目）
-set "FG_LOCAL_TARGET=%~dp0desktop\src-tauri\target"
+set "FG_LOCAL_TARGET=%~dp0src-tauri\target"
 if /i not "%FG_TARGET%"=="%FG_LOCAL_TARGET%" exit /b 0
 if not exist "%FG_TARGET%" mkdir "%FG_TARGET%" >nul 2>nul
 cd > "%FG_TARGET%\.fgd-project-path"
