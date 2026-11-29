@@ -1566,11 +1566,27 @@ fn second_instance_is_detected() {
     // 同一进程里连续两次 CreateMutexW：第一次新建 → false，
     // 第二次拿到同一个内核对象并报 ERROR_ALREADY_EXISTS → true。
     // 这条真的在测机制本身，而不是"函数返回了 false 所以通过"。
-    assert!(!already_running(), "第一次必须放行");
+    //
+    // 执行单 13.3：用带进程号 + 随机后缀的名字，**不用产品的名字** ——
+    // 否则用户开着 fgd-desktop.exe 时"第一次"就被拦住，测试结果取决于本机状态。
+    let mut r = [0u8; 8];
+    getrandom::fill(&mut r).expect("系统随机数");
+    let name = format!(
+        "Local\\fgd-test-single-instance-{}-{}",
+        std::process::id(),
+        r.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    );
+    assert!(!mutex_already_exists(&name), "第一次必须放行");
     assert!(
-        already_running(),
+        mutex_already_exists(&name),
         "★ 第二次必须拦住 —— 否则两个进程会各起一个服务并互相覆盖配置"
     );
+}
+
+#[test]
+fn product_mutex_name_is_stable() {
+    // 改了名字，新旧两个版本就能同时打开、互相覆盖配置 —— 必须是有意为之
+    assert_eq!(PRODUCT_MUTEX, "Local\\fgd-desktop-single-instance");
 }
 
 // ---- C. 区块清单 ----

@@ -17,15 +17,26 @@
 ///
 /// 拿不到句柄（极端环境 / 权限异常）→ **返回 false 放行**：
 /// 宁可多开一个窗口，也不能因为一个保护机制把软件锁死。
-#[cfg(windows)]
 pub(crate) fn already_running() -> bool {
+    mutex_already_exists(PRODUCT_MUTEX)
+}
+
+/// 产品用的互斥体名。`Local\` = 当前登录会话：同一台机器上两个 Windows 用户互不影响。
+///
+/// ⚠️ 改这个名字等于让新旧两个版本可以同时开 —— 测试里有一条断言钉住它。
+pub(crate) const PRODUCT_MUTEX: &str = "Local\\fgd-desktop-single-instance";
+
+/// 按名字判断互斥体是否已被本会话里的某个进程持有（执行单 13.3 · P0-3）。
+///
+/// 为什么把名字做成参数：单测原来直接调 `already_running()`，用的是产品的名字。
+/// 用户开着 fgd-desktop.exe 时，测试里的"第一次"就被拦住，`cargo test` 变红 ——
+/// 测试结果取决于本机开没开软件。现在产品传固定名，测试传带进程号 + 随机后缀的名。
+#[cfg(windows)]
+pub(crate) fn mutex_already_exists(name: &str) -> bool {
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows_sys::Win32::System::Threading::CreateMutexW;
 
-    // `Local\` = 当前登录会话：同一台机器上两个 Windows 用户互不影响。
-    let name: Vec<u16> = "Local\\fgd-desktop-single-instance\0"
-        .encode_utf16()
-        .collect();
+    let name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: 空安全属性 + 有效 UTF-16 名字，都是 CreateMutexW 允许的输入。
     let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if handle.is_null() {
@@ -38,7 +49,7 @@ pub(crate) fn already_running() -> bool {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn already_running() -> bool {
+pub(crate) fn mutex_already_exists(_name: &str) -> bool {
     // 非 Windows 平台本项目不发布；返回 false 保持"能启动"的行为。
     false
 }
