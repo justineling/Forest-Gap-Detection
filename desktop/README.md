@@ -46,15 +46,23 @@ Tauri v2 桌面端的**前端部分**，同时可脱离 Tauri 直接用浏览器
 ```bash
 # ① 启动本地瓦片 / 辅助服务（零新依赖：标准库 + rasterio）
 #    首次建议加 --build-overviews（一次性建金字塔）
+#    单独启动时它会生成一个会话令牌，打印在启动横幅的「会话令牌」一行
 .venv/Scripts/python.exe scripts/tile_server.py --build-overviews
 
-# ② 启动前端（另开一个终端）
+# ② 启动前端（另开一个终端），把上面那 32 位令牌交给前端
 cd desktop
-npm install      # 首次
-npm run dev      # → http://localhost:5173
+npm install                                   # 首次
+VITE_FGD_TOKEN=<启动横幅里的令牌> npm run dev   # → http://localhost:5173
+# PowerShell：$env:VITE_FGD_TOKEN='<令牌>'; npm run dev
 ```
 
 浏览器打开 `http://localhost:5173` 即可。
+
+> **为什么要令牌**（执行单 13.2，2026-11-29）：瓦片服务只听 127.0.0.1，但浏览器里打开的**任何网页**
+> 都能向它发请求。现在服务对每个请求校验请求头 `X-FGD-Token`，不带或不对一律 401；
+> 只有桌面端自己的来源（`http://tauri.localhost`、`tauri://localhost`、开发用的 `http://localhost:5173`）拿得到 CORS 放行。
+> 桌面应用里令牌由 Rust 外壳每次启动生成、经环境变量交给服务，**不需要手动处理**。
+> 没有"关闭鉴权"的开关。用 curl 调试时：`curl -H "X-FGD-Token: <令牌>" http://127.0.0.1:8765/meta`。
 
 **跑成桌面应用**（Tauri v2 外壳已就绪）
 
@@ -129,6 +137,23 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
 | ③ 按 class 渲染 + 勾选过滤 | ✅ 已跑通（有回归测试） | `src/lib/classes.ts`（8 类 + 人工新增，配色与 `export_arcgis.py` 一致）· `src/components/LeftPanel.tsx` |
 | ④ add / delete / edit polygon | ✅ 已跑通（有回归测试） | Terra Draw（`MapCanvas.tsx` 的绘制/选择模式）+ `store` 的 `addGap` / `deleteGap` / `updateGapGeometry` / `setGapClass` |
 | ⑤ 估算可种植数量 + 导出 | ✅ 已跑通 | 估算：`src/lib/estimate.ts`（已对齐算法锚点，与 Python 差 0.00%）· 点位：`GET /planting-points`（Python/UTM 权威结算，右面板一键下载 GeoJSON/CSV）· 交付包：`POST /export` |
+
+### 本机服务的安全边界（执行单 13.2 · P0-2，2026-11-29）
+
+| 层 | 行为 | 代码 |
+|---|---|---|
+| 会话令牌 | 外壳每次启动生成 128 位令牌（`getrandom`），经环境变量 `FGD_TOKEN` 交给服务、经 `backend_token` 命令交给前端；前端所有请求与 MapLibre 瓦片带 `X-FGD-Token`。**令牌不进 URL、不进日志** | `tile_server.rs::session_tokens`、`api/backend.ts`、`MapCanvas.tsx` |
+| 管理令牌 | 只留在外壳（`FGD_ADMIN_TOKEN`）：`/switch-source`（换影像）、`/allow-root`（登记对话框选的导出目录）只有外壳能调 | `tile_server.rs::http_post_switch_source / http_post_allow_root` |
+| Host / CORS | Host 只认本机；CORS 白名单；POST 必须 `application/json`（否则 415） | `tile_server.py::_guard / _cors` |
+| /gaps | 不是 JSON 的文件 → 422，不回传字节 | `TileServer.gaps_json` |
+| 导出目录 | `outdir` 规范化后必须在允许根内（数据根、工作目录、`FGD_ALLOWED_ROOTS`、外壳登记的目录），否则 403 | `path_allowed`、`allow_export_dir` 命令 |
+
+验收：`scripts/test_tile_security.py`（23 项，进 `check_all.py` 第 12h 层）。
+
+⚠️ **改了 `tile_server.py` 之后，`npm run tauri dev` 默认仍用旧的冻结运行时**（`target/debug/py-runtime/desktop_entry.exe`），
+跑的不是你刚改的代码。两种办法：设 `FGD_BACKEND=<仓库>\.venv\Scripts\python.exe` 让外壳直接跑仓库脚本；或重新打包运行时。
+新前端配旧运行时时，`/meta` 里没有 `"auth": "token-v1"`，外壳会认出来（`tile_diagnose` 的 `auth_ok=false`），
+启动日志直接提示"运行时版本过旧，请重建"，而不是只报 Failed to fetch。
 
 ### 打包分发：Python 运行时（`scripts/build_desktop_runtime.ps1`）
 

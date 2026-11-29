@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本机影像服务五层加固（P0-2） · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>本机影像服务五层加固（P0-2）</h1>
+    <p class="meta">2026-11-29 · Forest-Gap-Detection · 提交 7a3e49e · ✅ 已验证：check_all 21 项全过 + 23 项攻击模拟</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 一句话版本</h2>
+<p>之前，电脑上的"看图服务"谁来要东西都给，连你随手打开的网页也能让它读文件、写文件；现在它只认手里有当天通行证的桌面程序，最危险的两件事还要另一把只有程序外壳才有的钥匙。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方：公会仓库的通行证</h2>
+<div class="callout analogy"><b>仓库管理员、通行证和会长钥匙</b>
+<p>想象一个网游的公会仓库。管理员（看图服务）站在主城里，只听主城里的人说话。以前的问题是：主城里任何一个路人（浏览器里打开的任何网页）喊一声"帮我搬某某箱子"，他就照做，还会把箱子里的东西念给路人听。</p>
+<p>现在改成：每次开服，会长（Rust 外壳）发一张当天有效的通行证给公会成员（前端界面）。管理员只认通行证。换仓库、开新仓位这种大事，还要会长自己拿会长钥匙来，成员的通行证不够。</p>
+</div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th><th>这次改了什么</th></tr>
+<tr><td>仓库管理员</td><td>瓦片服务 <code>tile_server.py</code></td><td>每个请求先查通行证</td></tr>
+<tr><td>主城路人</td><td>浏览器里别的网页</td><td>没有通行证，一律拒绝（401）</td></tr>
+<tr><td>当天通行证</td><td><span class="term" tabindex="0" data-tip="每次启动随机生成的一长串字符，放在请求头里证明'我是自己人'">会话令牌</span> <code>X-FGD-Token</code></td><td>会长每次开服新发，只放在"信封里"（请求头），不写在"信封外面"（网址）</td></tr>
+<tr><td>会长钥匙</td><td>管理令牌</td><td>只有外壳有，换影像、登记导出目录要用它</td></tr>
+<tr><td>公会成员</td><td>前端界面 <code>backend.ts</code></td><td>每次请求都出示通行证</td></tr>
+</table></div>
+<p><b>这个比喻不准确的地方：</b>游戏里路人喊话大家都听得见；这里别的网页发的请求你看不见，也不会有任何提示。这正是它危险的原因。</p>
+</section>
+
+<section>
+<h2>👣 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>开服发证。</b>桌面程序启动时，外壳随机生成通行证和会长钥匙。</li>
+  <li><b>悄悄交给管理员。</b>通过环境变量交给看图服务，不写在命令行里（命令行在任务管理器里看得见）。</li>
+  <li><b>成员领证。</b>前端界面向外壳要通行证，外壳只给通行证，不给钥匙。</li>
+  <li><b>每次都出示。</b>界面取数据、地图取每一张小图，都带着通行证。</li>
+  <li><b>管理员查四样。</b>查你是不是从本机来的、通行证对不对、是不是自家程序的页面、要写的目录在不在允许范围。</li>
+  <li><b>大事要钥匙。</b>换影像、登记新的导出目录，只有外壳拿着钥匙才能做。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["外壳启动<br/>生成通行证和钥匙"] --> B["看图服务<br/>记住它们"]
+  A --> C["前端界面<br/>只拿通行证"]
+  C -->|"带通行证"| B
+  D["别的网页"] -->|"没有通行证"| X["拒绝 401"]
+  A -->|"带钥匙"| E["换影像 / 登记目录"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>它在项目里负责什么</th></tr>
+<tr><td><code>scripts/tile_server.py</code></td><td>仓库管理员：新加了门卫 <code>_guard</code>，每个请求先查</td></tr>
+<tr><td><code>desktop/src-tauri/src/tile_server.rs</code></td><td>会长：生成通行证和钥匙，自己发请求时带上</td></tr>
+<tr><td><code>desktop/src/api/backend.ts</code></td><td>公会成员：领通行证，每次请求出示</td></tr>
+<tr><td><code>scripts/test_tile_security.py</code></td><td>演习：扮成坏网页试 23 种闯法，确认都被拦下</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<p class="code-cap"><code>scripts/tile_server.py:1603-1608</code>（门卫的前两道检查）</p>
+<div class="line-explain">
+  <div><code>if not _host_ok(self.headers.get("Host"), ...):</code><span>先看来访者说自己要找"谁家"，不是本机就……</span></div>
+  <div><code>    self._json({...}, 403)</code><span>……回一句"禁止访问"</span></div>
+  <div><code>    return False</code><span>到此为止，后面的事都不做</span></div>
+  <div><code>if not _token_ok(self.headers.get(TOKEN_HEADER), AUTH.token):</code><span>再看通行证，没带或对不上就……</span></div>
+  <div><code>    self._json({...}, 401)</code><span>……回一句"你是谁？请先出示通行证"</span></div>
+  <div><code>    return False</code><span>同样到此为止</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>本机服务 <small>localhost service</small></dt><dd>只在你自己电脑上运行、只听本机请求的小程序<br>🎮 主城里的仓库管理员<br>📌 本项目里：<code>tile_server.py</code>，给地图切小图</dd></div>
+  <div><dt>会话令牌 <small>session token</small></dt><dd>每次启动随机生成的一长串字符，证明"我是自己人"<br>🎮 当天有效的通行证<br>📌 本项目里：请求头 <code>X-FGD-Token</code></dd></div>
+  <div><dt>请求头 <small>HTTP header</small></dt><dd>请求里附带的说明信息，网址里看不到<br>🎮 信封里的字条<br>📌 本项目里：令牌只放这里，不放网址，免得进日志</dd></div>
+  <div><dt>CORS <small>Cross-Origin Resource Sharing</small></dt><dd>浏览器的规矩：网页想读别家服务的回答，要那家服务点头<br>🎮 管理员只对公会成员开口说话<br>📌 本项目里：只对桌面程序自己的页面点头</dd></div>
+  <div><dt>401 / 403</dt><dd>服务器的两种拒绝：401 是"你没证明身份"，403 是"知道你是谁，但不让你做"<br>🎮 没带通行证 / 带了通行证但没有会长钥匙<br>📌 本项目里：没令牌 401；Host 不对、目录不在范围、没有管理令牌 403</dd></div>
+  <div><dt>纵深防御 <small>defense in depth</small></dt><dd>不只靠一道锁，一道被破了还有下一道<br>🎮 城门、仓库门、保险箱三道锁<br>📌 本项目里：令牌之后还有路径限制和"不回传文件内容"</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+  <li><b>看看被拒是什么样。</b>在项目根目录运行 <code>.venv/Scripts/python.exe scripts/test_tile_security.py</code>，读每一行 [OK]，对照上面的"管理员查四样"。这一步只读不改。</li>
+  <li><b>自己当一回坏网页。</b>按教程第 5 单元第 4 课的练习启动服务，然后不带令牌运行 <code>curl -s http://127.0.0.1:8799/meta</code>，你会看到"缺少或错误的会话令牌"。按 Ctrl+C 结束服务即可，什么都不用还原。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 服务只听 127.0.0.1，为什么还会被"任意网页"利用？</summary><p>127.0.0.1 只挡住了别的电脑。网页是在你自己的浏览器里运行的，浏览器就在本机，所以它发出的请求也来自本机。</p></details>
+<details class="quiz"><summary>2. 为什么令牌放在请求头里，而不是网址后面？</summary><p>网址会被记进访问日志、诊断包，甚至浏览器历史，令牌一旦写进去就等于公开了。请求头不会出现在这些地方。</p></details>
+<details class="quiz"><summary>3. 如果前端的通行证被偷了，坏网页能把影像换成你电脑上的任意文件吗？</summary><p>不能。换影像要会长钥匙（管理令牌），它只在外壳手里，从没交给前端。这就是分成两把令牌的意义。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol class="steps">
+  <li><b>HTTP 请求长什么样。</b>请求行、请求头、请求体分别是什么，就能看懂"令牌放头里"是什么意思。</li>
+  <li><b>浏览器的同源策略和 CORS。</b>为什么网页默认读不到别家的回答，以及这次是怎样用它把外人挡在外面的。</li>
+  <li><b>最小权限原则。</b>谁需要什么就只给什么，这次的"通行证 + 会长钥匙"就是一个例子。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/2_需求与架构选型.html">需求与架构选型</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">宿主与通信</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
