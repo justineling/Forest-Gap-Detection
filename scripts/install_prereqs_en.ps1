@@ -16,8 +16,8 @@
     python | node | all
 
 .PARAMETER InstallRoot
-    Where to put the tools. Defaults to $env:FGD_TOOLS_ROOT, then D:\forest-gap-tools,
-    then %LOCALAPPDATA%\forest-gap-tools.
+    Where to put the tools. Defaults to $env:FGD_TOOLS_ROOT, then D:\dev-cache,
+    then %LOCALAPPDATA%\dev-cache.
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install_prereqs_en.ps1 -Tool python
@@ -39,8 +39,8 @@ function Say([string]$Text) { Write-Host $Text }
 # ---------------------------------------------------------------- install root
 if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
     if ($env:FGD_TOOLS_ROOT) { $InstallRoot = $env:FGD_TOOLS_ROOT }
-    elseif (Test-Path 'D:\') { $InstallRoot = 'D:\forest-gap-tools' }
-    else { $InstallRoot = Join-Path $env:LOCALAPPDATA 'forest-gap-tools' }
+    elseif (Test-Path 'D:\') { $InstallRoot = 'D:\dev-cache' }
+    else { $InstallRoot = Join-Path $env:LOCALAPPDATA 'dev-cache' }
 }
 $Downloads = Join-Path $InstallRoot 'downloads'
 foreach ($d in @($InstallRoot, $Downloads)) {

@@ -15,7 +15,7 @@ rem ---- 自愈：项目文件夹被移动过 → 清掉失效的编译缓存 --
 call "%~dp0_环境准备.bat" detect_move
 if errorlevel 1 exit /b 1
 
-rem 产物根目录：尊重 CARGO_TARGET_DIR（本机指到 D:\forest-gap-tools\rust\target）
+rem 产物根目录：尊重 CARGO_TARGET_DIR（若外部设了就用它；本机已不再设置，产物落在项目内 target/）
 call "%~dp0_环境准备.bat" resolve_target_dir
 rem FG_REL / FG_STALE_DIR 在 :prepare_build_env 之后才最终确定（见阶段 4）
 

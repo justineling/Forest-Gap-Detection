@@ -19,7 +19,7 @@
  参数：
    -CheckOnly        只检测并出报告，不做任何安装（安全）
    -DataDrive        存放工具链的盘符，默认自动选择剩余空间最大的非系统盘（如 D）
-   -InstallRoot      工具安装目录，默认 <DataDrive>:\forest-gap-tools
+   -InstallRoot      工具安装目录，默认 $env:FGD_TOOLS_ROOT，未设置则 <DataDrive>:\dev-cache
    -SkipAI           跳过 PyTorch 等大体积 AI 运行时
    -SkipModels       跳过模型权重下载
    -SkipNode         跳过前端 Node.js 环境
@@ -92,7 +92,9 @@ function Get-BestDataDrive {
 
 if ([string]::IsNullOrWhiteSpace($DataDrive)) { $DataDrive = Get-BestDataDrive }
 $DataDrive = $DataDrive.TrimEnd(':')
-if ([string]::IsNullOrWhiteSpace($InstallRoot)) { $InstallRoot = "${DataDrive}:\forest-gap-tools" }
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    $InstallRoot = if ($env:FGD_TOOLS_ROOT) { $env:FGD_TOOLS_ROOT } else { "${DataDrive}:\dev-cache" }
+}
 if ([string]::IsNullOrWhiteSpace($ReportPath)) {
     $projRootGuess = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
     # 中文子目录 + 中文文件名，并带机器名后缀：

@@ -340,7 +340,7 @@ rem ============================================================================
 :ensure_env_en
 set "FG_EN_RC=0"
 if not defined FG_TOOLS_ROOT (
-    if exist "D:\" (set "FG_TOOLS_ROOT=D:\forest-gap-tools") else (set "FG_TOOLS_ROOT=%LOCALAPPDATA%\forest-gap-tools")
+    if exist "D:\" (set "FG_TOOLS_ROOT=D:\dev-cache") else (set "FG_TOOLS_ROOT=%LOCALAPPDATA%\dev-cache")
 )
 
 rem ---- 1) Rust ----
@@ -467,9 +467,9 @@ exit /b %FG_EN_RC%
 :install_tools_en
 rem 参数：python | node | all
 rem 英文路径的工具安装（Python / Node.js）：用户级、免管理员、英文输出。
-rem 装到 FG_TOOLS_ROOT（默认 D:\forest-gap-tools，与中文向导同一约定）。
+rem 装到 FG_TOOLS_ROOT（默认 D:\dev-cache，与中文向导同一约定）。
 if not defined FG_TOOLS_ROOT (
-    if exist "D:\" (set "FG_TOOLS_ROOT=D:\forest-gap-tools") else (set "FG_TOOLS_ROOT=%LOCALAPPDATA%\forest-gap-tools")
+    if exist "D:\" (set "FG_TOOLS_ROOT=D:\dev-cache") else (set "FG_TOOLS_ROOT=%LOCALAPPDATA%\dev-cache")
 )
 set "FGD_TOOLS_ROOT=%FG_TOOLS_ROOT%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install_prereqs_en.ps1" -Tool %~1
