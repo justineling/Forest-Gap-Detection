@@ -2,7 +2,7 @@
 
 运行（仓库根目录）：
     .venv/Scripts/python.exe docs/项目讲解/教程/练习代码/build_4_overlap.py [结果文件]
-默认读 output/wgr17-final-gaps.geojson（output/ 不入库；没有这个文件时换成你自己跑出的 *-gaps.geojson）。
+默认读 output/_baseline/wgr17-final-gaps.geojson（测试基线不入库；没有时换成 output/<job>/<job>-gaps.geojson）。
 """
 import json
 import sys
@@ -15,7 +15,7 @@ from shapely.geometry import shape
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-path = Path(sys.argv[1] if len(sys.argv) > 1 else "output/wgr17-final-gaps.geojson")
+path = Path(sys.argv[1] if len(sys.argv) > 1 else "output/_baseline/wgr17-final-gaps.geojson")
 obj = json.loads(path.read_text(encoding="utf-8"))
 # 正式结构是 blocks[].gaps，没有顶层 features（desktop/README.md 已知坑第 9 条）
 feats = [g for b in obj["blocks"] for g in b["gaps"]]

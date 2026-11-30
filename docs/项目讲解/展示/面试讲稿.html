@@ -244,7 +244,7 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="num"><b>0.54 米</b><p class="hr">"坑位离真正那一行树，一般就差半米多。"</p><small>以大疆导出的树心为裁判的中位距离；随机撒点是 3.17 米</small></div>
     <div class="num"><b>18% → 0</b><p class="hr">"修掉了一个让面积多报近两成的错误。"</p><small>旧版报出面积比自身真实覆盖多 18%；修复后重叠为 0</small></div>
     <div class="num"><b>0.4%</b><p class="hr">"换一种切图方式，结果几乎不变。"</p><small>两种瓦片切法的空地对称差，第三轮为 4.17%</small></div>
-    <div class="num"><b>约 7 周 · 360+ 次提交</b><p class="hr">"从第一行代码到能交付，用了七周左右。"</p><small>2026-10-12 首次提交，至 2026-11-28 共 363 次</small></div>
+    <div class="num"><b>约 7 周 · 390+ 次提交</b><p class="hr">"从第一行代码到能交付，用了七周左右。"</p><small>2026-10-12 首次提交，至 2026-11-30 已达 392+ 次</small></div>
   </div>
   <p class="why">比方要经得起较真："38 个足球场"按每个约 0.71 公顷算（26.89 / 0.714 ≈ 37.7），保守说"差不多"。不要说"准确率"，项目还没有真值。</p>
 </div></section>
@@ -301,8 +301,8 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="say">最难的是"怎么知道自己真的做对了"。我们一直没有人工核对过的标准答案，只能靠间接证据，比如换一种切图方式结果变不变、拿一份算法没用过的数据当裁判。有一次总面积看起来完全一致，换了个指标才发现差了 4%。</div>
     <p class="why">为什么这样答：困难要落在判断上，而不是"环境装不上"；接着可以引出故事一。</p></details>
   <details><summary>怎么保证代码是对的？</summary>
-    <div class="say">一条命令跑 19 项检查：前端测试、Rust 测试、算法和外壳之间的 127 项接口测试、切图不变性测试等，全部通过才算完成。另外，同一个计算在 Python 和前端各有一份时，我们用同一份测试数据让两边逐点对账，误差要小于 1 厘米。</div>
-    <p class="why">出处：scripts/check_all.py（2026-11-28 实测 19/19）、test_shared_points.py。</p></details>
+    <div class="say">一条命令跑 20 多项门禁检查：前端测试、92 项 Rust 测试、算法和外壳之间的 127 项接口契约测试、23 项本机服务安全测试、切图不变性测试等，全部通过才算完成。另外，同一个计算在 Python 和前端各有一份时，我们用同一份测试数据让两边逐点对账，误差要小于 1 厘米。</div>
+    <p class="why">出处：scripts/check_all.py（含 Rust 92 项、契约 127 项、安全 23 项）、test_shared_points.py（偏差 ≤ 0.338 cm）。</p></details>
   <details><summary>有什么不足？</summary>
     <div class="say">有几处我会直接说：还没有标准答案，所以给不出准确率；小块空地大约三分之一判断不一致；高草和刚种下的小树分不开，需要人工删；本机地图服务原来有个安全缺口，已经按五层方案加固，并配了 23 项攻击模拟测试。下一步就是先把这些按优先级做掉。</div>
     <p class="why">出处：README"已知限制"、商用级评审_20261128.md、执行单 13 节。主动讲不足比被问出来好。</p></details>
@@ -316,7 +316,7 @@ summary { cursor: pointer; font-weight: 600; }
     <div class="say">最重要的一条是：测试全部通过，只能说明代码符合我们的理解；理解本身错了，测试照样全绿。所以我现在会先问"用什么独立的方法能证明它是对的"。</div>
     <p class="why">对应故事二和执行单 R3a（审查方自己定错阈值、测试却全绿）。</p></details>
   <details><summary>做了多久？</summary>
-    <div class="say">从第一次提交到现在大约七周，2026 年 10 月 12 日到 11 月 28 日，三百六十多次提交。<span class="fill">【补充：每周大概投入多少时间】</span></div>
+    <div class="say">从第一次提交到现在大约七周，2026 年 10 月 12 日到 11 月 30 日，三百九十多次提交。<span class="fill">【补充：每周大概投入多少时间】</span></div>
     <p class="why">出处：git log（首次提交 ad6b28e，2026-10-12）。</p></details>
 </div></section>
 
@@ -344,7 +344,7 @@ summary { cursor: pointer; font-weight: 600; }
     <div><b>该说</b><ul>
       <li>"代码主要是 AI 写的，我负责需求、决策和验收"，并举一个具体决定。</li>
       <li>数字带条件："以大疆树心为裁判""两种切法对比"。</li>
-      <li>主动讲不足和下一步：真值、小块、安全加固。</li>
+      <li>主动讲不足和下一步：真值标注、小块判别、高草与幼树区分（安全加固已落地）。</li>
     </ul></div>
     <div><b>不该说</b><ul>
       <li>任何"准确率百分之几"：项目还没有真值。</li>
@@ -364,7 +364,7 @@ summary { cursor: pointer; font-weight: 600; }
   </ul>
 </div></section>
 
-<footer><div class="wrap">面试讲稿 · 作者本人练习用，不放进 README 或产品手册 · 数字随项目更新同步（写于 2026-11-28）</div></footer>
+<footer><div class="wrap">面试讲稿 · 作者本人练习用，不放进 README 或产品手册 · 数字随项目更新同步（同步至 2026-11-30）</div></footer>
 <script>
 (function () {
   var body = document.body;

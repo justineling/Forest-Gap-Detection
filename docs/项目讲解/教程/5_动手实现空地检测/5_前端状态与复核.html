@@ -32,11 +32,14 @@
     前端用
     <span class="term"
           data-plain="像教室前面的一块大白板：所有人都看这块板，谁要改内容就上去擦了重写，其他人马上看到新内容，不用一个个传话。"
-          data-pro="zustand：轻量的 React 状态管理库。create() 创建一个全局 store，组件用 useAppStore(selector) 订阅其中一部分，只有被选中的字段变化时才重渲染；修改通过 set(fn) 提交新状态对象。本项目 desktop/src/store/useAppStore.ts 约 1,600 行，存放要素、选中、撤销栈、参数、任务与队列快照等。">zustand</span>
+          data-pro="zustand：轻量的 React 状态管理库。create() 创建一个全局 store，组件用 useAppStore(selector) 订阅其中一部分，只有被选中的字段变化时才重渲染；修改通过 set(fn) 提交新状态对象。本项目 desktop/src/store/useAppStore.ts 存放要素、选中、撤销栈、参数、放样估算结果与实排株数缓存（plantTreeCounts）、任务与队列快照等。">zustand</span>
     做全局状态仓库。所有会被多个组件读写的东西都放在这里：当前的空地要素 <code>gaps</code>、被删除的要素快照 <code>deletedFeatures</code>、选中集合、人工增删改计数、
-    检测参数、种植网格、撤销与重做两个栈（<code>past</code> / <code>future</code>）。计算类的逻辑不写在仓库里，而是调用 <code>lib/</code> 的纯函数（例如 <code>mergeManualEdits</code>、<code>polygonAreaM2</code>），
+    检测参数、种植网格、撤销与重做两个栈（<code>past</code> / <code>future</code>）。计算类的逻辑不写在仓库里，而是调用 <code>lib/</code> 的纯函数（例如 <code>mergeManualEdits</code>、<code>polygonAreaM2</code>、<code>patchEstimateForChanges</code>），
     这样仓库只管"状态怎样变"，算法可以单独测试。
   </p>
+  <div class="callout callout--tip">
+    <p><strong>2026-11-30 同步说明</strong>：开启「估算可种植数量」后，复核确认/改判、增删多边形或调整退让距离不再把 <code>estimateResult</code> 清空为 <code>null</code>（否则跳往下一块时黄色点位会整层消失），而是调用 <code>lib/estimate.ts</code> 的 <code>patchEstimateForChanges</code> 对受影响块做增量重算并就地保留未改动点位；同时当起种门槛设为“按株数 ≥ K 株”时，<code>useAppStore</code> 维护 <code>plantTreeCounts</code>，使左侧统计、地图图层、右侧复核队列与导出共同遵循“实排不足 K 株即视作低于门槛”。</p>
+  </div>
 
   <h2 id="undo">2. 撤销栈：快照要存"全部会一起变的东西"</h2>
   <p>

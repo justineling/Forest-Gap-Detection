@@ -48,7 +48,7 @@ def audit_points(xy: np.ndarray, threshold: float) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="放样点体检：最近邻距离与去重阈值对照")
-    ap.add_argument("--input", default="output/wgr17-final-gaps.geojson")
+    ap.add_argument("--input", default="output/_baseline/wgr17-final-gaps.geojson")
     ap.add_argument("--clearance", type=float, default=0.5)
     a = ap.parse_args(argv)
 

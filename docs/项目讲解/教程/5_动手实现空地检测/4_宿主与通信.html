@@ -160,7 +160,7 @@
     瓦片 URL 里的 <code>s{gen}</code> 是
     <span class="term"
           data-plain="像给每一版地图册印上版次：换了新地图册，版次从 1 变成 2，书店和读者手里的旧版次一眼就能认出来，不会混着用。"
-          data-pro="代数版本号（generation）：tile_server 每次 /switch-source 成功后递增 _source_gen，/meta 返回的 tile_url 随之变为 /tiles/s{新代数}/…。浏览器与 MapLibre 的瓦片缓存以 URL 为键，换了 URL 就不会复用旧影像的瓦片，无需重启进程或手动清缓存。服务端每线程用 LRU 缓存最多 6 个影像句柄。">代数版本号</span>。
+          data-pro="代数版本号（generation）：tile_server 每次 /switch-source 成功后递增 _source_gen，/meta 返回的 tile_url 随之变为 /tiles/s{新代数}/…。2026-11-30 起再叠加上启动随机戳与影像内容指纹 tile_v，仅当请求上的 ?v= 严格匹配时才下发 immutable 缓存，同时启用 HTTP/1.1 Keep-Alive 与渲染并发信号量，杜绝跨会话串图并降低低配机糊块。服务端每线程用 LRU 缓存最多 6 个影像句柄。">代数版本号</span>。
     换影像时服务不重启，只换句柄、版本号加一，前端拿到新的 URL 模板后，旧瓦片自然失效。端口方面，Rust 做<span class="term" data-plain="像去停车场找车位：默认停 65 号，被占了就停 66 号、67 号……最后把实际停的号码告诉同伴，而不是让他去 65 号找你。" data-pro="端口顺延（port fallback）：首选端口被占用时依次尝试后续端口（本项目 8765–8776），选中的端口记入 ACTIVE_PORT，前端通过 backend_url 命令查询而不是硬编码。还要区分「端口被占」与「被占端口上跑的就是本服务」，否则外壳以为服务就绪、前端却拿不到 /meta（tile_server.rs 第 315 行附近的注释）。">端口顺延</span>：从 8765 起最多试到 8776，前端通过 <code>backend_url</code> 命令取实际端口，
     代码里明确要求"不要硬编码 8765"（tile_server.rs 顶部注释，起因是公司电脑上 8765 被内网工具占住）。
   </p>
@@ -178,7 +178,7 @@
     <li>选做：运行 <code>scripts/test_tile_hotswitch.py</code>，读它怎样验证"热切换后旧代数的瓦片不再返回新影像"。</li>
   </ol>
   <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
-.venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/wgr17-final-gaps.geojson --gaps-locked --port 8799
+.venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/_baseline/wgr17-final-gaps.geojson --gaps-locked --port 8799
 TOKEN=把启动横幅里的32位令牌粘贴到这里
 curl -s -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/meta
 curl -s -o /dev/null -w "%{http_code} %{size_download}B %{time_total}s\n" -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/tiles/s1/18/212048/130209.png

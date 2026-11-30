@@ -50,7 +50,7 @@
     <table>
       <thead><tr><th>指标</th><th>数值</th><th>来源</th></tr></thead>
       <tbody>
-        <tr><td>识别出的要素</td><td>1,258 块 / 8 类</td><td>output/wgr17-final-gaps.geojson（2026-11-15 重跑）</td></tr>
+        <tr><td>识别出的要素</td><td>1,258 块 / 8 类</td><td>output/_baseline/wgr17-final-gaps.geojson（第五轮基线归档）</td></tr>
         <tr><td>确定需补种</td><td>596 块 / 268,904 m²（占园区 11.73%）</td><td>同上，summary</td></tr>
         <tr><td><span class="term" data-plain="像施工前在地上打的木桩：每根桩标出一个要挖坑种苗的位置，工人照着桩干活。" data-pro="放样点（planting point）：每棵补种苗的坐标。连片空地内按种植格网排坑（先向内退让 0.5 m），株位空缺取质心或面内点记 1 株，跨空地按 1.05 倍覆盖半径去重。由 scripts/planting_points.py 生成，导出为 CSV / KML，并写进手机离线导航页。">放样点</span></td><td>3,363 个（网格排坑 3,004 + 株位 359，退让 0.5 m）</td><td>执行单第 5.1 节</td></tr>
         <tr><td>放样点到真实树行的中位距离</td><td>0.54 m（1 m 内 76.9%）</td><td>同上，用大疆树心作裁判</td></tr>
@@ -82,12 +82,12 @@
   <div class="flow">
     <div class="flow__node">正射影像 + DSM + 分割图<small>drone data/</small></div>
     <div class="flow__node flow__node--key">Python 算法<small>scripts/，约 2.3 万行</small></div>
-    <div class="flow__node">空地 GeoJSON<small>output/*-gaps.geojson</small></div>
+    <div class="flow__node">空地 GeoJSON<small>output/&lt;job&gt;/*-gaps.geojson</small></div>
     <div class="flow__node">桌面端复核<small>desktop/，React + Rust</small></div>
     <div class="flow__node">交付包<small>Shapefile / KML / CSV / 报告</small></div>
   </div>
   <p>
-    仓库约 360 次提交，时间从 2026-10-12 到 2026-11-28。Python 算法与工具 36 个文件、约 2.3 万行；桌面端前端约 2 万行 TypeScript；
+    仓库已达 390+ 次提交，时间从 2026-10-12 到 2026-11-30。Python 算法与工具 36 个文件、约 2.3 万行；桌面端前端约 2 万行 TypeScript；
     Rust 外壳 13 个文件、约 8,300 行。算法可以完全脱离桌面端，用命令行单独运行（<code>scripts/process_image.py</code>），这是第 2 课要讲的一个关键边界。
   </p>
 

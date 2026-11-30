@@ -52,7 +52,7 @@
 
   <h2 id="cache">2. 指纹缓存 + 原子写：断点续跑的两个前提</h2>
   <p>
-    全园 528 块瓦片要算 5 分钟以上，中途关窗口、断电都很常见。每块瓦片算完立刻写一个 JSON 到 <code>output/caches/&lt;job&gt;/tiles/</code>，下次只算缺的，这就是<span class="term" data-plain="像看一部长电视剧时每集结束都存个进度：中途关机，下次从上次看完的那一集接着看，不用从头再来。" data-pro="断点续跑（resumable processing）：把长任务拆成可独立完成的单元，每完成一个单元就持久化结果；重启后跳过已完成且仍有效的单元。本项目单元 = 瓦片，判定 = load_cache_hit（文件存在、指纹匹配、status 为 done 或 skipped，失败的必须重算）；--force 全部重算。">断点续跑</span>。
+    全园 528 块瓦片要算 5 分钟以上，中途关窗口、断电都很常见。每块瓦片算完立刻写一个 JSON 到 <code>output/&lt;job&gt;/caches/tiles/</code>（同时在 <code>caches/</code> 下原子写入 <code>cache-owner.json</code> 记录归属影像以防撞名误用），下次只算缺的，这就是<span class="term" data-plain="像看一部长电视剧时每集结束都存个进度：中途关机，下次从上次看完的那一集接着看，不用从头再来。" data-pro="断点续跑（resumable processing）：把长任务拆成可独立完成的单元，每完成一个单元就持久化结果；重启后跳过已完成且仍有效的单元。本项目单元 = 瓦片，判定 = load_cache_hit（文件存在、指纹匹配、status 为 done 或 skipped，失败的必须重算）；--force 全部重算。">断点续跑</span>。
     这要求两件事同时成立：缓存只有在"影像和参数都没变"时才能复用；缓存文件要么完整、要么不存在。前者靠
     <span class="term"
           data-plain="像给每份文件盖一个由「原材料 + 配方」算出来的章：原材料或配方改了一点点，章就完全不一样，一眼就知道这份是不是用当前配方做的。"

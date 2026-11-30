@@ -111,8 +111,8 @@
     这些检查在代码层面落成了
     <span class="term"
           data-plain="像机场安检的一道道门：每道门只查一类东西，任何一道响了就不能登机，不管其他门有没有响。"
-          data-pro="质量门禁（quality gate）：提交前必须全部通过的自动检查。本项目 scripts/check_all.py 串起 19 项检查：前端 tsc 与 npm test、Rust cargo test、ruff、全部 CLI --help 冒烟、check_docs、跨瓦片缝合不变性（test_stitch）、周期图与局部相位（test_lattice）、分单元相位（test_cells）、OpenCV 等价性、127 项 sidecar 契约测试等。2026-11-28 实测全部通过，约 162 秒。">质量门禁</span>：
-    <code>scripts/check_all.py</code> 一条命令跑完 19 项，其中 <code>test_stitch.py</code>、<code>test_lattice.py</code>、<code>test_cells.py</code> 把上面这些性质在合成数据上固定下来。
+          data-pro="质量门禁（quality gate）：提交前必须全部通过的自动检查。本项目 scripts/check_all.py 串起 22 项检查（--fast 跳过耗时的契约测试）：前端 tsc 与 npm test、Rust cargo test、ruff、全部 CLI --help 冒烟、check_docs、跨瓦片缝合不变性（test_stitch）、周期图与局部相位（test_lattice）、分单元相位（test_cells）、OpenCV 等价性、127 项 sidecar 契约测试、本机服务 23 项安全验收等。">质量门禁</span>：
+    <code>scripts/check_all.py</code> 一条命令跑完全部检查（<code>--fast</code> 约 76 秒），其中 <code>test_stitch.py</code>、<code>test_lattice.py</code>、<code>test_cells.py</code> 把上面这些性质在合成数据上固定下来。
   </p>
 
   <h2 id="limits">5. 这些证据证明不了什么</h2>

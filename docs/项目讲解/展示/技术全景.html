@@ -272,7 +272,7 @@ h2 + p { color: var(--muted); margin-top: 0; }
         <tr><td>状态</td><td data-label="选型">zustand 4.5</td><td data-label="关键理由">单仓库、按字段订阅；撤销栈用整体快照（上限 40 步）</td></tr>
         <tr><td>算法</td><td data-label="选型">Python 3.11 · numpy / scipy / rasterio / shapely / pyproj，可选 OpenCV</td><td data-label="关键理由">GDAL 生态；大部分时间在 C 层，多进程并行；OpenCV 等价替换后逐像素零差异</td></tr>
         <tr><td>主链路通信</td><td data-label="选型">stdio NDJSON sidecar</td><td data-label="关键理由">不占端口、随宿主生灭、天然流式进度；FastAPI 常驻方案被裁定驳回</td></tr>
-        <tr><td>瓦片</td><td data-label="选型">Python http.server + rasterio</td><td data-label="关键理由">浏览器按 URL 取瓦片，只能是 HTTP；热切换影像靠代数版本号，不重启进程</td></tr>
+        <tr><td>瓦片</td><td data-label="选型">Python http.server + rasterio</td><td data-label="关键理由">浏览器按 URL 取瓦片，只能是 HTTP；热切换靠代数版本号，配 <code>tile_v</code> 指纹安全开启不可变浏览器缓存、HTTP/1.1 Keep-Alive 与并发信号量，检测子进程设 Win32 <code>BELOW_NORMAL</code> 让路看图</td></tr>
       </tbody>
     </table>
   </div>
@@ -446,15 +446,15 @@ cover = (a * b * c) / den <span class="k">if</span> den &gt; 1e-9 <span class="k
 
 <section id="gates"><div class="wrap">
   <p class="tag">// QUALITY GATES</p>
-  <h2>一条命令，19 项检查</h2>
-  <p><code>.venv/Scripts/python.exe scripts/check_all.py</code>，2026-11-28 实测全部通过，约 162 秒。</p>
+  <h2>一条命令，20+ 项全链路检查</h2>
+  <p><code>.venv/Scripts/python.exe scripts/check_all.py</code>：全量含契约测试共 22 项，<code>--fast</code> 跳过耗时的契约测试（2026-11-30 实测 20 项可执行检查全过，约 76 s；未安装 ruff 时跳过该项）。</p>
   <div class="table">
     <table class="stack">
       <thead><tr><th>检查</th><th>拦什么</th><th>实测</th></tr></thead>
       <tbody>
-        <tr><td>tsc --noEmit · npm test</td><td data-label="拦什么">前端类型；26 个测试文件的断言（几何、估算、合并、撤销、共用夹具……）</td><td data-label="实测">通过</td></tr>
-        <tr><td>cargo test</td><td data-label="拦什么">任务中心、预检、区块归属、配置迁移</td><td data-label="实测">87 项通过</td></tr>
-        <tr><td>ruff · CLI --help 冒烟</td><td data-label="拦什么">未定义名、语法错误；13 个命令行入口能否启动</td><td data-label="实测">通过</td></tr>
+        <tr><td>tsc --noEmit · npm test</td><td data-label="拦什么">前端类型；26 个测试文件的断言（几何、估算、合并、撤销、共用夹具、实排株数过滤……）</td><td data-label="实测">通过</td></tr>
+        <tr><td>cargo test</td><td data-label="拦什么">任务中心、防复活墓碑、预检、区块归属与 <code>output/&lt;job&gt;/</code> 迁移</td><td data-label="实测">92 项通过</td></tr>
+        <tr><td>ruff · CLI --help 冒烟</td><td data-label="拦什么">未定义名、语法错误；14 个命令行入口能否启动</td><td data-label="实测">CLI 通过</td></tr>
         <tr><td>check_docs · bat 安全</td><td data-label="拦什么">文档单文件自包含、无 Markdown 残留、标签配平；批处理括号陷阱</td><td data-label="实测">通过</td></tr>
         <tr><td>test_stitch · test_lattice · test_cells</td><td data-label="拦什么">缝合不变性、周期图与局部相位、80 m 单元相位与 R18 降级</td><td data-label="实测">通过</td></tr>
         <tr><td>planting_points --selftest · test_shared_points --verify</td><td data-label="拦什么">株位吸附最近格点；Python 与 TS 夹具一致</td><td data-label="实测">通过</td></tr>
@@ -486,24 +486,24 @@ cover = (a * b * c) / den <span class="k">if</span> den &gt; 1e-9 <span class="k
   <p class="tag">// GET STARTED</p>
   <h2>上手</h2>
   <div class="grid3">
-    <div class="box"><h3>跑起来</h3><p><code>scripts\一键配置环境.bat</code> 配环境；<code>1. 启动桌面端.bat</code> 开发态启动；<code>2. 构建安装包.bat</code> 打安装包。</p></div>
-    <div class="box"><h3>只跑算法</h3><p><code>process_image.py --input &lt;tif&gt; --limit 3</code> 约 20 秒试跑 3 块瓦片，输出写到你指定的目录。</p></div>
-    <div class="box"><h3>验证</h3><p><code>check_all.py</code> 19 项；<code>--fast</code> 跳过契约测试。</p></div>
+    <div class="box"><h3>跑起来</h3><p><code>scripts\一键配置环境.bat</code> 配环境；<code>1. 启动桌面端.bat</code> 开发态启动；<code>2. 构建安装包.bat</code> 自动按 <code>minimal</code> 最小打包。</p></div>
+    <div class="box"><h3>只跑算法</h3><p><code>process_image.py --input &lt;tif&gt; --limit 3</code> 约 20 秒试跑 3 块瓦片，默认产物按区块落入 <code>output/&lt;job&gt;/</code>。</p></div>
+    <div class="box"><h3>验证</h3><p><code>check_all.py</code> 全链路门禁（含 127 项契约）；<code>--fast</code> 跳过契约测试。</p></div>
   </div>
   <div class="scroll-x" style="margin-top:18px">
 <pre class="tree"><code>├── scripts/              <span class="c"># 算法与工具，全部可独立命令行运行（Python 约 2.3 万行）</span>
 │   ├── process_image.py  <span class="c"># 整幅检测：分块、判定、缝合、局部相位</span>
 │   ├── sidecar.py        <span class="c"># 桌面端调用的 NDJSON 通道</span>
-│   ├── tile_server.py    <span class="c"># 唯一的 HTTP 服务</span>
-│   └── check_all.py      <span class="c"># 19 项自检</span>
+│   ├── tile_server.py    <span class="c"># 唯一的 HTTP 服务（五层加固 + tile_v 不可变缓存）</span>
+│   └── check_all.py      <span class="c"># 20+ 项全链路自检</span>
 ├── desktop/src/          <span class="c"># React 前端</span>
-├── desktop/src-tauri/    <span class="c"># Rust 外壳</span>
-└── docs/                 <span class="c"># 需求、架构、评审执行单、教程与本页</span></code></pre>
+├── desktop/src-tauri/    <span class="c"># Rust 外壳（编译产物统一落至根 src-tauri/target）</span>
+└── docs/                 <span class="c"># 需求、架构、评审执行单、教程、单次讲解与本页</span></code></pre>
   </div>
   <p style="margin-top:18px">深入阅读：<a href="../教程/1_教程首页.html">开发者教程（三门课 18 节）</a> · <a href="../ai-explained/index.html">单次改动讲解（9 组）</a> · <a href="产品手册.html">产品手册</a> · <a href="../../项目评审/第四轮审查意见与执行单_20261105.md">执行单</a> · <a href="../../需求与架构/推理服务契约.md">推理服务契约</a> · <a href="../课程与展示总目录.html">全部讲解页</a></p>
   <p class="cost">如实说明：150 块验证集已抽样、尚未人工标注，所以本页没有任何"准确率"；分类门槛从未被真值检验过，项目因此冻结了新功能，等标注完成。</p>
 </div></section>
 
-<footer><div class="wrap">Forest Gap Detection · 技术全景 · 数字随项目更新同步（2026-11-28：check_all 19/19、契约 127、cargo 87、第五轮正式交付）</div></footer>
+<footer><div class="wrap">Forest Gap Detection · 技术全景 · 数字随项目更新同步（2026-11-30：<code>--fast</code> 20/20、契约 127、cargo 92；全园基线数字为第五轮正式交付）</div></footer>
 </body>
 </html>
