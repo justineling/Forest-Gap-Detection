@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>output 目录按基线 / 任务 / 归档整理 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>output 目录按基线 / 任务 / 归档整理</h1>
+    <p class="meta">2026-11-30 · Forest-Gap-Detection · 提交 a55394f · ✅ 已验证：副本逐字节一致、默认路径复现 3,788 株</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p><code>a022695</code> 定了 <code>output/&lt;job&gt;/</code> 与 <code>output/_baseline/</code> 规范，安装版已迁移，仓库 <code>output/</code> 还是平铺的；几个脚本默认值仍指旧路径。</p></div>
+  <div><b>方案</b><p>手工按规范整理（不走应用自动迁移），21 条移动全部留清单、不删文件；默认路径改指 <code>_baseline/</code>，保留平铺回退。</p></div>
+  <div><b>改动规模</b><p>5 个代码 / 测试 / 文档文件 + 验证集样本 <code>git mv</code>（提交 <code>a55394f</code>）</p></div>
+  <div><b>验证</b><p>工作副本与基线逐字节一致；默认路径复现 3,788 株；<code>check_all</code> 除既有的 <code>npm test</code> 3 项外全过。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 为什么不直接让应用自动迁移</h2>
+<p>应用启动时会跑 <code>migrate_output_layout_with_hint</code>（<code>desktop/src-tauri/src/job_layout.rs:470</code>）。它先把规范命名的平铺结果 <code>&lt;job&gt;-gaps.geojson</code> 迁进 <code>output/&lt;job&gt;/</code>，再"采纳"其它 <code>*-gaps.geojson</code>，目标已存在就不覆盖。</p>
+<p>仓库里平铺着两份结果：10-17 的 <code>wgr17-002-gaps.geojson</code>（1,726 块，旧）和 11-15 的 <code>wgr17-final-gaps.geojson</code>（1,258 块，交付）。按规则，前者名字已经规范，会先被迁成 <code>wgr17-002</code> 的当前结果；交付版因为目标已存在而被晾在原处。结果是应用里看到的是旧结果。</p>
+<div class="callout info"><b>_baseline 由谁创建</b><p>没有代码会自动创建它。<code>is_reserved_output_subdir</code>（<code>job_layout.rs:203</code>）只保证以 <code>_</code> 开头的目录不被当成任务。测试（<code>estimate.test.ts</code>、<code>test_p2_export.py</code>、<code>e2e_export_bundle.py</code>）先找 <code>_baseline/</code>，再退回平铺路径。所以基线要人为放进去。</p></div>
+</section>
+
+<section>
+<h2>🧭 整理后的结构</h2>
+<div class="table-wrap"><table>
+<tr><th>目录</th><th>内容</th><th>谁会改它</th></tr>
+<tr><td><code>output/_baseline/</code></td><td>交付基线、验证集样本（仍受 git 管理）、<code>planting-grid.json</code></td><td>没有程序会改；只有人决定更新基线时</td></tr>
+<tr><td><code>output/wgr17-002/</code></td><td>工作结果（基线副本）、高度图、掩膜、<code>caches/</code></td><td>重新检测会覆盖</td></tr>
+<tr><td><code>output/_archive/</code></td><td>旧结果、10 月实验、旧导出、实验缓存、<code>jobs/</code></td><td>没有程序读；可整体删除</td></tr>
+</table></div>
+<p>关键设计：工作结果是基线的<b>副本</b>而不是同一个文件。这样在应用里重新检测，只会覆盖 <code>output/wgr17-002/</code>，验证集依赖的基线不受影响。</p>
+</section>
+
+<section>
+<h2>🔧 默认路径的回退写法</h2>
+<p class="code-cap"><code>scripts/planting_points.py</code>（CLI 参数）</p>
+<pre><code class="language-python">_base_in = next((p for p in ("output/_baseline/wgr17-final-gaps.geojson",
+                             "output/wgr17-final-gaps.geojson") if Path(p).exists()),
+                "output/_baseline/wgr17-final-gaps.geojson")
+_base_grid = str(Path(_base_in).parent / "planting-grid.json")</code></pre>
+<p>先找新位置，找不到退回旧位置，都没有时报新位置（错误信息指向正确的地方）。<code>planting-grid.json</code> 跟着输入文件放在同一目录，两者不会分家。</p>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<div class="table-wrap"><table>
+<tr><th>检查</th><th>结果</th></tr>
+<tr><td><code>cmp</code> 工作副本 vs 基线</td><td>逐字节一致</td></tr>
+<tr><td><code>planting_points.py --no-emit-grid</code>（默认路径）</td><td>读到基线：1,258 要素，3,788 / 3,545 / 3,117 株</td></tr>
+<tr><td><code>check_all.py</code></td><td>除 <code>npm test</code> 外全过；<code>npm test</code> 仍是执行单 15.3 记录的 3 项（读到的已是 <code>_baseline</code> 下的文件）</td></tr>
+</table></div>
+<div class="callout warn"><b>注意</b><p>1. 没有刷新 <code>planting-grid.json</code> 的对账基准，那是 15.3（N1）的一部分。</p><p>2. 文档里还有不少历史段落写着旧的平铺路径，它们记录的是当时的状态，没有逐一改。</p><p>3. 移动清单在 <code>D:\dev-cache\logs\fgd-output-migration-2026-11-30.txt</code>，需要时可以照着还原。</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+  <li><b>想更新交付基线</b>（D2 标完、确认要换新结果后）→ 把新结果复制进 <code>output/_baseline/</code>，同时重抽验证集，并在执行单记一笔</li>
+  <li><b>想清理空间</b> → <code>output/_archive/</code> 可以整体删掉，先看一眼里面的 README</li>
+  <li><b>新写的脚本要读交付结果</b> → 用 <code>output/_baseline/wgr17-final-gaps.geojson</code>，参照 <code>planting_points.py</code> 的回退写法</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
