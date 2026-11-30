@@ -63,7 +63,7 @@
   var GUIDE = null;
 
   // 单次讲解（docs/ai-explained/index.html）的目录；项目里没有讲解时为 null（init_course.py 自动探测）
-  var EXPLAINED = null;
+  var EXPLAINED = "../../ai-explained/index.html";
 
   // 顶栏图标（内联 SVG）
   var LOGO =

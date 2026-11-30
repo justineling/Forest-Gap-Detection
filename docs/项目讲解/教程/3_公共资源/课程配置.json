@@ -3,7 +3,7 @@
   "store_key": "fgd-tutorial-progress",
   "docs_home": "../../../文档索引.md",
   "guide": null,
-  "explained": "none",
+  "explained": "auto",
   "courses": [
     { "key": "basics", "title": "遥感栅格处理入门", "dir": "2_遥感栅格处理入门",
       "lessons": [

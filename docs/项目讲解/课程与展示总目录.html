@@ -31,12 +31,13 @@ code { font-family: Consolas, monospace; font-size: .9em; background: var(--card
 </head>
 <body>
 <div class="wrap">
-  <p class="tag">FOREST GAP DETECTION · 课程模式 + 展示模式</p>
+  <p class="tag">FOREST GAP DETECTION · 课程模式 + 展示模式 + 单次讲解模式</p>
   <h1>课程与展示总目录</h1>
   <p class="lead">
-    这一组页面按 dual-explain 的两种模式写成：<b>课程模式</b>给想学会、想改动这个项目的人，三门课共 18 节，每节都有双层术语、自测题和学习进度；
+    这一组页面按 dual-explain 的三种模式写成：<b>课程模式</b>给想学会、想改动这个项目的人，三门课共 18 节，每节都有双层术语、自测题和学习进度；
+    <b>单次讲解模式</b>按具体任务/提交拆出专业版与小白版（目前已积累 9 组，含 2026-11-30 新增 5 组）；
     <b>展示模式</b>给第一次见到这个项目的人，包括带真实截图的产品手册、面向开发者的技术全景，以及作者本人练习用的面试讲稿。
-    全部页面离线可读，数字截至 2026-11-28 实测。
+    全部页面离线可读，讲解目录同步至 2026-11-30（截图与全量基线说明来自 2026-11-28 实测）。
   </p>
 
   <h2>课程模式</h2>
@@ -101,6 +102,40 @@ code { font-family: Consolas, monospace; font-size: .9em; background: var(--card
       <span class="pill private">作者本人练习用</span>
       <h3><a href="展示/面试讲稿.html">面试讲稿</a></h3>
       <p>30 秒 / 1 分钟 / 3 分钟讲稿、一分钟演示脚本、三个 STAR 故事、HR 问答与技术追问，带练习模式。不在 README 与产品手册里放入口。</p>
+    </div>
+  </div>
+
+  <h2>单次讲解模式（专业版 + 小白版）</h2>
+  <div class="grid">
+    <div class="card">
+      <span class="pill">总索引 · 9 组</span>
+      <h3><a href="ai-explained/index.html">单次改动讲解目录</a></h3>
+      <p>按每次实质功能、性能优化或排障独立归档（<code>ai-explained/</code>，最新的在最前），与 18 节教程侧边栏双向互通。</p>
+      <ol>
+        <li><a href="ai-explained/2026-11-28-utm-work-crs/pro.html">11-28 · 检测工作投影与预览对齐</a></li>
+        <li><a href="ai-explained/2026-11-29-tile-server-hardening/pro.html">11-29 · 本机瓦片服务五层安全加固</a></li>
+        <li><a href="ai-explained/2026-11-29-single-instance-test/pro.html">11-29 · 单实例互斥体测试隔离</a></li>
+        <li><a href="ai-explained/2026-11-29-cargo-target-dir/pro.html">11-29 · Cargo 编译产物迁至 src-tauri/target</a></li>
+      </ol>
+    </div>
+    <div class="card">
+      <span class="pill">2026-11-30 · 前端 / 性能 / 算法</span>
+      <h3><a href="ai-explained/2026-11-30-web-veto-and-min-trees/beginner.html">今日算法与全栈改动</a></h3>
+      <p>以下各组均有<b>小白版</b>（类比图解+测验）与<b>专业版</b>（精确行号+取舍）：</p>
+      <ol>
+        <li><a href="ai-explained/2026-11-30-web-veto-and-min-trees/beginner.html">窄细蛛网否决 · 弹性吸附 · 实排株数门槛</a>（<a href="ai-explained/2026-11-30-web-veto-and-min-trees/pro.html">专业版</a>）</li>
+        <li><a href="ai-explained/2026-11-30-tile-cache-scheduling/beginner.html">瓦片指纹缓存 · Keep-Alive · 让路调度</a>（<a href="ai-explained/2026-11-30-tile-cache-scheduling/pro.html">专业版</a>）</li>
+        <li><a href="ai-explained/2026-11-30-auto-chm-and-md3-ui/beginner.html">自动前置 CHM · MD3 收敛 · 点位增量保持</a>（<a href="ai-explained/2026-11-30-auto-chm-and-md3-ui/pro.html">专业版</a>）</li>
+      </ol>
+    </div>
+    <div class="card">
+      <span class="pill">2026-11-30 · 宿主 / 工程化</span>
+      <h3><a href="ai-explained/2026-11-30-task-isolation-resume/beginner.html">今日宿主与部署排障</a></h3>
+      <p>覆盖任务隔离、删任务防复活、断点续跑与新机配置排障：</p>
+      <ol>
+        <li><a href="ai-explained/2026-11-30-task-isolation-resume/beginner.html">目录隔离 · 墓碑防复活 · cache-owner 续跑</a>（<a href="ai-explained/2026-11-30-task-isolation-resume/pro.html">专业版</a>）</li>
+        <li><a href="ai-explained/2026-11-30-setup-bootstrap/beginner.html">新机一键配置与最小打包 4 项排障</a>（<a href="ai-explained/2026-11-30-setup-bootstrap/pro.html">专业版</a>）</li>
+      </ol>
     </div>
   </div>
 

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全新电脑一键配置与打包脚本排障（4 项阻塞修复） · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>全新电脑一键配置与打包脚本排障（4 项阻塞修复）</h1>
+    <p class="meta">2026-11-30 · setup · ✅ 已验证：check_bat_safety 7/7 + check_all --fast 20/20</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>新电脑从零一键配置或构建安装包时，会在 4 处路径、依赖与权限边界处直接卡住</p></div>
+  <div><b>方案</b><p>对齐 requirements.txt 与 desktop/package.json 路径，安装后即时刷新当前 cmd 的 PATH，英文最小安装路径自动补齐 Rust 并让安装包跳过 3 GB AI 模型</p></div>
+  <div><b>改动规模</b><p>5 个文件，+137 −30 行（批处理 2 份、PowerShell 2 份、README 1 份）</p></div>
+  <div><b>验证</b><p>check_bat_safety 7/7、PowerShell 语法解析与 check_all --fast 20/20 全部通过</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<p>项目原本已经有一键环境向导和打包脚本，但在“完全干净、没有预装 Python/Node/Rust 和缓存”的新电脑上跑 <code>2. 构建安装包.bat</code> 时，连续暴露 4 条断链：</p>
+<ul>
+  <li><b>依赖真值飘移</b>：<code>scripts/配置环境.ps1</code> 曾单独维护 pip 列表而漏掉导出 Shapefile 所需的 <code>pyshp</code>；前端依赖检查仍看老的根目录路径而非 <code>desktop/package.json</code>。</li>
+  <li><b>子进程 PATH 断层</b>：向导新装了 Python / Node / Rust 并写进系统环境变量，但<b>父进程 <code>cmd.exe</code> 启动时的环境变量快照不会自动刷新</b>，紧随其后的检测立刻报错“找不到命令”，强迫用户关窗重开。</li>
+  <li><b>英文最小路径缺 Rust</b>：<code>install_prereqs_en.ps1</code> 只覆盖 Python 与 Node，切换到英文路径的新机缺乏 <code>cargo.exe</code> 无法编 Tauri 宿主。</li>
+  <li><b>CARGO_TARGET_DIR 劫持 + 冗余下载</b>：全局写死 <code>CARGO_TARGET_DIR</code> 会覆盖 <code>desktop/src-tauri/.cargo/config.toml</code> 对项目根 <code>src-tauri\target</code> 的约定；打包桌面端安装包时也默认下载 ~3 GB PyTorch 与大模型权重。</li>
+</ul>
+</section>
+
+<section>
+<h2>📐 方案设计</h2>
+<pre class="mermaid">flowchart TD
+  A["用户双击 2. 构建安装包.bat"] --> B{"语言模式"}
+  B -- "中文" --> C["调用 _环境准备.bat ensure_python_env minimal"]
+  B -- "英文" --> D["install_prereqs_en.ps1 -Tool python/node/rust"]
+  C --> E["配置环境.ps1 -SkipAI -SkipModels"]
+  E --> F["安装根目录 requirements.txt 与 desktop 依赖"]
+  D --> G["刷新当前进程 PATH / CARGO_HOME / RUSTUP_HOME"]
+  F --> G
+  G --> H["不写全局 CARGO_TARGET_DIR · 沿用 src-tauri/target"]
+  H --> I["继续 PyInstaller 与 Tauri 安装包构建"]</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+  <tr><td><code>_环境准备.bat</code></td><td>修改</td><td>支持 <code>minimal</code> 参数转 <code>-SkipAI -SkipModels</code>；新增 <code>:refresh_tool_paths</code> 同步新装工具环境变量；英文入口增加 Rust 检查</td><td>★★★ 必看</td></tr>
+  <tr><td><code>scripts/配置环境.ps1</code></td><td>修改</td><td>pip 统一读取根目录 <code>requirements.txt</code>；前端修正检测 <code>desktop/package.json</code>；移除用户级 <code>CARGO_TARGET_DIR</code> 写入</td><td>★★★ 必看</td></tr>
+  <tr><td><code>scripts/install_prereqs_en.ps1</code></td><td>修改</td><td>新增 <code>-Tool rust</code>，自动静默安装 <code>stable-x86_64-pc-windows-msvc</code> 到 <code>rust/cargo</code> 与 <code>rust/rustup</code></td><td>★★ 了解</td></tr>
+  <tr><td><code>2. 构建安装包.bat</code></td><td>修改</td><td>调用 <code>ensure_python_env minimal</code> 跳过 ~3 GB PyTorch 与权重下载</td><td>★★ 了解</td></tr>
+  <tr><td><code>README.md</code></td><td>修改</td><td>补充新机可自动安装项、需手动前置（Git + VS 2022 生成工具）与构建期联网说明</td><td>★ 可略</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>💻 核心代码讲解</h2>
+
+<h3>1. 让打包构建跳过无关的 3 GB AI 大模型并在当前窗口立即生效</h3>
+<p class="code-cap"><code>_环境准备.bat:316-336</code></p>
+<pre><code class="language-bat">rem 传 minimal 时跳过 PyTorch / 大模型（仅用于打桌面端安装包，省 ~3 GB 下载）。
+set "FG_SETUP_ARGS="
+if /i "%~1"=="minimal" set "FG_SETUP_ARGS=-SkipAI -SkipModels"
+...
+set "FGD_NO_PAUSE=1"
+call "%~dp0scripts\一键配置环境.bat" %FG_SETUP_ARGS%
+set "FG_ENV_RC=%ERRORLEVEL%"
+set "FGD_NO_PAUSE="
+rem 新装的 Python / Node / Rust 不在当前 cmd 启动时的 PATH 快照里 —— 立刻刷新到本进程
+call :refresh_tool_paths</code></pre>
+<p><code>minimal</code> 只在“纯桌面端打包”（<code>2. 构建安装包.bat:41</code>）时传入；开发调试或跑本地模型训练仍可不带参数执行 <code>scripts\一键配置环境.bat</code>。末尾调用 <code>:refresh_tool_paths</code> 把 <code>CARGO_HOME\bin</code>、Python 和 Node 目录直接塞进当前批处理进程的 <code>PATH</code>，避免新装后还要重启命令行。</p>
+
+<h3>2. 不再把 CARGO_TARGET_DIR 写进用户注册表</h3>
+<p class="code-cap"><code>scripts/配置环境.ps1:123-135</code></p>
+<pre><code class="language-powershell"># ⚠️ 不再写入用户级 CARGO_TARGET_DIR：本项目的 desktop/src-tauri/.cargo/config.toml
+#    已统一把编译产物定在项目根 src-tauri\target，设全局 CARGO_TARGET_DIR 反而会劫持它。
+$env:PIP_CACHE_DIR     = $dirs.PipCache
+$env:CARGO_HOME        = $dirs.CargoHome
+$env:RUSTUP_HOME       = $dirs.RustupHome
+$env:npm_config_cache  = $dirs.NpmCache
+$env:HF_HOME           = $dirs.HfCache
+$env:TORCH_HOME        = $dirs.TorchCache</code></pre>
+<p>环境变量 <code>CARGO_TARGET_DIR</code> 的优先级高于 <code>.cargo/config.toml</code> 中的 <code>target-dir</code>。保留老脚本写注册表的行为，会导致用户在别的项目或本仓库重编 Rust 时产物跑偏到 D 盘全局缓存，从而和打包脚本期望的路径错位。</p>
+
+<h3>3. 唯一依赖真值：requirements.txt</h3>
+<p class="code-cap"><code>scripts/配置环境.ps1:626-635</code></p>
+<pre><code class="language-powershell"># 1) 核心依赖统一走根目录 requirements.txt（与 CI / 打包运行时单一真值对齐，含 pyshp）
+$reqFile = Join-Path $projRoot 'requirements.txt'
+Act '安装：核心运行依赖 -&gt; requirements.txt（含 numpy / rasterio / shapely / pyproj / pyshp）...'
+$r = Invoke-Heartbeat -Name 'pip 安装 requirements.txt' -Script { ... }</code></pre>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+  <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+  <tr><td><code>:refresh_tool_paths</code> 在当前 cmd 内直接补 <code>PATH</code></td><td>不关窗口即可继续编译、对用户零打断</td><td>只对当前批处理及其子进程生效（注册表已同步写入供后续窗口使用）</td><td><b>采用</b></td></tr>
+  <tr><td>新装后 <code>exit</code> 提示用户关掉重开窗口</td><td>实现简单</td><td>新手常以为安装失败而卡死或反复重跑</td><td>放弃</td></tr>
+  <tr><td>脚本静默安装 VS 2022 生成工具</td><td>看似全自动</td><td>安装包 2–6 GB 且必须管理员 UAC，网络或系统策略极易失败并留半残状态</td><td>改为前置检测 + README 说明</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 验证、边界与风险</h2>
+<ul>
+  <li><code>check_bat_safety</code> 全部 7 个批处理文件括号/引号安全通过。</li>
+  <li>PowerShell 脚本 AST 语法解析无错，<code>check_all.py --fast</code> 20 项通过。</li>
+</ul>
+<div class="callout warn"><b>边界与前提</b>
+  <p>Windows 批处理下的 <b>Git</b> 与 <b>VS 2022 生成工具</b>（C++ 桌面开发）仍需用户提前装好；构建期间也仍需联网拉取 PyPI、npm 与 crates.io 包。在英文极简路径 <code>install_prereqs_en.ps1</code> 中未在本轮联网裸机从零真跑全量下载，主要通过参数路径与工具探测静态校验证实。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想调整最小打包跳过的依赖范围</b> → 修改 <code>_环境准备.bat:318</code> 传入 <code>scripts/配置环境.ps1</code> 的开关（如 <code>-SkipAI -SkipModels</code>）。</li>
+  <li><b>新增 Python 第三方运行库（如新 GIS 格式库）</b> → 只需加入根目录 <code>requirements.txt</code>，<code>scripts/配置环境.ps1:627</code> 会自动读取，不必再改脚本清单。</li>
+  <li><b>想看新机究竟缺哪个前置组件</b> → 直接看 <code>README.md:100-104</code> 与批处理阶段报错，定位阶段 1–3 提示。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>环境变量继承快照</b>：子进程修改用户注册表（<code>[Environment]::SetEnvironmentVariable(..., 'User')</code>）不会反向更新已经运行中的父进程 <code>PATH</code>。参考：<a href="https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables" target="_blank" rel="noopener">Microsoft Learn · Environment Variables</a></li>
+  <li><b>Cargo 配置优先级</b>：环境变量 <code>CARGO_TARGET_DIR</code> 会覆盖 <code>.cargo/config.toml</code> 的 <code>build.target-dir</code>。参考：<a href="https://doc.rust-lang.org/cargo/reference/config.html" target="_blank" rel="noopener">The Cargo Book · Configuration</a></li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/1_项目结构与分层.html">动手课 1 · 项目结构与分层</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

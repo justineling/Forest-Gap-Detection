@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>窄细蛛网空地否决、弹性吸附排坑与实排株数门槛全栈联动 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>窄细蛛网空地否决、弹性吸附排坑与实排株数门槛全栈联动</h1>
+    <p class="meta">2026-11-30 · algorithm + desktop · ✅ 已验证：check_all --fast 20/20 + WGR17 基线实测</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>以前老树冠缝里弯弯曲曲的“蜘蛛网空地”和“勉强挤进 1–4 个点的大块”也会混进“确定要种树”，而且落点太死板常贴树边；现在系统先量“真能站得下人的中心有多大”、允许往 2.2 米内更开阔的地方挪一挪再选点，并且当要求“≥ 5 株才算一片”时，直接按实际能种下的点数把不够 5 株的地块一并收进“未达起种门槛”分类。</p>
+</section>
+
+<section>
+<h2>🎭 打个比方：摆户外露天餐桌的“庭院规划师”</h2>
+<div class="callout analogy"><b>总面积够大 ≠ 真能摆下 5 张圆桌</b>
+  <p>想象你在林间院子里规划露天餐桌（每棵树就是一张需要四周透气的圆桌，半径大概 1.8 米）。有天系统报上来三笔尴尬账单：第一笔是一个长得很像蜘蛛网的“瘦长过道”，加起来面积虽有 100 多平米，但最宽的地方还不到 2 米，一张桌子都塞不进，系统居然标成了“可以摆桌的连片广场”；第二笔是标准网格坐标刚好压在大树边檐，明明往左挪 1.5 米就是宽敞草坪，以前却死活不肯挪半步；第三笔更明显——你定下规矩“至少能摆 5 张桌才专门派车送木料”，结果一块拐弯抹角的窄地总面积算出来刚够标准（333 平方米），实际往里摆完才发现只塞得下 2 张桌！</p>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>摆餐桌里的规矩</th><th>代码里对应什么</th><th>这次改动解决什么</th></tr>
+  <tr><td>把墙往里各让 1.2 米，看看中心还有没有实在空地</td><td><code>core_area_sqm</code> + <code>demote_zero_point_patches</code></td><td>中心真挤不出位置或 0 株的蛛网直接降级为“林间过道（<code>alley_gap</code>）”</td></tr>
+  <tr><td>以桌子为中心向四周看 12 个方向通不通畅，不行就往 2.2 米内微调挪步</td><td>12 射线开阔度 + 24 方位有界吸附</td><td>避开紧贴大树冠的蹩脚点位，同时靠 <code>0.88×株距</code> 防止窄缝塞成双排</td></tr>
+  <tr><td>真正拿铅笔往图上逐格摆一遍，够 5 张桌才算达标</td><td><code>min_trees</code> + <span class="term" tabindex="0" data-tip="在按株数门槛模式下，用实际排出来的黄点个数再次核对是否 ≥ K">实排株数门槛校验</span></td><td>像在 WGR17 里实测，19 块“面积够但点位才 1–4 个”的块自动被归入“低于门槛”不再混入补种列表</td></tr>
+</table></div>
+<p><i>这个比喻不准确的地方是：</i>“1–4 个点”的地块只是被放到“低于当前 ≥5 株门槛的零星小块”抽屉里隐藏/跳过，并没有强行把它们的底图分类改坏——只要你回头把门槛从“≥5 株”放宽成“≥3 株”或“不限”，它们立刻就会恢复参与种树；只有彻底 0 个点的死胡同才会永久降成林间空隙。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>先量内缩核与长窄度（分类拦截）。</b> <code>grid_prior.py</code> 把多边形边界向内缩 1.2 米：若内核小于 10 平方米或典型宽度窄于 4 米的多枝蛛网，直接判为林间空隙（<code>alley_gap</code>）。</li>
+  <li><b>开阔度体检 + 2.2 米微步微调（排坑优化）。</b> 每个候补格点向 360° 发 12 条 1.8 米探测射线，只有足够开阔才留用；原本卡边界的格点会探测 24 个候选偏移方向挑一个最舒展的位置落点。</li>
+  <li><b>0 点位二次兜底。</b> 检测管线末尾真跑完一次排坑：依然放不下 1 棵树的 <code>open_patch</code> 统一降为 <code>alley_gap</code>。</li>
+  <li><b>按“实际点数 ≥ K 株”前后统一切分。</b> 从桌面端左侧统计、地图图层、右侧复核队列到后台导出交付包，一律用同一把尺子核对实排点数，不足 K 株即视作低于门槛。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["大面积但弯折的空地"] --> B["向内缩 1.2 米量核心"]
+  B -- "放不下 1 棵树" --> C["归为林间空隙 · 不种树"]
+  B -- "能放树 · 弹性排点" --> D{"实排黄点 ≥ 门槛 K 株吗"}
+  D -- "是 (或门槛关闭)" --> E["留作确定需补种并导出"]
+  D -- "否 (1 到 K-1 株)" --> F["归入低于起种门槛分组"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>它在规划师团队里的角色</th></tr>
+  <tr><td><code>scripts/grid_prior.py</code> &amp; <code>process_image.py</code></td><td>“初审与兜底质检员”，一个用内缩尺子先拦住瘦网，一个在交付前把 0 点块压回林间空隙</td></tr>
+  <tr><td><code>scripts/planting_points.py</code> &amp; <code>desktop/src/lib/estimate.ts</code></td><td>“一对孪生摆桌师”，一个用 Python 管交付、一个用 TS 管预览，用同一套 12 射线 + 24 向吸附标准，保证误差不超过 1 厘米</td></tr>
+  <tr><td><code>useAppStore.ts</code> &amp; <code>selection.ts</code> &amp; 各导出脚本</td><td>“大厅展板与打包台”，把最新的“实际可排几株”数据传遍地图、列表、复核和最终 Shapefile/KML</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<p class="code-cap"><code>desktop/src/lib/estimate.ts:181-191</code></p>
+<div class="line-explain">
+  <div><code>const area = f.properties.area_sqm ?? 0</code><span>先取这块地的面积（平方米）</span></div>
+  <div><code>if (area &lt; minPlantAreaSqm) return true</code><span>连起种面积门槛都不够，肯定归入“低于门槛”</span></div>
+  <div><code>if (treeFilter &amp;&amp; treeFilter.minTrees &gt;= 2 &amp;&amp; treeFilter.countsByGapId</code><span>如果当前是“按株数 ≥2”模式，且手里有每块地的实排株数账本</span></div>
+  <div><code>  &amp;&amp; cls !== 'uncertain'</code><span>待人工决定的“不确定”地先不提前卡掉</span></div>
+  <div><code>  &amp;&amp; Object.prototype.hasOwnProperty.call(treeFilter.countsByGapId, f.properties.gap_id)) {</code><span>确实查到了这块地的实际摆点数记录</span></div>
+  <div><code>  return (treeFilter.countsByGapId[f.properties.gap_id] ?? 0) &lt; treeFilter.minTrees</code><span>只要实排点数 &lt; 设定的门槛（比如 &lt; 5），照样返回 true 归入“低于门槛”！</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>负缓冲 <small>Negative Buffer / Erosion</small></dt><dd>把多边形边界整体往里缩一圈，用来看里面真正“肥厚”的腹地有多大。<br>🍱 给一张纸片沿四周剪掉 1 厘米宽的边，细长纸条剪完直接变成空空气，大块方纸还能留一大片心。<br>📌 本项目里：用 <code>buffer(-1.2)</code> 算 <code>core_area_sqm</code> 揪出窄细蛛网。</dd></div>
+  <div><dt>射线开阔度 <small>Ray Openness</small></dt><dd>站在候选点位往一圈均匀射出几条固定长度的激光，算多少条没碰壁。<br>🍱 在屋里伸直手臂原地转一圈看有多少方向不会撞墙。<br>📌 本项目里：12 个方向 × 1.8 米半径，用来筛掉树冠夹角里的死角。</dd></div>
+  <div><dt>跨语言契约夹具 <small>Shared Contract Fixture</small></dt><dd>给 Python 后端与 TypeScript 前端准备同一套标准化测试考题，逐点对比答案。<br>🍱 两家分校用同一张标准考卷对分，确保分数差不超过 1 分。<br>📌 本项目里：<code>test_shared_points</code> 验证两端点位最大相差只有 <code>0.338 cm</code>（门槛 &lt; 1 cm）。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>安全验证实验（跑现成自检与一致性对账）：</b></p>
+<ol>
+  <li>运行双端 1 厘米对齐测试：<code>.\.venv\Scripts\python.exe scripts\test_shared_points.py --verify</code>。观察是不是 7 个夹具场景最大偏差只有约 <code>0.34 cm</code>。</li>
+  <li>运行摆点自测（含 <code>min_trees=5</code> 用例 U5b）：<code>.\.venv\Scripts\python.exe scripts\planting_points.py --selftest</code>。这只会在内存里跑测试样例，绝不改动任何结果文件。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 如果把“面积 ≥ 500 m² 但实排只有 2 个点”的块永久覆盖写回 Alley Gap（林间空隙），会有什么不方便？</summary><p>万一用户等会儿想看看“不限株数（哪怕补种 2 棵也算）”或者改成“≥2 株”时，那块地已经被改了底图属性回不来了；把它归进动态门槛过滤里，既能按 ≥5 株隐掉/不导出，切换阈值时还能秒级恢复。</p></details>
+<details class="quiz"><summary>2. 为什么弹性吸附在 Pass 2 阶段必须加一道 0.88 × tri_edge 的距离锁，不能每个点各自朝最近开阔处挪一下就行？</summary><p>窄带两侧原本处于边界外的左右两排格点可能各自向中间挪动 2 米，一旦没有同块内部最小株距锁，两点会靠得过近，在一块 5 米宽的带子里违背农艺塞进双排树。</p></details>
+<details class="quiz"><summary>3. 为什么这套 12 射线与 24 方向吸附算法在 Python 和 TypeScript 两边各写了一份完全等价的逻辑？</summary><p>桌面端界面缩放拖动、复核调参需要瞬时实时看到预览黄点和株数（不能等导出才算）；最后交付 Shapefile/KML 则由 Python 权威生成，两边写对称并靠夹具校验才能“所见即所得”。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+  <li><b>了解种植格网基矢和局部相位怎么定出来</b>：见下方「构建课 5 · 种植格网与局部相位」。</li>
+  <li><b>学完这课自己也想加一个“放样校验规则”怎么办</b>：见下方「动手课 6 · 动手扩展放样与校验」。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/2_遥感栅格处理入门/6_周期图与相位.html">入门课 6 · 周期图与相位</a></li>
+    <li><a href="../../教程/4_从零构建空地检测/5_种植格网与局部相位.html">构建课 5 · 种植格网与局部相位</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/6_动手加一个功能.html">动手课 6 · 动手加一个功能</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全新电脑一键配置与打包脚本排障（4 项阻塞修复） · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>全新电脑一键配置与打包脚本排障（4 项阻塞修复）</h1>
+    <p class="meta">2026-11-30 · setup · ✅ 已验证：check_bat_safety 7/7 + check_all --fast 20/20</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>以前把代码拷到一台刚拆封的新电脑上跑一键配置和打包，会因为清单漏包、刚装好的工具“当下看不见”、目录规矩打架、外加多下 3 GB 无关大模型而卡住；现在把清单、目录规矩和刚装好的工具路径在当前窗口立刻接上，打包只装真正用得着的部分。</p>
+</section>
+
+<section>
+<h2>🎭 打个比方：开学宿舍的“全自动装机员”</h2>
+<div class="callout analogy"><b>搬进空宿舍第一天</b>
+  <p>你刚搬进一间什么家具都没有的空宿舍，找了个“装机小工”帮你按说明书置办电脑和书桌。结果遇到四个尴尬事：小工手里拿着过时的采购单，少买了插线板；他把新买的螺丝刀放进抽屉、写进宿舍登记表，可手头上却还是只认“进门前口袋里有什么”，转头就喊找不到螺丝刀；他自以为贴心地把你书包挂钩强行改了个位置，结果和学校统一规定冲突；最夸张的是，明明你只要写作业的台式机，他连健身房的 3 GB 哑铃也一起背上了楼。</p>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>宿舍装机里的事</th><th>代码里对应什么</th><th>这次改动解决什么</th></tr>
+  <tr><td>过时采购单少买插线板</td><td>脚本手写依赖列表漏了 <code>pyshp</code>，还查错目录</td><td>统一改读唯一总清单 <code>requirements.txt</code> 与 <code>desktop/package.json</code></td></tr>
+  <tr><td>新放进抽屉但手头还看不见工具</td><td>子脚本写完注册表 <span class="term" tabindex="0" data-tip="操作系统里存工具搜索路径的一串文件夹清单">环境变量 PATH</span>，父窗口还用旧快照</td><td>加 <code>:refresh_tool_paths</code> 当场刷新当前窗口路径</td></tr>
+  <tr><td>强行改书包挂钩和校规冲突</td><td>把全局 <code>CARGO_TARGET_DIR</code> 写死进注册表</td><td>不再写入全局注册表，乖乖用项目统一的 <code>src-tauri\target</code></td></tr>
+  <tr><td>只装台式机却硬背 3 GB 哑铃</td><td>打桌面端安装包时也去下载 3 GB 的 PyTorch 与 AI 大模型</td><td>传 <code>minimal</code> 参数，打包阶段自动跳过 AI 大块头</td></tr>
+</table></div>
+<p><i>这个比喻不准确的地方是：</i>真实的学校宿舍还得你自己先把门锁（Git）和木工台（VS 2022 C++ 生成工具）装好，小工才能动手——这两样大件无法全静默免权限安装，已在 README 里提前写明。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>只带必需品出发。</b> <code>2. 构建安装包.bat</code> 呼叫助手脚本时带上 <code>minimal</code> 暗号，表示“只要能打包，别下 PyTorch 大模型”。</li>
+  <li><b>按总采购单查漏补缺。</b> <code>配置环境.ps1</code> 直接对照根目录唯一的 <code>requirements.txt</code> 装 Python 依赖，不再各抄一份漏掉 <code>pyshp</code>。</li>
+  <li><b>英文小工也能装 Rust。</b> 当环境切到英文极简模式时，助手同样会检查并安装 <span class="term" tabindex="0" data-tip="本项目桌面端外壳使用的系统级编程语言与它的管家 cargo">Rust 工具链</span>。</li>
+  <li><b>当场擦亮眼镜找工具。</b> 一切装完立刻跑一遍 <code>:refresh_tool_paths</code>，把新装好的程序所在目录塞进当前窗口的搜索列表里，马上继续下一步打包，不用让你“关掉重开”。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["点击构建安装包"] --> B["带上 minimal 暗号跳过大模型"]
+  B --> C["按总清单安装依赖"]
+  C --> D["当前窗口立刻刷新工具路径"]
+  D --> E["顺利进入编译打包"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>它在项目里负责什么</th></tr>
+  <tr><td><code>_环境准备.bat</code></td><td>“大管家总调度”，负责把 <code>minimal</code> 暗号往下传，并在装完后立刻刷新当前窗口的工具路径</td></tr>
+  <tr><td><code>scripts/配置环境.ps1</code></td><td>“中文装机工人”，改读唯一清单 <code>requirements.txt</code> 并管住自己不去乱改全局编译目录设置</td></tr>
+  <tr><td><code>scripts/install_prereqs_en.ps1</code></td><td>“英文极简装机工人”，补齐自动下载安装 Rust 编译工具链的能力</td></tr>
+  <tr><td><code>2. 构建安装包.bat</code> &amp; <code>README.md</code></td><td>负责给管家递上 <code>minimal</code> 暗号，并在说明书里写清哪两样大件要用户先手动装好</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<p class="code-cap"><code>_环境准备.bat:317-334</code></p>
+<div class="line-explain">
+  <div><code>set "FG_SETUP_ARGS="</code><span>先把准备递给向导的额外参数清空</span></div>
+  <div><code>if /i "%~1"=="minimal" set "FG_SETUP_ARGS=-SkipAI -SkipModels"</code><span>如果收到 minimal 暗号（不区分大小写），就加上“跳过 AI 和模型”两个开关</span></div>
+  <div><code>call "%~dp0scripts\一键配置环境.bat" %FG_SETUP_ARGS%</code><span>真正去运行一键配置环境脚本</span></div>
+  <div><code>call :refresh_tool_paths</code><span>装完立刻把新工具文件夹塞进当前窗口 PATH，免得下一行找不到命令</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>环境变量 <small>Environment Variable / PATH</small></dt><dd>系统里给所有程序看的一张“常用工具通讯录”。<br>🍱 你手机里存的常用联系人。<br>📌 本项目里：Windows 里新装 Python/Rust 后会写入通讯录，但已打开的黑框不会重读，必须脚本手动再刷新一遍。</dd></div>
+  <div><dt>单一真值源 <small>Single Source of Truth</small></dt><dd>同一样清单全项目只保留一份，大家全读这一份。<br>🍱 食堂菜谱只挂门口一块总牌子，不在每个窗口手抄一遍。<br>📌 本项目里：所有 Python 依赖统一放在 <code>requirements.txt</code>。</dd></div>
+  <div><dt>Rust 工具链 <small>Rust / Cargo</small></dt><dd>把桌面端外壳源码编译成电脑可执行程序的编译器和管家。<br>🍱 把木料切割组装成书桌的木工车床。<br>📌 本项目里：编译 Tauri 桌面外壳需要 <code>cargo.exe</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>安全观察实验（不改动系统设置）：</b></p>
+<ol>
+  <li>用记事本或编辑器打开项目根目录的 <code>2. 构建安装包.bat</code>，查看第 41 行是不是写着 <code>call "%~dp0_环境准备.bat" ensure_python_env minimal</code>。</li>
+  <li>如果你想验证批处理脚本有没有语法括号隐患，可以在项目根目录运行：<code>.\.venv\Scripts\python.exe scripts\check_bat_safety.py</code>，观察是不是 7 个 <code>.bat</code> 全部提示通过。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 如果把 _环境准备.bat 里的 call :refresh_tool_paths 删掉，一台完全没装过 Rust 的电脑第一次运行打包脚本会发生什么？</summary><p>脚本明明刚把 Rust 装进了硬盘，但紧跟着的检查步骤仍然用的是打开窗口那一刻的旧 PATH 快照，会直接报错“找不到 cargo”，要求用户关掉窗口重新打开。</p></details>
+<details class="quiz"><summary>2. 为什么不在脚本里保留两份 pip 依赖名单，而是统一改成去读根目录的 requirements.txt？</summary><p>防止“改了这里忘了那里”。之前脚本里的列表就漏掉了 <code>pyshp</code>，导致新电脑装完环境一跑矢量导出就报错；统一只读一份清单以后就不会两头不同步。</p></details>
+<details class="quiz"><summary>3. 为什么“最小打包”可以安全跳过 3 GB 的 PyTorch 和大模型？</summary><p>桌面端安装包里主打的本地分析流程使用的是高度图（CHM）几何/格网管线，不需要这 3 GB 的深度学习模型文件；跳过它们可以大幅减少首次打包等待和磁盘占用。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+  <li><b>了解桌面端外壳与脚本的分工</b>：下面「相关课程」会带你认识 Python、React 和 Rust 在本项目里各自占哪个位置。</li>
+  <li><b>看看批处理和 PowerShell 的分工</b>：为什么 Windows 常用 <code>.bat</code> 做入口双保险，再调功能更强的 PowerShell 做细活。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/1_项目结构与分层.html">动手课 1 · 项目结构与分层</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

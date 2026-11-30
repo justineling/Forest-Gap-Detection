@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多任务输出目录隔离、防复活墓碑与断点续跑归属追踪 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>多任务输出目录隔离、防复活墓碑与断点续跑归属追踪</h1>
+    <p class="meta">2026-11-30 · rust + sidecar · ✅ 已验证：cargo test + check_all --fast 20/20</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>任务产物平铺在 <code>output/</code> 易混乱；删除任务后扫盘又会静默复活；中断续跑常被误判撞名升高为 <code>-2</code> 并重算 CHM，且旧缓存的进程数会越过新机器核数上限</p></div>
+  <div><b>方案</b><p>所有区块产物迁入 <code>output/&lt;job&gt;/</code> 并启动无损迁移；引入 <code>dismissed_jobs</code>/<code>dismissed_images</code> 墓碑拦截扫盘复活；用 <code>cache-owner.json</code> 统一判定缓存归属并在跨机恢复时用 <code>clampWorkers</code> 兜底</p></div>
+  <div><b>改动规模</b><p>跨 3 个关联提交（Rust 宿主 + Sidecar + 前端 + 测试），核心涉及 <code>job_layout.rs</code>、<code>tasks.rs</code>、<code>task_commands.rs</code>、<code>detect_runner.rs</code> 与 <code>useAppStore.ts</code></p></div>
+  <div><b>验证</b><p><code>cargo test</code>、<code>npm test</code>、<code>test_block_jobs</code>、<code>test_p2_export</code> 与 <code>check_all --fast</code> 20/20 全通过</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ul>
+  <li><b>目录混乱</b>：之前 <code>&lt;job&gt;-gaps.geojson</code>、<code>&lt;job&gt;-chm.tif</code>、<code>&lt;job&gt;-checkin.json</code> 全平铺在 <code>output/</code> 下，多区块累积后极难归档与清理，还需小心避开 <code>desktop-export</code> / <code>caches</code>。</li>
+  <li><b>删了又复活</b>：<code>delete_task</code> 只从 <code>tasks.json</code> 删掉列表条目（刻意保留磁盘原文件），下一次 <code>sync_tasks_with_disk</code> 扫盘发现结果文件或 <code>settings.json</code> 影像还在，立刻又自动收编回来。</li>
+  <li><b>续跑误判撞名</b>：检测跑到一半中断时，只有 <code>output/&lt;job&gt;/caches/</code> 而没有结果文件；若此前没先生成带归属元数据的 CHM，<code>job_slot_is_free</code> 会把它误判为“已被别人占坑”，强制升成 <code>&lt;job&gt;-2</code>，白白丢弃已算完的瓦片并从头重算 CHM。</li>
+  <li><b>跨机进程数越界</b>：6 核电脑跑过的任务缓存了 <code>workers=6</code>，拿到 4 核电脑上打开界面仍显示 6 进程。</li>
+</ul>
+</section>
+
+<section>
+<h2>📐 方案设计</h2>
+<pre class="mermaid">flowchart TD
+  A["用户选择或创建任务"] --> B{"job_slot_is_free 判槽位"}
+  B -- "gaps.geojson 存在" --> C["按 gaps 归属元数据一锤定音"]
+  B -- "无 gaps 但 caches/ 存在" --> D["检查 cache-owner.json 与 CHM 元数据"]
+  D -- "明确指向本影像" --> E["保留原 job 名 · 续跑旧缓存与 CHM"]
+  D -- "属于他人或无证明" --> F["升级候选名 job-2 防串台"]
+  G["用户删除任务"] --> H["tasks.json 写入 dismissed 墓碑"]
+  H --> I["sync_tasks_with_disk 扫描时跳过"]
+  J["用户显式重选同影像"] --> K["undismiss 清除墓碑并恢复收编"]</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+  <tr><td><code>desktop/src-tauri/src/job_layout.rs</code></td><td>修改</td><td>定义 <code>output/&lt;job&gt;/</code> 目录规范、启动无损迁移旧产物、新增 <code>meta_owner_matches</code> 与支持续跑的 <code>job_slot_is_free</code></td><td>★★★ 必看</td></tr>
+  <tr><td><code>desktop/src-tauri/src/tasks.rs</code> &amp; <code>task_commands.rs</code></td><td>修改</td><td>新增向后兼容的 <code>dismissed_jobs</code> / <code>dismissed_images</code> 墓碑机制，并在重选影像时 <code>undismiss</code></td><td>★★★ 必看</td></tr>
+  <tr><td><code>scripts/process_image.py</code> &amp; <code>sidecar.py</code></td><td>修改</td><td>建缓存目录时原子写入 <code>cache-owner.json</code> 记录归属影像，支持无 CHM 场景续跑溯源</td><td>★★ 了解</td></tr>
+  <tr><td><code>desktop/src-tauri/src/detect_runner.rs</code> &amp; <code>preflight.rs</code></td><td>修改</td><td>单任务取消准确标为 <code>canceled</code>；预检可写探针改测 <code>output/&lt;job&gt;/</code> 避免白建空 <code>caches/</code> 干扰槽位</td><td>★★ 了解</td></tr>
+  <tr><td><code>desktop/src/store/useAppStore.ts</code> &amp; <code>DetectSettings.tsx</code></td><td>修改</td><td>新增 <code>clampWorkers</code> 将越界缓存进程数回落推荐值并禁用超核按钮；切换任务不再互相覆盖本机设置</td><td>★★ 了解</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>💻 核心代码讲解</h2>
+
+<h3>1. 缓存归属双重印证：既防串台又支持中断续跑</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/job_layout.rs:357-380</code></p>
+<pre><code class="language-rust">pub(crate) fn job_slot_is_free(base: &amp;Path, job: &amp;str, image: &amp;Path) -&gt; bool {
+    let gaps = job_gaps_path(base, job);
+    if gaps.exists() {
+        return gaps_belongs_to(&amp;gaps, image);
+    }
+    if job_cache_dir(base, job).exists() {
+        return match cache_owner(base, job, image) {
+            Some(false) =&gt; false,
+            Some(true) =&gt; chm_owner(base, job, image) != Some(false),
+            None =&gt; chm_owner(base, job, image) == Some(true),
+        };
+    }
+    if job_chm_path(base, job).exists() {
+        if let Some(mine) = chm_owner(base, job, image) {
+            return mine;
+        }
+    }
+    true
+}</code></pre>
+<p>过去一旦出现 <code>caches/</code> 就一律返回 <code>false</code>，导致无 CHM 场景中断续跑必换新名；现在在 <code>cache-owner.json</code> 明确写着属于当前影像（<code>Some(true)</code>）且 CHM 不冲突时直接放行续跑；若属于他人或没有任何历史证据（老缓存无元数据），仍保守退让到 <code>-2</code>，宁可重算也不串用他人树高。</p>
+
+<h3>2. 用向后兼容的墓碑列表阻止已删除任务自动复活</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/tasks.rs:78-98</code></p>
+<pre><code class="language-rust">    /// 用户主动从任务中心移除过的区块 job（防止 sync_tasks_with_disk 扫盘又自动收编回来）
+    #[serde(default)]
+    pub dismissed_jobs: Vec&lt;String&gt;,
+    #[serde(default)]
+    pub dismissed_images: Vec&lt;String&gt;,
+}
+
+impl TaskStore {
+    pub fn is_dismissed(&amp;self, job: &amp;str, image: &amp;str) -&gt; bool {
+        let j = job.trim();
+        if !j.is_empty() &amp;&amp; self.dismissed_jobs.iter().any(|x| x.eq_ignore_ascii_case(j)) {
+            return true;
+        }
+        let img = image.trim();
+        if !img.is_empty() &amp;&amp; self.dismissed_images.iter().any(|x| same_path_str(x, img)) {
+            return true;
+        }
+        false
+    }</code></pre>
+<p><code>#[serde(default)]</code> 保证读取旧版本用户的 <code>tasks.json</code> 不会因缺少新字段报错。用户点击“移除任务”写入墓碑但不毁坏磁盘上的分析成果；若将来通过“新建任务”或“重选影像”显式选中它，则调用 <code>undismiss</code> 解封。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+  <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+  <tr><td>移除任务时只记 <code>dismissed</code> 墓碑，不删磁盘成果</td><td>误删任务随时找得回导出文件，且不触发扫盘静默复活</td><td>需维护 <code>undismiss</code> 入口避免以后重选也看不见</td><td><b>采用</b></td></tr>
+  <tr><td>移除任务时连带删除磁盘 GeoJSON / CHM</td><td>不用额外维护墓碑字段</td><td>一旦误删或他人共用目录会永久丢失耗时几十分钟算出的 CHM 与复核成果</td><td>拒绝</td></tr>
+  <tr><td>对老版本无元数据的 <code>caches/</code> 默认放行覆盖</td><td>极端老缓存也能原地续跑</td><td>存在把同名不同地块高度图张冠李戴的隐蔽风险</td><td>拒绝，保守归为占用并升名</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 验证、边界与风险</h2>
+<ul>
+  <li>Rust 单测验证了：墓碑大小写不敏感匹配、旧版 <code>tasks.json</code> 反序列化、半途迁移幂等性、以及中断续跑保留原 <code>job</code> 名（<code>cache-owner.json</code> 与 CHM 双通道）。</li>
+  <li>前端单测验证了 <code>clampWorkers</code> 将越界配置（例如 4 核电脑读取 6 进程）回落到本机推荐档位。</li>
+</ul>
+<div class="callout warn"><b>边界与遗留说明</b>
+  <p>对升级前生成的、完全没有 <code>cache-owner.json</code> 且也无 CHM 元数据的遗留孤立缓存目录，规则仍按保守原则跳号为 <code>-2</code>。同时测试基线（如 <code>output/_baseline/</code>）与对比输出目录被显式纳入 <code>is_reserved_output_subdir</code>，若新增特殊全局输出文件夹需同步登记。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想调整保留子目录黑名单（不让被当成区块扫描）</b> → 改 <code>desktop/src-tauri/src/job_layout.rs:203</code> 的 <code>is_reserved_output_subdir</code>。</li>
+  <li><b>想调节各 CPU 核数对应的默认/上限进程档位</b> → 改 <code>desktop/src/store/useAppStore.ts:140</code> 附近 <code>clampWorkers</code> 逻辑。</li>
+  <li><b>排查某个区块为什么被自动跳成 <code>-2</code></b> → 检查 <code>output/&lt;job&gt;/caches/cache-owner.json</code> 与 <code>&lt;job&gt;-chm.json</code> 里记录的 <code>image_path</code>。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>幂等迁移（Idempotent Migration）</b>：启动时把旧平铺文件迁进 <code>output/&lt;job&gt;/</code>，即使上次迁到一半断电或重开软件，再次运行结果仍完全一致。</li>
+  <li><b>墓碑标记（Tombstone）</b>：分布式与本地缓存系统中常用技巧——不真删除实体资源，而是记一条“已注销”标记，等用户显式激活时再擦除标记。参考：<a href="https://serde.rs/field-attrs.html#default" target="_blank" rel="noopener">Serde Field Attributes · #[serde(default)]</a></li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · Rust 宿主与 Sidecar 通信</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">动手课 2 · 反复出现的设计模式</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

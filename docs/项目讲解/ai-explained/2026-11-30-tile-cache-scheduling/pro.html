@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地瓦片版本指纹缓存、HTTP Keep-Alive 与检测进程让路调度 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>本地瓦片版本指纹缓存、HTTP Keep-Alive 与检测进程让路调度</h1>
+    <p class="meta">2026-11-30 · tile_server + frontend · ✅ 已验证：test_overviews + test_tile_hotswitch + test_tile_security</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>在低配计算机尤其是检测进程后台运行期间，地图缩放/平移后某些瓦片方格长期停留在糊块状态才缓慢变清晰</p></div>
+  <div><b>方案</b><p>给瓦片 URL 注入会话+内容指纹 <code>tile_v</code> 安全开启浏览器不可变缓存；启用 HTTP/1.1 Keep-Alive 与渲染并发信号量；检测子进程在 Windows 降至低于正常优先级，并用 2×256 采样 + <code>compress_level=1</code> 压低单瓦片 CPU 耗时</p></div>
+  <div><b>改动规模</b><p>5 个文件，+123 −52 行（<code>tile_server.py</code>、<code>process_image.py</code> 及前端 <code>types/backend/MapCanvas</code>）</p></div>
+  <div><b>验证</b><p><code>check_all --fast</code> 通过（含 <code>test_overviews</code>、<code>test_tile_hotswitch</code> 热切换隔离与 <code>test_tile_security</code> 23 项）</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<p>用户截图显示中央一块正射瓦片在四周已经清晰后仍长时间模糊，尤其在“正在运行检测（CPU 满载）”时高发。沿请求链路拆解，原因由 5 个叠加瓶颈构成：</p>
+<ul>
+  <li><b>HTTP 零缓存（Cache-Control: no-store）</b>：此前为防切图或重启后串图，所有瓦片响应头一刀切 <code>no-store</code>，MapLibre 每次缩放/平移再回到旧视野都要重新向本机请求并等待服务端响应。</li>
+  <li><b>HTTP/1.0 短连接风暴</b>：<code>BaseHTTPRequestHandler</code> 默认 HTTP/1.0，平铺一屏几十块瓦片需要几十次完整 TCP 握手与端口 <code>TIME_WAIT</code> 消耗。</li>
+  <li><b>无节流重投影抢核 + CPU 压缩过重</b>：单瓦片读 <code>TILE_SIZE * 4</code>（1024×1024）窗口再做多线程 <code>reproject</code> 与 PNG <code>compress_level=3</code>；几十个并发瓦片同时打进线程池时与检测多进程互抢，少数“长尾瓦片”排队几秒到十几秒。</li>
+  <li><b>渲染进程与批处理同优先级</b>：检测子进程以默认 <code>NORMAL_PRIORITY_CLASS</code> 占满所有核，地图缩放交互毫无调度让路。</li>
+  <li><b>抵达后淡入过长</b>：MapLibre <code>raster-fade-duration</code> 默认 <code>300ms</code>，瓦片明明到了还要再糊 0.3 秒。</li>
+</ul>
+</section>
+
+<section>
+<h2>📐 方案设计</h2>
+<pre class="mermaid">sequenceDiagram
+  participant UI as MapLibre 前端
+  participant Srv as tile_server (HTTP/1.1 Keep-Alive)
+  participant Worker as process_image 检测子进程
+  Note over Worker: Win32 BELOW_NORMAL 优先级，遇交互抢核自动让路
+  UI->>Srv: 请求 /meta 获取 tile_url 与 tile_v
+  Srv-->>UI: boot_tag-sGen-mtime-size 指纹
+  UI->>Srv: GET /tiles/s1/18/x/y.png?v=tile_v
+  alt 指纹精确匹配当前影像
+    Srv->>Srv: 受限信号量内 2x256 采样 + 单线程重投影 + zlib level=1
+    Srv-->>UI: 200 PNG + Cache-Control immutable (同会话二次命中 0ms)
+  else 指纹过期或不匹配
+    Srv-->>UI: Cache-Control no-store (严防跨会话串图)
+  end</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+  <tr><td><code>scripts/tile_server.py</code></td><td>修改</td><td>生成 <code>_SERVER_BOOT_TAG</code> + <code>tile_v</code>；版本匹配时下发 <code>immutable</code> 缓存；开启 <code>HTTP/1.1</code> Keep-Alive；增设 <code>_render_sem</code>、<code>budget = TILE_SIZE * 2</code>、<code>num_threads=1</code> 与 <code>compress_level=1</code></td><td>★★★ 必看</td></tr>
+  <tr><td><code>scripts/process_image.py</code></td><td>修改</td><td>Windows <code>_worker_init</code> 设置 <code>BELOW_NORMAL_PRIORITY_CLASS</code>（<code>0x00004000</code>）让路地图看图渲染</td><td>★★★ 必看</td></tr>
+  <tr><td><code>desktop/src/types.ts</code> &amp; <code>api/backend.ts</code></td><td>修改</td><td>扩展 <code>RasterMeta.tile_v</code> 并在 <code>tileUrlTemplate</code> 拼接 <code>?v=</code> 查询参数</td><td>★★ 了解</td></tr>
+  <tr><td><code>desktop/src/components/MapCanvas.tsx</code></td><td>修改</td><td>挂载栅格图层时透传 <code>activeTileV</code>，设置 <code>raster-fade-duration: 60</code></td><td>★★ 了解</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>💻 核心代码讲解</h2>
+
+<h3>1. 绝不串图的安全不可变缓存：启动随机戳 + 代际 + 文件指纹</h3>
+<p class="code-cap"><code>scripts/tile_server.py:55, 775-785 &amp; 1781-1790</code></p>
+<pre><code class="language-python">_SERVER_BOOT_TAG = secrets.token_hex(4)
+...
+    @staticmethod
+    def _compute_tile_v(source: Path, gen: int) -&gt; str:
+        st = Path(source).stat()
+        return f"{_SERVER_BOOT_TAG}-s{gen}-{st.st_mtime_ns:x}-{st.st_size:x}"
+...
+            qs = parse_qs(urlparse(self.path).query)
+            req_v = (qs.get("v") or [""])[0]
+            cache_hdr = (
+                "private, max-age=86400, immutable"
+                if len(parts) == 5 and req_v and req_v == self.tile_server.tile_version()
+                else "no-store"
+            )</code></pre>
+<p>之所以之前不敢开缓存，是因为桌面端每次启动端口固定/模板类似 <code>/tiles/s1/...</code>，不同工程的第一张图都是 <code>s1</code>。加入启动随机 8 位 hex <code>_SERVER_BOOT_TAG</code> 与影像 <code>mtime_ns + size</code> 后，哪怕重启软件且复用了 WebView2 本地磁盘缓存，指纹也绝不可能撞车；旧版不带版本号路由仍保留 <code>no-store</code> 兜底。</p>
+
+<h3>2. Windows 下让检测进程在抢核时给地图 UI 让路</h3>
+<p class="code-cap"><code>scripts/process_image.py:1292-1304</code></p>
+<pre><code class="language-python">    if sys.platform == "win32":
+        try:
+            import ctypes
+            # BELOW_NORMAL_PRIORITY_CLASS (0x00004000)：系统空闲时满速跑批，
+            # 与地图瓦片渲染/UI 抢核时自动让路，减少低配机看图糊块
+            ctypes.windll.kernel32.SetPriorityClass(
+                ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000
+            )
+        except Exception:
+            pass</code></pre>
+<p>只在子进程启动时调用一次，不影响无交互争抢时的总检测吞吐量——系统一空闲检测仍然 100% 吃满 CPU；一旦主窗口和瓦片服务需要算一块新瓦片，操作系统调度器会优先切给正常优先级的 <code>tile_server</code>。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+  <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+  <tr><td>会话+文件指纹 <code>tile_v</code> 配合 <code>immutable</code> + Keep-Alive + 信号量</td><td>不改核心算法与目录约定，零迁移成本直接提速</td><td>首次冷启动未缓存区域仍受磁盘解码/金字塔存在与否限制</td><td><b>采用（7 项最稳优化组合）</b></td></tr>
+  <tr><td>预先在本地批量切片落盘（MBTiles/目录树）</td><td>所有缩放秒开</td><td>百 GB 级工程需要额外几十分钟前置等待与数 GB 磁盘拷贝</td><td>不作为默认必选</td></tr>
+  <tr><td>彻底放宽读取预算到 <code>TILE_SIZE * 1</code></td><td>重投影极快</td><td>斜切倾斜航片时最近采样容易发虚</td><td>折中取 <code>TILE_SIZE * 2</code> 保清晰</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 验证、边界与风险</h2>
+<ul>
+  <li><code>test_tile_hotswitch</code> 与 <code>test_tile_security</code> 验证了切影像后代际/指纹隔离与原有接口安全边界完全保持。</li>
+  <li><code>test_overviews</code> 真实端到端渲染缩略金字塔通道保持正常。</li>
+</ul>
+<div class="callout warn"><b>边界说明</b>
+  <p>若源 GeoTIFF 本身**未构建内部或外部金字塔（Overview）**，缩小到全图视野时单块瓦片仍然需要跨巨大源窗口抽样，改善幅度依赖源影像金字塔状况；此外客户端刚重启后首次访问的瓦片依然受首次 IO+重投影约束，从第二次移回该视野起浏览器即可 0 ms 命中缓存。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想调节瓦片服务并发重投影上限</b> → 改 <code>scripts/tile_server.py:662</code> 的 <code>_render_sem</code> 参数（当前夹在 2 到 4 之间）。</li>
+  <li><b>想微调单瓦片采样清晰度 vs 速度</b> → 改 <code>scripts/tile_server.py:838</code> 附近的 <code>budget = TILE_SIZE * 2</code> 与 <code>compress_level=1</code>。</li>
+  <li><b>想在无视觉变化时强制失效前端浏览器缓存</b> → 重启服务端（会自动换新 <code>_SERVER_BOOT_TAG</code>）即可。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>HTTP Cache-Control immutable</b>：告诉浏览器“只要 URL 指纹不变就别发 304 协商请求，直接用本地磁盘副本”。参考：<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control#immutable" target="_blank" rel="noopener">MDN · Cache-Control</a></li>
+  <li><b>Win32 调度优先级</b>：<code>BELOW_NORMAL_PRIORITY_CLASS</code> 适合耗时批处理后台进程，能在无竞争时跑满 CPU、有交互任务时主动退让时间片。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/2_遥感栅格处理入门/3_窗口读取与影像金字塔.html">入门课 3 · 窗口读取与影像金字塔</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/3_检测管线代码走读.html">动手课 3 · 检测管线代码走读</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

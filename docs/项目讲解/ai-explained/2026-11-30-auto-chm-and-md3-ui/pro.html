@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前置自动 CHM 生成、MD3 界面收敛与复核跳转点位增量同步 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>前置自动 CHM 生成、MD3 界面收敛与复核跳转点位增量同步</h1>
+    <p class="meta">2026-11-30 · desktop + tauri · ✅ 已验证：npm run build + npm test 全部通过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>缺 CHM/掩膜时单任务总弹窗阻断；Ark 灰字偏暗且弹窗/顶栏/边栏密度冗余；更关键的是复核跳转“下一块”时，<code>estimateResult</code> 会被清空导致种植点位消失</p></div>
+  <div><b>方案</b><p>单任务与批量统一走 <code>start_job_with_auto_chm</code> 自动前置生成；提亮 Ark 字体并按 MD3 收敛弹窗与工具栏层级；新增 <code>patchEstimateForChanges</code> 对增删改/复核做增量点位同步</p></div>
+  <div><b>改动规模</b><p>跨 3 个提交（Rust 检测编排 + CSS/MD3 界面重构 + 前端 Store 增量估算），核心涉及 <code>detect_runner.rs</code>、<code>DetectSettings.tsx</code>、<code>TopToolbar/MoreMenu</code>、<code>estimate.ts</code> 与 <code>useAppStore.ts</code></p></div>
+  <div><b>验证</b><p><code>npm run build</code>、<code>npm test</code>（含 <code>store.test.ts</code> 点位保持 4 项断言 + <code>autoBuildDerived</code> / 148 预设）与 <code>cargo test preflight_auto_build_derived</code> 全通过</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ul>
+  <li><b>单任务/批量入口割裂</b>：此前只有批量队列会自动用 <code>dsm.tif</code> 前置跑 <code>build_derived.py</code>，单任务检测遇到缺 CHM 或缺森林掩膜会弹窗警告甚至阻断。</li>
+  <li><b>Ark 文字对比度与弹窗信息过载</b>：参数弹窗中只读状态条、手风琴按钮与高亮输入框缺少视觉层次，且包含面向开发者的术语（如 Stage 14）、多行说明与双重复数预设；顶栏里面积单位与语言按钮挤压高频操作空间。</li>
+  <li><b>复核跳转丢点位的根因</b>：点击“估算可种植数量”开启点位图层后，用户在右侧复核确认某块地（例如调用 <code>applySimplifiedReviewAction</code> 或编辑要素）都会走 <code>commit()</code>；旧版 <code>commit()</code> 无条件把 <code>estimateResult</code> 置为 <code>null</code>（只为避免旧数过期），于是进入下一块时黄色点位整层清空，迫使用户每次手动重按。</li>
+</ul>
+</section>
+
+<section>
+<h2>📐 方案设计</h2>
+<pre class="mermaid">flowchart LR
+  A["点击开始检测"] --> B["start_job_with_auto_chm"]
+  B -- "缺 CHM/掩膜且旁有 dsm.tif" --> C["先跑 build_derived.py 并实时回报进度"]
+  C --> D["无缝转入 sidecar.py 主检测"]
+  B -- "已有高度图与掩膜" --> D
+  E["复核确认 / 改判 / 新增 / 删改要素"] --> F["useAppStore commit"]
+  F -- "之前已开启 estimateResult" --> G["patchEstimateForChanges 仅重算变更块 + 去重合并"]
+  G --> H["点位保持显示 · 跳转到下一块立即可见"]</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+  <tr><td><code>desktop/src/lib/estimate.ts</code></td><td>修改</td><td>新增 <code>patchEstimateForChanges</code>，仅重算 <code>changedIds</code> 涉及的可种要素并与 <code>keptPoints</code> 做邻域去重合并</td><td>★★★ 必看</td></tr>
+  <tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td><code>commit</code>、<code>undo</code>、<code>redo</code>、<code>setClearance</code> 在 <code>estimateResult</code> 非空时同步增量更新而非清空；新增 <code>autoBuildDerived</code> 默认开关与 148 预设</td><td>★★★ 必看</td></tr>
+  <tr><td><code>desktop/src-tauri/src/detect_runner.rs</code> &amp; <code>preflight.rs</code></td><td>修改</td><td>合并单任务与批量入口为 <code>start_job_with_auto_chm</code>，支持前置阶段取消与自动跳过无谓阻断弹窗</td><td>★★★ 必看</td></tr>
+  <tr><td><code>desktop/src/components/DetectSettings.tsx</code> &amp; <code>chm.ts</code></td><td>修改</td><td>按「01 · 检测判定参数 / 02 · 复核与放样口径」分组并收纳 ? 气泡、顶栏精简为标题+关闭、底部吸底动作条</td><td>★★ 了解</td></tr>
+  <tr><td><code>desktop/src/components/TopToolbar.tsx</code> / <code>MoreMenu.tsx</code> / <code>LeftPanel.tsx</code> / <code>ReviewList.tsx</code></td><td>修改</td><td>单位与语言收进「更多」菜单顶部偏好区；左栏仅选中时显底栏；右栏精简快捷键条与筛选摘要</td><td>★★ 了解</td></tr>
+  <tr><td><code>desktop/src/styles.css</code> &amp; <code>ark.css</code></td><td>修改</td><td>保持 Ark 黑白青直角语法并提亮灰阶字体与终端日志对比度（修正 <code>var(--ink)</code> 为 <code>var(--ark-paper)</code>）</td><td>★ 可略</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>💻 核心代码讲解</h2>
+
+<h3>1. 复核与编辑时按变更集增量同步点位（不再整层清空）</h3>
+<p class="code-cap"><code>desktop/src/lib/estimate.ts:797-824</code></p>
+<pre><code class="language-typescript">export function patchEstimateForChanges(
+  prev: EstimateResult,
+  nextGaps: GapFeature[],
+  changedIds: Set&lt;string&gt;,
+  opts: Partial&lt;EstimateOptions&gt; = {},
+): EstimateResult {
+  if (changedIds.size === 0) return prev
+  const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
+  // ...
+  const hadInEstimate = prev.per_gap.some((r) =&gt; changedIds.has(r.gap_id))
+  const toCompute = nextGaps.filter(
+    (f) =&gt; changedIds.has(f.properties.gap_id) &amp;&amp; isPlantable(f.properties.class) &amp;&amp; !isBelowPlantThreshold(f, minPlantAreaSqm),
+  )
+  if (!hadInEstimate &amp;&amp; !hadInRaw &amp;&amp; toCompute.length === 0) return prev
+  const keptPerGap = prev.per_gap.filter((r) =&gt; !changedIds.has(r.gap_id))
+  const keptPoints = prev.points.filter((p) =&gt; !changedIds.has(p.gap_id))</code></pre>
+<p>若用户把一块本来不在估算集合里的块仅标了“已复核”（例如规则 1：本身就是 <code>open_patch</code> 选 <code>1-可种</code>），<code>toCompute</code> 虽包含或不包含它？如果类别没变且未改边界，<code>useAppStore</code> 根本只刷新 <code>gaps</code> 属性或仅针对 <code>changedIds</code> 增量替换；即使新增/改判了可种植多边形，函数也先保留其它几百块的 <code>keptPoints</code> 建立空间去重表，只对这几个变动块重跑 <code>estimate</code> 并回填汇总，既保住了不闪烁又保证数字不过期。</p>
+
+<h3>2. 统一单任务与批量的前置自动 CHM 管线</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/detect_runner.rs:518-568</code></p>
+<pre><code class="language-rust">pub(crate) fn start_job_with_auto_chm(
+    app: &amp;tauri::AppHandle,
+    state: &amp;Services,
+    params: serde_json::Value,
+    queue_task: Option&lt;(String, String)&gt;,
+) -&gt; Result&lt;(), String&gt; {
+    // ... 校验 detect / derive 互锁
+    let auto_build = params.get("auto_build_derived").and_then(|v| v.as_bool()).unwrap_or(true);
+    let has_chm = usable_chm(&amp;base, &amp;job, &amp;img_pb).is_some();
+    let has_mask = find_forest_mask(img_pb.parent(), &amp;base, Some(&amp;job)).is_some();
+    let has_tree_info = find_companion(img_pb.parent(), &amp;base, "tree_info.json").is_some();
+    let need_derived = auto_build &amp;&amp; (!has_chm || (!has_mask &amp;&amp; has_tree_info));
+    // 若旁有 dsm.tif 则先跑 build_derived.py，否则直接 spawn_detect_process</code></pre>
+<p>通过 <code>queue_task: Option&lt;(task_id, forced_job)&gt;</code>，把“单独点开始检测”和“队列批量依次启动”压成同一套状态机，取消按钮（<code>state.derive</code>）在前置生成 CHM 阶段同样立即可中断。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+  <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+  <tr><td>引入 <code>patchEstimateForChanges</code> 增量更新变动地块点位</td><td>既有块毫秒级零闪烁保留，新改判与新画地块也能实时长出准确去重点位</td><td>需在 <code>commit</code> / <code>undo</code> / <code>redo</code> 准确追踪受影响 ID（全量撤回重跑合并时走整表重算）</td><td><b>采用</b></td></tr>
+  <tr><td>复核后直接沿用旧 <code>estimateResult</code> 完全不重算，或清空 <code>null</code> 后自动全局重算</td><td>代码最少</td><td>前者改判不可种后黄点仍残留；后者在 4,000+ 点全图上每按一次 <code>1/2/3</code> 都会卡顿约 2 秒</td><td>拒绝</td></tr>
+  <tr><td>参数弹窗按 MD3 直接改成圆角浅色卡片</td><td>照搬 Material 3 默认外观</td><td>破坏现有 Ark 黑白青锐利直角风格</td><td>拒绝，只采纳 MD3 的分组/吸底栏/点击热区结构</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 验证、边界与风险</h2>
+<ul>
+  <li><code>desktop/tests/store.test.ts</code> 新增验证：开启点位后确认原类别、新增可种块、改判不可种与调整退让距离四连操作下 <code>estimateResult</code> 均正确保持与同步刷新。</li>
+  <li>Rust <code>cargo test preflight_auto_build_derived</code> 证实开启 <code>auto_build_derived</code> 且旁有 <code>dsm.tif</code> 时预检降级为 info 不阻塞。</li>
+</ul>
+<div class="callout warn"><b>边界说明</b>
+  <p>在 <code>patchEstimateForChanges</code> 中，当一个相邻地块被删掉时，原本被它“邻株去重挤掉”的隔壁地块边缘点不会反向补回来（需等下次用户改退让距离或全局点一次重算时全盘刷新）；这是为了换取每按一次快捷键都在几毫秒内响应做的有意折中。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想增加或修改目标种植密度预设档位</b> → 改 <code>desktop/src/lib/estimate.ts</code> 中的 <code>DENSITY_PRESETS</code>（148 株/ha 已置于 136 与 150 之间）。</li>
+  <li><b>想调整 Ark 全局字体颜色对比度或弹窗布局间距</b> → 查看 <code>desktop/src/ark.css</code> 与 <code>desktop/src/styles.css</code>（注意保持使用 <code>--ark-*</code> 变量，不要误引用未定义的 <code>--ink</code>）。</li>
+  <li><b>想关闭“缺 CHM 自动前置生成”</b> → 在参数弹窗展开高级参数取消勾选，或在默认状态处改 <code>autoBuildDerived: false</code>。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>Material Design 3 信息层级与外观分离</b>：MD3 的核心规范在于视觉分组、最低点击热区（如 32px+）、吸底主操作栏与渐进披露（? 气泡/手风琴），完全可以和自定义暗色直觉品牌视觉（Ark）共存。参考：<a href="https://m3.material.io/components/dialogs/specs" target="_blank" rel="noopener">Material Design 3 · Dialogs</a></li>
+  <li><b>增量重算（Incremental Recomputation）</b>：对几千点几何运算避免“任何风吹草动全盘重来”，而是按变更 ID 集合局部替换并更新汇总。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/5_前端状态与复核.html">动手课 5 · 前端状态与复核</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · 宿主与通信</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

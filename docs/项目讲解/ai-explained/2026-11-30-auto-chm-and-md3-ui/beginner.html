@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前置自动 CHM 生成、MD3 界面收敛与复核跳转点位增量同步 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>前置自动 CHM 生成、MD3 界面收敛与复核跳转点位增量同步</h1>
+    <p class="meta">2026-11-30 · desktop + tauri · ✅ 已验证：npm run build + npm test 全部通过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>以前没算高度图时系统直接弹窗拦人、界面文字偏暗且按钮挤在顶栏，更糟的是每审完一块地跳去下一块，黄色种植点就神秘消失得重按一遍；现在系统缺高度图会自动先算好、界面按谷歌设计规范分主次腾出空间，审核跳转也会“只局部微调”保住所有黄点。</p>
+</section>
+
+<section>
+<h2>🎭 打个比方：一边搭台一边修表的“智能战情沙盘”</h2>
+<div class="callout analogy"><b>会自己备菜的厨房 + 不会一碰就散架的积木沙盘</b>
+  <p>把软件工作台想象成指挥部里的作战沙盘。过去有三个烦人事：第一，每次想在沙盘上推演，发现缺地形高度模型，参谋长不自己去后台测绘，反而弹窗把你叫停（明明旁边就有 <code>dsm.tif</code> 原始高程图）；第二，沙盘边上的小字太暗看不清，仪表盘塞满各种一次性按钮和专业黑话；第三，最崩溃的是——你刚让系统摆满全场的绿色补种小旗（黄色种植点位），你只是随手把其中一块标记为“确认要种”，跳转到下一块时，系统居然一巴掌把全场几千面小旗全扫空重来，逼你次次手动重新“估算可种植数量”。</p>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>沙盘里的现象</th><th>代码里对应什么</th><th>这次改动解决什么</th></tr>
+  <tr><td>发现缺地形高程就自己先后台算好再上场</td><td><code>start_job_with_auto_chm</code></td><td>单任务与批量合并同一入口，默认开启 <code>autoBuildDerived</code>，缺 CHM/掩膜不阻断</td></tr>
+  <tr><td>调亮小灯并把不常用的单位开关收进抽屉</td><td><code>ark.css</code> + <code>DetectSettings</code> / <code>MoreMenu</code></td><td>提亮灰字、按「01 检测 / 02 放样」分组，单位与语言收进「更多」菜单</td></tr>
+  <tr><td>修改其中一块只补插/拆那一块的小旗，不动全场</td><td><span class="term" tabindex="0" data-tip="只重算有变化的少数元素并更新总数的算法，避免牵一发动全身">增量同步（patchEstimateForChanges）</span></td><td>复核确认或编辑后黄点稳稳留在图上，跳转到下一块立刻接着看</td></tr>
+</table></div>
+<p><i>这个比喻不准确的地方是：</i>如果之前这块地把隔壁边缘本来该插小旗的位置挤掉了，你只把这块地删掉，系统为了让键盘审核“按下去立刻不卡”，不会立刻回头帮隔壁补插那颗边界点（要等下次全盘刷新才补齐）。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>先看有没有高度图，没的话自动造。</b> 点“开始检测”进入 <code>start_job_with_auto_chm</code>，如果缺 CHM 且同目录有 <code>dsm.tif</code>，先运行 <code>build_derived.py</code> 并在进度条汇报“正在生成高度图”。</li>
+  <li><b>按照 MD3 规范给界面“减负提亮”。</b> 设置弹窗拆成“01 检测 / 02 放样”两段，啰嗦提示收进右侧 <code>?</code> 气泡；顶栏只留高频开关，<code>ha/m²</code> 与中英文开关搬去右上角“更多”。</li>
+  <li><b>你点“确认可种”跳转下一块。</b> Store 记下变动的地块 ID 集合。</li>
+  <li><b>只重算有变动的那一两块。</b> <code>commit()</code> 不再把结果清成 <code>null</code>，而是调用 <code>patchEstimateForChanges</code>，保留其它几百块的黄点，只对这几块重新算点和去重，然后把总株数顺手更新好。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["点击确认 / 编辑某块空地"] --> B{"之前开着黄点预览吗"}
+  B -- "是" --> C["保留未变动地块的几千个黄点"]
+  C --> D["仅重算有改动的那 1 块并拼接回去"]
+  D --> E["跳转到下一块时黄点依然在线"]
+  B -- "否" --> F["保持关闭状态不动"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>它在沙盘里的职责</th></tr>
+  <tr><td><code>desktop/src/lib/estimate.ts</code></td><td>“精算师”，新学了一招“只改账本变动的那一页”（<code>patchEstimateForChanges</code>）</td></tr>
+  <tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>“指挥官大本营”，原来一改图就把沙盘小旗全收走，现在改为通知精算师局部刷新</td></tr>
+  <tr><td><code>desktop/src-tauri/src/detect_runner.rs</code></td><td>“调度参谋”，把单任务和批量队列收编成一条线，缺 CHM 先自动跑测绘</td></tr>
+  <tr><td><code>DetectSettings.tsx</code> / <code>TopToolbar.tsx</code> / <code>MoreMenu.tsx</code></td><td>“仪表盘装修队”，整理出两段式设置、? 说明气泡和简洁顶栏</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<p class="code-cap"><code>desktop/src/lib/estimate.ts:806-817</code></p>
+<div class="line-explain">
+  <div><code>const hadInEstimate = prev.per_gap.some((r) =&gt; changedIds.has(r.gap_id))</code><span>先看看改动的这几块地，原本在不在“估算点位账本”里</span></div>
+  <div><code>const toCompute = nextGaps.filter((f) =&gt; changedIds.has(...) &amp;&amp; isPlantable(...))</code><span>再看改完以后，这几块里有几块变成“需要补种”了</span></div>
+  <div><code>if (!hadInEstimate &amp;&amp; !hadInRaw &amp;&amp; toCompute.length === 0) return prev</code><span>如果改的只是一条道路改成水体（压根都不种树），原封不动直接返回省计算</span></div>
+  <div><code>const keptPerGap = prev.per_gap.filter((r) =&gt; !changedIds.has(r.gap_id))</code><span>把没变动的所有地块的旧统计整段直接保留下来</span></div>
+  <div><code>const keptPoints = prev.points.filter((p) =&gt; !changedIds.has(p.gap_id))</code><span>把没变动地块上的黄色点位也全部原地保留下来，绝不清空</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>增量更新 <small>Incremental Update</small></dt><dd>哪里变了就只算哪里，没变的地方直接复用旧结果。<br>🍱 改作业错别字时只用橡皮擦那一格，不用拿白纸整页重抄。<br>📌 本项目里：<code>patchEstimateForChanges</code> 保护复核过程中的全图黄点不闪烁、不丢失。</dd></div>
+  <div><dt>渐进披露 <small>Progressive Disclosure</small></dt><dd>界面上一眼只显示最重要的话，解释细节和冷门开关藏进气泡或折叠抽屉里。<br>🍱 游戏主界面只放血条和技能，详细数值按“详情”或悬停才弹提示。<br>📌 本项目里：参数弹窗右侧的 <code>?</code> 气泡与折叠的高级参数抽屉。</dd></div>
+  <div><dt>CHM 与掩膜前置生成 <small>Auto Derived Pre-build</small></dt><dd>用原始地表高程减去地面，算出每棵树多高（CHM），并在检测前自动先算出来。<br>🍱 下厨前不用提醒，电饭煲自己先把米淘好煮上。<br>📌 本项目里：由 <code>start_job_with_auto_chm</code> 调用 <code>build_derived.py</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>安全验证实验（跑现成桌面端单测）：</b></p>
+<ol>
+  <li>在项目根进入桌面目录运行：<code>cd desktop; npx.cmd esbuild tests/store.test.ts --bundle --platform=node --format=esm --outdir=tests/dist --out-extension:.js=.mjs; node tests/dist/store.test.mjs</code>。</li>
+  <li>观察输出里的第 <code>⑤ 复核与编辑后估算结果保持并同步更新</code> 一节，你会看到“复核确认原类别后种植点位保留不消失”“改判不可种后剔除该块点位，其余点位不消失”等四项绿色 <code>[OK]</code>。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 以前每次复核确认地块后，为什么工程师会选择粗暴地把 estimateResult 设为 null？这样做出了什么新毛病？</summary><p>以前设成 null 是怕用户删改了边界或类别后，界面还展示过期的株数和黄点；但副作用就是只要审核跳转下一块，用户刚才辛辛苦苦开启的点位图层也一起没了，得一遍遍重新点按钮。</p></details>
+<details class="quiz"><summary>2. 如果我在图上只把一条“道路”改成了“建筑区”，patchEstimateForChanges 会重算几块地的点位？</summary><p>0 块。因为它会在开头判断改动的块改前改后都不参与种树，直接把之前的点数和统计原样返回，省掉无用计算。</p></details>
+<details class="quiz"><summary>3. 为什么把 148 株/ha 加进预设，却又保留了 120 / 136 / 150 / 180？</summary><p>油棕园区常见实测行株距对应的理论密度常落在 136–150 之间（如正三角特定株行距约 148 株/ha），补上这一档同时留着整百/150 取整档，方便业务员按园区实况一 click 切换。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+  <li><b>了解桌面端 Zustand 是怎么管理撤回/重做和复核状态的</b>：见下方「动手课 5 · 前端状态管理与复核交互」。</li>
+  <li><b>看看 Rust 宿主和后端之间怎样协同推进前置步骤进度条</b>：见下方「动手课 4 · Rust 宿主与 Sidecar 通信」。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/5_前端状态与复核.html">动手课 5 · 前端状态与复核</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · 宿主与通信</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

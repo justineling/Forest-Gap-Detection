@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多任务输出目录隔离、防复活墓碑与断点续跑归属追踪 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>多任务输出目录隔离、防复活墓碑与断点续跑归属追踪</h1>
+    <p class="meta">2026-11-30 · rust + sidecar · ✅ 已验证：cargo test + check_all --fast 20/20</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>把每块地的文件从“大通铺”搬进各自带门牌号的独立房间，给删掉的任务门上贴一张“暂不接待”的便签防止被保洁大爷扫地又拉回来，并在半成品草稿上写清主人名字，让断掉重跑能原房间续着写、换台弱一点的电脑也不会被逼超负荷跑满核。</p>
+</section>
+
+<section>
+<h2>🎭 打个比方：分房间管理的“自习室置物柜”</h2>
+<div class="callout analogy"><b>从大通铺改成带签名贴纸的独立格间</b>
+  <p>以前自习室里所有同学（每个地块任务）的书、草稿、体检表全摊在一张大桌子上（<code>output/</code> 根目录），谁的都混在一起。热心的保洁大爷每小时巡逻一次，只要在桌上看到本子，就把名字重新写回“今天在场名单”（任务中心）——结果刚退掉任务的同学，转眼又被大爷请回了名单里！更头疼的是，以前草稿盒上没写名字，A 同学写一半去吃饭回来，管理员怕撞车硬给他新开一个“2 号替身”，害得前半本白写、树高体检还得重做。</p>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>自习室里的规矩</th><th>代码里对应什么</th><th>这次改动解决什么</th></tr>
+  <tr><td>每个同学独立一个格间</td><td><code>output/&lt;job&gt;/</code> 子目录</td><td>结果、CHM 高度图、打卡文件和瓦片缓存全收进同一格间，启动自动无损搬家</td></tr>
+  <tr><td>退卡时贴“暂不纳入点名”便签</td><td><code>tasks.json</code> 里的 <span class="term" tabindex="0" data-tip="不删真正文件，只在名单上记录“已主动移出”的小标记">墓碑记录（dismissed）</span></td><td>保洁扫盘看到这张便签就跳过，不再复活；只有你亲手重新点名选它才撕掉便签</td></tr>
+  <tr><td>半成品草稿盒上必须贴姓名条</td><td><code>cache-owner.json</code></td><td>检测跑到一半断了，下次打开核对“名字确实是我”，直接用原房间草稿续跑</td></tr>
+  <tr><td>八车道老手到四车道新电脑自动限速</td><td><code>clampWorkers</code></td><td>若上台机器开过 6 个并发工人，换到 4 核电脑自动降回推荐值，不卡死机器</td></tr>
+</table></div>
+<p><i>这个比喻不准确的地方是：</i>如果碰上升级前遗留的“彻底没贴姓名条的旧草稿盒”，系统宁可稳妥地给你新开 <code>-2</code> 号房间，也不敢冒风险拿别人的草稿接着写——因为万一高度图配错地块，现场种树就会整片偏掉。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>旧文件自动按区块分房。</b> 软件启动时扫描旧版平铺在 <code>output/</code> 的文件，按区块名自动搬进 <code>output/&lt;job&gt;/</code>，中间断了也不丢文件（<span class="term" tabindex="0" data-tip="跑一次和跑十次结果完全一致、不会多搬也不会错搬的操作">幂等迁移</span>）。</li>
+  <li><b>删任务只撤名单不毁档案。</b> 在任务中心点删除时，<code>dismiss()</code> 把区块名与影像路径记进 <code>tasks.json</code> 的 <code>dismissed</code> 名单，扫盘看到便签立刻略过。</li>
+  <li><b>重选同一影像自动解封。</b> 一旦你在“选择数据”或“新建任务”里明确再挑中这张图，<code>undismiss()</code> 撕掉便签恢复正常。</li>
+  <li><b>写下缓存姓名牌实现续跑。</b> Python 在创建 <code>caches/</code> 目录时立刻原子写入 <code>cache-owner.json</code>；下次断后续跑，Rust 的 <code>job_slot_is_free</code> 验证主人一致就放行原目录。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["中断后重新打开任务"] --> B{"查看半成品缓存门牌 cache-owner.json"}
+  B -- "写着我的影像路径" --> C["原房间继续 · 保留 CHM 与已算瓦片"]
+  B -- "写着别人的或没写" --> D["另开 -2 房间 · 绝不张冠李戴"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>它在自习室里的角色</th></tr>
+  <tr><td><code>desktop/src-tauri/src/job_layout.rs</code></td><td>“宿舍楼分房总管”，管所有房间目录命名、搬家迁移和续跑门牌核对</td></tr>
+  <tr><td><code>desktop/src-tauri/src/tasks.rs</code> &amp; <code>task_commands.rs</code></td><td>“点名册管理员”，保管 <code>dismissed</code> 便签纸，决定谁该进/不进列表</td></tr>
+  <tr><td><code>scripts/process_image.py</code> &amp; <code>desktop/src/store/useAppStore.ts</code></td><td>分别负责“开草稿盒时贴姓名贴纸”和“换电脑后自动给工人数量限速”</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<p class="code-cap"><code>desktop/src-tauri/src/tasks.rs:88-98</code></p>
+<div class="line-explain">
+  <div><code>pub fn is_dismissed(&amp;self, job: &amp;str, image: &amp;str) -&gt; bool {</code><span>问管理员：这个任务或这张图有没有贴“已移出”便签？</span></div>
+  <div><code>  if !j.is_empty() &amp;&amp; self.dismissed_jobs.iter().any(|x| x.eq_ignore_ascii_case(j)) {</code><span>如果区块名非空，且能在忽略大小写的情况下在拒收名单里找到它</span></div>
+  <div><code>    return true;</code><span>就回答“是的，已移出”，扫盘请跳过</span></div>
+  <div><code>  }</code><span></span></div>
+  <div><code>  if !img.is_empty() &amp;&amp; self.dismissed_images.iter().any(|x| same_path_str(x, img)) {</code><span>再按影像文件路径核对一次（Windows 路径斜杠、盘符大小写也能匹配）</span></div>
+  <div><code>    return true;</code><span>命中了也跳过</span></div>
+  <div><code>  }</code><span></span></div>
+  <div><code>  false</code><span>两边都没命中，说明是个新任务，正常收编进列表</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>墓碑标记 <small>Tombstone</small></dt><dd>删记录时不立刻毁掉原数据，而是放一张“已注销”牌子挡住自动收集器。<br>🍱 退社后在名单边打个“不再自动点名”勾，保留你的历史作品袋。<br>📌 本项目里：<code>tasks.json</code> 中的 <code>dismissed_jobs</code> 和 <code>dismissed_images</code>。</dd></div>
+  <div><dt>幂等迁移 <small>Idempotent Migration</small></dt><dd>一件事哪怕重复做好几遍，最后状态还是和做好了一遍时一样，不会重复出错。<br>🍱 整理书架时只把“还在桌上”的书放进盒子，已经在盒子里的不动。<br>📌 本项目里：软件启动自动将旧 <code>output/*</code> 归入 <code>output/&lt;job&gt;/</code>。</dd></div>
+  <div><dt>原子写入 <small>Atomic Write</small></dt><dd>先把内容写进临时文件再改名替换，防止写到一半断电留下残破半截文件。<br>🍱 印章刻完检查完整了再一次盖上去，绝不印半张。<br>📌 本项目里：写出 <code>cache-owner.json</code> 和打卡结果时都走“临时文件 + 重命名”。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>安全验证实验（跑现成测试看效果）：</b></p>
+<ol>
+  <li>在项目根打开终端执行：<code>cd desktop/src-tauri; cargo test dismiss_and_undismiss_prevent_resurrection</code>。</li>
+  <li>你会看到终端运行 `tasks::tests::dismiss_and_undismiss_prevent_resurrection ... ok`，它模拟了“删除任务 → 保存磁盘重读 → 阻止复活 → 用户重选后解封”的完整过程，完全不碰你自己的真实任务目录。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 既然用户删了任务，为什么不直接把硬盘上的 GeoJSON 和 CHM 文件删掉省事？</summary><p>跑一次完整检测和生成 CHM 可能需要数十分钟，很多用户从任务列表“移除”只是想清理工作台视觉，万一删掉底层文件就再也找不回来了；记墓碑既能让列表清净，又能保住成果。</p></details>
+<details class="quiz"><summary>2. 如果中断后重新选图运行，旧的 caches/ 里已经有了贴好姓名条的 cache-owner.json，系统会怎么做？</summary><p>核对姓名条指向同一张图且现有 CHM 不冲突，就放心沿用原来的 <code>&lt;job&gt;</code> 房间号，从已算好的瓦片直接接着跑，不浪费之前的进度，也不用重算 CHM。</p></details>
+<details class="quiz"><summary>3. 为什么 4 核电脑打开曾用 6 核电脑跑过的任务，要自动把进程数 clampWorkers 压下来？</summary><p>物理只有 4 个核时硬开 6 个重计算进程只会互相抢 CPU、卡死系统甚至让地图交互都卡顿，因此需要按本机核心数自动回落到安全档位。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+  <li><b>看看 Rust 宿主和 Python 是怎么通过文件与命令行协作的</b>：见下方推荐的动手课第 4 课。</li>
+  <li><b>了解一下为什么整个项目一直坚持用“原子写”和“单一真值”设计模式</b>：见下方动手课第 2 课。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · Rust 宿主与 Sidecar 通信</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">动手课 2 · 反复出现的设计模式</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
