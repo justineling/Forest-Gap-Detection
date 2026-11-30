@@ -2551,6 +2551,50 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
     return out
 
 
+def demote_zero_point_patches(features: list[dict], grid: GridModel,
+                              say=None) -> list[dict]:
+    """对分类仍为 `open_patch` 的地块做排坑校验：若 0 株可种则降级为 `alley_gap`。"""
+    if not features or not getattr(grid, "is_usable", False):
+        return features
+    open_Feats = [f for f in features if (f.get("properties") or {}).get("class") == CLASS_OPEN_PATCH]
+    if not open_Feats:
+        return features
+    try:
+        from planting_points import generate_planting_points
+        res = generate_planting_points(
+            features, grid, clearance_m=0.5, target_crs=work_crs()
+        )
+    except Exception:
+        return features
+    counts: dict[str, int] = {}
+    for pt in res.get("points") or []:
+        gid = str(pt.get("gap_id") or "")
+        if gid:
+            counts[gid] = counts.get(gid, 0) + 1
+
+    say = say or log
+    demoted = 0
+    out: list[dict] = []
+    for f in features:
+        pr = f.get("properties") or {}
+        if pr.get("class") == CLASS_OPEN_PATCH and counts.get(str(pr.get("gap_id") or ""), 0) == 0:
+            nf = dict(f)
+            npr = dict(pr)
+            npr["class"] = CLASS_ALLEY_GAP
+            npr["class_label"] = CLASS_LABEL_CN[CLASS_ALLEY_GAP]
+            npr["class_semantics"] = CLASS_SEMANTICS[CLASS_ALLEY_GAP]
+            npr["class_confidence"] = round(min(float(npr.get("class_confidence") or 0.5), 0.5), 3)
+            npr["class_reason"] = "经净空与弹性排坑校验可补种 0 株（过窄或已被邻位覆盖），改判为林间空隙"
+            nf["properties"] = npr
+            out.append(nf)
+            demoted += 1
+        else:
+            out.append(f)
+    if demoted:
+        say(f"排坑兜底：将 {demoted} 块 0 株可种的连片空地降级为「林间空隙」（不计入补种）")
+    return out
+
+
 def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
                       say=None) -> tuple[list[dict], dict, float]:
     """瓦片结果 → 交付要素的**唯一**后处理入口（CLI 与桌面端 sidecar 共用）。
@@ -2574,6 +2618,7 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
             src_crs=src_crs)
     # 最后一步：每块空地按自己周围的树定格网相位并重新分类（没有 CHM 格网时原样返回）
     features = relabel_with_local_lattice(features, grid, args, src_crs, say=say)
+    features = demote_zero_point_patches(features, grid, say=say)
     class_totals = {c: 0 for c in CLASS_LABEL_CN}
     for f in features:
         k = f["properties"]["class"]

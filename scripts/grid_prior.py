@@ -504,6 +504,8 @@ class GapGeometry:
     elongation: float = 1.0         # 长宽比（>=1，取外接矩形）
     roundness: float = 0.0          # 4πA/P²，正圆=1
     coverage_ratio: float = 0.0     # 面积 / 单位格面积
+    eff_width_m: float = 0.0        # 等效水力宽度 4A/P（米）
+    core_area_sqm: float = -1.0     # 内缩 1.2m 后的核心可种区面积（<0 表示未提供几何）
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -1484,6 +1486,11 @@ def gap_geometry(poly_utm, gap_id: str, area_sqm: float | None = None) -> GapGeo
 
     long_side = max(bw, bh)
     short_side = max(min(bw, bh), 1e-6)
+    eff_w = float(4.0 * area / perim) if perim > 1e-6 else 0.0
+    try:
+        core_area = float(poly_utm.buffer(-1.2).area)
+    except Exception:  # noqa: BLE001
+        core_area = -1.0
 
     return GapGeometry(
         gap_id=gap_id,
@@ -1496,6 +1503,8 @@ def gap_geometry(poly_utm, gap_id: str, area_sqm: float | None = None) -> GapGeo
         elongation=float(long_side / short_side),
         roundness=float(np.clip(4.0 * np.pi * area / (perim * perim), 0.0, 1.0))
         if perim > 0 else 0.0,
+        eff_width_m=eff_w,
+        core_area_sqm=core_area,
     )
 
 
@@ -1584,10 +1593,26 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
 
         # 连片空地：面积跨过多个株位格 → 不是"缺一株"，而是一整片没种/死光了
         # 起点取 2.0 格（略高于"单株空缺"的上限 1.5 格），到 4 格饱和
-        c_patch = float(np.clip((cov - 2.0) / 2.0, 0.0, 1.0))
+        # ⚠️ 纠偏：缠绕在老树冠之间的蜘蛛网状细条，总面积虽然 > 2 格且外接矩形不细长，
+        #    但内缩 1.2 m 后几乎没有核心区（种不进哪怕 1 株树），必须拦回林间空隙。
+        eff_w = g.eff_width_m if g.eff_width_m > 0 else (
+            float(4.0 * g.area_sqm / g.perimeter_m) if g.perimeter_m > 1e-6 else 0.0
+        )
+        core_ratio = (g.core_area_sqm / max(g.area_sqm, 1e-6)) if g.core_area_sqm >= 0 else 1.0
+        web_too_narrow = g.core_area_sqm >= 0.0 and cov >= 1.5 and (
+            g.core_area_sqm < 10.0 or (core_ratio < 0.14 and eff_w < 4.0)
+        )
+        if web_too_narrow:
+            # 狭长/分叉蛛网状缝隙：既不是连片空地，也不是单株缺株，直接禁入两类可种植判定
+            c_slot = 0.0
+            c_patch = 0.0
+        else:
+            c_patch = float(np.clip((cov - 2.0) / 2.0, 0.0, 1.0))
 
         elo_clear = float(np.clip((g.elongation - elongate_ratio) / elongate_ratio,
                                   0.0, 1.0))
+        if web_too_narrow:
+            elo_clear = max(elo_clear, 0.85)
         # 面积远小于一格 → 不可能是"一株树的位置"，只能是缝隙（实测有效判据）
         tiny = float(np.clip(1.0 - g.coverage_ratio / max(min_coverage_for_slot, 1e-6),
                              0.0, 1.0))
@@ -1625,10 +1650,14 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
             cls = CLASS_ALLEY_GAP
             conf = float(np.clip(c_alley, 0.0, 1.0)) * max(grid.quality, 0.30)
             why: list[str] = []
+            if web_too_narrow:
+                why.append(
+                    f"虽总面积 {g.area_sqm:.0f} m²，但通道过窄（净宽核心区仅 {g.core_area_sqm:.1f} m²）"
+                )
             if tiny > 0.5:
                 why.append(f"面积仅占单位格 {g.coverage_ratio*100:.0f}%"
                            f"（不足一株树冠的投影面积）")
-            if elo_clear > 0.0:
+            if elo_clear > 0.0 and not web_too_narrow:
                 why.append(f"长宽比 {g.elongation:.2f} ≥ {elongate_ratio}")
             if dev_gated > 0.5:
                 why.append(f"质心距格点 {d_node:.2f} m，已远离所有株位")
