@@ -827,8 +827,8 @@ kbd {
   color: var(--dim);
   border: 1px solid var(--line);
   border-radius: 0;
-  padding: 5px 10px;
-  min-height: 28px;
+  padding: 6px 12px;
+  min-height: 32px;
   font-size: 12px;
   cursor: pointer;
   font-family: inherit;
@@ -1346,33 +1346,128 @@ kbd {
 }
 
 .ds-row {
-  padding: 10px 0;
+  padding: 11px 0;
   border-top: 1px solid var(--line);
+}
+.ds-row.ds-row-first {
+  border-top: 0;
+  padding-top: 8px;
+}
+.ds-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .ds-label {
   display: block;
   font-size: 12.5px;
+  font-weight: 500;
   color: var(--text);
-  margin-bottom: 7px;
+  margin-bottom: 0;
+}
+.ds-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 0 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ark-line-strong);
+}
+.ds-section-tag {
+  font-family: var(--ark-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ark-signal);
+}
+.ds-section-sub {
+  font-size: 11.5px;
+  color: var(--dim);
 }
 .ds-hint {
   margin-top: 6px;
   font-size: 11.5px;
   color: var(--dim);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
-/* 顶部「上次使用：…」—— 让用户一眼确认"我现在用的是这套"。
-   比正文略亮、带底色，读起来像一条"状态"而不是一个控件。 */
+/* 顶部轻量只读状态条：取消硬框感，仅左沿弱信号条 */
 .ds-current {
-  margin: -4px 0 10px;
-  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 7px 10px;
   border-radius: 0;
-  background: var(--panel-2);
-  font-size: 11.5px;
+  background: rgba(244, 246, 246, 0.03);
+  border-left: 2px solid var(--ark-signal-dim);
+  font-size: 12px;
   line-height: 1.5;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+.ds-current-k {
+  font-family: var(--ark-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+}
+
+/* 参数右侧 `?` 精炼说明气泡 */
+.ds-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.ds-tip-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--ark-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--ark-font-mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: help;
+}
+.ds-tip-btn:hover,
+.ds-tip-btn:focus-visible {
+  border-color: var(--ark-signal);
+  color: var(--ark-signal);
+  outline: none;
+}
+.ds-tip-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 1;
+  width: min(290px, 72vw);
+  padding: 8px 10px;
+  background: var(--ark-ink);
+  border: 1px solid var(--ark-line-strong);
+  border-left: 2px solid var(--ark-signal);
+  color: var(--ark-paper);
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
+}
+.ds-tip-wrap:hover .ds-tip-pop,
+.ds-tip-wrap:focus-within .ds-tip-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 /* 每个参数分组下面的兜底提示（"不确定就保持默认"）。
@@ -3623,8 +3718,9 @@ kbd {
 }
 .ds-inline-group .seg-btn {
   flex: 0 0 auto;
-  min-width: 46px;
-  padding: 5px 12px;
+  min-width: 48px;
+  min-height: 32px;
+  padding: 6px 12px;
   font-family: var(--ark-font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -3632,26 +3728,35 @@ kbd {
 .lp-threshold-inputs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
 }
 .ds-num-box {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  background: var(--bg);
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-line-strong);
+  background: var(--ark-ink);
   font-family: var(--ark-font-mono, monospace);
-  font-size: 12px;
+  font-size: 12.5px;
+  transition: border-color 150ms ease;
+}
+.ds-num-box:hover {
+  border-color: var(--dim);
+}
+.ds-num-box:focus-within {
+  border-color: var(--ark-signal);
 }
 .ds-num-box input {
-  width: 64px;
+  width: 60px;
   border: none;
   background: transparent;
-  color: var(--ink);
+  color: var(--ark-paper);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   text-align: right;
   outline: none;
 }
@@ -3804,25 +3909,56 @@ kbd {
 /* U6：弹窗渐进式披露（WelcomeWizard / DetectSettings） */
 .wiz-prep-more,
 .ds-advanced {
-  margin-top: 8px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.02);
+  margin: 6px 0 4px;
+  border: 1px solid var(--ark-line-strong);
+  background: var(--ark-field);
 }
 .wiz-prep-summary,
 .ds-adv-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 10px;
+  padding: 9px 12px;
   font-size: 12px;
+  color: var(--ark-paper);
   cursor: pointer;
   user-select: none;
   list-style: none;
 }
+.ds-adv-summary::-webkit-details-marker {
+  display: none;
+}
+.ds-adv-summary:hover {
+  background: rgba(244, 246, 246, 0.03);
+}
+.ds-adv-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.ds-adv-chevron {
+  display: inline-block;
+  color: var(--ark-signal);
+  font-size: 11px;
+  transition: transform 180ms var(--ark-ease);
+}
+.ds-advanced[open] .ds-adv-chevron {
+  transform: rotate(90deg);
+}
+.ds-adv-meta {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ds-advanced .ds-row {
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-top: 1px solid var(--line);
+  background: rgba(8, 10, 11, 0.35);
 }
 .wiz-prep-more .wiz-prep-group,
 .wiz-prep-more .wiz-prep-foot {

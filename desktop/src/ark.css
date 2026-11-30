@@ -1132,14 +1132,28 @@ input[type='radio']:checked {
   letter-spacing: 0.08em;
 }
 
-/* 底部主操作吸底：滚到哪都能直接开跑 */
+/* 底部主操作吸底：左侧重置默认，右侧主收口动作 */
 .ds-actions {
   position: sticky;
   bottom: 0;
-  margin: 10px -18px -14px;
-  padding: 10px 18px 14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px -18px 0;
+  padding: 10px 18px 12px;
   background: var(--ark-panel);
-  border-top: 1px solid var(--ark-line);
+  border-top: 1px solid var(--ark-line-strong);
+}
+.ds-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ds-reset-btn {
+  padding: 5px 8px;
+  font-size: 12px;
 }
 
 /* 窗内其余块：这套体系里不用圆角、不用投影 */
@@ -1193,6 +1207,7 @@ input[type='radio']:checked {
    现在：容器不留上下内边距（左右留 18px），操作条自己负责底部内边距。 */
 .detect-settings {
   padding: 0 18px;
+  width: 500px;
 }
 .ds-actions {
   margin: 10px -18px 0;
@@ -1492,7 +1507,8 @@ input[type='radio']:checked {
   color: var(--ark-muted);
   font-family: var(--ark-font-cjk);
   font-size: 12px;
-  padding: 5px 11px;
+  min-height: 32px;
+  padding: 6px 12px;
 }
 .seg-btn:first-child {
   border-left: 0;

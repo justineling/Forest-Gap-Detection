@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   DEFAULT_MIN_AREA_SQM,
   DEFAULT_MIN_GAP_WIDTH_M,
@@ -39,15 +39,24 @@ const WORKERS = [
 ]
 
 /**
- * 每个参数分组下面的一句兜底提示。
- *
- * 为什么单独做一个组件而不是散着写 `<div className="ds-default">`：
- * 这句话要在**每一组**都出现，且必须是同一个语气（"不知道就保持默认"）——
- * 写散了就会变成有的组说"建议保持默认"、有的组说"一般不用改"，
- * 用户反而更拿不准。样式也统一走 `.ds-default`（比 `.ds-hint` 更弱）。
+ * 参数项右侧的 `?` 说明徽章：悬停或键盘聚焦显示精炼说明，避免表单被多行说明文字撑成文档。
  */
-function DefaultHint({ children }: { children: ReactNode }) {
-  return <div className="ds-default">{children}</div>
+function HelpTip({ text }: { text: string }) {
+  return (
+    <span className="ds-tip-wrap">
+      <button
+        type="button"
+        className="ds-tip-btn"
+        aria-label={text}
+        title={text}
+      >
+        ?
+      </button>
+      <span className="ds-tip-pop" role="tooltip">
+        {text}
+      </span>
+    </span>
+  )
 }
 
 /**
@@ -214,50 +223,54 @@ export default function DetectSettings({
       >
       <div className="ds-head">
         <b>{t('ds.title')}</b>
-        <div className="ds-head-actions">
-          <button
-            className="btn tiny"
-            onClick={onReset}
-            title="把下面所有参数恢复成软件为这台电脑推荐的值"
-          >
-            {t('ds.reset')}
-          </button>
-          <button className="btn tiny" onClick={onClose} title={t('ds.close')}>
-            ✕
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn tiny"
+          onClick={onClose}
+          title={t('ds.close')}
+          aria-label={t('ds.close')}
+        >
+          ✕
+        </button>
       </div>
 
-      {/* 恢复后的轻量反馈：2 秒后自动消失，不打断操作（aria-live 让读屏也能听到） */}
+      {/* 恢复后的轻量反馈：2 秒后自己消失，不打断操作 */}
       {flash && (
         <div className="ds-flash" role="status" aria-live="polite">
           {t('ds.resetDone')}
         </div>
       )}
 
-      {/*
-        顶部一行"当前这套值"。
-        参数是持久化的（localStorage），所以"上次使用"其实就是"这次会用"——
-        写在这里是为了让用户一眼确认"我现在用的是这套"，而不是翻五个控件
-        自己拼一遍。标题写「上次使用」而不是「当前设置」，是因为从「更多 →
-        检测参数」进来时用户的心理是"上次那套还在不在"。
-      */}
-      <div className="ds-current" title="参数会记住，所以这就是这次检测会用的值">
-        上次使用：{p.workers} 进程 · 密度 {p.targetDensity} 株/ha · 起种门槛{' '}
-        {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'} ·
-        CHM {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}
+      {/* 顶部轻量只读状态条：无硬边框，左沿信号线区隔交互表单 */}
+      <div className="ds-current" title="参数即时持久化；此栏展示当前生效的配置">
+        <span className="ds-current-k">当前配置</span>
+        <span className="mono">
+          {p.workers} 进程 · {p.targetDensity} 株/ha · 门槛{' '}
+          {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'} · CHM{' '}
+          {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}
+        </span>
+      </div>
+
+      {/* ==================== 分组 01：检测判定参数 ==================== */}
+      <div className="ds-section-head">
+        <span className="ds-section-tag">01 · 检测判定参数</span>
+        <span className="ds-section-sub">改动需重新检测生效</span>
       </div>
 
       {/* ---------- 林龄档位 ---------- */}
-      <div className="ds-row">
-        <span className="ds-label">
-          林龄档位
-          <span className="ds-sub">决定「多高才算树」</span>
-        </span>
+      <div className="ds-row ds-row-first">
+        <div className="ds-label-row">
+          <span className="ds-label">
+            林龄档位
+            <span className="ds-sub">决定多高才算树</span>
+          </span>
+          <HelpTip text="决定冠层高度模型（CHM）判定树与非树的高度阈值。不确定就保持「成熟林」；换到中龄或幼龄园区时切换。" />
+        </div>
         <div className="seg">
           {CHM_PRESETS.map((spec) => (
             <button
               key={spec.key}
+              type="button"
               className={activePreset === spec.key ? 'seg-btn active' : 'seg-btn'}
               onClick={() => setChmPreset(spec.key as ChmPreset)}
               title={`${spec.realHeight}｜救援 ${spec.core} m / 否决 ${spec.veto} m`}
@@ -268,27 +281,52 @@ export default function DetectSettings({
         </div>
         <div className="ds-hint">
           {activeSpec
-            ? `${activeSpec.realHeight}｜${activeSpec.hint}`
+            ? `${activeSpec.realHeight} · ${activeSpec.hint}`
             : `自定义：救援 ${p.chmCore.toFixed(1)} m / 否决 ${p.chmVeto.toFixed(1)} m`}
         </div>
-        <DefaultHint>不确定就保持「成熟林」—— 只有换到中龄 / 幼龄园区才需要改。</DefaultHint>
+      </div>
+
+      <div className="ds-row">
+        <div className="ds-label-row">
+          <label className="chk" style={{ marginBottom: 0 }}>
+            <input
+              type="checkbox"
+              checked={p.useRoi}
+              disabled={!roi}
+              onChange={(e) => setParam({ useRoi: e.target.checked })}
+            />
+            <span>只检测圈选范围</span>
+          </label>
+          <HelpTip text="开启后仅分析第二步圈选多边形内的瓦片，大幅缩短耗时（约 350 秒 → 195 秒）。未圈选时先点「② 圈选范围」。" />
+        </div>
+        <div className="ds-hint">
+          {roi ? '已划定圈选范围：开启后只处理圈内区域' : '尚未圈选，当前将分析整幅影像'}
+        </div>
       </div>
 
       {/* ---------- 高级参数：CHM 双滑块微调 + 底层细缝断颈/去噪下限 + 并行进程数（非默认时自动展开） ---------- */}
+      {/* ---------- 高级参数手风琴：带旋转箭头 + 单行紧凑摘要 ---------- */}
       <details className="ds-advanced" open={nonDefault || nonDefaultGeom || nonDefaultWorkers || !!err}>
         <summary className="ds-adv-summary">
-          <span>高级参数（CHM 阈值 · 底层断颈/去噪 · 进程数）</span>
-          <span className="mono dim">
-            {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m · {p.minGapWidthM.toFixed(1)}m/{p.minAreaSqm}m² · {p.workers} 进程
+          <span className="ds-adv-title">
+            <span className="ds-adv-chevron" aria-hidden>▸</span>
+            <span>高级参数（CHM · 形状 · 进程 · 自动前处理）</span>
+          </span>
+          <span className="ds-adv-meta mono">
+            {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}m · {p.minGapWidthM.toFixed(1)}m/{p.minAreaSqm}m² · {p.workers}进程
           </span>
         </summary>
 
         <div className="ds-row">
-          <div className="ds-slider-head">
+          <div className="ds-label-row">
             <span className="ds-slider-label">
-              CHM 救援线
-              <span className="ds-sub">≥ 这个高度 → 判为树</span>
+              CHM 阈值微调
+              <span className="ds-sub">默认 {CHM_DEFAULT.core.toFixed(1)} / {CHM_DEFAULT.veto.toFixed(1)} m</span>
             </span>
+            <HelpTip text="救援线（≥此高度判为树）与否决线（<此高度判为非树）。不确定就保持 5.2 / 1.2 m；改动会让旧分块缓存失效需重跑。" />
+          </div>
+          <div className="ds-slider-head">
+            <span className="ds-slider-label">救援线（≥ 判为树）</span>
             <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
           </div>
           <input
@@ -303,10 +341,7 @@ export default function DetectSettings({
           />
 
           <div className="ds-slider-head" style={{ marginTop: 10 }}>
-            <span className="ds-slider-label">
-              CHM 否决线
-              <span className="ds-sub">&lt; 这个高度 → 判为非树</span>
-            </span>
+            <span className="ds-slider-label">否决线（&lt; 判为非树）</span>
             <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
           </div>
           <input
@@ -321,26 +356,23 @@ export default function DetectSettings({
           />
 
           {err && <div className="ds-err">{err}</div>}
-
           {nonDefault && !err && (
             <div className="ds-note">
-              非当前基线。改阈值会让已算好的分块结果失效 —— <b>需要重跑</b>
-              （全量约 6 分钟），旧的分块结果不再复用。
+              已自定义 CHM 阈值，重新检测后生效（旧分块缓存不复用）。
             </div>
           )}
-
-          <DefaultHint>
-            不确定就别动这两条线：救援 {CHM_DEFAULT.core.toFixed(1)} m / 否决{' '}
-            {CHM_DEFAULT.veto.toFixed(1)} m 是标定过的基线。
-          </DefaultHint>
         </div>
 
         <div className="ds-row">
-          <div className="ds-slider-head">
+          <div className="ds-label-row">
             <span className="ds-slider-label">
-              树冠细缝断颈宽度（separate_gap_units）
-              <span className="ds-sub">窄于此宽度的叶尖细缝自动剪断分离</span>
+              空地形状与底层去噪
+              <span className="ds-sub">默认 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²</span>
             </span>
+            <HelpTip text="断颈宽度剪断相邻树冠间窄于该值的叶尖细缝；底层去噪下限滤除极小像素碎斑（区别于下方实时起种门槛）。" />
+          </div>
+          <div className="ds-slider-head">
+            <span className="ds-slider-label">细缝断颈宽度</span>
             <span className="ds-slider-val mono">{p.minGapWidthM.toFixed(1)} m</span>
           </div>
           <input
@@ -355,10 +387,7 @@ export default function DetectSettings({
           />
 
           <div className="ds-slider-head" style={{ marginTop: 10 }}>
-            <span className="ds-slider-label">
-              底层最小空地面积（像素去噪下限）
-              <span className="ds-sub">小于此面积的碎斑不生成多边形（区别于顶栏即时起种门槛）</span>
-            </span>
+            <span className="ds-slider-label">底层去噪最小面积</span>
             <span className="ds-slider-val mono">{p.minAreaSqm} m²</span>
           </div>
           <input
@@ -374,25 +403,23 @@ export default function DetectSettings({
 
           {nonDefaultGeom && (
             <div className="ds-note">
-              非默认底层参数（推荐 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²）。
-              改动后旧分块缓存失效，<b>需重新运行检测</b>生效。
+              已调整底层形状参数，重新检测后生效。
             </div>
           )}
-
-          <DefaultHint>
-            不确定就保持 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²：
-            分别对应成熟油棕相邻树冠叶缝上限与半棵树去噪下限。
-          </DefaultHint>
         </div>
 
         <div className="ds-row">
-          <span className="ds-label">并行进程数</span>
-          <div className="seg">
+          <div className="ds-label-row">
+            <span className="ds-label" style={{ marginBottom: 0 }}>并行进程数</span>
+            <HelpTip text="控制并行分析瓦片的 Python 进程数。软件默认按本机 CPU 核数推荐；改此项不会让已完成分块失效。" />
+          </div>
+          <div className="seg" style={{ marginTop: 8 }}>
             {WORKERS.map((w) => {
               const overCpu = cpuCores > 0 && w.v > cpuCores
               return (
                 <button
                   key={w.v}
+                  type="button"
                   className={p.workers === w.v ? 'seg-btn active' : 'seg-btn'}
                   disabled={overCpu}
                   onClick={() => setParam({ workers: w.v })}
@@ -409,31 +436,39 @@ export default function DetectSettings({
           </div>
           <div className="ds-hint">
             {curWorkers.hint}
-            {workersRecommended ? '（已按你的电脑推荐）' : ''}
+            {workersRecommended ? '（已按本机推荐）' : ''}
           </div>
-          <DefaultHint>不确定就保持默认：软件按你这台电脑的核数挑过了。</DefaultHint>
         </div>
 
         <div className="ds-row">
-          <label className="chk">
-            <input
-              type="checkbox"
-              checked={p.autoBuildDerived}
-              onChange={(e) => setParam({ autoBuildDerived: e.target.checked })}
-            />
-            <span>缺高度图（CHM）/ 林地边界时自动前置生成（推荐）</span>
-          </label>
-          <DefaultHint>
-            高优先度流程：只要旁有 dsm.tif 就会直接自动补齐 CHM 与掩膜；仅在你明确取消勾选时才跳过。
-          </DefaultHint>
+          <div className="ds-label-row">
+            <label className="chk" style={{ marginBottom: 0 }}>
+              <input
+                type="checkbox"
+                checked={p.autoBuildDerived}
+                onChange={(e) => setParam({ autoBuildDerived: e.target.checked })}
+              />
+              <span>缺 CHM / 林地边界时自动前置生成（推荐）</span>
+            </label>
+            <HelpTip text="检测到影像旁存在 dsm.tif 时自动补齐高度图与掩膜后再检测，避免水体/灌木误判；仅明确取消勾选才跳过。" />
+          </div>
         </div>
       </details>
 
-      <div className="ds-row">
-        <span className="ds-label">
-          目标密度（1 ha = xx 株）
-          <span className="ds-sub">自由输入 {MIN_TARGET_DENSITY}~{MAX_TARGET_DENSITY}</span>
-        </span>
+      {/* ==================== 分组 02：复核与放样口径 ==================== */}
+      <div className="ds-section-head">
+        <span className="ds-section-tag">02 · 复核与放样口径</span>
+        <span className="ds-section-sub">即时生效，无需重跑</span>
+      </div>
+
+      <div className="ds-row ds-row-first">
+        <div className="ds-label-row">
+          <span className="ds-label">
+            目标密度
+            <span className="ds-sub">50~300 株/ha</span>
+          </span>
+          <HelpTip text="每公顷设计种植株数（默认 150 株/ha）。决定单株净占地与补种点数推算，随时调整即刻更新，无需重跑。" />
+        </div>
         <div className="ds-inline-group">
           <div className="seg">
             {DENSITY_PRESETS.map((d) => (
@@ -463,32 +498,33 @@ export default function DetectSettings({
           </label>
         </div>
         <div className="ds-hint mono">
-          单株占地 = 10,000 ÷ {p.targetDensity} = {perTreeSqm.toFixed(2)} m²（{perTreeHa.toFixed(4)} ha）
+          单株占地 = {perTreeSqm.toFixed(2)} m²（{perTreeHa.toFixed(4)} ha）
         </div>
-        <DefaultHint>不确定就保持 150：这是本项目实测密度取整后的口径。</DefaultHint>
       </div>
 
-      {/* ---------- U5 最小起种门槛（即时业务门槛，0 秒生效） ---------- */}
       <div className="ds-row">
-        <span className="ds-label">
-          最小起种门槛
-          <span className="ds-sub">过滤零星碎块，不删底层结果，复核/导出随时可调</span>
-        </span>
+        <div className="ds-label-row">
+          <span className="ds-label">
+            最小起种门槛
+            <span className="ds-sub">过滤零星小块</span>
+          </span>
+          <HelpTip text="只隐藏小于门槛的零星空地，不会删除底层检测结果。想补成片空地建议选 ≥5 株；可随时调回「不限」。" />
+        </div>
         <div className="seg">
-          {MIN_TREES_PRESETS.map((t) => {
+          {MIN_TREES_PRESETS.map((tr) => {
             const active =
-              t.value === 1
+              tr.value === 1
                 ? minPlantAreaSqm <= 0
-                : minPlantAreaSqm > 0 && minPlantTrees === t.value
+                : minPlantAreaSqm > 0 && minPlantTrees === tr.value
             return (
               <button
-                key={t.value}
+                key={tr.value}
                 type="button"
                 className={active ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setMinPlantTrees(t.value)}
-                title={t.hint}
+                onClick={() => setMinPlantTrees(tr.value)}
+                title={tr.hint}
               >
-                {t.label}
+                {tr.value === 1 ? '不限' : tr.label}
               </button>
             )
           })}
@@ -530,52 +566,41 @@ export default function DetectSettings({
         </div>
         <div className="ds-hint">
           {minPlantAreaSqm > 0
-            ? `当前门槛：≥ ${minPlantTrees} 株 = ${formatHa(minPlantAreaSqm)}（${Math.round(minPlantAreaSqm).toLocaleString()} m²），小于此面积的零星小块将在地图/复核/放样中自动过滤。`
-            : '当前不限（含单株空缺）：全部可补种空地均参与复核与放样。'}
+            ? `当前过滤阈值：≥ ${minPlantTrees} 株（${formatHa(minPlantAreaSqm)} / ${Math.round(minPlantAreaSqm).toLocaleString()} m²）`
+            : '当前不限（含单株空缺）：全部可补种空地均参与复核与放样'}
         </div>
-        <DefaultHint>只补成片空地时可设 ≥ 5 株（约 0.033 ha）；想看全量随时调回「不限」，无需重跑检测。</DefaultHint>
       </div>
 
-      <div className="ds-row">
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={p.useRoi}
-            disabled={!roi}
-            onChange={(e) => setParam({ useRoi: e.target.checked })}
-          />
-          <span>只检测圈选范围</span>
-        </label>
-        <div className="ds-hint">
-          {roi
-            ? '开启后只跑圈内区域（实测 528 → 121 块，350 秒 → 195 秒）'
-            : '还没有圈选，此项无效（先点「① 圈选 Target Block」）'}
-        </div>
-        <DefaultHint>不确定就勾上：圈过范围时只分析圈内，快得多。</DefaultHint>
+      <div className="ds-foot">
+        改动即时生效并记住；点击下方按钮即可{onStart ? '按当前参数开始检测' : '关闭设置并返回'}。
       </div>
 
-      <div className="ds-foot dim">
-        参数会记住，下次打开沿用。改「并行进程数」不会让已算好的部分失效。
-      </div>
-      {/* ⚠️ 这段说明不是废话，是"取消语义"的一部分（2026-10-24）：
-          每个控件都直接 `setDetectParam(...)` 并即时持久化，所以底部那个按钮
-          **不能叫「取消」** —— 它不会回滚任何改动，叫取消就是骗人。
-          现在按钮叫「关闭」，回滚的入口明确指向「恢复推荐值」。
-          为什么不真做回滚：参数可能正被一次运行中的检测读着，回滚会造出
-          "界面显示的参数 ≠ 这次检测实际用的参数"，比多点一次糟得多。 */}
-      <div className="ds-foot dim">
-        改动会立即生效并记住；想回到默认值点「恢复推荐值」。
-      </div>
-      {onStart && (
-        <div className="ds-actions">
-          <button className="btn" onClick={onClose} title="关闭（改动已生效，不需要确认）">
-            {t('ds.close')}
-          </button>
-          <button className="btn primary cta-highlight" onClick={onStart}>
-            {t('ds.start')}
-          </button>
+      <div className="ds-actions">
+        <button
+          type="button"
+          className="btn ghost ds-reset-btn"
+          onClick={onReset}
+          title="把全部参数恢复成软件为当前电脑推荐的值"
+        >
+          {t('ds.reset')}
+        </button>
+        <div className="ds-actions-right">
+          {onStart ? (
+            <>
+              <button type="button" className="btn" onClick={onClose}>
+                {t('ds.close')}
+              </button>
+              <button type="button" className="btn primary cta-highlight" onClick={onStart}>
+                {t('ds.start')}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn primary" onClick={onClose}>
+              完成
+            </button>
+          )}
         </div>
-      )}
+      </div>
       </div>
     </div>
   )

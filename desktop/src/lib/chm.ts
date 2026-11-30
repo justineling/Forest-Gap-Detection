@@ -38,7 +38,7 @@ export const CHM_PRESETS: ChmPresetSpec[] = [
     core: 5.2,
     veto: 1.2,
     realHeight: '真树高 8~15 m',
-    hint: 'Stage 14 基线，对应 702 块 / 309,143 m² 的交付口径',
+    hint: '默认推荐档：适用于成熟林冠层（树高 ≥5.2 m 判为树，<1.2 m 否决）',
   },
   {
     key: 'mid',
