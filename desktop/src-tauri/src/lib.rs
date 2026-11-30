@@ -337,6 +337,7 @@ fn set_data_paths(
 ) -> Result<AppStatus, String> {
     let mut cfg = load_config();
     let old_image = cfg.image.clone();
+    let image_given = image.is_some();
     let gaps_given = gaps.is_some();
     if let Some(p) = image {
         let pb = PathBuf::from(&p);
@@ -443,6 +444,11 @@ fn set_data_paths(
         ));
     }
     save_config(&cfg)?;
+    if image_given {
+        if let (Some(j), Some(i)) = (job.as_ref(), cfg.image.as_ref()) {
+            task_commands::undismiss_task(&app, &state, j, i);
+        }
+    }
     log_line(&format!(
         "用户选择数据：影像={:?} 结果={:?}",
         cfg.image, cfg.gaps

@@ -14,9 +14,12 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
     let mut store = tasks::load_tasks_from(&path);
     let mut changed = false;
 
-    // 1) 收编磁盘上已有结果文件的区块
+    // 1) 收编磁盘上已有结果文件的区块（跳过用户已主动移除的任务）
     for blk in block_infos(app) {
         let img = blk.image.clone().unwrap_or_default();
+        if store.is_dismissed(&blk.job, &img) {
+            continue;
+        }
         let exists = store.tasks.iter().any(|t| {
             t.job == blk.job || (!img.is_empty() && tasks::same_path_str(&t.image, &img))
         });
@@ -54,45 +57,47 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
         }
     }
 
-    // 2) 收编当前 settings.json 里已选但尚未跑过检测的影像
+    // 2) 收编当前 settings.json 里已选但尚未跑过检测的影像（同样尊重用户移除记录）
     if let Some(cur_img) = resolve_image(app) {
         let cur_str = cur_img.display().to_string();
         let exists = store.tasks.iter().any(|t| tasks::same_path_str(&t.image, &cur_str));
         if !exists {
             if let Ok(job) = job_id_for_output(&data, &cur_img) {
-                let gaps_p = job_gaps_path(&data, &job);
-                let has_gaps = gaps_p.is_file();
-                let chm_p = usable_chm(&data, &job, &cur_img);
-                let name = cur_img
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| job.clone());
-                let now = tasks::now_unix();
-                let id = tasks::alloc_task_id(&store.tasks, &job);
-                store.tasks.push(tasks::TaskRecord {
-                    id,
-                    name,
-                    job,
-                    image: cur_str,
-                    gaps: if has_gaps { Some(gaps_p.display().to_string()) } else { None },
-                    chm: chm_p.map(|p| p.display().to_string()),
-                    notes: None,
-                    status: if has_gaps { "done".into() } else { "idle".into() },
-                    last_error: None,
-                    gap_count: None,
-                    total_area_sqm: None,
-                    reviewed_count: 0,
-                    review_total: 0,
-                    exported_at: 0,
-                    created_at: now,
-                    updated_at: now,
-                    detect_params: None,
-                    roi_geojson: None,
-                    field_planted_count: 0,
-                    field_total_count: 0,
-                    field_checkin_path: None,
-                });
-                changed = true;
+                if !store.is_dismissed(&job, &cur_str) {
+                    let gaps_p = job_gaps_path(&data, &job);
+                    let has_gaps = gaps_p.is_file();
+                    let chm_p = usable_chm(&data, &job, &cur_img);
+                    let name = cur_img
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| job.clone());
+                    let now = tasks::now_unix();
+                    let id = tasks::alloc_task_id(&store.tasks, &job);
+                    store.tasks.push(tasks::TaskRecord {
+                        id,
+                        name,
+                        job,
+                        image: cur_str,
+                        gaps: if has_gaps { Some(gaps_p.display().to_string()) } else { None },
+                        chm: chm_p.map(|p| p.display().to_string()),
+                        notes: None,
+                        status: if has_gaps { "done".into() } else { "idle".into() },
+                        last_error: None,
+                        gap_count: None,
+                        total_area_sqm: None,
+                        reviewed_count: 0,
+                        review_total: 0,
+                        exported_at: 0,
+                        created_at: now,
+                        updated_at: now,
+                        detect_params: None,
+                        roi_geojson: None,
+                        field_planted_count: 0,
+                        field_total_count: 0,
+                        field_checkin_path: None,
+                    });
+                    changed = true;
+                }
             }
         }
     }
@@ -280,6 +285,7 @@ pub(crate) fn create_task(
     let _guard = state.tasks_lock.lock();
     let path = tasks::tasks_file(&data);
     let mut store = tasks::load_tasks_from(&path);
+    store.undismiss(&job, &img_pb.display().to_string());
 
     // 若已存在指向同一影像的任务，直接更新并返回（避免重复建卡）
     if let Some(existing) = store
@@ -420,6 +426,26 @@ pub(crate) fn update_task(
     Ok(build_task_view(&data, &cloned, cur_img.as_deref(), &q))
 }
 
+/// 用户从向导/工作区显式重新选择某张影像时，清除它在任务中心的移除标记。
+pub(crate) fn undismiss_task(
+    app: &tauri::AppHandle,
+    state: &Services,
+    job: &str,
+    image: &str,
+) {
+    let _guard = state.tasks_lock.lock();
+    let data = data_base(app);
+    let path = tasks::tasks_file(&data);
+    if !path.is_file() {
+        return;
+    }
+    let mut store = tasks::load_tasks_from(&path);
+    if store.is_dismissed(job, image) {
+        store.undismiss(job, image);
+        let _ = tasks::save_tasks_to(&path, &store);
+    }
+}
+
 #[tauri::command]
 pub(crate) fn delete_task(
     app: tauri::AppHandle,
@@ -436,9 +462,18 @@ pub(crate) fn delete_task(
     let data = data_base(&app);
     let path = tasks::tasks_file(&data);
     let mut store = tasks::load_tasks_from(&path);
+    let removed: Vec<(String, String)> = store
+        .tasks
+        .iter()
+        .filter(|t| t.id == task_id)
+        .map(|t| (t.job.clone(), t.image.clone()))
+        .collect();
     let before = store.tasks.len();
     store.tasks.retain(|t| t.id != task_id);
     if store.tasks.len() < before {
+        for (job, image) in removed {
+            store.dismiss(&job, &image);
+        }
         tasks::save_tasks_to(&path, &store)?;
         return Ok(true);
     }

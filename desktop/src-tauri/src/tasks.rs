@@ -75,6 +75,51 @@ pub struct TaskStore {
     pub schema: u32,
     #[serde(default)]
     pub tasks: Vec<TaskRecord>,
+    /// 用户主动从任务中心移除过的区块 job（防止 sync_tasks_with_disk 扫盘又自动收编回来）
+    #[serde(default)]
+    pub dismissed_jobs: Vec<String>,
+    /// 用户主动从任务中心移除过的影像路径（防止 settings.json 里的当前影像被自动收编回来）
+    #[serde(default)]
+    pub dismissed_images: Vec<String>,
+}
+
+impl TaskStore {
+    /// 判断某区块/影像是否已被用户主动从任务中心移除。
+    pub fn is_dismissed(&self, job: &str, image: &str) -> bool {
+        let j = job.trim();
+        if !j.is_empty() && self.dismissed_jobs.iter().any(|x| x.eq_ignore_ascii_case(j)) {
+            return true;
+        }
+        let img = image.trim();
+        if !img.is_empty() && self.dismissed_images.iter().any(|x| same_path_str(x, img)) {
+            return true;
+        }
+        false
+    }
+
+    /// 记录用户主动移除的区块/影像，避免后续扫盘时静默复活。
+    pub fn dismiss(&mut self, job: &str, image: &str) {
+        let j = job.trim();
+        if !j.is_empty() && !self.dismissed_jobs.iter().any(|x| x.eq_ignore_ascii_case(j)) {
+            self.dismissed_jobs.push(j.to_string());
+        }
+        let img = image.trim();
+        if !img.is_empty() && !self.dismissed_images.iter().any(|x| same_path_str(x, img)) {
+            self.dismissed_images.push(img.to_string());
+        }
+    }
+
+    /// 用户显式重新导入/新建任务时清除对应的移除记录。
+    pub fn undismiss(&mut self, job: &str, image: &str) {
+        let j = job.trim();
+        if !j.is_empty() {
+            self.dismissed_jobs.retain(|x| !x.eq_ignore_ascii_case(j));
+        }
+        let img = image.trim();
+        if !img.is_empty() {
+            self.dismissed_images.retain(|x| !same_path_str(x, img));
+        }
+    }
 }
 
 fn default_schema() -> u32 {
@@ -495,5 +540,41 @@ mod tests {
         assert!(snap.running);
         assert_eq!(snap.pending.len(), 1);
         assert_eq!(snap.active.unwrap().pct, 42.5);
+    }
+
+    #[test]
+    fn dismiss_and_undismiss_prevent_resurrection() {
+        let mut st = TaskStore::default();
+        assert!(!st.is_dismissed("wgr17", "D:/WGR/WGR17.tif"));
+
+        st.dismiss("wgr17", "D:/WGR/WGR17.tif");
+        st.dismiss("WGR17", "d:/wgr/wgr17.tif"); // 大小写不同不重复写入
+        assert_eq!(st.dismissed_jobs.len(), 1);
+        assert_eq!(st.dismissed_images.len(), 1);
+
+        // 即使盘上只有结果文件（image 为空）或只有影像路径，也能拦住自动收编
+        assert!(st.is_dismissed("wgr17", ""));
+        assert!(st.is_dismissed("", "d:/wgr/wgr17.tif"));
+        assert!(!st.is_dismissed("wgr17-002", "D:/WGR/WGR17-002.tif"));
+
+        // 持久化到磁盘后重读，确保重启软件也不会复活
+        let dir = std::env::temp_dir().join(format!("fgd-dismiss-test-{}", now_unix()));
+        let _ = std::fs::create_dir_all(&dir);
+        let p = tasks_file(&dir);
+        save_tasks_to(&p, &st).expect("save dismissed");
+        let reloaded = load_tasks_from(&p);
+        assert!(reloaded.is_dismissed("wgr17", ""));
+        assert!(reloaded.is_dismissed("", "D:/WGR/WGR17.tif"));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 持久化与旧版 schema 反序列化兼容
+        let raw_legacy = r#"{"schema":1,"tasks":[]}"#;
+        let legacy: TaskStore = serde_json::from_str(raw_legacy).unwrap();
+        assert!(legacy.dismissed_jobs.is_empty());
+        assert!(legacy.dismissed_images.is_empty());
+
+        // 用户显式重新导入时清除移除标记
+        st.undismiss("wgr17", "D:/WGR/WGR17.tif");
+        assert!(!st.is_dismissed("wgr17", "D:/WGR/WGR17.tif"));
     }
 }
