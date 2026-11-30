@@ -282,9 +282,11 @@ export interface PlantingPointsResult {
 export async function fetchPlantingPoints(
   clearanceM: number,
   minAreaSqm = 0,
+  minTrees = 0,
 ): Promise<PlantingPointsResult> {
-  const q = minAreaSqm > 0 ? `&min_area_sqm=${encodeURIComponent(minAreaSqm.toFixed(2))}` : ''
-  return getJson<PlantingPointsResult>(`/planting-points?clearance=${clearanceM}${q}`, 180000)
+  const qArea = minAreaSqm > 0 ? `&min_area_sqm=${encodeURIComponent(minAreaSqm.toFixed(2))}` : ''
+  const qTrees = minTrees >= 2 ? `&min_trees=${Math.round(minTrees)}` : ''
+  return getJson<PlantingPointsResult>(`/planting-points?clearance=${clearanceM}${qArea}${qTrees}`, 180000)
 }
 
 // ============================================================================
@@ -805,6 +807,9 @@ export interface ExportRequest {
   clearance_m?: number
   /** U5：最小起种门槛面积（m²，默认 0 不筛小块），作用于 02-仅可补种区 与 03-补种放样点 */
   min_plant_area_sqm?: number
+  /** U5：按株数门槛时要求的最小可种株数（≥2 时剔除实排不足该株数的地块） */
+  min_plant_trees?: number
+  threshold_mode?: 'trees' | 'ha'
   /** U5：目标种植密度（株/公顷，默认 150），联动报告面积折算口径 */
   target_density?: number
   /**

@@ -239,6 +239,10 @@ export interface EstimateResult {
    * - `geometry`：几何原点（任意相位，与 Python 差 +8.8%，仅作离线降级）
    */
   origin_source?: 'planting_grid' | 'explicit' | 'geometry'
+  /** 排坑模拟产出的每块实际可放样株数（含不足 min_plant_trees 被剔除前的计数） */
+  raw_tree_counts?: Record<string, number>
+  /** 因实际可种株数 < min_plant_trees 而被门槛过滤掉的 gap_id 列表 */
+  below_tree_ids?: string[]
 }
 
 // ============================================================================

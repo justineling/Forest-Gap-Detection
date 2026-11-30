@@ -42,6 +42,9 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const gaps = useAppStore((s) => s.gaps)
   const visibleClasses = useAppStore((s) => s.visibleClasses)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const thresholdMode = useAppStore((s) => s.thresholdMode)
+  const plantTreeCounts = useAppStore((s) => s.plantTreeCounts)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const peepBase = useAppStore((s) => s.peepBase)
   const setPeepBase = useAppStore((s) => s.setPeepBase)
@@ -406,10 +409,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         gaps,
         visibleClasses,
         minPlantAreaSqm,
+        minPlantTrees,
+        thresholdMode,
+        plantTreeCounts,
         showBelowThreshold,
       }),
     } as never)
-  }, [gaps, visibleClasses, minPlantAreaSqm, showBelowThreshold, mapReady])
+  }, [gaps, visibleClasses, minPlantAreaSqm, minPlantTrees, thresholdMode, plantTreeCounts, showBelowThreshold, mapReady])
 
   // ---------- 3b. 透视底图（U1：按住 H 键临时隐藏所有矢量图层） ----------
   useEffect(() => {
@@ -717,6 +723,9 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         gaps: st.gaps,
         visibleClasses: st.visibleClasses,
         minPlantAreaSqm: st.minPlantAreaSqm,
+        minPlantTrees: st.minPlantTrees,
+        thresholdMode: st.thresholdMode,
+        plantTreeCounts: st.plantTreeCounts,
         showBelowThreshold: st.showBelowThreshold,
       })
       const ids = selectGapsInBox(visible, bbox, st.visibleClasses)

@@ -401,6 +401,8 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
 function PointExport({ clearance }: { clearance: number }) {
   const pushLog = useAppStore((s) => s.pushLog)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const minPlantTrees = useAppStore((s) => s.minPlantTrees)
+  const thresholdMode = useAppStore((s) => s.thresholdMode)
   const [busy, setBusy] = useState(false)
   const [total, setTotal] = useState<number | null>(null)
 
@@ -416,7 +418,8 @@ function PointExport({ clearance }: { clearance: number }) {
   const run = async (fmt: 'geojson' | 'csv') => {
     setBusy(true)
     try {
-      const res = await fetchPlantingPoints(clearance, minPlantAreaSqm)
+      const reqTrees = thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0
+      const res = await fetchPlantingPoints(clearance, minPlantAreaSqm, reqTrees)
       if (res.error) throw new Error(res.error)
       setTotal(res.meta?.total ?? res.features.length)
       if (fmt === 'geojson') {

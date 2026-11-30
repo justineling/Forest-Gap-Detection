@@ -332,11 +332,16 @@ export function buildReviewPool(
   opts: {
     minPlantAreaSqm: number
     showBelowThreshold: boolean
+    minPlantTrees?: number
+    thresholdMode?: 'trees' | 'ha'
+    plantTreeCounts?: Record<string, number> | null
     visibleClasses?: Record<GapClass, boolean>
     followVisibleLayers?: boolean
   },
 ): ReviewPoolResult {
   const minArea = Number.isFinite(opts.minPlantAreaSqm) && opts.minPlantAreaSqm > 0 ? opts.minPlantAreaSqm : 0
+  const minTrees = opts.thresholdMode === 'trees' && (opts.minPlantTrees ?? 0) >= 2 ? (opts.minPlantTrees ?? 0) : 0
+  const countsMap = opts.plantTreeCounts ?? null
   const follow = !!opts.followVisibleLayers && !!opts.visibleClasses
   const pool: GapFeature[] = []
   let belowCount = 0
@@ -349,7 +354,15 @@ export function buildReviewPool(
       hiddenByLayerCount++
       continue
     }
-    const isBelow = !isManual && minArea > 0 && (p.area_sqm ?? 0) < minArea
+    const belowArea = !isManual && minArea > 0 && (p.area_sqm ?? 0) < minArea
+    const belowTrees =
+      !isManual &&
+      minTrees >= 2 &&
+      countsMap !== null &&
+      p.class !== 'uncertain' &&
+      Object.prototype.hasOwnProperty.call(countsMap, p.gap_id) &&
+      (countsMap[p.gap_id] ?? 0) < minTrees
+    const isBelow = belowArea || belowTrees
     if (isBelow) {
       belowCount++
       if (!opts.showBelowThreshold) continue

@@ -16,6 +16,7 @@ import { ALL_CLASSES, CLASS_STYLES, GROUP_META } from '../lib/classes'
 import {
   estimate,
   patchEstimateForChanges,
+  computePlantTreeCounts,
   DEFAULT_GRID,
   clampDensity,
   isBelowPlantThreshold,
@@ -498,6 +499,8 @@ export interface AppState {
   thresholdMode: ThresholdMode
   /** 是否在地图与复核清单中临时显示低于门槛的小块（默认 false：隐藏） */
   showBelowThreshold: boolean
+  /** 达标面积候选块各自的实排可种株数（在按株数门槛 ≥K 株模式下用于判定实际是否够 K 株） */
+  plantTreeCounts: Record<string, number> | null
 
   // —— 编辑计数（需求 4 留痕）——
   manualAdded: number
@@ -713,6 +716,35 @@ function diffGapIds(prevGaps: GapFeature[], nextGaps: GapFeature[]): string[] {
   return ids
 }
 
+function activeMinTrees(s: Pick<AppState, 'thresholdMode' | 'minPlantTrees'>): number {
+  return s.thresholdMode === 'trees' && s.minPlantTrees >= 2 ? s.minPlantTrees : 0
+}
+
+function resolvePlantTreeCounts(
+  s: AppState,
+  nextGaps: GapFeature[],
+  overrides: {
+    thresholdMode?: ThresholdMode
+    minPlantTrees?: number
+    minPlantAreaSqm?: number
+    clearanceM?: number
+    targetDensity?: number
+    plantingGrid?: PlantingGrid | null
+    nextEstimate?: EstimateResult | null
+  } = {},
+): Record<string, number> | null {
+  const mode = overrides.thresholdMode ?? s.thresholdMode
+  const minTrees = overrides.minPlantTrees ?? s.minPlantTrees
+  if (mode !== 'trees' || minTrees < 2 || nextGaps.length === 0) return null
+  if (overrides.nextEstimate?.raw_tree_counts) return overrides.nextEstimate.raw_tree_counts
+  return computePlantTreeCounts(nextGaps, {
+    clearance_m: overrides.clearanceM ?? s.clearanceM,
+    planting_grid: (overrides.plantingGrid !== undefined ? overrides.plantingGrid : s.plantingGrid) ?? undefined,
+    target_density: overrides.targetDensity ?? s.detectParams.targetDensity,
+    min_plant_area_sqm: overrides.minPlantAreaSqm ?? s.minPlantAreaSqm,
+  })
+}
+
 function syncEstimateAfterGapChange(
   s: AppState,
   nextGaps: GapFeature[],
@@ -725,6 +757,7 @@ function syncEstimateAfterGapChange(
     planting_grid: (nextGrid !== undefined ? nextGrid : s.plantingGrid) ?? undefined,
     target_density: s.detectParams.targetDensity,
     min_plant_area_sqm: s.minPlantAreaSqm,
+    min_plant_trees: activeMinTrees(s),
   }
   if (changedIds !== undefined) {
     return patchEstimateForChanges(s.estimateResult, nextGaps, new Set(changedIds), opts)
@@ -738,14 +771,19 @@ function refreshEstimateWithParams(
     clearanceM?: number
     targetDensity?: number
     minPlantAreaSqm?: number
+    minPlantTrees?: number
+    thresholdMode?: ThresholdMode
   } = {},
 ): EstimateResult | null {
   if (!s.estimateResult) return null
+  const mode = overrides.thresholdMode ?? s.thresholdMode
+  const minTrees = overrides.minPlantTrees ?? s.minPlantTrees
   return estimate(s.gaps, {
     clearance_m: overrides.clearanceM ?? s.clearanceM,
     planting_grid: s.plantingGrid ?? undefined,
     target_density: overrides.targetDensity ?? s.detectParams.targetDensity,
     min_plant_area_sqm: overrides.minPlantAreaSqm ?? s.minPlantAreaSqm,
+    min_plant_trees: mode === 'trees' && minTrees >= 2 ? minTrees : 0,
   })
 }
 
@@ -768,11 +806,17 @@ function commit(
   // 任何一次独立提交都结束上一段拖拽（复审补）：否则"拖 → 别的操作 → 再拖同一块"会被合并
   lastGeomEdit = null
   const nextGaps = patch.gaps ?? s.gaps
+  const nextEstimate = syncEstimateAfterGapChange(s, nextGaps, changedIds, patch.plantingGrid)
+  const nextCounts =
+    changedIds !== undefined && changedIds.length === 0 && s.thresholdMode === 'trees' && s.minPlantTrees >= 2
+      ? s.plantTreeCounts
+      : resolvePlantTreeCounts(s, nextGaps, { plantingGrid: patch.plantingGrid, nextEstimate })
   return {
     ...patch,
     past: [...s.past, snap(s, label)].slice(-HISTORY_LIMIT),
     future: [],
-    estimateResult: syncEstimateAfterGapChange(s, nextGaps, changedIds, patch.plantingGrid),
+    estimateResult: nextEstimate,
+    plantTreeCounts: nextCounts,
     editRev: ++revSeq,
   }
 }
@@ -809,6 +853,7 @@ function setGapsFresh(
     future: [],
     ...sel([]),
     estimateResult: null,
+    plantTreeCounts: resolvePlantTreeCounts(s, features, { plantingGrid: plantingGrid ?? null }),
     // 人工编辑计数也要归零：换了一批数据，上一轮的"删了 5 块"不该记在新交付上
     manualAdded: 0,
     manualDeleted: 0,
@@ -863,6 +908,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   minPlantTrees: _initThreshold.trees,
   minPlantAreaSqm: _initThreshold.areaSqm,
   thresholdMode: _initThreshold.mode,
+  plantTreeCounts: null,
   showBelowThreshold: false,
   activeBlockJob: null,
 
@@ -1113,6 +1159,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         past: s.past.slice(0, -1),
         future: [cur, ...s.future].slice(0, HISTORY_LIMIT),
         estimateResult: nextEstimate,
+        plantTreeCounts: resolvePlantTreeCounts(s, prev.gaps, {
+          plantingGrid: prev.plantingGrid,
+          nextEstimate,
+        }),
         toast: null,
         baseSwitchedByHistory: prev.baseSig !== s.baseSig,
         logs: appendLog(
@@ -1152,6 +1202,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         past: [...s.past, cur].slice(-HISTORY_LIMIT),
         future: s.future.slice(1),
         estimateResult: nextEstimate,
+        plantTreeCounts: resolvePlantTreeCounts(s, next.gaps, {
+          plantingGrid: next.plantingGrid,
+          nextEstimate,
+        }),
         baseSwitchedByHistory: next.baseSig !== s.baseSig,
         logs: appendLog(s.logs, `↷ 重做：${next.label}`),
       }
@@ -1324,10 +1378,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
         lastGeomEdit = { id, at: now }
         // 同一次拖拽的后续帧：只更新几何，不再压历史、不再刷日志
         // 版本号照样换：数据确实变了（导出若恰好夹在两帧之间，也要能判出"已过期"）
+        const nextEst = syncEstimateAfterGapChange(s, gaps, [id])
         return {
           gaps,
           manualEdited: s.manualEdited + 1,
-          estimateResult: syncEstimateAfterGapChange(s, gaps, [id]),
+          estimateResult: nextEst,
+          plantTreeCounts: nextEst?.raw_tree_counts ?? s.plantTreeCounts,
           editRev: ++revSeq,
         }
       }
@@ -1442,9 +1498,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
           targetDensity: s.detectParams.targetDensity,
         })
       }
+      const nextEst = refreshEstimateWithParams(s, { clearanceM: m })
       return {
         clearanceM: m,
-        estimateResult: refreshEstimateWithParams(s, { clearanceM: m }),
+        estimateResult: nextEst,
+        plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, { clearanceM: m, nextEstimate: nextEst }),
         logs: appendLog(s.logs, `排坑退让距离改为 ${m} m`),
       }
     }),
@@ -1464,11 +1522,22 @@ export const useAppStore = create<AppState>()((set, get) => ({
           targetDensity: density,
         })
       }
+      const nextEst = refreshEstimateWithParams(s, {
+        minPlantAreaSqm: areaSqm,
+        minPlantTrees: trees,
+        thresholdMode: 'trees',
+      })
       return {
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'trees' as ThresholdMode,
-        estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: areaSqm }),
+        estimateResult: nextEst,
+        plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
+          thresholdMode: 'trees',
+          minPlantTrees: trees,
+          minPlantAreaSqm: areaSqm,
+          nextEstimate: nextEst,
+        }),
         logs: appendLog(
           s.logs,
           trees <= 1
@@ -1496,7 +1565,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
           minPlantTrees: 1,
           minPlantAreaSqm: 0,
           thresholdMode: 'ha' as ThresholdMode,
-          estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: 0 }),
+          estimateResult: refreshEstimateWithParams(s, {
+            minPlantAreaSqm: 0,
+            minPlantTrees: 1,
+            thresholdMode: 'ha',
+          }),
+          plantTreeCounts: null,
           logs: appendLog(s.logs, '最小起种门槛设为：不限（0 ha）'),
         }
       }
@@ -1516,7 +1590,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'ha' as ThresholdMode,
-        estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: areaSqm }),
+        estimateResult: refreshEstimateWithParams(s, {
+          minPlantAreaSqm: areaSqm,
+          minPlantTrees: trees,
+          thresholdMode: 'ha',
+        }),
+        plantTreeCounts: null,
         logs: appendLog(
           s.logs,
           `最小起种门槛设为：≥ ${formatHa(areaSqm)}（约 ${trees} 株 / ${Math.round(areaSqm)} m²）`,
@@ -1527,19 +1606,32 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setShowBelowThreshold: (show) => set({ showBelowThreshold: show }),
 
   runEstimate: () => {
-    const { gaps, clearanceM, plantingGrid, detectParams, minPlantAreaSqm } = get()
+    const {
+      gaps,
+      clearanceM,
+      plantingGrid,
+      detectParams,
+      minPlantAreaSqm,
+      minPlantTrees,
+      thresholdMode,
+    } = get()
     set({ estimating: true })
-    // 同步计算（前端原型）：1,726 个多边形、几千个候选点，实测 < 400 ms
+    // 同步计算（前端原型）：1,726 个多边形、几千个候选点，实测 < 1.8 s
     const t0 = performance.now()
     const res = estimate(gaps, {
       clearance_m: clearanceM,
       planting_grid: plantingGrid ?? undefined,
       target_density: detectParams.targetDensity,
       min_plant_area_sqm: minPlantAreaSqm,
+      min_plant_trees: thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0,
     })
     const ms = Math.round(performance.now() - t0)
     set((s) => ({
       estimateResult: res,
+      plantTreeCounts:
+        s.thresholdMode === 'trees' && s.minPlantTrees >= 2
+          ? (res.raw_tree_counts ?? s.plantTreeCounts)
+          : null,
       estimating: false,
       logs: appendLog(
         s.logs,
@@ -1641,13 +1733,19 @@ export const useAppStore = create<AppState>()((set, get) => ({
           targetDensity: next.targetDensity,
         })
       }
+      const nextEst = refreshEstimateWithParams(s, {
+        targetDensity: next.targetDensity,
+        minPlantAreaSqm: nextArea,
+      })
       return {
         detectParams: next,
         minPlantTrees: nextTrees,
         minPlantAreaSqm: nextArea,
-        estimateResult: refreshEstimateWithParams(s, {
+        estimateResult: nextEst,
+        plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
           targetDensity: next.targetDensity,
           minPlantAreaSqm: nextArea,
+          nextEstimate: nextEst,
         }),
       }
     }),
@@ -1696,6 +1794,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
         thresholdMode: saved.thresholdMode,
         detectParams: nextDetect,
         estimateResult: null,
+        plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
+          clearanceM: saved.clearanceM,
+          minPlantTrees: saved.minPlantTrees,
+          minPlantAreaSqm: saved.minPlantAreaSqm,
+          thresholdMode: saved.thresholdMode,
+          targetDensity: nextDetect.targetDensity,
+        }),
         logs: appendLog(
           s.logs,
           `已载入区块 ${nextJob} 独立参数（密度 ${nextDetect.targetDensity} 株/ha · 退让 ${saved.clearanceM} m）`,
@@ -1717,7 +1822,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         estimateResult: refreshEstimateWithParams(s, {
           targetDensity: next.targetDensity,
           minPlantAreaSqm: 0,
+          minPlantTrees: 1,
+          thresholdMode: 'trees',
         }),
+        plantTreeCounts: null,
       }
     }),
 
@@ -1788,14 +1896,21 @@ function appendLog(logs: string[], msg: string): string[] {
 export function selectVisibleGaps(
   s: Pick<AppState, 'gaps' | 'visibleClasses'> & {
     minPlantAreaSqm?: number
+    minPlantTrees?: number
+    thresholdMode?: ThresholdMode
+    plantTreeCounts?: Record<string, number> | null
     showBelowThreshold?: boolean
   },
 ): GapFeature[] {
   const minArea = s.minPlantAreaSqm ?? 0
   const showBelow = s.showBelowThreshold ?? false
+  const treeFilter =
+    s.thresholdMode === 'trees' && (s.minPlantTrees ?? 0) >= 2
+      ? { minTrees: s.minPlantTrees ?? 0, countsByGapId: s.plantTreeCounts }
+      : null
   return s.gaps.filter((f) => {
     if (!s.visibleClasses[f.properties.class]) return false
-    if (!showBelow && minArea > 0 && isBelowPlantThreshold(f, minArea)) return false
+    if (!showBelow && minArea > 0 && isBelowPlantThreshold(f, minArea, treeFilter)) return false
     return true
   })
 }

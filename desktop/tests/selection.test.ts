@@ -359,6 +359,24 @@ console.log('\nJ. buildReviewPool 起种门槛全类过滤 + 图层联动 + 已�
   const edList = filterReviewGaps([bigPatch], { kind: 'edited', minArea: 0 })
   const cnt = reviewCounts([bigPatch])
   check(edList.length === 1 && cnt.edited === 1, '★ reviewed=true 的确认块计入「已复核」Tab')
+
+  // 4) trees 模式下：面积达标 (>= 340 m²) 但实际放样点位 < 5 株的非人工块也纳入 belowCount 并滤出复核池
+  const bigButTwoPts = feat('G-2PTS', 'open_patch', 111.2, 1.18, { area_sqm: 500 })
+  const r4 = buildReviewPool([bigPatch, bigButTwoPts, smallManual], {
+    minPlantAreaSqm: 340,
+    minPlantTrees: 5,
+    thresholdMode: 'trees',
+    plantTreeCounts: { 'G-BIG': 7, 'G-2PTS': 2, 'M-1': 1 },
+    showBelowThreshold: false,
+    visibleClasses: ALL_VISIBLE,
+    followVisibleLayers: true,
+  })
+  check(r4.belowCount === 1, '★ 面积达标但实际放样 < 5 株的 G-2PTS 计入 belowCount=1', String(r4.belowCount))
+  check(
+    r4.pool.map((f) => f.properties.gap_id).join(',') === 'G-BIG,M-1',
+    '★ trees 模式下 G-2PTS 被滤出复核池，G-BIG(7株) 与 manual_add 保留',
+    r4.pool.map((f) => f.properties.gap_id).join(','),
+  )
 }
 
 // ---------- 汇总 ----------

@@ -667,6 +667,26 @@ console.log('\nU5 最小起种门槛 · 株数/公顷联动与可见性过滤')
   }).map((f) => f.properties.gap_id)
   check(visShown.includes('S1'), '打开「显示小块」后可见 S1', visShown.join(','))
 
+  // trees 模式下，面积 >= 300 m² 但实际放样 < 5 株的非人工块也按起种门槛隐藏
+  const fBigLowPts = {
+    ...feat('B2', 'open_patch', 111.23, 1.18),
+    properties: { ...feat('B2', 'open_patch', 111.23, 1.18).properties, area_sqm: 500 },
+  }
+  const visTreeFiltered = selectVisibleGaps({
+    gaps: [fBig, fBigLowPts, fManual],
+    visibleClasses: S.getState().visibleClasses,
+    minPlantAreaSqm: 300,
+    minPlantTrees: 5,
+    thresholdMode: 'trees',
+    plantTreeCounts: { B1: 8, B2: 2, M1: 1 },
+    showBelowThreshold: false,
+  }).map((f) => f.properties.gap_id)
+  check(
+    visTreeFiltered.includes('B1') && !visTreeFiltered.includes('B2') && visTreeFiltered.includes('M1'),
+    '★ trees 模式隐藏面积达标但实际放样 <5 株的 B2，保留 B1 与 M1',
+    visTreeFiltered.join(','),
+  )
+
   // 恢复默认，避免污染后续状态
   S.getState().resetDetectParams()
   S.getState().setGaps([], null)

@@ -40,6 +40,8 @@ export default function ExportDialog({
   const clearanceM = useAppStore((s) => s.clearanceM)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const thresholdMode = useAppStore((s) => s.thresholdMode)
+  const plantTreeCounts = useAppStore((s) => s.plantTreeCounts)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
   const plantingGrid = useAppStore((s) => s.plantingGrid)
   const manualAdded = useAppStore((s) => s.manualAdded)
@@ -74,8 +76,12 @@ export default function ExportDialog({
    * 计算放在渲染里而不是 `useMemo`：`gaps` 变化本来就整块重渲染，
    * 而且这里没有昂贵运算（一次 Set 去重）。**注意：不能加在任何 early return 之后。**
    */
+  const treeFilter =
+    thresholdMode === 'trees' && minPlantTrees >= 2
+      ? { minTrees: minPlantTrees, countsByGapId: plantTreeCounts }
+      : null
   const plantableActive = gaps.filter(
-    (f) => isPlantable(f.properties.class) && !isBelowPlantThreshold(f, minPlantAreaSqm),
+    (f) => isPlantable(f.properties.class) && !isBelowPlantThreshold(f, minPlantAreaSqm, treeFilter),
   )
   const plantableAreaSqm = plantableActive.reduce((acc, f) => acc + (f.properties.area_sqm ?? 0), 0)
 
@@ -120,6 +126,8 @@ export default function ExportDialog({
           // ⚠️ 退让距离、起种门槛与密度必须与界面一致，否则报告里的株数与面积对不上
           clearance_m: clearanceM,
           min_plant_area_sqm: minPlantAreaSqm,
+          min_plant_trees: thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0,
+          threshold_mode: thresholdMode,
           target_density: targetDensity,
           planting_grid: plantingGrid ?? undefined,
           audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },

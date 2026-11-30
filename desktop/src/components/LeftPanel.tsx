@@ -30,6 +30,8 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
   const selectedIds = useAppStore((s) => s.selectedIds)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const thresholdMode = useAppStore((s) => s.thresholdMode)
+  const plantTreeCounts = useAppStore((s) => s.plantTreeCounts)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
@@ -42,6 +44,10 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
   let belowArea = 0
   let activeDefiniteN = 0
   let activeDefiniteArea = 0
+  const treeFilter =
+    thresholdMode === 'trees' && minPlantTrees >= 2
+      ? { minTrees: minPlantTrees, countsByGapId: plantTreeCounts }
+      : null
   for (const f of gaps) {
     const cls = f.properties.class
     const s = stats.get(cls)
@@ -49,7 +55,7 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
     const area = f.properties.area_sqm ?? 0
     s.n += 1
     s.area += area
-    const below = isBelowPlantThreshold(f, minPlantAreaSqm)
+    const below = isBelowPlantThreshold(f, minPlantAreaSqm, treeFilter)
     if (below) {
       belowCount += 1
       belowArea += area

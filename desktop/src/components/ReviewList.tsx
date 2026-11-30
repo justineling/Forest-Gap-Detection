@@ -91,6 +91,8 @@ export default function ReviewList({ mode }: Props) {
   const setReviewStyle = useAppStore((s) => s.setReviewStyle)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
+  const thresholdMode = useAppStore((s) => s.thresholdMode)
+  const plantTreeCounts = useAppStore((s) => s.plantTreeCounts)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const areaUnit = useAppStore((s) => s.areaUnit)
@@ -166,11 +168,14 @@ export default function ReviewList({ mode }: Props) {
     () =>
       buildReviewPool(gaps, {
         minPlantAreaSqm,
+        minPlantTrees,
+        thresholdMode,
+        plantTreeCounts,
         showBelowThreshold,
         visibleClasses,
         followVisibleLayers: reviewFollowLayers,
       }),
-    [gaps, minPlantAreaSqm, showBelowThreshold, visibleClasses, reviewFollowLayers],
+    [gaps, minPlantAreaSqm, minPlantTrees, thresholdMode, plantTreeCounts, showBelowThreshold, visibleClasses, reviewFollowLayers],
   )
 
   const counts = reviewCounts(reviewPool)
@@ -309,6 +314,9 @@ export default function ReviewList({ mode }: Props) {
         const freshSt = useAppStore.getState()
         const { pool: freshPool } = buildReviewPool(freshSt.gaps, {
           minPlantAreaSqm: freshSt.minPlantAreaSqm,
+          minPlantTrees: freshSt.minPlantTrees,
+          thresholdMode: freshSt.thresholdMode,
+          plantTreeCounts: freshSt.plantTreeCounts,
           showBelowThreshold: freshSt.showBelowThreshold,
           visibleClasses: freshSt.visibleClasses,
           followVisibleLayers: freshSt.reviewFollowLayers,

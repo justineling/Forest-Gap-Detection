@@ -130,6 +130,42 @@ console.log('\n0. U5 密度 / 公顷 / 最小起种门槛纯函数')
   check(!isBelowPlantThreshold(smallManual, 333.33), '★ 人工新增 manual_add 默认豁免起种门槛')
   check(!isBelowPlantThreshold(smallRoad, 333.33), '非补种类别（道路）不归入起种门槛过滤')
   check(!isBelowPlantThreshold(bigPatch, 333.33), '600 m² 连片空地满足门槛')
+  check(
+    isBelowPlantThreshold(bigPatch, 333.33, { minTrees: 5, countsByGapId: { 'G-big': 2 } }),
+    '★ 按 ≥5 株门槛：面积虽 ≥333.33 m²，但实排只有 2 株时仍归为低于门槛过滤',
+  )
+  check(
+    !isBelowPlantThreshold(bigPatch, 333.33, { minTrees: 5, countsByGapId: { 'G-big': 5 } }),
+    '按 ≥5 株门槛：实排达 5 株时正常保留',
+  )
+  const est5 = estimate([bigPatch, smallManual], { min_plant_area_sqm: 333.33, min_plant_trees: 5 })
+  const skinnyBox = mkFeat('G-skinny', 'open_patch', 380)
+  // 用 10×10m 主区 + 2.2×125m 狭长尾带（总面积 ~375 m² ≥ 333 m²，但最多只放得下 1~2 株）
+  skinnyBox.geometry = {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [111.2, 1.18],
+        [111.20009, 1.18],
+        [111.20009, 1.18009],
+        [111.20002, 1.18009],
+        [111.20002, 1.1812],
+        [111.2, 1.1812],
+        [111.2, 1.18],
+      ],
+    ],
+  }
+  const estSkinnyRaw = estimate([skinnyBox], { min_plant_area_sqm: 333.33, min_plant_trees: 0 })
+  const estSkinny = estimate([skinnyBox], { min_plant_area_sqm: 333.33, min_plant_trees: 5 })
+  check(
+    estSkinnyRaw.by_grid > 0 &&
+      estSkinnyRaw.by_grid < 5 &&
+      estSkinny.by_grid === 0 &&
+      estSkinny.by_area === 0 &&
+      estSkinny.below_tree_ids?.includes('G-skinny') === true,
+    '★ estimate(min_plant_trees=5)：面积达标但实排 <5 株时不产出点位且计入 below_tree_ids',
+    `est5=${est5.by_grid}, raw=${estSkinnyRaw.by_grid}, filtered=${estSkinny.by_grid}`,
+  )
 }
 
 if (!GAPS_FILE) {

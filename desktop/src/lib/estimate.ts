@@ -153,6 +153,11 @@ export function formatAreaWithAlt(areaSqm: number, unit: AreaUnit = 'ha'): strin
     : `${formatHa(safe)}（${formatM2(safe)}）`
 }
 
+export interface TreeCountFilter {
+  minTrees: number
+  countsByGapId?: Record<string, number> | null
+}
+
 /**
  * 判断一块空地是否因「低于最小起种门槛」被归入零星小块。
  *
@@ -160,16 +165,31 @@ export function formatAreaWithAlt(areaSqm: number, unit: AreaUnit = 'ha'): strin
  * 1. `minPlantAreaSqm <= 0` → 不筛，一律返回 false；
  * 2. 人工手画的新增块（`manual_add` / `source === 'manual'`）默认保留，避免刚画完就消失；
  * 3. 只作用于「确需补种（definite_plant）」与「待复核（review）」两类补种候选；
- *    道路/水体/林间空隙等非补种类别由用户自己的图层开关控制。
+ *    道路/水体/林间空隙等非补种类别由用户自己的图层开关控制；
+ * 4. 在「按株数（≥K 株）」模式下，若面积虽达标但实际排坑点数 < K 株，同样归入低于门槛过滤。
  */
-export function isBelowPlantThreshold(f: GapFeature, minPlantAreaSqm: number): boolean {
+export function isBelowPlantThreshold(
+  f: GapFeature,
+  minPlantAreaSqm: number,
+  treeFilter?: TreeCountFilter | null,
+): boolean {
   if (!Number.isFinite(minPlantAreaSqm) || minPlantAreaSqm <= 0) return false
   const cls = f.properties.class
   if (cls === 'manual_add' || f.properties.source === 'manual') return false
   const grp = CLASS_STYLES[cls]?.group
   if (grp !== 'definite_plant' && grp !== 'review') return false
   const area = f.properties.area_sqm ?? 0
-  return area < minPlantAreaSqm
+  if (area < minPlantAreaSqm) return true
+  if (
+    treeFilter &&
+    treeFilter.minTrees >= 2 &&
+    treeFilter.countsByGapId &&
+    cls !== 'uncertain' &&
+    Object.prototype.hasOwnProperty.call(treeFilter.countsByGapId, f.properties.gap_id)
+  ) {
+    return (treeFilter.countsByGapId[f.properties.gap_id] ?? 0) < treeFilter.minTrees
+  }
+  return false
 }
 
 export interface GridSpec {
@@ -236,7 +256,87 @@ export function estimateByArea(
   return Math.floor(areaSqm / perTree)
 }
 
-/** 单个多边形的网格排坑（返回经纬度点位） */
+const OPEN_RADIUS_M = 1.8
+const OPEN_DIRS: Array<[number, number]> = Array.from({ length: 12 }, (_, k) => {
+  const th = (2 * Math.PI * k) / 12
+  return [Math.cos(th), Math.sin(th)]
+})
+const SNAP_RADIUS_MAX = 2.2
+const SNAP_OFFSETS: Array<[number, number, number]> = (() => {
+  const out: Array<[number, number, number]> = []
+  for (const r of [0.8, 1.5, 2.2]) {
+    for (let k = 0; k < 8; k++) {
+      const th = (2 * Math.PI * k) / 8
+      out.push([r, r * Math.cos(th), r * Math.sin(th)])
+    }
+  }
+  return out
+})()
+
+interface LocalPoly {
+  rings: Array<Array<[number, number]>>
+  bbox: [number, number, number, number]
+}
+
+function pointInLocalRing(x: number, y: number, ring: Array<[number, number]>): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]
+    const [xj, yj] = ring[j]
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-18) + xi) {
+      inside = !inside
+    }
+  }
+  return inside
+}
+
+function pointInLocalPolys(x: number, y: number, polys: LocalPoly[]): boolean {
+  for (const p of polys) {
+    const [x0, y0, x1, y1] = p.bbox
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue
+    if (!pointInLocalRing(x, y, p.rings[0])) continue
+    let inHole = false
+    for (let h = 1; h < p.rings.length; h++) {
+      if (pointInLocalRing(x, y, p.rings[h])) {
+        inHole = true
+        break
+      }
+    }
+    if (!inHole) return true
+  }
+  return false
+}
+
+function distToLocalPolys(x: number, y: number, polys: LocalPoly[]): number {
+  let minD2 = Infinity
+  for (const p of polys) {
+    for (const ring of p.rings) {
+      for (let i = 0, n = ring.length; i < n; i++) {
+        const [ax, ay] = ring[i]
+        const [bx, by] = ring[(i + 1) % n]
+        const dx = bx - ax
+        const dy = by - ay
+        const l2 = dx * dx + dy * dy
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
+        const px = ax + t * dx
+        const py = ay + t * dy
+        const d2 = (x - px) ** 2 + (y - py) ** 2
+        if (d2 < minD2) minD2 = d2
+      }
+    }
+  }
+  return Math.sqrt(minD2)
+}
+
+function opennessLocal(x: number, y: number, polys: LocalPoly[]): number {
+  let hits = 0
+  for (const [dx, dy] of OPEN_DIRS) {
+    if (pointInLocalPolys(x + OPEN_RADIUS_M * dx, y + OPEN_RADIUS_M * dy, polys)) hits++
+  }
+  return hits / 12
+}
+
+/** 单个多边形的网格排坑（局部开阔度过滤 + 有限弹性吸附，与 Python `planting_points` 逐点对齐） */
 function gridPointsInFeature(
   f: GapFeature, grid: GridSpec, origin: [number, number],
   cellRect?: [number, number, number, number],
@@ -255,20 +355,30 @@ function gridPointsInFeature(
   const toLocal = (p: [number, number]): [number, number] => [(p[0] - lon0) * mx, (p[1] - lat0) * my]
   const toLonLat = (x: number, y: number): [number, number] => [lon0 + x / mx, lat0 + y / my]
 
-  // 外接框必须覆盖**每一个**外环：MultiPolygon 只取 rings[0] 的话，
-  // 第二块及以后的部分一个格点都取不到（排坑静默少算）。洞在外环之内，不影响外接框。
-  const outers =
-    f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.coordinates.map((p) => p[0])
-  const locals = outers.flat().map(toLocal)
-  const xs = locals.map((p) => p[0])
-  const ys = locals.map((p) => p[1])
-  let bx0 = Math.min(...xs)
-  let bx1 = Math.max(...xs)
-  let by0 = Math.min(...ys)
-  let by1 = Math.max(...ys)
+  const rawPolys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+  const localPolys: LocalPoly[] = rawPolys.map((rings) => {
+    const lRings = rings.map((r) => r.map((pt) => toLocal([pt[0], pt[1]])))
+    let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity
+    for (const [x, y] of lRings[0] ?? []) {
+      if (x < rx0) rx0 = x
+      if (y < ry0) ry0 = y
+      if (x > rx1) rx1 = x
+      if (y > ry1) ry1 = y
+    }
+    return { rings: lRings, bbox: [rx0, ry0, rx1, ry1] }
+  })
+
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity
+  for (const p of localPolys) {
+    if (p.bbox[0] < bx0) bx0 = p.bbox[0]
+    if (p.bbox[1] < by0) by0 = p.bbox[1]
+    if (p.bbox[2] > bx1) bx1 = p.bbox[2]
+    if (p.bbox[3] > by1) by1 = p.bbox[3]
+  }
+  if (!Number.isFinite(bx0)) return []
+
   if (cellRect) {
     // R13：把枚举范围限制到这个 80 m 单元。点包含判断仍用完整多边形
-    // （pointInGeometry / distToBoundaryM），所以单元交界不会凭空砍掉一圈点。
     const [rx0, ry0] = toLocal([cellRect[0], cellRect[1]])
     const [rx1, ry1] = toLocal([cellRect[2], cellRect[3]])
     bx0 = Math.max(bx0, Math.min(rx0, rx1))
@@ -278,12 +388,16 @@ function gridPointsInFeature(
     if (bx1 < bx0 || by1 < by0) return []
   }
 
-  // 局部坐标 → 网格索引范围（对 bbox 四角投影到 u / v 轴上取极值）
+  const ex0 = bx0 - SNAP_RADIUS_MAX
+  const ex1 = bx1 + SNAP_RADIUS_MAX
+  const ey0 = by0 - SNAP_RADIUS_MAX
+  const ey1 = by1 + SNAP_RADIUS_MAX
+
   const corners: Array<[number, number]> = [
-    [bx0, by0],
-    [bx1, by0],
-    [bx0, by1],
-    [bx1, by1],
+    [ex0, ey0],
+    [ex1, ey0],
+    [ex0, ey1],
+    [ex1, ey1],
   ]
   let jMin = Infinity
   let jMax = -Infinity
@@ -300,45 +414,86 @@ function gridPointsInFeature(
   jMin = Math.floor(jMin) - 1
   jMax = Math.ceil(jMax) + 1
 
-  // ⚠️ i 的范围必须**逐 j 计算**：格点沿 u 轴的投影是
-  //     alongU = i*pitch + j*skew，反解 i = (du - j*skew)/pitch。
-  //     `j*skew` 这一项在离原点较远的要素上可达 ±50 个格位；
-  //     若用「全局 iMin/iMax」一次算死，远处的要素会一个格点都取不到
-  //     —— 实测症状：5,771 m² 的连片空地排坑得 0 株，全园只有 286 株
-  //     （面积折算口径是 4,267 株，差异 93%）。
   const iSpan = Math.ceil((uMax - uMin) / pitch) + 4
   const MAX_CANDIDATES = 60_000
   if ((jMax - jMin + 1) * iSpan > MAX_CANDIDATES) {
     return []
   }
 
-  const out: PlantingPoint[] = []
+  const inCell = (cx: number, cy: number): boolean => {
+    if (!cellRect) return true
+    const ll = toLonLat(cx, cy)
+    return ll[0] >= cellRect[0] && ll[0] <= cellRect[2] && ll[1] >= cellRect[1] && ll[1] <= cellRect[3]
+  }
+
+  const exactPts: Array<[number, number, number]> = []
+  const snapCands: Array<[number, number, number]> = []
   for (let j = jMin; j <= jMax; j++) {
     const shift = j * skew
     const iLo = Math.floor((uMin - shift) / pitch) - 1
     const iHi = Math.ceil((uMax - shift) / pitch) + 1
     for (let i = iLo; i <= iHi; i++) {
-      const alongU = i * pitch + j * skew
+      const alongU = i * pitch + shift
       const x = alongU * ux + j * row * vx
       const y = alongU * uy + j * row * vy
-      if (x < bx0 - pitch || x > bx1 + pitch || y < by0 - pitch || y > by1 + pitch) continue
-      const ll = toLonLat(x, y)
-      // R13：枚举范围带了 pitch 余量，最终仍要严格判断点是否落在本单元，
-      // 否则单元交界会多收点（与 Python 的 cell_filter 必须逐点一致）。
-      if (cellRect && (ll[0] < cellRect[0] || ll[0] > cellRect[2]
-                       || ll[1] < cellRect[1] || ll[1] > cellRect[3])) continue
-      if (!pointInGeometry(ll, f.geometry)) continue
-      const d = distToBoundaryM(ll, f.geometry)
-      if (d < clr) continue
-      out.push({
-        lon: ll[0],
-        lat: ll[1],
-        gap_id: f.properties.gap_id,
-        edge_dist_m: Math.round(d * 100) / 100,
-      })
+      if (x < ex0 || x > ex1 || y < ey0 || y > ey1) continue
+
+      const dCenter = distToLocalPolys(x, y, localPolys)
+      const inCenter = pointInLocalPolys(x, y, localPolys)
+      if (inCenter && dCenter >= clr && inCell(x, y)) {
+        if (opennessLocal(x, y, localPolys) >= 0.5) {
+          exactPts.push([x, y, dCenter])
+          continue
+        }
+      }
+
+      // 快速拒止：若圆心离多边形边界在外部且距离 > SNAP_RADIUS_MAX，24 向吸附必落空
+      if (!inCenter && dCenter > SNAP_RADIUS_MAX) continue
+
+      let best: [number, number, number] | null = null
+      let bestScore = -Infinity
+      for (const [sh, dx, dy] of SNAP_OFFSETS) {
+        const cx = x + dx
+        const cy = y + dy
+        if (!inCell(cx, cy)) continue
+        if (!pointInLocalPolys(cx, cy, localPolys)) continue
+        const ed = distToLocalPolys(cx, cy, localPolys)
+        if (ed < clr) continue
+        const op = opennessLocal(cx, cy, localPolys)
+        if (op < 7 / 12 - 1e-9) continue
+        const sc = Math.min(ed, 2.5) + op * 2.0 - 0.35 * sh
+        if (sc > bestScore) {
+          bestScore = sc
+          best = [cx, cy, ed]
+        }
+      }
+      if (best) snapCands.push(best)
     }
   }
-  return out
+
+  const triEdge = Math.min(pitch, Math.hypot(skew, row), Math.hypot(pitch - skew, row))
+  const minSnapDist2 = (0.88 * triEdge) ** 2
+  const accepted: Array<[number, number, number]> = [...exactPts]
+  for (const cand of snapCands) {
+    let ok = true
+    for (const prev of accepted) {
+      if ((cand[0] - prev[0]) ** 2 + (cand[1] - prev[1]) ** 2 < minSnapDist2) {
+        ok = false
+        break
+      }
+    }
+    if (ok) accepted.push(cand)
+  }
+
+  return accepted.map(([x, y, ed]) => {
+    const ll = toLonLat(x, y)
+    return {
+      lon: ll[0],
+      lat: ll[1],
+      gap_id: f.properties.gap_id,
+      edge_dist_m: Math.round(ed * 100) / 100,
+    }
+  })
 }
 
 /** 离 p 最近的格点（经纬度）。格网：株距 / 行距 / 错行 / 方位来自 grid，原点 origin。 */
@@ -460,6 +615,8 @@ export interface EstimateOptions extends GridSpec {
   target_density?: number
   /** 最小起种门槛面积（m²，默认 0 不筛小块） */
   min_plant_area_sqm?: number
+  /** 按株数起种门槛（≥2 时剔除实排株数不足该阈值的非人工地块） */
+  min_plant_trees?: number
 }
 
 export function estimate(
@@ -471,6 +628,7 @@ export function estimate(
   const pf = pg?.preview_frame
   const targetDensity = clampDensity(opts.target_density ?? DEFAULT_TARGET_DENSITY)
   const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
+  const minPlantTrees = Math.max(0, Math.round(opts.min_plant_trees ?? 0))
   const grid: GridSpec = {
     plant_pitch_m:
       opts.plant_pitch_m ?? pf?.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
@@ -526,21 +684,15 @@ export function estimate(
     origin,
   )
   const per_gap: EstimateResult['per_gap'] = []
+  const rawCounts: Record<string, number> = {}
+  const belowTreeIds: string[] = []
 
   for (const f of target) {
     const area = f.properties.area_sqm ?? polygonAreaM2(f.geometry)
     const cls = f.properties.class
     const isSlot = cls === 'vacant_slot'
+    const isManual = cls === 'manual_add' || f.properties.source === 'manual'
 
-    // ⚠️ 按类别分口径（实测驱动的修正）：
-    // `vacant_slot`（株位空缺）本身就是**一个种植单元**里少了 1 棵树
-    // （实测 253 块 / 16,043 m² ≈ 63 m²/块，接近一个单元 60.37 m²），
-    // 它的形状是"树冠大小的洞"，宽约 6~8 m。两个问题：
-    //   ① 用 2 m 退让去铺 8.45 m 间距的格点会大量落空（实测 196 个窄块得 0）；
-    //   ② 面积口径 floor(63/66.67) = 0，但语义上它就是 **1 株**。
-    // 因此株位空缺两个口径都记 1（点位取质心）；连片空地/人工新增走网格排坑。
-    // ⚠️ 质心落在面外（U 形 / 环形缺口，实测 24/253 块）时退回面内点 ——
-    //    与 Python `planting_points._slot_point` 同一规则，否则地图上的株位点与交付包对不上。
     const byArea = isSlot ? 1 : estimateByArea(area, targetDensity)
 
     let pts: PlantingPoint[]
@@ -576,21 +728,32 @@ export function estimate(
       pts = gridPointsInFeature(f, grid, fOrigin)
     }
 
-    // 跨多边形去重（重叠区域不应重复计数）
-    let n = 0
+    // 跨多边形去重（先暂存 keptHere 再决定是否提交到 dedup，避免不足门槛的小块误占邻块名额）
+    const keptHere: PlantingPoint[] = []
     for (const p of pts) {
       if (dedup.tooClose(p)) continue
+      keptHere.push(p)
+    }
+    rawCounts[f.properties.gap_id] = keptHere.length
+    if (minPlantTrees >= 2 && !isManual && keptHere.length < minPlantTrees) {
+      belowTreeIds.push(f.properties.gap_id)
+      continue
+    }
+
+    for (const p of keptHere) {
       dedup.add(p)
       points.push(p)
-      n++
     }
+    const n = keptHere.length
+    // 排坑为 0 株的连片空地不再按面积折算虚高株数（株位空缺固定 1 株）
+    const effectiveByArea = isSlot ? byArea : n === 0 ? 0 : byArea
     per_gap.push({
       gap_id: f.properties.gap_id,
       class: cls,
       area_sqm: Math.round(area * 10) / 10,
-      by_area: byArea,
+      by_area: effectiveByArea,
       by_grid: n,
-      divergence_pct: divergencePct(n, byArea),
+      divergence_pct: divergencePct(n, effectiveByArea),
     })
   }
 
@@ -608,7 +771,18 @@ export function estimate(
     grid,
     origin,
     origin_source: originSource,
+    raw_tree_counts: rawCounts,
+    below_tree_ids: belowTreeIds,
   }
+}
+
+/** 计算达标面积候选块各自的实排株数（用于 ≥K 株门槛校验） */
+export function computePlantTreeCounts(
+  features: GapFeature[],
+  opts: Partial<EstimateOptions> = {},
+): Record<string, number> {
+  const res = estimate(features, { ...opts, min_plant_trees: 0 })
+  return res.raw_tree_counts ?? {}
 }
 
 function divergencePct(byGrid: number, byArea: number): number {
@@ -628,23 +802,29 @@ export function patchEstimateForChanges(
 ): EstimateResult {
   if (changedIds.size === 0) return prev
   const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
+  const minPlantTrees = Math.max(0, Math.round(opts.min_plant_trees ?? 0))
   const hadInEstimate = prev.per_gap.some((r) => changedIds.has(r.gap_id))
+  const hadInRaw = Boolean(prev.raw_tree_counts && [...changedIds].some((id) => id in prev.raw_tree_counts!))
   const toCompute = nextGaps.filter(
     (f) =>
       changedIds.has(f.properties.gap_id) &&
       isPlantable(f.properties.class) &&
       !isBelowPlantThreshold(f, minPlantAreaSqm),
   )
-  if (!hadInEstimate && toCompute.length === 0) return prev
+  if (!hadInEstimate && !hadInRaw && toCompute.length === 0) return prev
 
   const keptPerGap = prev.per_gap.filter((r) => !changedIds.has(r.gap_id))
   const keptPoints = prev.points.filter((p) => !changedIds.has(p.gap_id))
+  const nextRawCounts: Record<string, number> = { ...(prev.raw_tree_counts ?? {}) }
+  for (const id of changedIds) delete nextRawCounts[id]
 
   let per_gap = keptPerGap
   let points = keptPoints
+  const belowTreeIds = new Set((prev.below_tree_ids ?? []).filter((id) => !changedIds.has(id)))
   if (toCompute.length > 0) {
     const sub = estimate(toCompute, {
       ...opts,
+      min_plant_trees: 0,
       clearance_m: opts.clearance_m ?? prev.grid.clearance_m,
       origin: prev.origin,
       min_plant_area_sqm: minPlantAreaSqm,
@@ -662,18 +842,33 @@ export function patchEstimateForChanges(
       dedupOrigin,
     )
     for (const p of keptPoints) dedup.add(p)
-    const addedPoints: PlantingPoint[] = []
-    const addedCounts = new Map<string, number>()
+    const featById = new Map(toCompute.map((f) => [f.properties.gap_id, f]))
+    const ptsByGap = new Map<string, PlantingPoint[]>()
     for (const p of sub.points) {
       if (dedup.tooClose(p)) continue
-      dedup.add(p)
-      addedPoints.push(p)
-      addedCounts.set(p.gap_id, (addedCounts.get(p.gap_id) ?? 0) + 1)
+      const arr = ptsByGap.get(p.gap_id) ?? []
+      arr.push(p)
+      ptsByGap.set(p.gap_id, arr)
     }
-    const adjustedSub = sub.per_gap.map((r) => {
-      const n = addedCounts.get(r.gap_id) ?? 0
-      return { ...r, by_grid: n, divergence_pct: divergencePct(n, r.by_area) }
-    })
+    const addedPoints: PlantingPoint[] = []
+    const adjustedSub: EstimateResult['per_gap'] = []
+    for (const r of sub.per_gap) {
+      const f = featById.get(r.gap_id)
+      const isManual = f ? (f.properties.class === 'manual_add' || f.properties.source === 'manual') : false
+      const gPts = ptsByGap.get(r.gap_id) ?? []
+      nextRawCounts[r.gap_id] = gPts.length
+      if (minPlantTrees >= 2 && !isManual && gPts.length < minPlantTrees) {
+        belowTreeIds.add(r.gap_id)
+        continue
+      }
+      for (const p of gPts) {
+        dedup.add(p)
+        addedPoints.push(p)
+      }
+      const n = gPts.length
+      const effByArea = r.class === 'vacant_slot' ? 1 : n === 0 ? 0 : r.by_area
+      adjustedSub.push({ ...r, by_grid: n, by_area: effByArea, divergence_pct: divergencePct(n, effByArea) })
+    }
     per_gap = [...keptPerGap, ...adjustedSub].sort((a, b) => b.area_sqm - a.area_sqm)
     points = [...keptPoints, ...addedPoints]
   }
@@ -689,5 +884,7 @@ export function patchEstimateForChanges(
     area_sqm: Math.round(totalArea * 10) / 10,
     per_gap,
     points,
+    raw_tree_counts: nextRawCounts,
+    below_tree_ids: [...belowTreeIds],
   }
 }
