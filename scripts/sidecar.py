@@ -474,6 +474,7 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
         job_dir = Path(args.work_dir) / args.job
     tiles_dir = job_dir / "tiles"
     job_dir.mkdir(parents=True, exist_ok=True)
+    PI.write_cache_owner(job_dir, in_path)
 
     # --- 参数指纹（与 process_image 逐字段一致，否则缓存互不命中）---
     fp_params = {

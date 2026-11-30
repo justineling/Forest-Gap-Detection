@@ -98,6 +98,8 @@ pub(crate) struct Services {
     pub(crate) tile: Mutex<Option<Child>>,
     /// 正在运行的检测子进程（`scripts/sidecar.py`）。用于防重入与中途取消。
     pub(crate) detect: Mutex<Option<Child>>,
+    /// 单任务检测是否被用户主动取消（避免退出的子进程被标成 error）。
+    pub(crate) detect_canceled: Mutex<bool>,
     /// 正在运行的「生成高度图 / 林地边界」子进程（`scripts/build_derived.py`）。
     ///
     /// 为什么不复用 `detect`：两者都会往 `output/` 写文件（CHM/掩膜 vs 检测结果），

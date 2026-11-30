@@ -176,6 +176,11 @@ export default function DetectSettings({
   const nonDefaultGeom =
     Math.abs(p.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6 ||
     Math.abs(p.minAreaSqm - DEFAULT_MIN_AREA_SQM) > 1e-6
+  const nonDefaultWorkers = p.workers !== recommendWorkers()
+  const cpuCores =
+    typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+      ? navigator.hardwareConcurrency
+      : 0
 
   /** 拖救援线：以它为准，否决线让步（否则滑块会被"粘住"，手感很差） */
   const onCore = (v: number) => {
@@ -269,8 +274,8 @@ export default function DetectSettings({
         <DefaultHint>不确定就保持「成熟林」—— 只有换到中龄 / 幼龄园区才需要改。</DefaultHint>
       </div>
 
-      {/* ---------- 高级参数：CHM 双滑块微调 + 底层细缝断颈/去噪下限 + 并行进程数（默认折叠，非默认时自动展开） ---------- */}
-      <details className="ds-advanced" open={nonDefault || nonDefaultGeom || !!err}>
+      {/* ---------- 高级参数：CHM 双滑块微调 + 底层细缝断颈/去噪下限 + 并行进程数（非默认时自动展开） ---------- */}
+      <details className="ds-advanced" open={nonDefault || nonDefaultGeom || nonDefaultWorkers || !!err}>
         <summary className="ds-adv-summary">
           <span>高级参数（CHM 阈值 · 底层断颈/去噪 · 进程数）</span>
           <span className="mono dim">
@@ -383,16 +388,24 @@ export default function DetectSettings({
         <div className="ds-row">
           <span className="ds-label">并行进程数</span>
           <div className="seg">
-            {WORKERS.map((w) => (
-              <button
-                key={w.v}
-                className={p.workers === w.v ? 'seg-btn active' : 'seg-btn'}
-                onClick={() => setParam({ workers: w.v })}
-                title={w.hint}
-              >
-                {w.label}
-              </button>
-            ))}
+            {WORKERS.map((w) => {
+              const overCpu = cpuCores > 0 && w.v > cpuCores
+              return (
+                <button
+                  key={w.v}
+                  className={p.workers === w.v ? 'seg-btn active' : 'seg-btn'}
+                  disabled={overCpu}
+                  onClick={() => setParam({ workers: w.v })}
+                  title={
+                    overCpu
+                      ? `本机逻辑核心数为 ${cpuCores}，超过核数只会争抢 CPU 与内存`
+                      : w.hint
+                  }
+                >
+                  {w.label}
+                </button>
+              )
+            })}
           </div>
           <div className="ds-hint">
             {curWorkers.hint}

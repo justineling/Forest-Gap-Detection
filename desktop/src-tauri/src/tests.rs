@@ -1192,10 +1192,6 @@ fn job_slot_with_detection_evidence_is_not_reused() {
     fs::remove_dir_all(&base).ok();
 
     // ④ 只有高度图、没有任何检测痕迹 → **算空着**。
-    //    这条与 ① 的差别就是"跑没跑过检测"，也是"生成高度图 → 检测"能走通的
-    //    前提：高度图由这个函数自己取名写出，若反过来把它算成占用，
-    //    主流程会变成 生成 a → 检测拿 a-2 → 缺高度图 → 再生成 a-2 → 检测拿 a-3…
-    //    （无限循环，永远用不上自己刚生成的那张）。
     let base = scratch("job-slot-chm-only");
     let img_a = base.join(a);
     touch(&img_a, 1_000);
@@ -1205,6 +1201,54 @@ fn job_slot_with_detection_evidence_is_not_reused() {
         job_id_for_output(&base, &img_a).unwrap(),
         "wgr17-002",
         "只有高度图（没跑过检测）→ 算空着，否则生成高度图后永远找不到它"
+    );
+    fs::remove_dir_all(&base).ok();
+
+    // ⑤ 中途取消续跑（没有结果文件，但缓存与 CHM 都属于**同一张影像**）→ **必须复用**，
+    //    不能把同一张影像逼成 -2（否则预检提示缺高度图/林地边界，且丢掉已算瓦片）。
+    let base = scratch("job-slot-resume-own");
+    let img_a = base.join(a);
+    touch(&img_a, 1_000);
+    touch(&base.join(b), 2_000);
+    let chm = job_chm_path(&base, "wgr17-002");
+    touch(&chm, 64);
+    chm_meta(&chm, &img_a);
+    let cache = job_cache_dir(&base, "wgr17-002");
+    fs::create_dir_all(cache.join("tiles")).unwrap();
+    fs::write(
+        cache.join("cache-owner.json"),
+        serde_json::json!({
+            "schema": "fgd-cache/1",
+            "source_image": "WGR17-002.tif",
+            "image_path": img_a.to_string_lossy()
+        })
+        .to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        job_id_for_output(&base, &img_a).unwrap(),
+        "wgr17-002",
+        "★ 同一张影像中途取消后重跑 → 仍分配原区块名并沿用缓存与 CHM"
+    );
+    assert_eq!(
+        job_id_for_output(&base, &base.join(b)).unwrap(),
+        "wgr17-002-2",
+        "★ 另一张同名影像 B 仍必须避开，不得占用 A 的中断缓存"
+    );
+    fs::remove_dir_all(&base).ok();
+
+    // ⑥ 即使没有 cache-owner.json（升级前中断的缓存），只要 CHM 元数据明确指向自己 → 也允许续跑
+    let base = scratch("job-slot-resume-legacy-chm-owner");
+    let img_a = base.join(a);
+    touch(&img_a, 1_000);
+    let chm = job_chm_path(&base, "wgr17-002");
+    touch(&chm, 64);
+    chm_meta(&chm, &img_a);
+    fs::create_dir_all(job_cache_dir(&base, "wgr17-002").join("tiles")).unwrap();
+    assert_eq!(
+        job_id_for_output(&base, &img_a).unwrap(),
+        "wgr17-002",
+        "★ 旧版中断缓存 + 己方 CHM 元数据 → 续跑不断点重算"
     );
     fs::remove_dir_all(&base).ok();
 }

@@ -6,7 +6,7 @@
  *
  * 不依赖 output/（用构造的小要素），随时可跑。
  */
-import { useAppStore, selectVisibleGaps, recommendWorkers } from '../src/store/useAppStore'
+import { useAppStore, selectVisibleGaps, recommendWorkers, clampWorkers } from '../src/store/useAppStore'
 import { estimate } from '../src/lib/estimate'
 import type { GapClass, GapFeature, PlantingGrid, PolygonGeometry } from '../src/types'
 
@@ -362,6 +362,14 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
   check(S3.getState().detectParams.workers === 6, '参数可改')
   check(S3.getState().detectParams.targetDensity === 150, '改一个不影响另一个')
   S3.getState().setDetectParam({ workers: 4, targetDensity: 150, useRoi: true })
+  const hw = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 0
+  if (hw > 0 && hw < 6) {
+    check(
+      clampWorkers(6) === recommendWorkers(),
+      `跨机持久化越界进程数（6 > ${hw} 核）自动回落推荐值（${recommendWorkers()}）`,
+    )
+  }
+  check(clampWorkers(-1) === recommendWorkers() && clampWorkers(99) === recommendWorkers(), '非法进程数回落推荐值')
 }
 
 // ---------- 撤销 / 重做 + 批量操作（P1） ----------

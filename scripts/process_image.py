@@ -1189,6 +1189,21 @@ def atomic_write_json(path: Path, obj: dict) -> None:
     os.replace(tmp, path)
 
 
+def write_cache_owner(job_dir: Path, image_path: Path) -> None:
+    """写缓存目录归属元数据（`cache-owner.json`），让中断续跑时能认出缓存属于本影像。"""
+    try:
+        atomic_write_json(
+            job_dir / "cache-owner.json",
+            {
+                "schema": "fgd-cache/1",
+                "source_image": image_path.name,
+                "image_path": os.path.abspath(str(image_path)),
+            },
+        )
+    except OSError:
+        pass
+
+
 def load_tile_result(path: Path, expect_fp: str) -> dict | None:
     """读取瓦片结果；文件损坏或指纹不匹配则返回 None（视为未完成）。"""
     if not path.exists():
@@ -1492,6 +1507,7 @@ def main() -> int:
         job_dir = Path(args.work_dir) / args.job
     tiles_dir = job_dir / "tiles"
     job_dir.mkdir(parents=True, exist_ok=True)
+    write_cache_owner(job_dir, in_path)
 
     # --- 指纹 ---
     fp_params = {

@@ -135,6 +135,23 @@ export function recommendWorkers(): number {
   }
 }
 
+export function clampWorkers(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return recommendWorkers()
+  const w = Math.round(v)
+  if (w < 1 || w > 32) return recommendWorkers()
+  try {
+    const n =
+      typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+        ? navigator.hardwareConcurrency
+        : 0
+    // 不允许跨机持久化或旧配置把超过本机逻辑核数的进程数（例如 4 核机器跑 6 进程）强塞进来
+    if (n > 0 && w > n) return recommendWorkers()
+  } catch {
+    /* 忽略 */
+  }
+  return w
+}
+
 export const DEFAULT_MIN_GAP_WIDTH_M = 1.6
 export const DEFAULT_MIN_AREA_SQM = 30
 
@@ -172,6 +189,7 @@ function loadDetectParams(): DetectParams {
     return {
       ...DEFAULT_DETECT_PARAMS,
       ...o,
+      workers: clampWorkers(o.workers),
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
     }
@@ -1469,6 +1487,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((s) => {
       const normalizedPatch: Partial<DetectParams> = {
         ...patch,
+        ...(typeof patch.workers === 'number' && Number.isFinite(patch.workers)
+          ? { workers: Math.min(32, Math.max(1, Math.round(patch.workers))) }
+          : {}),
         ...(patch.targetDensity !== undefined
           ? { targetDensity: clampDensity(patch.targetDensity) }
           : {}),

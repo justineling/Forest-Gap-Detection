@@ -129,7 +129,9 @@ export function useTaskCenter({
         absorbStatus(st)
         resetForTaskSwitch()
         if (pickedTask?.detect_params) {
-          useAppStore.getState().setDetectParam(pickedTask.detect_params)
+          // workers 属于当前机器硬件设置，不让旧任务记录里的跨机核数覆盖本机设置
+          const { workers: _ignoredWorkers, ...taskOnlyParams } = pickedTask.detect_params
+          useAppStore.getState().setDetectParam(taskOnlyParams)
         }
         setRoi(pickedTask?.roi_geojson ?? null)
         setView('workspace')

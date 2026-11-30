@@ -270,7 +270,21 @@ pub(crate) fn chm_owner(base: &Path, job: &str, image: &Path) -> Option<bool> {
 /// 退化规则与结果文件一致：记录里的影像路径还在 → 比完整路径；
 /// 已被挪走 → 退回文件名（否则"影像挪个目录"就会让高度图失效）。
 pub(crate) fn chm_owner_at(chm: &Path, image: &Path) -> Option<bool> {
-    let rec = chm_meta_image(chm)?;
+    meta_owner_matches(&chm.with_extension("json"), image)
+}
+
+/// 读某份高度图元数据里记的**影像路径**（`<同名>.json` 的 `image_path`）。
+pub(crate) fn chm_meta_image(chm: &Path) -> Option<String> {
+    meta_image_path(&chm.with_extension("json"))
+}
+
+/// 这个区块缓存目录（`output/<job>/caches/cache-owner.json`）是不是这张影像的。
+pub(crate) fn cache_owner(base: &Path, job: &str, image: &Path) -> Option<bool> {
+    meta_owner_matches(&job_cache_dir(base, job).join("cache-owner.json"), image)
+}
+
+fn meta_owner_matches(meta_path: &Path, image: &Path) -> Option<bool> {
+    let rec = meta_image_path(meta_path)?;
     let recp = Path::new(&rec);
     if recp.exists() {
         return Some(same_file_path(recp, image));
@@ -286,14 +300,8 @@ pub(crate) fn chm_owner_at(chm: &Path, image: &Path) -> Option<bool> {
     Some(same_image_name(&name, image))
 }
 
-/// 读某份高度图元数据里记的**影像路径**（`<同名>.json` 的 `image_path`）。
-///
-/// 拿不到时退回 `source_image`（只有文件名的老格式）。两处用途：
-///   · `chm_owner_at` —— 判归属；
-///   · 迁移时定区块名 —— "只生成过高度图、没有结果、也没配影像"的现场，
-///     这份元数据是唯一能说明"这张高度图属于谁"的线索。
-pub(crate) fn chm_meta_image(chm: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(chm.with_extension("json")).ok()?;
+fn meta_image_path(meta_path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(meta_path).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     let p = v
         .get("image_path")
@@ -352,9 +360,15 @@ pub(crate) fn job_slot_is_free(base: &Path, job: &str, image: &Path) -> bool {
         // 结果文件是唯一带归属元数据的产物 → 它的判定是决定性的
         return gaps_belongs_to(&gaps, image);
     }
-    // 结果文件不在，但这个区块名上跑过检测 → 缓存是别人的
+    // 结果文件不在，但这个区块名上跑过检测：
+    //   - 缓存归属元数据 / CHM 元数据明确指向这张影像 → 允许同一张影像从中断缓存续跑；
+    //   - 明确指向别的影像，或没有任何归属证明 → 视为占用，避免撞车/串台。
     if job_cache_dir(base, job).exists() {
-        return false;
+        return match cache_owner(base, job, image) {
+            Some(false) => false,
+            Some(true) => chm_owner(base, job, image) != Some(false),
+            None => chm_owner(base, job, image) == Some(true),
+        };
     }
     // 只有高度图 → 看它自己的归属元数据（没有元数据 = 判不出 = 按空着处理）
     if job_chm_path(base, job).exists() {

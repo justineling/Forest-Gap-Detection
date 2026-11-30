@@ -380,8 +380,11 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
     }
 
     // ---- 5. 输出目录（写不进去就白跑 350 秒）----
-    let work = absolutize(&base, params.get("work_dir"))
-        .unwrap_or_else(|| output_dir(&base).join(CACHE_DIR));
+    let work = absolutize(&base, params.get("work_dir")).unwrap_or_else(|| {
+        job.as_deref()
+            .map(|j| job_dir(&base, j))
+            .unwrap_or_else(|| output_dir(&base))
+    });
     match std::fs::create_dir_all(&work) {
         Ok(_) => {
             // 真写一个探针文件：目录建得出来 ≠ 写不进去（权限 / 只读盘）

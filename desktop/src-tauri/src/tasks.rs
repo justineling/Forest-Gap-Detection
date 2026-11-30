@@ -329,10 +329,18 @@ pub fn merge_task_detect_params(
     }
 
     // 2) 应用单任务专属配置（支持前端 camelCase 与 sidecar snake_case 两种键名）
+    // ⚠️ workers 属于本机硬件并发设置：当批量/全局 overrides 显式指定时以其为准，
+    //    避免跨机或历史任务缓存的 workers（如 6）悄悄覆盖 4 核电脑当前的 2 进程设置。
+    let override_workers = overrides
+        .and_then(|v| v.as_object())
+        .and_then(|ov| ov.get("workers"))
+        .is_some();
     let mut use_roi = true;
     if let Some(tp) = task_params.and_then(|v| v.as_object()) {
-        if let Some(v) = tp.get("workers") {
-            out.insert("workers".into(), v.clone());
+        if !override_workers {
+            if let Some(v) = tp.get("workers") {
+                out.insert("workers".into(), v.clone());
+            }
         }
         if let Some(v) = tp
             .get("target_density_per_ha")

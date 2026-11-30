@@ -319,6 +319,9 @@ pub(crate) fn spawn_detect_process(
     let stdout = child.stdout.take().ok_or("拿不到 sidecar stdout")?;
     let stderr = child.stderr.take().ok_or("拿不到 sidecar stderr")?;
 
+    if let Ok(mut f) = state.detect_canceled.lock() {
+        *f = false;
+    }
     *state.detect.lock().map_err(|e| e.to_string())? = Some(child);
 
     // 同步任务注册表状态为 running
@@ -399,7 +402,7 @@ pub(crate) fn spawn_detect_process(
                     exit_ok = c.wait().map(|s| s.success()).unwrap_or(false);
                 }
             }
-            let was_canceled = if let Ok(mut q) = st.queue.lock() {
+            let queue_canceled = if let Ok(mut q) = st.queue.lock() {
                 let matched = tid_for_thread
                     .as_ref()
                     .map(|tid| q.canceling_id.as_deref() == Some(tid.as_str()))
@@ -411,6 +414,14 @@ pub(crate) fn spawn_detect_process(
             } else {
                 false
             };
+            let manual_canceled = if let Ok(mut flag) = st.detect_canceled.lock() {
+                let was = *flag;
+                *flag = false;
+                was
+            } else {
+                false
+            };
+            let was_canceled = queue_canceled || manual_canceled;
 
             let (final_status, final_err, gaps_str) = if was_canceled {
                 ("canceled", None, None)
@@ -861,6 +872,9 @@ pub(crate) fn cancel_detect(state: tauri::State<'_, Services>) -> Result<String,
     let mut guard = state.detect.lock().map_err(|e| e.to_string())?;
     match guard.take() {
         Some(mut child) => {
+            if let Ok(mut f) = state.detect_canceled.lock() {
+                *f = true;
+            }
             child.kill().map_err(|e| format!("取消失败：{e}"))?;
             let _ = child.wait(); // 回收，避免僵尸进程
             Ok("已取消".into())
