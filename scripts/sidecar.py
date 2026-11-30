@@ -102,6 +102,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "input":            (str,   None),
     "job":              (str,   "wgr17-full"),
     "work_dir":         (str,   "output/caches"),
+    "cache_dir":        (str,   None),
     "out_json":         (str,   None),
     "kml":              (str,   None),   # 已废弃，请用 roi（保留兼容）
     "roi":              (str,   ""),     # ROI 圈选：只检测该多边形内（.geojson/.kml）
@@ -261,6 +262,7 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.input = values["input"]
     args.job = values["job"]
     args.work_dir = values["work_dir"]
+    args.cache_dir = values["cache_dir"]
     args.out_json = values["out_json"]
     # ROI 圈选（2026-10-17）：只检测该多边形内；圈外瓦片跳过不读盘
     args.roi = values["roi"]
@@ -463,8 +465,13 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
                            "open_image", True)
 
     out_json = Path(args.out_json) if args.out_json else \
-        Path("output") / f"{args.job}-gaps.geojson"
-    job_dir = Path(args.work_dir) / args.job
+        Path("output") / args.job / f"{args.job}-gaps.geojson"
+    if getattr(args, "cache_dir", None):
+        job_dir = Path(args.cache_dir)
+    elif args.work_dir == "output/caches":
+        job_dir = Path("output") / args.job / "caches"
+    else:
+        job_dir = Path(args.work_dir) / args.job
     tiles_dir = job_dir / "tiles"
     job_dir.mkdir(parents=True, exist_ok=True)
 

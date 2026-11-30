@@ -156,6 +156,12 @@ pub(crate) fn find_companion(image_dir: Option<&Path>, base: &Path, name: &str) 
 }
 
 pub(crate) fn find_forest_mask(image_dir: Option<&Path>, base: &Path, job: Option<&str>) -> Option<PathBuf> {
+    if let Some(j) = job {
+        let jdir = job_dir(base, j);
+        if let Some(p) = scan_forest_mask(&jdir, Some(j)) {
+            return Some(p);
+        }
+    }
     for d in companion_dirs(image_dir, base) {
         if let Some(p) = scan_forest_mask(&d, job) {
             return Some(p);
@@ -273,9 +279,14 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
     //    继续用它等于拿别人的树高算高程。宁可报"缺高度图"，让用户点一次生成。
     {
         let explicit = absolutize(&base, params.get("chm_path")).filter(|p| p.exists());
-        let by_job = job
-            .as_deref()
-            .and_then(|j| find_companion(image_dir, &base, &format!("{j}-chm.tif")));
+        let by_job = job.as_deref().and_then(|j| {
+            let own = job_chm_path(&base, j);
+            if own.is_file() {
+                Some(own)
+            } else {
+                find_companion(image_dir, &base, &format!("{j}-chm.tif"))
+            }
+        });
         let found = explicit
             .or(by_job)
             .or_else(|| find_legacy_chm(image_dir, &base));
@@ -663,7 +674,10 @@ pub(crate) fn derive_core(base: &Path, params: &serde_json::Value) -> PreflightR
         Some(j) => job_mask_path(base, j),
         None => output_dir(base).join("forest-mask.geojson"),
     };
-    let out_dir = output_dir(base);
+    let out_dir = job
+        .as_deref()
+        .map(|j| job_dir(base, j))
+        .unwrap_or_else(|| output_dir(base));
     match std::fs::create_dir_all(&out_dir) {
         Ok(()) => {
             // 建得出来 ≠ 写得进去（只读盘上就是这种情况），真写一个探针再删

@@ -89,7 +89,7 @@ pub(crate) fn block_info_for(data: &Path, gaps: &Path, current_gaps: Option<&str
     })
 }
 
-/// 扫 `output/*-gaps.geojson` 列出所有区块（按修改时间倒序）。
+/// 扫 `output/<job>/<job>-gaps.geojson`（兼容平铺 `output/*-gaps.geojson`）列出所有区块（按修改时间倒序）。
 ///
 /// 判据只看文件本身，**不看 settings.json**：配置里只有一个"当前"，
 /// 而清单要回答的是"磁盘上有几块"。两者不一致正是需要显示出来的信息。
@@ -98,12 +98,40 @@ pub(crate) fn block_infos(app: &tauri::AppHandle) -> Vec<BlockInfo> {
     let out = output_dir(&data);
     let cfg = load_config();
     let mut list: Vec<BlockInfo> = Vec::new();
+    let mut seen_jobs: std::collections::HashSet<String> = std::collections::HashSet::new();
     let Ok(entries) = std::fs::read_dir(&out) else {
         return list;
     };
+    let mut sub_files: Vec<PathBuf> = Vec::new();
+    let mut flat_files: Vec<PathBuf> = Vec::new();
     for entry in entries.flatten() {
-        if let Some(info) = block_info_for(&data, &entry.path(), cfg.gaps.as_deref()) {
-            list.push(info);
+        let p = entry.path();
+        if p.is_dir() {
+            let skip = p
+                .file_name()
+                .map(|n| is_reserved_output_subdir(&n.to_string_lossy()))
+                .unwrap_or(false);
+            if skip {
+                continue;
+            }
+            if let Ok(subs) = std::fs::read_dir(&p) {
+                for se in subs.flatten() {
+                    let sp = se.path();
+                    if sp.is_file() {
+                        sub_files.push(sp);
+                    }
+                }
+            }
+        } else if p.is_file() {
+            flat_files.push(p);
+        }
+    }
+    // 优先认子目录 `output/<job>/<job>-gaps.geojson`，再兼容平铺旧路径
+    for p in sub_files.into_iter().chain(flat_files) {
+        if let Some(info) = block_info_for(&data, &p, cfg.gaps.as_deref()) {
+            if seen_jobs.insert(info.job.clone()) {
+                list.push(info);
+            }
         }
     }
     // 新的在前：用户最可能切回的是刚跑完的那块

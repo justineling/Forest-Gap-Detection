@@ -254,6 +254,37 @@ def main() -> int:
 
             shutil.rmtree(tmp2, ignore_errors=True)
 
+        print("\nD2. ★ 新布局 output/<job>/<job>-gaps.geojson（每区块独立子目录）")
+        tmp_sub = Path(tempfile.mkdtemp(prefix="fgd-blockjobs-sub-"))
+        try:
+            use_root(tmp_sub)
+            out_sub = tmp_sub / "output"
+            ia_sub = tmp_sub / "区块A" / "BLK-99.tif"
+            ib_sub = tmp_sub / "区块B" / "BLK-99.tif"
+            for p, blob in ((ia_sub, b"AAAA"), (ib_sub, b"BBBBBBBB")):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(blob)
+            sub_a = out_sub / "blk-99" / "blk-99-gaps.geojson"
+            sub_b = out_sub / "blk-99-2" / "blk-99-2-gaps.geojson"
+            write_result(sub_a, source_path=ia_sub, marker="SUB-A", age_s=600)
+            write_result(sub_b, source_path=ib_sub, marker="SUB-B", age_s=10)
+            check(
+                job_gaps_path(ia_sub, "blk-99") == sub_a,
+                "★ 子目录布局：A 命中 output/blk-99/blk-99-gaps.geojson",
+                str(job_gaps_path(ia_sub, "blk-99")),
+            )
+            check(
+                job_gaps_path(ib_sub, "blk-99") == sub_b,
+                "★ 子目录布局：B 命中 output/blk-99-2/blk-99-2-gaps.geojson",
+                str(job_gaps_path(ib_sub, "blk-99")),
+            )
+            check(served_markers(TileServer(ia_sub, None)) == ["SUB-A"], "子目录布局 A 不串台")
+            check(served_markers(TileServer(ib_sub, None)) == ["SUB-B"], "子目录布局 B 不串台")
+        finally:
+            import shutil
+
+            shutil.rmtree(tmp_sub, ignore_errors=True)
+
         print("\nE. 候选名上限：1..99 找得到，第 100 个找不到（与 Rust 的 JOB_MAX_TRIES 同值）")
         # ⚠️ 这一段以前标题写"上限与 Rust 一致（99）"，实际只造到第 15 张 ——
         #    把 JOB_MAX_TRIES 改成 15 仍然全绿，正好漏掉边界。
@@ -351,16 +382,16 @@ def main() -> int:
                 "末段大小写不同 → 同样不套娃",
             )
 
-            # ③ outdir 留空 → 仍落到默认的 output/desktop-export/<job>/
+            # ③ outdir 留空 → 仍落到默认的 output/<job>/export/
             d_default = export_outdir("", "wgr17-002")
             check(
-                d_default == tmp4 / "output" / "desktop-export" / "wgr17-002",
-                "outdir 留空 → 默认 output/desktop-export/<区块>/",
+                d_default == tmp4 / "output" / "wgr17-002" / "export",
+                "outdir 留空 → 默认 output/<区块>/export/",
                 str(d_default),
             )
             check(
-                export_outdir(None, None) == tmp4 / "output" / "desktop-export" / "block",
-                "没有区块名 → 兜底 block",
+                export_outdir(None, None) == tmp4 / "output" / "block" / "export",
+                "没有区块名 → 兜底 output/block/export",
             )
 
             # ④ 相对路径按 ROOT 解析；脏值（数字 / 空白）当没给

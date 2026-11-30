@@ -159,7 +159,7 @@ fn derive_warns_before_overwriting_existing_files() {
     touch(&dir.join("dsm.tif"), 300_000);
     touch(&dir.join("tree_info.json"), 5_000);
     // 这张影像（ortho.tif）自己已经有一份高度图 → job = ortho
-    touch(&base.join("output").join("ortho-chm.tif"), 1_000);
+    touch(&job_chm_path(&base, "ortho"), 1_000);
 
     let r = derive_core(
         &base,
@@ -826,7 +826,7 @@ fn migration_renames_jobs_to_caches() {
 
     let notes = migrate_output_layout(&base);
 
-    assert!(base.join("output/caches/keep/tiles/1.json").is_file(), "缓存必须搬到 caches/");
+    assert!(base.join("output/keep/caches/tiles/1.json").is_file(), "缓存必须搬到 output/<job>/caches/");
     assert!(!base.join("output/jobs").exists(), "旧目录不该留下");
     assert_eq!(count_files(&base.join("output")), before, "文件一个都不能少");
     assert!(
@@ -839,11 +839,7 @@ fn migration_renames_jobs_to_caches() {
 #[test]
 fn migration_merges_orphan_cache_dirs_when_both_exist() {
     // 两个都在（用户手动拷过一份 / 半路升级）→ **按区块合并**：
-    // `caches/` 里没有的子目录搬过去，同名的两边都留着。
-    //
-    // ⚠️ 旧行为是"什么都不动，只警告"，于是 `jobs/` 里那些区块的瓦片
-    //    成了孤儿：切到那些区块时 528 块全量重算（几十分钟），
-    //    而界面上没有任何解释。
+    // `caches/` 里没有的子目录搬过去，并最终归入 `output/<job>/caches/`，同名的两边都留着。
     let base = scratch("mig-both");
     touch(&base.join("output/jobs/x/tiles/1.json"), 16);
     touch(&base.join("output/caches/y/tiles/2.json"), 16);
@@ -855,12 +851,12 @@ fn migration_merges_orphan_cache_dirs_when_both_exist() {
     let notes = migrate_output_layout(&base);
 
     assert!(
-        base.join("output/caches/x/tiles/1.json").is_file(),
-        "★ 孤儿缓存要合并进 caches/（否则那个区块会全量重算）"
+        base.join("output/x/caches/tiles/1.json").is_file(),
+        "★ 孤儿缓存要合并并归入 output/<job>/caches/（否则那个区块会全量重算）"
     );
-    assert!(base.join("output/caches/y/tiles/2.json").is_file(), "原有内容不能动");
+    assert!(base.join("output/y/caches/tiles/2.json").is_file(), "原有内容不能动");
     assert!(
-        base.join("output/caches/z/tiles/new.json").is_file(),
+        base.join("output/z/caches/tiles/new.json").is_file(),
         "★ 同名区块：新目录里的那份必须原样保留"
     );
     assert!(
@@ -881,9 +877,6 @@ fn migration_merges_orphan_cache_dirs_when_both_exist() {
 
 #[test]
 fn migration_adopts_arbitrary_legacy_result_name() {
-    // 审计 E：以前只认 `LEGACY_JOB = "wgr17-desktop"`，叫
-    // `wgr17-final-gaps.geojson` 的老结果永远不迁移 —— 用户看到的是
-    // "升级后数据没了"。现在按**内容**判定：前缀与 source_image 对不上就算老命名。
     let base = scratch("mig-anyname");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
@@ -897,8 +890,8 @@ fn migration_adopts_arbitrary_legacy_result_name() {
     let notes = migrate_output_layout(&base);
 
     assert!(
-        base.join("output/wgr17-002-gaps.geojson").is_file(),
-        "★ 任意老名字都要能按内容采纳"
+        base.join("output/wgr17-002/wgr17-002-gaps.geojson").is_file(),
+        "★ 任意老名字都要能按内容采纳并归入独立子目录"
     );
     assert!(!base.join("output/wgr17-final-gaps.geojson").exists());
     assert_eq!(count_files(&base.join("output")), before);
@@ -911,9 +904,6 @@ fn migration_adopts_arbitrary_legacy_result_name() {
 
 #[test]
 fn migration_adopts_legacy_result_and_companions() {
-    // 升级场景：老版本把结果写成 `wgr17-desktop-gaps.geojson`，
-    // 高度图是 `chm.tif`，掩膜是 `forest-mask-50m.geojson`，缓存目录 `caches/wgr17-desktop`。
-    // 迁移后这些都应该变成 `wgr17-002-*`，**内容一字不动**（只改名）。
     let base = scratch("mig-adopt");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
@@ -929,19 +919,18 @@ fn migration_adopts_legacy_result_and_companions() {
 
     let notes = migrate_output_layout(&base);
 
-    let out = base.join("output");
-    assert!(out.join("wgr17-002-gaps.geojson").is_file(), "老结果要按区块改名");
-    assert!(!out.join("wgr17-desktop-gaps.geojson").exists(), "老名字不该留下（否则会有两份）");
-    assert!(out.join("wgr17-002-chm.tif").is_file(), "高度图要跟着改名");
-    assert!(out.join("wgr17-002-forest-mask-50m.geojson").is_file(), "掩膜要跟着改名");
+    let jdir = base.join("output/wgr17-002");
+    assert!(jdir.join("wgr17-002-gaps.geojson").is_file(), "老结果要按区块改名并归入子目录");
+    assert!(!base.join("output/wgr17-desktop-gaps.geojson").exists(), "老名字不该留下（否则会有两份）");
+    assert!(jdir.join("wgr17-002-chm.tif").is_file(), "高度图要跟着改名并归入子目录");
+    assert!(jdir.join("wgr17-002-forest-mask-50m.geojson").is_file(), "掩膜要跟着改名并归入子目录");
     assert!(
-        out.join("caches/wgr17-002/tiles/1.json").is_file(),
-        "瓦片缓存要跟着改名（否则切区块后全量重算）"
+        jdir.join("caches/tiles/1.json").is_file(),
+        "瓦片缓存要跟着归入子目录（否则切区块后全量重算）"
     );
-    assert_eq!(count_files(&out), before, "★ 迁移绝不能删文件");
-    // 结果文件内容没被动过：`source_image` 仍可读
+    assert_eq!(count_files(&base.join("output")), before, "★ 迁移绝不能删文件");
     assert_eq!(
-        gaps_source_image(&out.join("wgr17-002-gaps.geojson")).as_deref(),
+        gaps_source_image(&jdir.join("wgr17-002-gaps.geojson")).as_deref(),
         Some("WGR17-002.tif")
     );
     assert!(
@@ -953,7 +942,7 @@ fn migration_adopts_legacy_result_and_companions() {
 
 #[test]
 fn migration_never_overwrites_existing_job_result() {
-    // 新结果已经存在（用户已经用新版跑过）→ 老结果**保持原样**，不覆盖
+    // 新结果已经存在（无论已在子目录或还是老平铺形态）→ 老结果**保持原样**，不覆盖
     let base = scratch("mig-noclobber");
     let img = base.join("WGR17-002.tif");
     touch(&img, 2_000_000);
@@ -967,7 +956,7 @@ fn migration_never_overwrites_existing_job_result() {
 
     let notes = migrate_output_layout(&base);
 
-    assert!(base.join("output/wgr17-002-gaps.geojson").is_file());
+    assert!(base.join("output/wgr17-002/wgr17-002-gaps.geojson").is_file());
     assert!(
         base.join("output/wgr17-desktop-gaps.geojson").is_file(),
         "老结果必须原样保留（绝不覆盖/删除用户数据）"
@@ -979,16 +968,6 @@ fn migration_never_overwrites_existing_job_result() {
 
 #[test]
 fn migration_is_idempotent() {
-    // 每次启动都会跑一遍 → 第二次必须什么都不做（不能来回改名）。
-    //
-    // ⚠️ 这条测试以前是**恒真**的：第二次调用因为 early-return 返回空 Vec，
-    //    `second.iter().all(|n| !n.contains("已改名"))` 在空集合上永远成立 ——
-    //    把函数体改成 `return Vec::new()` 也照样绿。
-    //    现在改成四条能真的失败的东西：
-    //      ① 第一次**必须非空**（否则这个用例根本没跑过迁移）；
-    //      ② 第二次**必须为空**（不是"没有已改名"，是彻底没话说）；
-    //      ③ 文件数不变（迁移只许 rename，不许删）；
-    //      ④ 关键文件仍在（改名到位了）。
     let base = scratch("mig-idem");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
@@ -998,8 +977,6 @@ fn migration_is_idempotent() {
         1_700_000_000,
     );
     touch(&base.join("output/chm.tif"), 64);
-    // 升级前的缓存是 `jobs/<job>/tiles/…`：第 1 步改成 `caches/<job>/tiles/…`，
-    // 第 3 步再把 `<job>` 改成区块名
     touch(&base.join("output/jobs/wgr17-desktop/tiles/1.json"), 16);
 
     let first = migrate_output_layout(&base);
@@ -1020,28 +997,17 @@ fn migration_is_idempotent() {
         after_first,
         "第二次不能再动文件"
     );
-    assert!(base.join("output/wgr17-002-gaps.geojson").is_file(), "结果仍在");
-    assert!(base.join("output/wgr17-002-chm.tif").is_file(), "高度图仍在");
+    assert!(base.join("output/wgr17-002/wgr17-002-gaps.geojson").is_file(), "结果仍在");
+    assert!(base.join("output/wgr17-002/wgr17-002-chm.tif").is_file(), "高度图仍在");
     assert!(
-        base.join("output/caches/wgr17-002/tiles/1.json").is_file(),
-        "瓦片缓存仍在（且已按区块改名）"
+        base.join("output/wgr17-002/caches/tiles/1.json").is_file(),
+        "瓦片缓存仍在（且已归入独立子目录）"
     );
     fs::remove_dir_all(&base).ok();
 }
 
-// ---- 迁移不得被"老结果文件"门控（P0）----
-//
-// 老逻辑第 2 步是 `if !legacy_gaps.is_file() { return notes; }`，于是
-// `chm.tif` / `forest-mask*` / `caches/wgr17-desktop` 的改名**永远执行不到**。
-// 后果不是"少迁了一个文件"，而是：预检刻意不回落数据根的 `output/chm.tif`
-// （那会拿别人的树高算高程），`find_legacy_chm` 又只查影像自己那套目录 ——
-// 预检只给一条 warn 不拦，用户照常检测，sidecar 收到空 `chm_path`，
-// 跑出一份"看着正常、语义全错"的纯 RGB 结果，**全程没有一条报错**。
-
 #[test]
 fn migration_renames_chm_even_without_legacy_result() {
-    // 触发场景一：用户只生成过高度图、**从没跑过检测** → 磁盘上没有老结果文件。
-    // 线索只有 settings 里记的那张影像（由调用方以 hint 传入）。
     let base = scratch("mig-chm-only");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
@@ -1051,17 +1017,17 @@ fn migration_renames_chm_even_without_legacy_result() {
 
     let notes = migrate_output_layout_with_hint(&base, Some(&img));
 
-    let out = base.join("output");
+    let jdir = base.join("output/wgr17-002");
     assert!(
-        out.join("wgr17-002-chm.tif").is_file(),
-        "★ 没有老结果也必须把高度图改到区块名下：{notes:?}"
+        jdir.join("wgr17-002-chm.tif").is_file(),
+        "★ 没有老结果也必须把高度图改到区块子目录下：{notes:?}"
     );
-    assert!(!out.join("chm.tif").exists(), "旧名字不该留下（否则下次还会被当成通用图）");
+    assert!(!base.join("output/chm.tif").exists(), "旧名字不该留下（否则下次还会被当成通用图）");
     assert!(
-        out.join("wgr17-002-forest-mask-50m.geojson").is_file(),
+        jdir.join("wgr17-002-forest-mask-50m.geojson").is_file(),
         "掩膜同理"
     );
-    assert_eq!(count_files(&out), before, "★ 迁移只许 rename，不许删文件");
+    assert_eq!(count_files(&base.join("output")), before, "★ 迁移只许 rename，不许删文件");
     assert!(
         notes.iter().any(|n| n.contains("高度图已按区块改名")),
         "要记日志：{notes:?}"
@@ -1071,14 +1037,9 @@ fn migration_renames_chm_even_without_legacy_result() {
 
 #[test]
 fn migration_completes_half_done_migration() {
-    // 触发场景二（更狠）：第 2 步改名成功、第 3 步失败或断电 →
-    // 下次启动时老结果**已经不存在**了。老逻辑 early-return → **永久不可恢复**。
-    // 现在即使没有 hint，`<job>-gaps.geojson` 也是"这个 chm 属于谁"的线索，
-    // 再跑一次就能补上。
     let base = scratch("mig-half");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
-    // 上一轮已经改好名的结果（证明归属），高度图还没改
     gaps_file(&base.join("output/wgr17-002-gaps.geojson"), &img, 1_700_000_000);
     touch(&base.join("output/chm.tif"), 64);
     let before = count_files(&base.join("output"));
@@ -1086,12 +1047,11 @@ fn migration_completes_half_done_migration() {
     let notes = migrate_output_layout(&base); // 注意：不给 hint
 
     assert!(
-        base.join("output/wgr17-002-chm.tif").is_file(),
-        "★ 改了一半的现场再跑一次必须能补上：{notes:?}"
+        base.join("output/wgr17-002/wgr17-002-chm.tif").is_file(),
+        "★ 改了一半的现场再跑一次必须能补上并归入子目录：{notes:?}"
     );
     assert_eq!(count_files(&base.join("output")), before, "★ 只许 rename");
 
-    // 补完之后预检要真的拿到这张高度图（有结果文件 → 区块归属可证明）
     let r = preflight_core(&base, &serde_json::json!({ "input": img.to_string_lossy() }));
     let chm = item(&r, "chm_path");
     assert_eq!(chm.status, "ok", "★ 预检必须拿到高度图：{} / {} / {}", chm.status, chm.path, chm.detail);
@@ -1105,19 +1065,13 @@ fn migration_completes_half_done_migration() {
 
 #[test]
 fn migrated_chm_is_found_by_preflight_without_legacy_result() {
-    // 迁移把 `chm.tif` 改成 `<job>-chm.tif` 之后，**没有任何结果文件**能证明
-    // 这个区块属于这张影像。此时区块名必须还是 `wgr17-002`（否则预检按
-    // `<job>-chm.tif` 去找就找不到，等于白迁），而且预检要真的拿到这张高度图。
-    //
-    // 这条与 `job_slot_is_free` 的取舍绑在一起：高度图**不算**占用
-    //（否则"生成高度图 → 检测"会无限循环，见那个函数的注释）。
     let base = scratch("mig-chm-orphan");
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 2_000_000);
     touch(&base.join("output/chm.tif"), 64);
 
     let _ = migrate_output_layout_with_hint(&base, Some(&img));
-    assert!(base.join("output/wgr17-002-chm.tif").is_file());
+    assert!(base.join("output/wgr17-002/wgr17-002-chm.tif").is_file());
 
     assert_eq!(
         job_id_for_output(&base, &img).unwrap(),
@@ -1132,6 +1086,55 @@ fn migrated_chm_is_found_by_preflight_without_legacy_result() {
         "拿到的应是本区块那张：{}",
         chm.path
     );
+    fs::remove_dir_all(&base).ok();
+}
+
+#[test]
+fn migration_moves_flat_job_artifacts_into_subdirs() {
+    let base = scratch("mig-flat-subdirs");
+    let img = base.join("WGR17-002.tif");
+    touch(&img, 2_000_000);
+    let out = base.join("output");
+    gaps_file(&out.join("wgr17-002-gaps.geojson"), &img, 1_700_000_000);
+    touch(&out.join("wgr17-002-chm.tif"), 64);
+    touch(&out.join("wgr17-002-chm.json"), 16);
+    touch(&out.join("wgr17-002-checkin.json"), 16);
+    touch(&out.join("wgr17-002-forest-mask-50m.geojson"), 32);
+    touch(&out.join("caches/wgr17-002/tiles/0.json"), 16);
+    touch(&out.join("desktop-export/wgr17-002/00.md"), 16);
+    let before = count_files(&out);
+
+    let notes = migrate_output_layout(&base);
+
+    assert!(!notes.is_empty());
+    let jdir = out.join("wgr17-002");
+    assert!(jdir.join("wgr17-002-gaps.geojson").is_file());
+    assert!(jdir.join("wgr17-002-chm.tif").is_file());
+    assert!(jdir.join("wgr17-002-chm.json").is_file());
+    assert!(jdir.join("wgr17-002-checkin.json").is_file());
+    assert!(jdir.join("wgr17-002-forest-mask-50m.geojson").is_file());
+    assert!(jdir.join("caches/tiles/0.json").is_file());
+    assert!(jdir.join("export/00.md").is_file());
+    assert!(!out.join("caches").exists(), "空 caches 目录应清理");
+    assert!(!out.join("desktop-export").exists(), "空 desktop-export 目录应清理");
+    assert_eq!(count_files(&out), before, "迁移绝不能删文件");
+    assert!(migrate_output_layout(&base).is_empty(), "再次执行必须幂等");
+    fs::remove_dir_all(&base).ok();
+}
+
+#[test]
+fn reserved_output_subdirs_are_ignored_in_discovery() {
+    let base = scratch("reserved-subdirs");
+    let img = base.join("WGR17-002.tif");
+    touch(&img, 2_000_000);
+    let out = base.join("output");
+    gaps_file(&out.join("_baseline/wgr17-final-gaps.geojson"), &img, 1_900_000_000);
+    gaps_file(&out.join(".tile-cache/tmp-gaps.geojson"), &img, 1_950_000_000);
+    gaps_file(&out.join("change-compare/t1-gaps.geojson"), &img, 1_960_000_000);
+
+    assert!(scan_gaps(&out).is_none(), "系统保留子目录不能被 scan_gaps 扫成结果");
+    assert!(job_from_existing_results(&out).is_none(), "系统保留子目录不能参与唯一区块推断");
+    assert!(migrate_output_layout(&base).is_empty(), "系统保留子目录不应被迁移");
     fs::remove_dir_all(&base).ok();
 }
 
@@ -1597,14 +1600,14 @@ fn block_list_only_accepts_canonical_results() {
     let img = base.join("drone data/WGR17-002.tif");
     touch(&img, 1024);
     let out = base.join("output");
-    let mine = out.join("wgr17-002-gaps.geojson");
+    let mine = job_gaps_path(&base, "wgr17-002");
     gaps_file(&mine, &img, 1_700_000_000);
-    touch(&out.join("wgr17-002-chm.tif"), 64);
+    touch(&job_chm_path(&base, "wgr17-002"), 64);
     // 老命名（前缀与 source_image 对不上）→ 不算区块：列出来用户会点，
     // 点进去必然失败（结果文件不叫这个名字）
     gaps_file(&out.join("wgr17-desktop-gaps.geojson"), &img, 1_600_000_000);
     // 掩膜不是结果
-    touch(&out.join("wgr17-002-forest-mask.geojson"), 16);
+    touch(&job_mask_path(&base, "wgr17-002"), 16);
 
     let cur = mine.display().to_string();
     let a = block_info_for(&base, &mine, Some(&cur)).expect("规范名要能列出来");
@@ -1619,7 +1622,7 @@ fn block_list_only_accepts_canonical_results() {
         "★ 老命名不算一个区块"
     );
     assert!(
-        block_info_for(&base, &out.join("wgr17-002-forest-mask.geojson"), None).is_none(),
+        block_info_for(&base, &job_mask_path(&base, "wgr17-002"), None).is_none(),
         "掩膜不算一个区块"
     );
     assert!(block_info_for(&base, &out.join("nope-gaps.geojson"), None).is_none());
@@ -1832,10 +1835,10 @@ fn migration_moves_chm_meta_with_the_tif() {
 
     let notes = migrate_output_layout(&base);
 
-    assert!(base.join("output/wgr17-002-chm.tif").is_file());
+    assert!(base.join("output/wgr17-002/wgr17-002-chm.tif").is_file());
     assert!(
-        base.join("output/wgr17-002-chm.json").is_file(),
-        "★ 元数据必须跟着高度图改名：{notes:?}"
+        base.join("output/wgr17-002/wgr17-002-chm.json").is_file(),
+        "★ 元数据必须跟着高度图改名并归入子目录：{notes:?}"
     );
     assert!(!base.join("output/chm.json").exists());
     assert_eq!(count_files(&base.join("output")), before, "只许 rename");

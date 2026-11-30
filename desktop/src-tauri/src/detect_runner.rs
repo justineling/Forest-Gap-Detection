@@ -233,11 +233,15 @@ pub(crate) fn spawn_detect_process(
         obj.insert("job".to_string(), serde_json::Value::String(job.clone()));
         obj.insert(
             "out_json".to_string(),
-            serde_json::Value::String(format!("{OUTPUT_DIR}/{job}-gaps.geojson")),
+            serde_json::Value::String(format!("{OUTPUT_DIR}/{job}/{job}-gaps.geojson")),
         );
         obj.insert(
             "work_dir".to_string(),
             serde_json::Value::String(format!("{OUTPUT_DIR}/{CACHE_DIR}")),
+        );
+        obj.insert(
+            "cache_dir".to_string(),
+            serde_json::Value::String(format!("{OUTPUT_DIR}/{job}/{CACHE_DIR}")),
         );
         if !chm_ok && chm_candidate.is_file() {
             obj.insert(
@@ -271,7 +275,13 @@ pub(crate) fn spawn_detect_process(
     if backend.is_bundled() {
         let bbase = bundled_data_root(app);
         for key in [
-            "input", "chm_path", "segment_path", "out_json", "work_dir", "forest_mask_path",
+            "input",
+            "chm_path",
+            "segment_path",
+            "out_json",
+            "work_dir",
+            "cache_dir",
+            "forest_mask_path",
         ] {
             if let Some(v) = payload.get_mut(key) {
                 if let Some(txt) = v.as_str() {

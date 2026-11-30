@@ -331,7 +331,7 @@ export default function FieldCheckinDialog({ tasks, initialTaskId, onClose, onSa
           <div className="wizard-hint dim">
             {isEn
               ? 'Check-in JSON is stored locally alongside the block output.'
-              : '验收文件将原子保存至数据目录 output/<区块>-checkin.json'}
+              : '验收文件将原子保存至数据目录 output/<区块>/<区块>-checkin.json'}
           </div>
           <div className="wizard-actions">
             <button type="button" className="btn" onClick={onClose} disabled={saving}>

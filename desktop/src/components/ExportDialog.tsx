@@ -185,8 +185,8 @@ export default function ExportDialog({
                     ? 'Click "Choose" to pick a folder'
                     : '点「选择」挑一个文件夹'
                   : isEn
-                    ? 'Leave blank = default output/desktop-export'
-                    : '留空 = 后端默认 output/desktop-export'
+                    ? 'Leave blank = default output/<block>/export'
+                    : '留空 = 后端默认 output/<区块>/export'
               }
               onChange={(e) => setDir(e.target.value)}
               spellCheck={false}
@@ -198,11 +198,11 @@ export default function ExportDialog({
           <div className="exp-hint dim">
             {isEn ? (
               <>
-                Remembers last choice. Blank writes to <span className="mono">output/desktop-export/</span>.
+                Remembers last choice. Blank writes to <span className="mono">output/&lt;block&gt;/export/</span>.
               </>
             ) : (
               <>
-                记住上次选择。留空则写到项目 <span className="mono">output/desktop-export/</span>。
+                记住上次选择。留空则写到项目 <span className="mono">output/&lt;区块&gt;/export/</span>。
               </>
             )}
           </div>
@@ -297,12 +297,12 @@ export default function ExportDialog({
           <div className="exp-plan-where dim">
             {isEn ? (
               <>
-                Output folder: <span className="mono">{dir || 'output/desktop-export'}</span> (per-class zips in{' '}
+                Output folder: <span className="mono">{dir || 'output/<block>/export'}</span> (per-class zips in{' '}
                 <span className="mono">by-class/</span>)
               </>
             ) : (
               <>
-                全部写进：<span className="mono">{dir || 'output/desktop-export'}</span>（按类别分包的在{' '}
+                全部写进：<span className="mono">{dir || 'output/<区块>/export'}</span>（按类别分包的在{' '}
                 <span className="mono">按类别分包</span> 子文件夹里）
               </>
             )}
@@ -369,7 +369,7 @@ export default function ExportDialog({
 
         <div className="wizard-foot">
           <div className="wizard-hint dim">
-            交付包目录：<span className="mono">{res?.outdir || dir || 'output/desktop-export'}</span>
+            交付包目录：<span className="mono">{res?.outdir || dir || 'output/<区块>/export'}</span>
           </div>
           <div className="wizard-actions">
             <button className="btn" onClick={onClose} disabled={busy}>

@@ -1341,9 +1341,11 @@ def build_argparser() -> argparse.ArgumentParser:
     ap.add_argument("--job", default=DEFAULT_JOB_NAME,
                     help=f"任务名，决定中间态目录名（默认 {DEFAULT_JOB_NAME}）")
     ap.add_argument("--work-dir", default="output/caches",
-                    help="中间态根目录（默认 output/caches；每张影像一个子目录）")
+                    help="中间态根目录（默认 output/<job>/caches；显式传入时按 <work_dir>/<job>）")
+    ap.add_argument("--cache-dir", default=None,
+                    help="指定该任务的缓存目录（优先级高于 --work-dir）")
     ap.add_argument("--out-json", default=None,
-                    help="合并后的整幅 GeoJSON 路径（默认 output/<job>-gaps.geojson）")
+                    help="合并后的整幅 GeoJSON 路径（默认 output/<job>/<job>-gaps.geojson）")
 
     # --- 分块参数 ---
     ap.add_argument("--tile-size", type=int, default=2048, help="瓦片边长（像素），默认 2048")
@@ -1481,8 +1483,13 @@ def main() -> int:
         return 1
 
     out_json = Path(args.out_json) if args.out_json else \
-        Path("output") / f"{args.job}-gaps.geojson"
-    job_dir = Path(args.work_dir) / args.job
+        Path("output") / args.job / f"{args.job}-gaps.geojson"
+    if getattr(args, "cache_dir", None):
+        job_dir = Path(args.cache_dir)
+    elif args.work_dir == "output/caches":
+        job_dir = Path("output") / args.job / "caches"
+    else:
+        job_dir = Path(args.work_dir) / args.job
     tiles_dir = job_dir / "tiles"
     job_dir.mkdir(parents=True, exist_ok=True)
 

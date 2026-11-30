@@ -19,8 +19,12 @@ pub(crate) const OUTPUT_DIR: &str = "output";
 /// 瓦片缓存根目录名。旧版叫 `jobs`（语义不准：里面是瓦片与网格勘察，不是任务），
 /// 启动时一次性改名，见 `migrate_output_layout`。
 pub(crate) const CACHE_DIR: &str = "caches";
+/// 默认导出目录名（位于 `output/<job>/export/`）
+pub(crate) const EXPORT_DIR: &str = "export";
 /// 旧版缓存根目录名（只用于迁移与兼容读取）
 pub(crate) const LEGACY_CACHE_DIR: &str = "jobs";
+/// 旧版导出根目录名（`output/desktop-export/<job>/`，启动时迁入 `output/<job>/export/`）
+pub(crate) const LEGACY_EXPORT_DIR: &str = "desktop-export";
 /// 旧版写死的 job 名（只用于"老结果采纳"，见 `migrate_output_layout`）
 pub(crate) const LEGACY_JOB: &str = "wgr17-desktop";
 /// job 名的长度上限（Windows 路径长度与可读性的折中）
@@ -189,30 +193,58 @@ pub(crate) fn output_dir(base: &Path) -> PathBuf {
     base.join(OUTPUT_DIR)
 }
 
-/// 结果文件路径：`output/<job>-gaps.geojson`
-pub(crate) fn job_gaps_path(base: &Path, job: &str) -> PathBuf {
-    output_dir(base).join(format!("{job}-gaps.geojson"))
+/// 区块/任务专属输出目录：`output/<job>/`
+pub(crate) fn job_dir(base: &Path, job: &str) -> PathBuf {
+    output_dir(base).join(job)
 }
 
-/// 高度图路径：`output/<job>-chm.tif`
+/// 跳过 `output/` 下的系统/内部目录（`.tile-cache/`、`_baseline/`、`change-compare/` 等），
+/// 避免测试基线、瓦片缓存或系统目录被当成真实任务区块。
+pub(crate) fn is_reserved_output_subdir(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.starts_with('.')
+        || lower.starts_with('_')
+        || matches!(
+            lower.as_str(),
+            "change-compare" | "caches" | "jobs" | "desktop-export" | "arcgis"
+        )
+}
+
+/// 结果文件路径：`output/<job>/<job>-gaps.geojson`
+pub(crate) fn job_gaps_path(base: &Path, job: &str) -> PathBuf {
+    job_dir(base, job).join(format!("{job}-gaps.geojson"))
+}
+
+/// 高度图路径：`output/<job>/<job>-chm.tif`
 ///
 /// ⚠️ 必须是按 job 分开的：以前是固定的 `output/chm.tif`，
 /// 检测 block B 时会拿 A 的高度图算高程 —— 结果"看着正常、树高全错"。
 pub(crate) fn job_chm_path(base: &Path, job: &str) -> PathBuf {
-    output_dir(base).join(format!("{job}-chm.tif"))
+    job_dir(base, job).join(format!("{job}-chm.tif"))
 }
 
-/// 林地掩膜路径：`output/<job>-forest-mask.geojson`
+/// 林地掩膜路径：`output/<job>/<job>-forest-mask.geojson`
 pub(crate) fn job_mask_path(base: &Path, job: &str) -> PathBuf {
-    output_dir(base).join(format!("{job}-forest-mask.geojson"))
+    job_dir(base, job).join(format!("{job}-forest-mask.geojson"))
 }
 
-/// 高度图的**归属元数据**：`output/<job>-chm.json`。
+/// 高度图的**归属元数据**：`output/<job>/<job>-chm.json`。
 ///
 /// 由 `scripts/build_chm.py` 的 `write_chm_meta` 在写出 tif 之后补上
 /// （文件名规则必须与它的 `chm_meta_path` 逐字一致：`<tif>.with_suffix(".json")`）。
 pub(crate) fn job_chm_meta_path(base: &Path, job: &str) -> PathBuf {
-    output_dir(base).join(format!("{job}-chm.json"))
+    job_dir(base, job).join(format!("{job}-chm.json"))
+}
+
+/// 外业打卡回传记录：`output/<job>/<job>-checkin.json`
+pub(crate) fn job_checkin_path(base: &Path, job: &str) -> PathBuf {
+    job_dir(base, job).join(format!("{job}-checkin.json"))
+}
+
+/// 默认导出目录：`output/<job>/export/`
+#[allow(dead_code)]
+pub(crate) fn job_export_dir(base: &Path, job: &str) -> PathBuf {
+    job_dir(base, job).join(EXPORT_DIR)
 }
 
 /// 这个区块名上的高度图**是不是这张影像的**（见 [`chm_owner_at`]）。
@@ -278,9 +310,13 @@ pub(crate) fn chm_meta_image(chm: &Path) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// 瓦片缓存目录：`output/caches/<job>/`（含 `tiles/` 与 `grid-survey.json`）
+/// 瓦片缓存目录：`output/<job>/caches/`（含 `tiles/` 与 `grid-survey.json`）
+///
+/// ⚠️ 必须是 `caches/` 子目录而不是 `output/<job>/` 本身：
+/// 否则先生成 `<job>-chm.tif` 时会建出 `output/<job>/`，导致 `job_slot_is_free`
+/// 误判为"这个区块名已跑过检测"，把同名影像逼成 `-2`。
 pub(crate) fn job_cache_dir(base: &Path, job: &str) -> PathBuf {
-    output_dir(base).join(CACHE_DIR).join(job)
+    job_dir(base, job).join(CACHE_DIR)
 }
 
 /// 这个区块名对这张影像来说是不是**空着的**。
@@ -425,15 +461,11 @@ pub(crate) fn migrate_output_layout_with_hint(base: &Path, image_hint: Option<&P
     // ---- 1. jobs → caches（两个都在时按区块合并，不留孤儿缓存）----
     migrate_cache_root(&out, &mut notes);
 
+    // ---- 1b. 先把已规范命名的扁平结果文件迁入 `output/<job>/` ----
+    // 这样第 2 步 `adopt_legacy_results` 检查 `job_gaps_path` 时不会误撞已存在的结果。
+    migrate_flat_matching_gaps(base, &mut notes);
+
     // ---- 2. 老结果采纳（按内容判定，不再维护"历史名单"）----
-    //
-    // ⚠️ 这一步**不再 early-return**。老版本是"没有 `wgr17-desktop-gaps.geojson`
-    //    就直接 return notes"，于是第 3 步的高度图 / 掩膜 / 缓存改名永远执行不到：
-    //      · 用户只生成过高度图、从没跑过检测 → 没有老结果 → chm 永远留在 `chm.tif`；
-    //      · 老结果已改名、chm 改名失败或断电 → 下次启动老结果已不存在 → **永久卡住**。
-    //    而预检刻意不再回落数据根的 `output/chm.tif`，后果是：预检只 warn 不拦 →
-    //    用户照常检测 → sidecar 收到空 `chm_path` → **纯 RGB**，水体与低矮植被
-    //    大量误判，全程没有任何报错。详见第 3 步的注释。
     let adopted = adopt_legacy_results(base, &mut notes);
 
     // 配套产物的归属（按可靠度）：① 恰好采纳了**一个**老结果 → 就是它
@@ -445,10 +477,6 @@ pub(crate) fn migrate_output_layout_with_hint(base: &Path, image_hint: Option<&P
     } else if adopted.is_empty() {
         match image_hint {
             Some(p) if !p.as_os_str().is_empty() => Some(job_id_for(p)),
-            // 老高度图自带归属元数据（`output/chm.json`）→ 直接用它定区块名。
-            // 这比"磁盘上唯一那份区块结果"更可靠：**它是这份高度图自己说的**，
-            // 而 `job_from_existing_results` 只能靠"只有一份"来推断。
-            // 覆盖的现场：只生成过高度图、没有结果、配置里也没影像。
             _ => chm_meta_image(&out.join("chm.tif"))
                 .map(|p| job_id_for(Path::new(&p)))
                 .or_else(|| job_from_existing_results(&out)),
@@ -458,24 +486,18 @@ pub(crate) fn migrate_output_layout_with_hint(base: &Path, image_hint: Option<&P
     };
 
     // ---- 3. 配套产物跟着改名（每一步独立，失败不影响其它）----
-    //
-    // ⚠️ 这一段**刻意不与"老结果是否改名成功"耦合**：只要产物还在旧名字上，
-    //    就必须尽量迁过去。理由（这是本条最贵的地方）：
-    //    预检刻意不回落数据根的 `output/chm.tif`（那会拿别人的树高算高程），
-    //    `find_legacy_chm` 又只查影像自己那一套目录 —— 于是 chm 没迁走时，
-    //    预检只给一条 warn 不拦，用户照常点检测，sidecar 收到空 `chm_path`，
-    //    跑出一份"看着正常、语义全错"的纯 RGB 结果，**没有任何报错**。
-    //    宁可留下"结果叫旧名、高度图叫新名"的中间态（日志里写得清楚），
-    //    也不能让高度图静默消失。
 
-    // 3a. 每个被采纳的老区块，它自己的瓦片缓存也跟着改名
+    // 3a. 每个被采纳的老区块，它自己的瓦片缓存也跟着改名（迁入 `output/<job>/caches/`）
     for (old, job) in &adopted {
         if old == job {
             continue;
         }
         let from = new_cache.join(old);
-        let to = new_cache.join(job);
+        let to = job_cache_dir(base, job);
         if from.is_dir() && !to.exists() {
+            if let Some(parent) = to.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
             match std::fs::rename(&from, &to) {
                 Ok(()) => notes.push(format!("瓦片缓存已按区块改名：{old} → {job}")),
                 Err(e) => notes.push(format!("瓦片缓存改名失败（下次会全量重算）：{e}")),
@@ -483,82 +505,248 @@ pub(crate) fn migrate_output_layout_with_hint(base: &Path, image_hint: Option<&P
         }
     }
 
-    let Some(job) = companion_job else {
-        // 一点线索都没有（没老结果、没配影像、磁盘上也没有任何区块结果），
-        // 或者有多份老结果 → 配套产物不能瞎猜归属。
-        // 但要让用户知道还有东西没迁，而不是让它静默留在旧名字上。
-        if out.join("chm.tif").is_file() {
-            notes.push(format!(
-                "{OUTPUT_DIR}/chm.tif 找不到归属的区块，暂不改名\
-                 （在界面里选一次影像，下次启动会自动改名；\
-                 也可以直接点「生成高度图」按区块重算）"
-            ));
-        }
-        return notes;
-    };
-
-    // 3b. 升级前写死的缓存目录：`caches/wgr17-desktop/` → `caches/<job>/`
-    let legacy_job_cache = new_cache.join(LEGACY_JOB);
-    let new_job_cache = job_cache_dir(base, &job);
-    if legacy_job_cache.is_dir() && !new_job_cache.exists() {
-        match std::fs::rename(&legacy_job_cache, &new_job_cache) {
-            Ok(()) => notes.push(format!("瓦片缓存已按区块改名：{LEGACY_JOB} → {job}")),
-            Err(e) => notes.push(format!("瓦片缓存改名失败（下次会全量重算）：{e}")),
-        }
-    }
-
-    // 3c. 高度图：`output/chm.tif` → `output/<job>-chm.tif`
-    let legacy_chm = out.join("chm.tif");
-    let target_chm = job_chm_path(base, &job);
-    if legacy_chm.is_file() && !target_chm.exists() {
-        match std::fs::rename(&legacy_chm, &target_chm) {
-            Ok(()) => notes.push(format!("高度图已按区块改名：chm.tif → {job}-chm.tif")),
-            Err(e) => notes.push(format!("高度图改名失败（预检会提示缺高度图）：{e}")),
-        }
-    }
-
-    // 3c'. 高度图的归属元数据跟着走：`output/chm.json` → `output/<job>-chm.json`
-    //
-    // 单独判断、单独失败（与其它步解耦）：元数据丢了不会让程序出错，
-    // 只会让"这个区块名上的高度图判不出归属"，所以绝不能因为它失败就跳过改名。
-    let legacy_chm_meta = out.join("chm.json");
-    let target_chm_meta = job_chm_meta_path(base, &job);
-    if legacy_chm_meta.is_file() && !target_chm_meta.exists() {
-        match std::fs::rename(&legacy_chm_meta, &target_chm_meta) {
-            Ok(()) => notes.push(format!(
-                "高度图归属元数据已按区块改名：chm.json → {job}-chm.json"
-            )),
-            Err(e) => notes.push(format!("高度图归属元数据改名失败（原文件未动）：{e}")),
-        }
-    }
-
-    // 3d. 林地掩膜：`output/forest-mask*.geojson` → `output/<job>-forest-mask*.geojson`
-    if let Ok(entries) = std::fs::read_dir(&out) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if !p.is_file() {
-                continue;
+    if let Some(job) = companion_job {
+        // 3b. 升级前写死的缓存目录：`caches/wgr17-desktop/` → `output/<job>/caches/`
+        let legacy_job_cache = new_cache.join(LEGACY_JOB);
+        let new_job_cache = job_cache_dir(base, &job);
+        if legacy_job_cache.is_dir() && !new_job_cache.exists() {
+            if let Some(parent) = new_job_cache.parent() {
+                let _ = std::fs::create_dir_all(parent);
             }
+            match std::fs::rename(&legacy_job_cache, &new_job_cache) {
+                Ok(()) => notes.push(format!("瓦片缓存已按区块改名：{LEGACY_JOB} → {job}")),
+                Err(e) => notes.push(format!("瓦片缓存改名失败（下次会全量重算）：{e}")),
+            }
+        }
+
+        // 3c. 高度图：`output/chm.tif` → `output/<job>/<job>-chm.tif`
+        let legacy_chm = out.join("chm.tif");
+        let target_chm = job_chm_path(base, &job);
+        if legacy_chm.is_file() && !target_chm.exists() {
+            if let Some(parent) = target_chm.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::rename(&legacy_chm, &target_chm) {
+                Ok(()) => notes.push(format!("高度图已按区块改名：chm.tif → {job}-chm.tif")),
+                Err(e) => notes.push(format!("高度图改名失败（预检会提示缺高度图）：{e}")),
+            }
+        }
+
+        // 3c'. 高度图的归属元数据跟着走：`output/chm.json` → `output/<job>/<job>-chm.json`
+        let legacy_chm_meta = out.join("chm.json");
+        let target_chm_meta = job_chm_meta_path(base, &job);
+        if legacy_chm_meta.is_file() && !target_chm_meta.exists() {
+            if let Some(parent) = target_chm_meta.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match std::fs::rename(&legacy_chm_meta, &target_chm_meta) {
+                Ok(()) => notes.push(format!(
+                    "高度图归属元数据已按区块改名：chm.json → {job}-chm.json"
+                )),
+                Err(e) => notes.push(format!("高度图归属元数据改名失败（原文件未动）：{e}")),
+            }
+        }
+
+        // 3d. 林地掩膜：`output/forest-mask*.geojson` → `output/<job>/<job>-forest-mask*.geojson`
+        if let Ok(entries) = std::fs::read_dir(&out) {
+            let jdir = job_dir(base, &job);
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
+                    continue;
+                };
+                let lower = name.to_lowercase();
+                if !lower.starts_with("forest-mask") || !lower.ends_with(".geojson") {
+                    continue;
+                }
+                let target = jdir.join(format!("{job}-{name}"));
+                if target.exists() {
+                    continue;
+                }
+                let _ = std::fs::create_dir_all(&jdir);
+                match std::fs::rename(&p, &target) {
+                    Ok(()) => notes.push(format!("林地掩膜已按区块改名：{name} → {job}-{name}")),
+                    Err(e) => notes.push(format!("林地掩膜 {name} 改名失败（原文件未动）：{e}")),
+                }
+            }
+        }
+    } else if out.join("chm.tif").is_file() {
+        notes.push(format!(
+            "{OUTPUT_DIR}/chm.tif 找不到归属的区块，暂不改名\
+             （在界面里选一次影像，下次启动会自动改名；\
+             也可以直接点「生成高度图」按区块重算）"
+        ));
+    }
+
+    // ---- 4. 将其余扁平区块产物（<job>-chm.* / <job>-checkin.json / caches/<job> / desktop-export/<job>）归入 `output/<job>/` ----
+    migrate_flat_jobs_to_subdirs(base, &mut notes);
+
+    notes
+}
+
+/// 不覆盖地将文件或目录搬到区块专属路径（先建父目录再原子 rename）。
+fn move_into_job_dir(src: &Path, dst: &Path, ok_msg: String, notes: &mut Vec<String>) {
+    if !src.exists() || dst.exists() {
+        return;
+    }
+    if let Some(parent) = dst.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            notes.push(format!("创建目录 {} 失败：{e}", parent.display()));
+            return;
+        }
+    }
+    match std::fs::rename(src, dst) {
+        Ok(()) => notes.push(ok_msg),
+        Err(e) => notes.push(format!(
+            "迁移 {} 失败（原文件未动）：{e}",
+            src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+        )),
+    }
+}
+
+/// 将已按区块命名但仍平铺在 `output/` 根下的 `*-gaps.geojson` 归入 `output/<job>/`。
+fn migrate_flat_matching_gaps(base: &Path, notes: &mut Vec<String>) {
+    let out = output_dir(base);
+    let Ok(entries) = std::fs::read_dir(&out) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    for p in files {
+        let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
+            continue;
+        };
+        let lower = name.to_lowercase();
+        let Some(stem_raw) = lower.strip_suffix("-gaps.geojson") else {
+            continue;
+        };
+        let stem = sanitize_job(stem_raw);
+        if stem == LEGACY_JOB {
+            continue;
+        }
+        let Some(src) = gaps_source_image(&p) else {
+            continue;
+        };
+        if src.trim().is_empty() {
+            continue;
+        }
+        let want = job_id_for(Path::new(src.trim()));
+        if stem == want {
+            let dst = job_gaps_path(base, &stem);
+            move_into_job_dir(
+                &p,
+                &dst,
+                format!("已将区块结果归入独立目录：{name} → {stem}/{name}"),
+                notes,
+            );
+        }
+    }
+}
+
+/// 将其余平铺在 `output/`、`output/caches/`、`output/desktop-export/` 下的区块产物
+/// 归入 `output/<job>/`（只 rename、绝不覆盖或删除）。
+fn migrate_flat_jobs_to_subdirs(base: &Path, notes: &mut Vec<String>) {
+    let out = output_dir(base);
+    if let Ok(entries) = std::fs::read_dir(&out) {
+        let mut files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect();
+        files.sort();
+        for p in files {
             let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
                 continue;
             };
             let lower = name.to_lowercase();
-            // 只认"以 forest-mask 开头"的老名字；已经带 job 前缀的不碰
-            if !lower.starts_with("forest-mask") || !lower.ends_with(".geojson") {
-                continue;
-            }
-            let target = out.join(format!("{job}-{name}"));
-            if target.exists() {
-                continue;
-            }
-            match std::fs::rename(&p, &target) {
-                Ok(()) => notes.push(format!("林地掩膜已按区块改名：{name} → {job}-{name}")),
-                Err(e) => notes.push(format!("林地掩膜 {name} 改名失败（原文件未动）：{e}")),
+            let dst = if let Some(raw) = lower.strip_suffix("-chm.tif") {
+                (!raw.is_empty()).then(|| job_chm_path(base, &sanitize_job(raw)))
+            } else if let Some(raw) = lower.strip_suffix("-chm.json") {
+                (!raw.is_empty()).then(|| job_chm_meta_path(base, &sanitize_job(raw)))
+            } else if let Some(raw) = lower.strip_suffix("-checkin.json") {
+                (!raw.is_empty()).then(|| job_checkin_path(base, &sanitize_job(raw)))
+            } else if let Some(idx) = lower.find("-forest-mask") {
+                if idx > 0 && lower.ends_with(".geojson") {
+                    let job = sanitize_job(&lower[..idx]);
+                    Some(job_dir(base, &job).join(&name))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if let Some(target) = dst {
+                let job = target
+                    .parent()
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                move_into_job_dir(
+                    &p,
+                    &target,
+                    format!("已将区块产物归入独立目录：{name} → {job}/{name}"),
+                    notes,
+                );
             }
         }
     }
 
-    notes
+    // `output/caches/<job>/` → `output/<job>/caches/`
+    let caches_root = out.join(CACHE_DIR);
+    if let Ok(entries) = std::fs::read_dir(&caches_root) {
+        let mut dirs: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .map(|e| (e.file_name().to_string_lossy().to_string(), e.path()))
+            .collect();
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        for (raw_name, from) in dirs {
+            let job = sanitize_job(&raw_name);
+            if job == LEGACY_JOB || job.is_empty() {
+                continue;
+            }
+            let to = job_cache_dir(base, &job);
+            move_into_job_dir(
+                &from,
+                &to,
+                format!("已将缓存归入独立目录：{CACHE_DIR}/{raw_name} → {job}/{CACHE_DIR}"),
+                notes,
+            );
+        }
+        let _ = std::fs::remove_dir(&caches_root);
+    }
+
+    // `output/desktop-export/<job>/` → `output/<job>/export/`
+    let legacy_exp = out.join(LEGACY_EXPORT_DIR);
+    if let Ok(entries) = std::fs::read_dir(&legacy_exp) {
+        let mut dirs: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .map(|e| (e.file_name().to_string_lossy().to_string(), e.path()))
+            .collect();
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        for (raw_name, from) in dirs {
+            let job = sanitize_job(&raw_name);
+            if job.is_empty() {
+                continue;
+            }
+            let to = job_export_dir(base, &job);
+            move_into_job_dir(
+                &from,
+                &to,
+                format!("已将导出目录归入独立目录：{LEGACY_EXPORT_DIR}/{raw_name} → {job}/{EXPORT_DIR}"),
+                notes,
+            );
+        }
+        let _ = std::fs::remove_dir(&legacy_exp);
+    }
 }
 
 /// `output/jobs` → `output/caches`；两个都在时**按区块合并**。
@@ -689,13 +877,19 @@ pub(crate) fn adopt_legacy_results(base: &Path, notes: &mut Vec<String>) -> Vec<
         let target = job_gaps_path(base, &want);
         if target.exists() {
             notes.push(format!(
-                "{OUTPUT_DIR}/{} 已存在，老结果 {name} 保持原样（不覆盖）",
+                "{OUTPUT_DIR}/{want}/{} 已存在，老结果 {name} 保持原样（不覆盖）",
                 file_label(&target),
             ));
             if !adopted.iter().any(|(_, j)| j == &want) {
                 adopted.push((stem, want));
             }
             continue;
+        }
+        if let Some(parent) = target.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                notes.push(format!("老结果 {name} 创建目标目录失败：{e}"));
+                continue;
+            }
         }
         match std::fs::rename(&p, &target) {
             Ok(()) => {
@@ -728,11 +922,30 @@ pub(crate) fn file_label(p: &Path) -> String {
 pub(crate) fn job_from_existing_results(out: &Path) -> Option<String> {
     let mut found: Option<String> = None;
     let entries = std::fs::read_dir(out).ok()?;
+    let mut candidates: Vec<PathBuf> = Vec::new();
     for entry in entries.flatten() {
         let p = entry.path();
-        if !p.is_file() {
-            continue;
+        if p.is_file() {
+            candidates.push(p);
+        } else if p.is_dir() {
+            let skip = p
+                .file_name()
+                .map(|n| is_reserved_output_subdir(&n.to_string_lossy()))
+                .unwrap_or(false);
+            if skip {
+                continue;
+            }
+            if let Ok(sub_entries) = std::fs::read_dir(&p) {
+                for se in sub_entries.flatten() {
+                    let sp = se.path();
+                    if sp.is_file() {
+                        candidates.push(sp);
+                    }
+                }
+            }
         }
+    }
+    for p in candidates {
         let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_string()) else {
             continue;
         };
@@ -764,24 +977,44 @@ pub(crate) fn job_from_existing_results(out: &Path) -> Option<String> {
 ///    拿它当主路径会让用户切回 block A 时看到 block B 的结果。
 pub(crate) fn scan_gaps(dir: &Path) -> Option<PathBuf> {
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
-    for entry in std::fs::read_dir(dir).ok()? {
-        let Ok(e) = entry else { continue };
-        let p = e.path();
+    let mut consider = |p: PathBuf| {
+        if !p.is_file() {
+            return;
+        }
         let Some(name) = p.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
-            continue;
+            return;
         };
         if !name.contains("gaps") || !name.ends_with(".geojson") {
-            continue;
-        }
-        // 目录名里带 gaps 的（`output/gaps-archive/`）不该被当成结果文件
-        if !p.is_file() {
-            continue;
+            return;
         }
         let mtime = std::fs::metadata(&p)
             .and_then(|m| m.modified())
             .unwrap_or(std::time::UNIX_EPOCH);
         if best.as_ref().map(|(t, _)| mtime > *t).unwrap_or(true) {
             best = Some((mtime, p));
+        }
+    };
+    for entry in std::fs::read_dir(dir).ok()? {
+        let Ok(e) = entry else { continue };
+        let p = e.path();
+        if p.is_file() {
+            consider(p);
+        } else if p.is_dir() {
+            let skip = p
+                .file_name()
+                .map(|n| is_reserved_output_subdir(&n.to_string_lossy()))
+                .unwrap_or(false);
+            if skip {
+                continue;
+            }
+            if let Ok(subs) = std::fs::read_dir(&p) {
+                for se in subs.flatten() {
+                    let sp = se.path();
+                    if sp.is_file() {
+                        consider(sp);
+                    }
+                }
+            }
         }
     }
     best.map(|(_, p)| p)

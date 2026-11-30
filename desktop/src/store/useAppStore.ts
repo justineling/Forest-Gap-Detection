@@ -529,7 +529,7 @@ export interface AppState {
   /** 运行态：驱动进度条 / 完成提示 */
   detect: DetectRun
   /**
-   * 导出目录（空 = 用后端默认 output/desktop-export）。
+   * 导出目录（空 = 用后端默认 output/<区块>/export）。
    * 存 localStorage：换台机器重新选一次也合理，不必跨 Rust 边界。
    */
   outputDir: string

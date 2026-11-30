@@ -224,9 +224,13 @@ pub(crate) fn build_task_view(
             .filter(|p| Path::new(p).is_file())
             .cloned()
             .or_else(|| {
-                let p = output_dir(data).join(format!("{}-checkin.json", rec.job));
+                let p = job_checkin_path(data, &rec.job);
                 if p.is_file() {
-                    Some(p.display().to_string())
+                    return Some(p.display().to_string());
+                }
+                let legacy = output_dir(data).join(format!("{}-checkin.json", rec.job));
+                if legacy.is_file() {
+                    Some(legacy.display().to_string())
                 } else {
                     None
                 }
@@ -812,9 +816,12 @@ pub(crate) fn save_task_checkin(
         .find(|t| t.id == task_id || t.job == task_id)
         .ok_or_else(|| format!("找不到任务：{task_id}"))?;
 
-    let out_dir = output_dir(&data);
+    let dst = job_checkin_path(&data, &rec.job);
+    let out_dir = dst
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| output_dir(&data));
     std::fs::create_dir_all(&out_dir).map_err(|e| format!("创建输出目录失败：{e}"))?;
-    let dst = out_dir.join(format!("{}-checkin.json", rec.job));
     let tmp = out_dir.join(format!("{}-checkin.json.tmp", rec.job));
     std::fs::write(&tmp, checkin_json.as_bytes()).map_err(|e| format!("写入验收临时文件失败：{e}"))?;
     std::fs::rename(&tmp, &dst).map_err(|e| format!("保存外业验收文件失败：{e}"))?;
@@ -856,6 +863,11 @@ pub(crate) fn load_task_checkin(
         .field_checkin_path
         .as_ref()
         .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            let p = job_checkin_path(&data, &rec.job);
+            p.is_file().then_some(p)
+        })
         .unwrap_or_else(|| output_dir(&data).join(format!("{}-checkin.json", rec.job)));
     if !candidate.is_file() {
         return Ok(None);

@@ -41,7 +41,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import tile_server as TS  # noqa: E402
 
-REAL = REPO_ROOT / "output" / "wgr17-final-gaps.geojson"
+_BASELINE_REAL = REPO_ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson"
+REAL = _BASELINE_REAL if _BASELINE_REAL.exists() else (REPO_ROOT / "output" / "wgr17-final-gaps.geojson")
 
 
 def flatten(obj: dict) -> list:

@@ -33,7 +33,12 @@ import { pointInGeometry, polygonAreaM2, metersPerDeg } from '../src/lib/geometr
 import type { GapFeature, PlantingGrid } from '../src/types'
 
 /** 结果文件在仓库根，而 npm script 的 cwd 是 desktop/ —— 两个位置都试 */
-const GAPS_CANDIDATES = ['output/wgr17-final-gaps.geojson', '../output/wgr17-final-gaps.geojson']
+const GAPS_CANDIDATES = [
+  'output/_baseline/wgr17-final-gaps.geojson',
+  '../output/_baseline/wgr17-final-gaps.geojson',
+  'output/wgr17-final-gaps.geojson',
+  '../output/wgr17-final-gaps.geojson',
+]
 const GAPS_FILE = GAPS_CANDIDATES.find((p) => existsSync(p))
 
 /**

@@ -49,7 +49,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
-REAL_GAPS = REPO_ROOT / "output" / "wgr17-final-gaps.geojson"
+_BASELINE_GAPS = REPO_ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson"
+REAL_GAPS = _BASELINE_GAPS if _BASELINE_GAPS.exists() else (REPO_ROOT / "output" / "wgr17-final-gaps.geojson")
 
 # 期望值（写死 = 验收基线；改了算法就要同步改这里）
 EXPECT_FEATURES = 1726

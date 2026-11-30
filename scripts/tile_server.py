@@ -409,12 +409,12 @@ def job_gaps_path(source: Path | None, job: str | None) -> Path | None:
     for n in range(1, JOB_MAX_TRIES + 1):
         cand = job if n == 1 else f"{job}-{n}"
         for d in dirs:
-            p = d / f"{cand}-gaps.geojson"
-            try:
-                if p.is_file() and gaps_belongs_to(p, source):
-                    return p
-            except OSError:
-                continue
+            for p in (d / cand / f"{cand}-gaps.geojson", d / f"{cand}-gaps.geojson"):
+                try:
+                    if p.is_file() and gaps_belongs_to(p, source):
+                        return p
+                except OSError:
+                    continue
     return None
 
 
@@ -445,8 +445,8 @@ def export_outdir(raw_out: object, job: str | None, root: Path | None = None) ->
     base = ROOT if root is None else root
     block = sanitize_job(job or "")
     if not isinstance(raw_out, str) or not raw_out.strip():
-        # 没选目录 → 默认 `output/desktop-export/<区块>/`
-        return base / "output" / "desktop-export" / block
+        # 没选目录 → 默认 `output/<区块>/export/`
+        return base / "output" / block / "export"
     d = Path(raw_out.strip())
     if not d.is_absolute():
         d = base / d
@@ -464,6 +464,21 @@ def discover_gaps(source: Path | None) -> Path | None:
     一堆 geojson，拿错一个会把掩膜当成空地展示 —— 比报错糟糕得多。
     """
     best: tuple[int, Path] | None = None
+
+    def _consider(p: Path) -> None:
+        nonlocal best
+        name = p.name.lower()
+        if "gaps" not in name or not name.endswith(".geojson"):
+            return
+        try:
+            if not p.is_file():
+                return
+            mtime_ns = p.stat().st_mtime_ns
+        except OSError:
+            return
+        if best is None or mtime_ns > best[0]:
+            best = (mtime_ns, p)
+
     for d in gaps_search_dirs(source):
         try:
             if not d.is_dir():
@@ -472,17 +487,24 @@ def discover_gaps(source: Path | None) -> Path | None:
         except OSError:
             continue
         for p in entries:
-            name = p.name.lower()
-            if "gaps" not in name or not name.endswith(".geojson"):
-                continue
-            try:
-                if not p.is_file():
+            if p.is_file():
+                _consider(p)
+            elif p.is_dir():
+                lname = p.name.lower()
+                if lname.startswith((".", "_")) or lname in (
+                    "change-compare",
+                    "caches",
+                    "jobs",
+                    "desktop-export",
+                    "arcgis",
+                ):
                     continue
-                mtime_ns = p.stat().st_mtime_ns
-            except OSError:
-                continue
-            if best is None or mtime_ns > best[0]:
-                best = (mtime_ns, p)
+                try:
+                    for sp in p.iterdir():
+                        if sp.is_file():
+                            _consider(sp)
+                except OSError:
+                    continue
     return best[1] if best else None
 
 

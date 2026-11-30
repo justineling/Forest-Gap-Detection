@@ -39,7 +39,9 @@ def check(ok: bool, label: str, detail: str = "") -> None:
 
 
 def main() -> int:
-    base_path = ROOT / "output" / "wgr17-final-gaps.geojson"
+    base_path = ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson"
+    if not base_path.exists():
+        base_path = ROOT / "output" / "wgr17-final-gaps.geojson"
     if not base_path.exists():
         print(f"[跳过] 找不到 {base_path}")
         print("       本测试需要一份真实检测结果（含 planting_grid）才能验证放样点位。")
