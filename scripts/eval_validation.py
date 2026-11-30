@@ -4,11 +4,11 @@
 ## 用法
 
     # 单份结果
-    python scripts/eval_validation.py validation-gt-150.json output/wgr17-final-gaps.geojson
+    python scripts/eval_validation.py validation-gt-150.json output/_baseline/wgr17-final-gaps.geojson
 
     # 两份结果同台对比（702 版 vs 727 版 —— 决定该用哪套网格）
     python scripts/eval_validation.py validation-gt-150.json \
-        output/wgr17-final-gaps.geojson output/_tests/repro-b-gaps.geojson
+        output/_baseline/wgr17-final-gaps.geojson output/_tests/repro-b-gaps.geojson
 
 ## 三种准确率回答三个不同的问题
 

@@ -982,11 +982,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(
         description="补种点位生成 / 种植网格锚点导出（无参数时跑自测）"
     )
-    ap.add_argument("--input", default="output/wgr17-final-gaps.geojson",
-                    help="检测结果 GeoJSON（默认用交付版 final；elev 是未应用森林掩膜的中间版，"
-                         "两者 open_patch/vacant_slot 差 18 块，点位会多 221 个）")
-    ap.add_argument("--emit-grid", default="output/planting-grid.json",
-                    help="把含 WGS84 锚点的 planting_grid 写到这个文件（供前端对齐相位）")
+    # 2026-11-30 起交付基线在 output/_baseline/（a022695 的目录规范）；未迁移的机器退回平铺路径
+    _base_in = next((p for p in ("output/_baseline/wgr17-final-gaps.geojson",
+                                 "output/wgr17-final-gaps.geojson") if Path(p).exists()),
+                    "output/_baseline/wgr17-final-gaps.geojson")
+    _base_grid = str(Path(_base_in).parent / "planting-grid.json")
+    ap.add_argument("--input", default=_base_in,
+                    help="检测结果 GeoJSON（默认用交付基线 output/_baseline/wgr17-final-gaps.geojson；"
+                         "elev 是未应用森林掩膜的中间版，两者 open_patch/vacant_slot 差 18 块，点位会多 221 个）")
+    ap.add_argument("--emit-grid", default=_base_grid,
+                    help="把含 WGS84 锚点的 planting_grid 写到这个文件（供前端对齐相位；默认与基线同目录）")
     ap.add_argument("--no-emit-grid", action="store_true", help="不写网格锚点文件")
     ap.add_argument("--selftest", action="store_true", help="只跑自测")
     a = ap.parse_args()

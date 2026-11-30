@@ -1105,8 +1105,9 @@ def write_export_readme(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成 ArcGIS / Google Earth 交付包")
-    ap.add_argument("--input", default="output/wgr17-full-gaps.geojson",
-                    help="整幅 GeoJSON（process_image.py 产出）")
+    ap.add_argument("--input", default="output/_baseline/wgr17-final-gaps.geojson",
+                    help="整幅 GeoJSON（process_image.py 产出；默认交付基线，"
+                         "原默认的 wgr17-full-gaps.geojson 是 10-14 的实验结果，已归档到 output/_archive/）")
     ap.add_argument("--outdir", default="output/arcgis", help="输出目录")
     ap.add_argument("--clearance-m", type=float, default=0.5,
                     help="补种点位的排坑退让距离（米）。默认 0.5 —— 依据见 "

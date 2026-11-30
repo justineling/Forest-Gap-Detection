@@ -10,7 +10,7 @@
  *
  * 跑法：npm test（见 package.json）
  *
- * 数据：默认读 output/wgr17-final-gaps.geojson（真实结果）。
+ * 数据：默认读 output/_baseline/wgr17-final-gaps.geojson（交付基线；未迁移的机器退回 output/ 平铺路径）。
  * 该文件不入库（output/ 走 Google Drive），缺失时自动跳过并说明。
  */import { existsSync, readFileSync } from 'node:fs'
 import {
@@ -47,7 +47,12 @@ const GAPS_FILE = GAPS_CANDIDATES.find((p) => existsSync(p))
  * 为什么需要它：前端若用「所有要素第一个顶点的均值」当原点，相位是**任意**的，
  * 实测与 Python 差 +8.8%（3,594 vs 3,912 株）。带 anchor 才能逐株对账。
  */
-const GRID_CANDIDATES = ['output/planting-grid.json', '../output/planting-grid.json']
+const GRID_CANDIDATES = [
+  'output/_baseline/planting-grid.json',
+  '../output/_baseline/planting-grid.json',
+  'output/planting-grid.json',
+  '../output/planting-grid.json',
+]
 const GRID_FILE = GRID_CANDIDATES.find((p) => existsSync(p))
 const plantingGrid: PlantingGrid | undefined = GRID_FILE
   ? (JSON.parse(readFileSync(GRID_FILE, 'utf8')) as PlantingGrid & {
@@ -340,7 +345,7 @@ if (slot) {
 console.log('\nF. 与 Python 侧对账（网格原点对齐）')
 if (!plantingGrid) {
   console.log(`        ⚠️ 跳过：找不到 ${GRID_CANDIDATES.join(' / ')}`)
-  console.log('           生成方式：scripts/planting_points.py --emit-grid output/planting-grid.json')
+  console.log('           生成方式：scripts/planting_points.py --emit-grid output/_baseline/planting-grid.json')
 } else {
   check(
     res.origin_source === 'planting_grid',
