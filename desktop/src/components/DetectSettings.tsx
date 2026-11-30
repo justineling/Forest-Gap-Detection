@@ -413,6 +413,20 @@ export default function DetectSettings({
           </div>
           <DefaultHint>不确定就保持默认：软件按你这台电脑的核数挑过了。</DefaultHint>
         </div>
+
+        <div className="ds-row">
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={p.autoBuildDerived}
+              onChange={(e) => setParam({ autoBuildDerived: e.target.checked })}
+            />
+            <span>缺高度图（CHM）/ 林地边界时自动前置生成（推荐）</span>
+          </label>
+          <DefaultHint>
+            高优先度流程：只要旁有 dsm.tif 就会直接自动补齐 CHM 与掩膜；仅在你明确取消勾选时才跳过。
+          </DefaultHint>
+        </div>
       </details>
 
       <div className="ds-row">
@@ -557,7 +571,7 @@ export default function DetectSettings({
           <button className="btn" onClick={onClose} title="关闭（改动已生效，不需要确认）">
             {t('ds.close')}
           </button>
-          <button className="btn primary" onClick={onStart}>
+          <button className="btn primary cta-highlight" onClick={onStart}>
             {t('ds.start')}
           </button>
         </div>

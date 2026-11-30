@@ -88,6 +88,7 @@ export function useDetectController(job: string | null) {
       elevation_veto_chm: detectParams.chmVeto,
       min_gap_width_m: detectParams.minGapWidthM,
       min_area: detectParams.minAreaSqm,
+      auto_build_derived: detectParams.autoBuildDerived,
     }),
     [meta, detectParams, job],
   )
@@ -97,7 +98,11 @@ export function useDetectController(job: string | null) {
     async (params: Record<string, unknown>, withRoi: boolean) => {
       setStarting(true)
       try {
-        const r = await runDetect({ params, roi: withRoi && roi ? roi : undefined })
+        const launchParams = {
+          ...params,
+          auto_build_derived: detectParams.autoBuildDerived,
+        }
+        const r = await runDetect({ params: launchParams, roi: withRoi && roi ? roi : undefined })
         if (!r.ok) {
           pushLog(r.message)
           detectFinish({ ok: false, elapsedS: 0, gaps: 0, areaSqm: 0, message: r.message })

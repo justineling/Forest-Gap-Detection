@@ -42,6 +42,7 @@ export const MAX_TARGET_DENSITY = 300
 export const DENSITY_PRESETS: Array<{ value: number; label: string; hint: string }> = [
   { value: 120, label: '120', hint: '偏稀（单株占地 83.33 m²）' },
   { value: 136, label: '136', hint: '常见油棕设计密度（单株占地 73.53 m²）' },
+  { value: 148, label: '148', hint: '标准设计密度（约 8.5×7.95 m 株行距 · 单株占地 67.57 m²）' },
   { value: 150, label: '150', hint: '默认：本项目实测密度取整口径（单株占地 66.67 m²）' },
   { value: 180, label: '180', hint: '偏密（单株占地 55.56 m²）' },
 ]

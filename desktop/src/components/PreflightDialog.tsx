@@ -111,7 +111,11 @@ export default function PreflightDialog({
               {isEn ? 'Cancel' : '取消'}
             </button>
             {canDerive && (
-              <button className="btn" onClick={onBuildDerived} disabled={busy}>
+              <button
+                className={blocked ? 'btn cta-highlight' : 'btn primary cta-highlight'}
+                onClick={onBuildDerived}
+                disabled={busy}
+              >
                 {isEn ? 'Build CHM / Forest Mask' : '去生成高度图 / 林地边界'}
               </button>
             )}

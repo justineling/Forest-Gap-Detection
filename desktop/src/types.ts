@@ -270,6 +270,8 @@ export interface DetectParams {
   minGapWidthM: number
   /** 底层最小空地面积（m²）：检测期去噪下限，小于此面积的像素碎斑不生成多边形（默认 30 m²） */
   minAreaSqm: number
+  /** 缺少 CHM / 林地边界且旁有 dsm.tif 时自动前置生成（默认 true；仅用户显式关闭才跳过） */
+  autoBuildDerived: boolean
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */

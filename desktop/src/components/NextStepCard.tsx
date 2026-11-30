@@ -184,7 +184,7 @@ export default function NextStepCard({
       <div className="nc-actions">
         <button
           type="button"
-          className="btn primary"
+          className={!action.finished && !action.disabled ? 'btn primary cta-highlight' : 'btn primary'}
           disabled={action.disabled}
           onClick={() => onAction(action.kind)}
         >

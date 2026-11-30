@@ -7,6 +7,7 @@
  * 不依赖 output/（用构造的小要素），随时可跑。
  */
 import { useAppStore, selectVisibleGaps, recommendWorkers, clampWorkers } from '../src/store/useAppStore'
+import { DENSITY_PRESETS } from '../src/lib/estimate'
 import { estimate } from '../src/lib/estimate'
 import type { GapClass, GapFeature, PlantingGrid, PolygonGeometry } from '../src/types'
 
@@ -354,9 +355,13 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
   // 进程数默认值随本机核数变（4 核以下 2 / 5~8 核 4 / 9 核以上 6），
   // 所以断言"等于推荐值"而不是写死 4 —— 写死会在不同机器上假红。
   check(
-    p0.workers === recommendWorkers() && p0.targetDensity === 150,
-    `默认参数：进程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株`,
+    p0.workers === recommendWorkers() && p0.targetDensity === 150 && p0.autoBuildDerived === true,
+    `默认参数：进程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株 / 默认自动生成 CHM`,
     JSON.stringify(p0),
+  )
+  check(
+    DENSITY_PRESETS.some((d) => d.value === 148),
+    '密度快捷档位包含 148 株/ha',
   )
   S3.getState().setDetectParam({ workers: 6 })
   check(S3.getState().detectParams.workers === 6, '参数可改')

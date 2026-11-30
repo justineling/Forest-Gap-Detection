@@ -267,16 +267,16 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         },
     };
 
-    // ---- 2. CHM（缺失会静默退化，所以 warn 而不拦）----
-    //
-    // 查找顺序：
-    //   ① 参数里显式给的（前端以前写死 `output/chm.tif`，现在不再传）
-    //   ② `<job>-chm.tif` —— **这张影像自己的**高度图
-    //   ③ 影像同目录 / 影像目录下 `output/` 里的老名字 `chm.tif`
-    //      （用户自己的数据布局，如大疆智图导出目录）
-    //
-    // ⚠️ 刻意**不**回落到数据根 `output/chm.tif`：那是升级前所有区块共用的一张，
-    //    继续用它等于拿别人的树高算高程。宁可报"缺高度图"，让用户点一次生成。
+    // ---- 2. CHM（缺失会静默退化；若启用自动前置生成且旁有 dsm.tif，自动生成不再阻断）----
+    let auto_build_derived = params
+        .get("auto_build_derived")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let dsm_for_auto: Option<PathBuf> = if auto_build_derived {
+        find_companion(image_dir, &base, "dsm.tif")
+    } else {
+        None
+    };
     {
         let explicit = absolutize(&base, params.get("chm_path")).filter(|p| p.exists());
         let by_job = job.as_deref().and_then(|j| {
@@ -301,13 +301,10 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         match found {
             Some(p) => {
                 let mb = file_size_mb(&p);
-                // 数据根下那张 `output/chm.tif` 是升级前的**通用**高度图（所有区块
-                // 共用一张）。它可能是别的区块算的，所以说明文字要写明来历 ——
-                // 用户看得见才叫"降级"，看不见就是"静默出错"。
                 let shared = p == output_dir(&base).join("chm.tif");
                 let detail = if shared {
                     format!(
-                        "{mb:.0} MB（升级前的通用高度图 —— 建议点「生成高度图」按区块重算）"
+                        "{mb:.0} MB（升级前的通用高度图 —— 建议按区块重算）"
                     )
                 } else {
                     format!("{mb:.0} MB（自动关联）")
@@ -317,12 +314,39 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
                 ));
                 patch.push(("chm_path", p.to_string_lossy().to_string()));
             }
-            None if foreign_chm => items.push(pf_item(
-                "chm_path", "冠层高度模型（CHM）", Path::new(""), "warn",
+            None if foreign_chm => {
+                if dsm_for_auto.is_some() {
+                    items.push(pf_item(
+                        "chm_path",
+                        "冠层高度模型（CHM）",
+                        Path::new(""),
+                        "info",
+                        format!(
+                            "已有 {}-chm.tif 属于其它影像，已忽略 —— 将使用同目录 dsm.tif 自动重新生成",
+                            job.as_deref().unwrap_or("区块")
+                        ),
+                    ));
+                } else {
+                    items.push(pf_item(
+                        "chm_path", "冠层高度模型（CHM）", Path::new(""), "warn",
+                        format!(
+                            "找到的 {}-chm.tif 属于**别的影像**（同名不同图），已忽略 —— \
+                             拿它算高程会让树高整体偏移且不报错。点「生成高度图」重算一次即可",
+                            job.as_deref().unwrap_or("区块")
+                        ),
+                    ));
+                }
+            }
+            None if auto_build_derived && dsm_for_auto.is_some() => items.push(pf_item(
+                "chm_path",
+                "冠层高度模型（CHM）",
+                Path::new(""),
+                "info",
                 format!(
-                    "找到的 {}-chm.tif 属于**别的影像**（同名不同图），已忽略 —— \
-                     拿它算高程会让树高整体偏移且不报错。点「生成高度图」重算一次即可",
-                    job.as_deref().unwrap_or("区块")
+                    "未找到 {}，将在开始检测时基于同目录 dsm.tif 自动前置生成",
+                    job.as_deref()
+                        .map(|j| format!("{j}-chm.tif"))
+                        .unwrap_or_else(|| "chm.tif".to_string())
                 ),
             )),
             None => items.push(pf_item(
@@ -361,10 +385,13 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         }
     }
 
-    // ---- 4. 森林掩膜（自动发现）----
+    // ---- 4. 森林掩膜（自动发现；缺时若有 dsm.tif + tree_info.json 且启用自动生成，不弹窗打断）----
     let fm = absolutize(&base, params.get("forest_mask_path"))
         .filter(|p| p.exists())
         .or_else(|| find_forest_mask(image_dir, &base, job.as_deref()));
+    let can_auto_mask = auto_build_derived
+        && dsm_for_auto.is_some()
+        && find_companion(image_dir, &base, "tree_info.json").is_some();
     match fm {
         Some(p) => {
             items.push(pf_item(
@@ -373,6 +400,13 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
             ));
             patch.push(("forest_mask_path", p.to_string_lossy().to_string()));
         }
+        None if can_auto_mask => items.push(pf_item(
+            "forest_mask",
+            "森林掩膜",
+            Path::new(""),
+            "info",
+            "未找到已有掩膜，将在开始检测时基于 tree_info.json 自动前置生成",
+        )),
         None => items.push(pf_item(
             "forest_mask", "森林掩膜", Path::new(""), "warn",
             "没找到 forest-mask*.geojson —— 未开发林会被算成可补种，放样点会偏多",

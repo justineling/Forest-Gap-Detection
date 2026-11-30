@@ -177,6 +177,8 @@ export const DEFAULT_DETECT_PARAMS: DetectParams = {
   // 底层形态学断颈与像素去噪下限（默认 1.6 m / 30 m²，改动后瓦片缓存指纹变更需重跑）
   minGapWidthM: DEFAULT_MIN_GAP_WIDTH_M,
   minAreaSqm: DEFAULT_MIN_AREA_SQM,
+  // 高度图与林地掩膜优先自动前置生成，仅用户明确关闭时跳过
+  autoBuildDerived: true,
 }
 
 function loadDetectParams(): DetectParams {
@@ -190,6 +192,7 @@ function loadDetectParams(): DetectParams {
       ...DEFAULT_DETECT_PARAMS,
       ...o,
       workers: clampWorkers(o.workers),
+      autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
     }

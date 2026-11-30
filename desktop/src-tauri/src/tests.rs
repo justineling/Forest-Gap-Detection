@@ -250,6 +250,40 @@ fn missing_chm_is_warn_not_error() {
 }
 
 #[test]
+fn preflight_auto_build_derived_marks_dsm_backed_chm_and_mask_as_info() {
+    let base = scratch("pf-autobuild");
+    touch(&base.join("img.tif"), 2_000_000);
+    touch(&base.join("dsm.tif"), 200_000);
+    touch(&base.join("tree_info.json"), 1_000);
+    touch(&base.join("segment.tif"), 200_000);
+
+    // 启用 auto_build_derived 且旁有 dsm.tif + tree_info.json → CHM 与掩膜不报 warn（自动前置生成）
+    let r = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif",
+            "auto_build_derived": true
+        }),
+    );
+    assert!(r.ok);
+    assert_eq!(item(&r, "chm_path").status, "info");
+    assert_eq!(item(&r, "forest_mask").status, "info");
+    assert!(!r.items.iter().any(|it| it.status == "warn"), "不应弹警告弹窗");
+
+    // 用户明确反对（auto_build_derived: false）→ 恢复 warn
+    let r_off = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif",
+            "auto_build_derived": false
+        }),
+    );
+    assert_eq!(item(&r_off, "chm_path").status, "warn");
+    assert_eq!(item(&r_off, "forest_mask").status, "warn");
+    fs::remove_dir_all(&base).ok();
+}
+
+#[test]
 fn forest_mask_is_auto_discovered() {
     let base = scratch("mask");
     touch(&base.join("img.tif"), 2_000_000);
