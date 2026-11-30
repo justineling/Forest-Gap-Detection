@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAppStore } from '../store/useAppStore'
 import { useI18n } from '../lib/useI18n'
 
 interface Props {
@@ -74,7 +75,10 @@ export default function MoreMenu({
     () => !('__TAURI_INTERNALS__' in window) && new URLSearchParams(location.search).has('more'),
   )
   const boxRef = useRef<HTMLDivElement>(null)
-  const { t } = useI18n()
+  const areaUnit = useAppStore((s) => s.areaUnit)
+  const setAreaUnit = useAppStore((s) => s.setAreaUnit)
+  const setLocale = useAppStore((s) => s.setLocale)
+  const { locale, t } = useI18n()
 
   // 点外面 / 按 Esc 关闭。⚠️ 必须用 capture 之外的普通监听，
   // 且要在菜单内部的点击里 stopPropagation，否则点菜单项会立刻被关掉。
@@ -220,6 +224,47 @@ export default function MoreMenu({
 
       {open && (
         <div className="more-menu" role="menu">
+          <div className="mm-prefs" aria-label={locale === 'en' ? 'Display preferences' : '显示偏好'}>
+            <div className="mm-pref-item">
+              <span className="mm-pref-label">{locale === 'en' ? 'Area' : '面积单位'}</span>
+              <div className="mm-pref-seg" role="group" aria-label={t('tb.unitTitle')}>
+                <button
+                  type="button"
+                  className={areaUnit === 'ha' ? 'mm-pref-btn active' : 'mm-pref-btn'}
+                  onClick={() => setAreaUnit('ha')}
+                >
+                  ha
+                </button>
+                <button
+                  type="button"
+                  className={areaUnit === 'm2' ? 'mm-pref-btn active' : 'mm-pref-btn'}
+                  onClick={() => setAreaUnit('m2')}
+                >
+                  m²
+                </button>
+              </div>
+            </div>
+            <div className="mm-pref-item">
+              <span className="mm-pref-label">{locale === 'en' ? 'Lang' : '界面语言'}</span>
+              <div className="mm-pref-seg" role="group" aria-label={t('tb.langTitle')}>
+                <button
+                  type="button"
+                  className={locale === 'zh' ? 'mm-pref-btn active' : 'mm-pref-btn'}
+                  onClick={() => setLocale('zh')}
+                >
+                  中文
+                </button>
+                <button
+                  type="button"
+                  className={locale === 'en' ? 'mm-pref-btn active' : 'mm-pref-btn'}
+                  onClick={() => setLocale('en')}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+          </div>
+
           {groups.map((g) => (
             <div className="more-group" key={g.title} role="group" aria-label={g.title}>
               <div className="more-group-title">{g.title}</div>

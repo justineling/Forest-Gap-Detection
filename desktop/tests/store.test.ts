@@ -176,15 +176,44 @@ check(st.manualEdited === 3, '编辑计数 = 3（2 次改判 + 1 次改边界）
 check(st.manualDeleted === 1, '删除计数 = 1', `实际 ${st.manualDeleted}`)
 check(S.getState().logs.length > 0, '日志已记录操作', `${S.getState().logs.length} 条`)
 
-// ---------- 估算联动：编辑后应清空旧结果 ----------
-console.log('\n⑤ 编辑后估算结果失效（避免展示过期数字）')
+// ---------- 估算联动：编辑/复核后自动增量刷新（保持种植点位不消失且数值不陈旧） ----------
+console.log('\n⑤ 复核与编辑后估算结果保持并同步更新')
 S.getState().runEstimate()
-check(!!S.getState().estimateResult, 'runEstimate 产出结果')
-S.getState().addGap(squareAt(111.2100, 1.1850, 50))
+const estBeforeEdit = S.getState().estimateResult
+check(!!estBeforeEdit && estBeforeEdit.points.length > 0, 'runEstimate 产出结果与种植点位')
+
+// 1) 简化复核确认原类别（如 A0002 本来就是可种植类别 vacant_slot）：点位与结果应完整保留
+S.getState().applySimplifiedReviewAction('A0002', 1)
 check(
-  S.getState().estimateResult === null,
-  '新增要素后旧的估算结果被清空',
+  S.getState().estimateResult !== null &&
+    S.getState().estimateResult!.points.length === estBeforeEdit!.points.length,
+  '复核确认原类别后种植点位保留不消失',
 )
+
+// 2) 新增可种植要素后自动增量纳入估算（点数同步增加，不清空为 null）
+const addedEstId = S.getState().addGap(squareAt(111.2100, 1.1850, 50))
+const estAfterAddEst = S.getState().estimateResult
+check(
+  estAfterAddEst !== null &&
+    estAfterAddEst.per_gap.some((r) => r.gap_id === addedEstId) &&
+    estAfterAddEst.points.some((p) => p.gap_id === addedEstId),
+  '新增要素后估算结果与种植点位同步增量更新',
+)
+
+// 3) 改判为不可种植后从估算中剔除且其余块点位保留
+S.getState().setGapClass(addedEstId, 'road')
+const estAfterReject = S.getState().estimateResult
+check(
+  estAfterReject !== null &&
+    !estAfterReject.per_gap.some((r) => r.gap_id === addedEstId) &&
+    estAfterReject.points.length === estBeforeEdit!.points.length,
+  '改判不可种后剔除该块点位，其余点位不消失',
+)
+
+// 4) 调整退让距离时保留点位开关并按新退让刷新
+S.getState().setClearance(1.0)
+check(S.getState().estimateResult !== null, '调整退让距离后估算点位按新规则刷新')
+S.getState().setClearance(0.5)
 
 // ---------- 重跑合并（序 5）：store 层集成 ----------
 console.log('\n⑥ 重跑合并（applyRerun）—— 删除与改判要能被重放')

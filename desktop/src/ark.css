@@ -2664,3 +2664,150 @@ summary:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   MD3 结构减噪与层级收敛（Header / 左栏 / 右栏，保留 Ark 硬边与信号青美学）
+   ============================================================================ */
+
+/* 1. Header：品牌信号线留出呼吸距、动作区按组分割且等高对齐 */
+.tb-brand {
+  padding-left: 10px;
+}
+.tb-right {
+  gap: 5px;
+}
+.tb-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--ark-line-strong);
+  flex: 0 0 auto;
+}
+.tb-right .btn.tiny,
+.tb-right .btn.icon,
+.tb-right .tb-rules-btn {
+  height: 28px;
+  min-height: 28px;
+  box-sizing: border-box;
+}
+.tb-right .btn.icon {
+  width: 28px;
+}
+.icon-n {
+  right: 2px;
+  bottom: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ark-signal);
+}
+
+/* 「⋯ 更多」顶部偏好切换条（ha/m² 与 中文/EN 收纳于此） */
+.mm-prefs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ark-line);
+}
+.mm-pref-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mm-pref-label {
+  font-size: 11px;
+  color: var(--ark-muted);
+  white-space: nowrap;
+}
+.mm-pref-seg {
+  display: inline-flex;
+  border: 1px solid var(--ark-line);
+}
+.more-menu button.mm-pref-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-family: var(--ark-font-mono);
+  color: var(--ark-muted);
+  background: transparent;
+}
+.more-menu button.mm-pref-btn + button.mm-pref-btn {
+  border-left: 1px solid var(--ark-line);
+}
+.more-menu button.mm-pref-btn.active {
+  background: var(--ark-scan);
+  color: var(--ark-signal);
+}
+
+/* 2. 左栏：过滤提示退居 Tonal 次级层级（不抢主 KPI），底栏仅选中时显露 */
+.kpi-threshold-note,
+.rv-threshold-bar {
+  background: rgba(244, 246, 246, 0.04);
+  border-left: 2px solid rgba(24, 209, 255, 0.45);
+  color: var(--ark-paper-dim);
+}
+.kpi-threshold-trigger {
+  color: var(--ark-paper-dim);
+}
+.kpi-threshold-trigger:hover {
+  color: var(--ark-signal);
+}
+.lp-foot-sel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 3. 右栏：Tab 严格单行不折行 + 次级提示降噪 + 列表尾列留白 */
+.panel-head.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+}
+.panel-head.tabs .tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 4px 6px 7px;
+  font-size: 12px;
+  gap: 4px;
+}
+.panel-head.tabs .tab-n {
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+.panel-head.tabs .tab-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-head.tabs .ph-help {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.panel-head.tabs .tab-id + .ph-help {
+  margin-left: 4px;
+}
+.panel-head.tabs .ph-collapse {
+  flex: 0 0 auto;
+}
+.rv-threshold-bar {
+  margin: 0 10px 4px;
+  padding: 4px 8px;
+  font-size: 10.5px;
+}
+.rv-list {
+  padding: 6px 8px;
+}
+.rv-item {
+  padding: 0 10px 0 0;
+}

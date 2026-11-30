@@ -101,9 +101,7 @@ export default function TopToolbar({
   const togglePeepBase = useAppStore((s) => s.togglePeepBase)
   const outlineOnly = useAppStore((s) => s.outlineOnly)
   const toggleOutlineOnly = useAppStore((s) => s.toggleOutlineOnly)
-  const areaUnit = useAppStore((s) => s.areaUnit)
-  const toggleAreaUnit = useAppStore((s) => s.toggleAreaUnit)
-  const { locale, toggleLocale, t } = useI18n()
+  const { locale, t } = useI18n()
 
   const reconnect = async () => {
     pushLog('正在探测影像服务…')
@@ -169,6 +167,8 @@ export default function TopToolbar({
           <span className={healthy ? 'dot ok' : 'dot bad'} />
         </button>
 
+        <span className="tb-sep" aria-hidden />
+
         <button
           type="button"
           className={peepBase ? 'btn tiny active' : 'btn tiny'}
@@ -191,25 +191,7 @@ export default function TopToolbar({
 
         <PlantingRulesMenu open={isRulesOpen} onOpenChange={setRulesOpen} />
 
-        <button
-          type="button"
-          className="btn tiny mono"
-          onClick={toggleAreaUnit}
-          title={t('tb.unitTitle')}
-          aria-label={t('tb.unitTitle')}
-        >
-          {areaUnit === 'ha' ? 'ha' : 'm²'}
-        </button>
-
-        <button
-          type="button"
-          className="btn tiny mono"
-          onClick={toggleLocale}
-          title={t('tb.langTitle')}
-          aria-label={t('tb.langTitle')}
-        >
-          {locale === 'zh' ? 'EN' : '中文'}
-        </button>
+        <span className="tb-sep" aria-hidden />
 
         {/* 悬停直接说出**这一下撤的是什么**（缺陷台账 P2-3：只看到「↶ 3」不敢按）。
             名字取自撤销栈顶 —— 与日志里「↶ 撤销：…」是同一个字符串。 */}

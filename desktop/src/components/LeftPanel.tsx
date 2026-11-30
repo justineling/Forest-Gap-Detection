@@ -27,6 +27,7 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
   const toggleClass = useAppStore((s) => s.toggleClass)
   const setGroupVisible = useAppStore((s) => s.setGroupVisible)
   const select = useAppStore((s) => s.select)
+  const selectedIds = useAppStore((s) => s.selectedIds)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
@@ -280,11 +281,14 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
         })}
       </div>
 
-      <div className="panel-foot">
-        <button className="btn tiny" onClick={() => select(null)}>
-          {t('lp.clearSel')}
-        </button>
-      </div>
+      {selectedIds.length > 0 && (
+        <div className="panel-foot lp-foot-sel">
+          <span className="dim mono">{t('lp.selectedCount', { n: selectedIds.length })}</span>
+          <button className="btn tiny" onClick={() => select(null)}>
+            {t('lp.clearSel')}
+          </button>
+        </div>
+      )}
 
       {help && <HelpDialog doc={getHelpDoc('left', locale)} onClose={() => setHelp(false)} />}
     </aside>

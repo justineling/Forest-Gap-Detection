@@ -802,13 +802,13 @@ export default function ReviewList({ mode }: Props) {
             </div>
           )}
 
-          {/* 键盘槽位（常驻 20px） */}
+          {/* 键盘槽位（常驻 20px）：按钮上已有 1/2/3，这里只留导航与删除快捷键，减少重复文字 */}
           <div className={flash ? 'rv-flash-bar is-on' : 'rv-flash-bar'} aria-live="polite">
             {flash ||
               (reviewStyle === 'simple'
                 ? order === 'nearest'
-                  ? '1 可种 · 2 不可种 · 3 不确定 · N 就近 · Del 删'
-                  : '1 可种 · 2 不可种 · 3 不确定 · ↑↓ 切换 · Del 删'
+                  ? 'N 跳最近未核 · ↑↓ 切换 · Del 删除'
+                  : '↑↓ 切换 · Del 删除选中'
                 : order === 'nearest'
                   ? '↑↓ 切换 · N 就近 · 1–9 改判 · Del 删'
                   : '↑↓ 切换 · 1–9 改判 · Del 删')}
@@ -824,17 +824,17 @@ export default function ReviewList({ mode }: Props) {
               title="展开或收起排序、面积筛选与复核模式"
             >
               <span className="rv-ctrl-sum">
-                {order === 'nearest' ? t('rv.orderNearest') : t('rv.orderArea')} ·{' '}
-                {minArea > 0 ? `≥${formatArea(minArea, areaUnit)}` : '不限面积'} ·{' '}
+                {order === 'nearest' ? '就近' : '面积序'} ·{' '}
+                {minArea > 0 ? `≥${formatArea(minArea, areaUnit)}` : '全尺寸'} ·{' '}
                 {reviewFollowLayers
                   ? hiddenByLayerCount > 0
-                    ? `随左侧图层(藏${hiddenByLayerCount})`
-                    : '随左侧图层'
-                  : '全部图层'}{' '}
-                · {reviewStyle === 'simple' ? t('rv.modeSimple') : t('rv.modePro')}
+                    ? `随图层(藏${hiddenByLayerCount})`
+                    : '随图层'
+                  : '全图层'}{' '}
+                · {reviewStyle === 'simple' ? '简化' : '专业'}
               </span>
               <span className="rv-ctrl-btn">
-                {controlsOpen ? '收起 ▴' : '筛选/模式 ▾'}
+                {controlsOpen ? '收起 ▴' : '筛选 ▾'}
               </span>
             </button>
 

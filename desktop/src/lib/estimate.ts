@@ -615,3 +615,79 @@ function divergencePct(byGrid: number, byArea: number): number {
   if (byArea <= 0) return 0
   return Math.round((Math.abs(byGrid - byArea) / byArea) * 1000) / 10
 }
+
+/**
+ * 在已有估算结果上做增量同步（复核/改判/新增/删除/改边界时保持点位不消失、数值不陈旧）。
+ * 若改动既不在原可种植集合内，改动后也不属于可种植集合，则原样返回以节省算力。
+ */
+export function patchEstimateForChanges(
+  prev: EstimateResult,
+  nextGaps: GapFeature[],
+  changedIds: Set<string>,
+  opts: Partial<EstimateOptions> = {},
+): EstimateResult {
+  if (changedIds.size === 0) return prev
+  const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
+  const hadInEstimate = prev.per_gap.some((r) => changedIds.has(r.gap_id))
+  const toCompute = nextGaps.filter(
+    (f) =>
+      changedIds.has(f.properties.gap_id) &&
+      isPlantable(f.properties.class) &&
+      !isBelowPlantThreshold(f, minPlantAreaSqm),
+  )
+  if (!hadInEstimate && toCompute.length === 0) return prev
+
+  const keptPerGap = prev.per_gap.filter((r) => !changedIds.has(r.gap_id))
+  const keptPoints = prev.points.filter((p) => !changedIds.has(p.gap_id))
+
+  let per_gap = keptPerGap
+  let points = keptPoints
+  if (toCompute.length > 0) {
+    const sub = estimate(toCompute, {
+      ...opts,
+      clearance_m: opts.clearance_m ?? prev.grid.clearance_m,
+      origin: prev.origin,
+      min_plant_area_sqm: minPlantAreaSqm,
+    })
+    const dedupOrigin: [number, number] =
+      prev.origin ??
+      sub.origin ??
+      (keptPoints[0] ? [keptPoints[0].lon, keptPoints[0].lat] : [0, 0])
+    const dedup = makePointDedup(
+      dedupRadius(
+        prev.grid.plant_pitch_m,
+        prev.grid.row_pitch_m,
+        prev.grid.skew_m ?? prev.grid.plant_pitch_m / 2,
+      ),
+      dedupOrigin,
+    )
+    for (const p of keptPoints) dedup.add(p)
+    const addedPoints: PlantingPoint[] = []
+    const addedCounts = new Map<string, number>()
+    for (const p of sub.points) {
+      if (dedup.tooClose(p)) continue
+      dedup.add(p)
+      addedPoints.push(p)
+      addedCounts.set(p.gap_id, (addedCounts.get(p.gap_id) ?? 0) + 1)
+    }
+    const adjustedSub = sub.per_gap.map((r) => {
+      const n = addedCounts.get(r.gap_id) ?? 0
+      return { ...r, by_grid: n, divergence_pct: divergencePct(n, r.by_area) }
+    })
+    per_gap = [...keptPerGap, ...adjustedSub].sort((a, b) => b.area_sqm - a.area_sqm)
+    points = [...keptPoints, ...addedPoints]
+  }
+
+  const totalArea = per_gap.reduce((a, r) => a + r.area_sqm, 0)
+  const byAreaTotal = per_gap.reduce((a, r) => a + r.by_area, 0)
+  const byGridTotal = points.length
+  return {
+    ...prev,
+    by_area: byAreaTotal,
+    by_grid: byGridTotal,
+    divergence_pct: divergencePct(byGridTotal, byAreaTotal),
+    area_sqm: Math.round(totalArea * 10) / 10,
+    per_gap,
+    points,
+  }
+}

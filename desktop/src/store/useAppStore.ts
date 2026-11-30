@@ -15,6 +15,7 @@ import type {
 import { ALL_CLASSES, CLASS_STYLES, GROUP_META } from '../lib/classes'
 import {
   estimate,
+  patchEstimateForChanges,
   DEFAULT_GRID,
   clampDensity,
   isBelowPlantThreshold,
@@ -695,6 +696,59 @@ function snap(s: AppState, label: string): HistoryEntry {
   }
 }
 
+function diffGapIds(prevGaps: GapFeature[], nextGaps: GapFeature[]): string[] {
+  const prevById = new Map<string, GapFeature>()
+  for (const f of prevGaps) prevById.set(f.properties.gap_id, f)
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const f of nextGaps) {
+    const id = f.properties.gap_id
+    seen.add(id)
+    if (prevById.get(id) !== f) ids.push(id)
+  }
+  for (const f of prevGaps) {
+    const id = f.properties.gap_id
+    if (!seen.has(id)) ids.push(id)
+  }
+  return ids
+}
+
+function syncEstimateAfterGapChange(
+  s: AppState,
+  nextGaps: GapFeature[],
+  changedIds?: string[],
+  nextGrid?: PlantingGrid | null,
+): EstimateResult | null {
+  if (!s.estimateResult) return null
+  const opts = {
+    clearance_m: s.clearanceM,
+    planting_grid: (nextGrid !== undefined ? nextGrid : s.plantingGrid) ?? undefined,
+    target_density: s.detectParams.targetDensity,
+    min_plant_area_sqm: s.minPlantAreaSqm,
+  }
+  if (changedIds !== undefined) {
+    return patchEstimateForChanges(s.estimateResult, nextGaps, new Set(changedIds), opts)
+  }
+  return estimate(nextGaps, opts)
+}
+
+function refreshEstimateWithParams(
+  s: AppState,
+  overrides: {
+    clearanceM?: number
+    targetDensity?: number
+    minPlantAreaSqm?: number
+  } = {},
+): EstimateResult | null {
+  if (!s.estimateResult) return null
+  return estimate(s.gaps, {
+    clearance_m: overrides.clearanceM ?? s.clearanceM,
+    planting_grid: s.plantingGrid ?? undefined,
+    target_density: overrides.targetDensity ?? s.detectParams.targetDensity,
+    min_plant_area_sqm: overrides.minPlantAreaSqm ?? s.minPlantAreaSqm,
+  })
+}
+
 /**
  * 把一次修改提交进历史。
  *
@@ -702,15 +756,23 @@ function snap(s: AppState, label: string): HistoryEntry {
  *    用户按 Ctrl+Z 看到的是"跳过了刚才那次修改"，比不能撤销更困惑。
  * ⚠️ 新操作必须清空 `future` —— 否则会出现"撤销 → 改别的 → 还能重做回旧分支"
  *    这种时间线分叉。
+ * ⚠️ 若此前用户已开启估算点位展示（`estimateResult !== null`），同步增量更新它，
+ *    避免复核跳转到下一块时种植点位突然消失。
  */
-function commit(s: AppState, label: string, patch: Partial<AppState>): Partial<AppState> {
+function commit(
+  s: AppState,
+  label: string,
+  patch: Partial<AppState>,
+  changedIds?: string[],
+): Partial<AppState> {
   // 任何一次独立提交都结束上一段拖拽（复审补）：否则"拖 → 别的操作 → 再拖同一块"会被合并
   lastGeomEdit = null
+  const nextGaps = patch.gaps ?? s.gaps
   return {
     ...patch,
     past: [...s.past, snap(s, label)].slice(-HISTORY_LIMIT),
     future: [],
-    estimateResult: null,
+    estimateResult: syncEstimateAfterGapChange(s, nextGaps, changedIds, patch.plantingGrid),
     editRev: ++revSeq,
   }
 }
@@ -1031,6 +1093,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       lastGeomEdit = null
       const cur = snap(s, prev.label)
       const restoredFocusId = prev.selectedIds.length === 1 ? prev.selectedIds[0] : null
+      const fullReset = prev.baseSig !== s.baseSig || prev.plantingGrid !== s.plantingGrid
+      const nextEstimate = fullReset
+        ? syncEstimateAfterGapChange(s, prev.gaps, undefined, prev.plantingGrid)
+        : syncEstimateAfterGapChange(s, prev.gaps, diffGapIds(s.gaps, prev.gaps), prev.plantingGrid)
       return {
         gaps: prev.gaps,
         deletedFeatures: prev.deletedFeatures,
@@ -1046,7 +1112,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         plantingGrid: prev.plantingGrid,
         past: s.past.slice(0, -1),
         future: [cur, ...s.future].slice(0, HISTORY_LIMIT),
-        estimateResult: null,
+        estimateResult: nextEstimate,
         toast: null,
         baseSwitchedByHistory: prev.baseSig !== s.baseSig,
         logs: appendLog(
@@ -1066,6 +1132,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
       lastGeomEdit = null
       const cur = snap(s, next.label)
       const restoredFocusId = next.selectedIds.length === 1 ? next.selectedIds[0] : null
+      const fullReset = next.baseSig !== s.baseSig || next.plantingGrid !== s.plantingGrid
+      const nextEstimate = fullReset
+        ? syncEstimateAfterGapChange(s, next.gaps, undefined, next.plantingGrid)
+        : syncEstimateAfterGapChange(s, next.gaps, diffGapIds(s.gaps, next.gaps), next.plantingGrid)
       return {
         gaps: next.gaps,
         deletedFeatures: next.deletedFeatures,
@@ -1081,7 +1151,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         plantingGrid: next.plantingGrid,
         past: [...s.past, cur].slice(-HISTORY_LIMIT),
         future: s.future.slice(1),
-        estimateResult: null,
+        estimateResult: nextEstimate,
         baseSwitchedByHistory: next.baseSig !== s.baseSig,
         logs: appendLog(s.logs, `↷ 重做：${next.label}`),
       }
@@ -1093,32 +1163,37 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const removed = s.gaps.filter((f) => pick.has(f.properties.gap_id))
       if (removed.length === 0) return {}
       const area = removed.reduce((a, f) => a + (f.properties.area_sqm ?? 0), 0)
-      return commit(s, `批量删除 ${removed.length} 块`, {
-        gaps: s.gaps.filter((f) => !pick.has(f.properties.gap_id)),
-        // 留几何快照：重跑时要靠它把"用户删掉的那些"认回来
-        deletedFeatures: [...s.deletedFeatures, ...removed],
-        ...sel([]),
-        manualDeleted: s.manualDeleted + removed.length,
-        toast: {
-          id: ++toastSeq,
-          text: `已删除 ${removed.length} 块（${formatHa(area)}）`,
-          canUndo: true,
+      return commit(
+        s,
+        `批量删除 ${removed.length} 块`,
+        {
+          gaps: s.gaps.filter((f) => !pick.has(f.properties.gap_id)),
+          // 留几何快照：重跑时要靠它把"用户删掉的那些"认回来
+          deletedFeatures: [...s.deletedFeatures, ...removed],
+          ...sel([]),
+          manualDeleted: s.manualDeleted + removed.length,
+          toast: {
+            id: ++toastSeq,
+            text: `已删除 ${removed.length} 块（${formatHa(area)}）`,
+            canUndo: true,
+          },
+          logs: appendLog(
+            s.logs,
+            `批量删除 ${removed.length} 块（合计 ${formatHa(area)} / ${Math.round(area).toLocaleString()} m²）`,
+          ),
         },
-        logs: appendLog(
-          s.logs,
-          `批量删除 ${removed.length} 块（合计 ${formatHa(area)} / ${Math.round(area).toLocaleString()} m²）`,
-        ),
-      })
+        removed.map((f) => f.properties.gap_id),
+      )
     }),
 
   batchSetClass: (ids, cls) =>
     set((s) => {
       const pick = new Set(ids)
-      let n = 0
+      const changedIds: string[] = []
       const gaps = s.gaps.map((f) => {
         if (!pick.has(f.properties.gap_id)) return f
         if (f.properties.class === cls) return f
-        n++
+        changedIds.push(f.properties.gap_id)
         return {
           ...f,
           properties: {
@@ -1132,17 +1207,23 @@ export const useAppStore = create<AppState>()((set, get) => ({
           },
         }
       })
+      const n = changedIds.length
       if (n === 0) return {}
-      return commit(s, `批量改判 ${n} 块为${CLASS_STYLES[cls].label}`, {
-        gaps,
-        manualEdited: s.manualEdited + n,
-        toast: {
-          id: ++toastSeq,
-          text: `已将 ${n} 块改为「${CLASS_STYLES[cls].label}」`,
-          canUndo: true,
+      return commit(
+        s,
+        `批量改判 ${n} 块为${CLASS_STYLES[cls].label}`,
+        {
+          gaps,
+          manualEdited: s.manualEdited + n,
+          toast: {
+            id: ++toastSeq,
+            text: `已将 ${n} 块改为「${CLASS_STYLES[cls].label}」`,
+            canUndo: true,
+          },
+          logs: appendLog(s.logs, `批量改判 ${n} 块为 ${CLASS_STYLES[cls].label}`),
         },
-        logs: appendLog(s.logs, `批量改判 ${n} 块为 ${CLASS_STYLES[cls].label}`),
-      })
+        changedIds,
+      )
     }),
 
   addGap: (geom) => {
@@ -1172,15 +1253,20 @@ export const useAppStore = create<AppState>()((set, get) => ({
         s.minPlantAreaSqm > 0 && feat.properties.area_sqm < s.minPlantAreaSqm
           ? `（小于当前起种门槛 ${formatHa(s.minPlantAreaSqm)}，人工新增已保留）`
           : ''
-      return commit(s, `新增 ${id}`, {
-        gaps: [feat, ...s.gaps],
-        manualAdded: s.manualAdded + 1,
-        ...sel([id]),
-        logs: appendLog(
-          s.logs,
-          `人工新增 ${id}（${formatHa(feat.properties.area_sqm)} / ${feat.properties.area_sqm} m²）${belowNote}`,
-        ),
-      })
+      return commit(
+        s,
+        `新增 ${id}`,
+        {
+          gaps: [feat, ...s.gaps],
+          manualAdded: s.manualAdded + 1,
+          ...sel([id]),
+          logs: appendLog(
+            s.logs,
+            `人工新增 ${id}（${formatHa(feat.properties.area_sqm)} / ${feat.properties.area_sqm} m²）${belowNote}`,
+          ),
+        },
+        [id],
+      )
     })
     return id
   },
@@ -1189,23 +1275,28 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((s) => {
       const feat = s.gaps.find((f) => f.properties.gap_id === id)
       if (!feat) return s
-      return commit(s, `删除 ${id}`, {
-        gaps: s.gaps.filter((f) => f.properties.gap_id !== id),
-        // 留快照：重跑时要靠几何把"用户删掉的那块"从新结果里认出来
-        deletedFeatures: [...s.deletedFeatures, feat],
-        ...sel(s.selectedIds.filter((x) => x !== id)),
-        manualDeleted: s.manualDeleted + 1,
-        toast: {
-          id: ++toastSeq,
-          text: `已删除 ${id.split('-').pop() ?? id}（${formatHa(feat.properties.area_sqm ?? 0)}）`,
-          canUndo: true,
+      return commit(
+        s,
+        `删除 ${id}`,
+        {
+          gaps: s.gaps.filter((f) => f.properties.gap_id !== id),
+          // 留快照：重跑时要靠几何把"用户删掉的那块"从新结果里认出来
+          deletedFeatures: [...s.deletedFeatures, feat],
+          ...sel(s.selectedIds.filter((x) => x !== id)),
+          manualDeleted: s.manualDeleted + 1,
+          toast: {
+            id: ++toastSeq,
+            text: `已删除 ${id.split('-').pop() ?? id}（${formatHa(feat.properties.area_sqm ?? 0)}）`,
+            canUndo: true,
+          },
+          logs: appendLog(
+            s.logs,
+            `删除 ${id}（原类别 ${feat.properties.class_label ?? feat.properties.class}，` +
+              `${feat.properties.area_sqm} m²）`,
+          ),
         },
-        logs: appendLog(
-          s.logs,
-          `删除 ${id}（原类别 ${feat.properties.class_label ?? feat.properties.class}，` +
-            `${feat.properties.area_sqm} m²）`,
-        ),
-      })
+        [id],
+      )
     }),
 
   updateGapGeometry: (id, geom) =>
@@ -1233,13 +1324,23 @@ export const useAppStore = create<AppState>()((set, get) => ({
         lastGeomEdit = { id, at: now }
         // 同一次拖拽的后续帧：只更新几何，不再压历史、不再刷日志
         // 版本号照样换：数据确实变了（导出若恰好夹在两帧之间，也要能判出"已过期"）
-        return { gaps, manualEdited: s.manualEdited + 1, estimateResult: null, editRev: ++revSeq }
+        return {
+          gaps,
+          manualEdited: s.manualEdited + 1,
+          estimateResult: syncEstimateAfterGapChange(s, gaps, [id]),
+          editRev: ++revSeq,
+        }
       }
-      const patch = commit(s, `修改 ${id} 的边界`, {
-        gaps,
-        manualEdited: s.manualEdited + 1,
-        logs: appendLog(s.logs, `修改 ${id} 的边界`),
-      })
+      const patch = commit(
+        s,
+        `修改 ${id} 的边界`,
+        {
+          gaps,
+          manualEdited: s.manualEdited + 1,
+          logs: appendLog(s.logs, `修改 ${id} 的边界`),
+        },
+        [id],
+      )
       // ⚠️ 必须在 commit 之后记：commit 会把合并窗口清零
       lastGeomEdit = { id, at: now }
       return patch
@@ -1249,28 +1350,33 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((s) => {
       const cur = s.gaps.find((f) => f.properties.gap_id === id)
       if (!cur || cur.properties.class === cls) return {}
-      return commit(s, `改判 ${id} 为${CLASS_STYLES[cls].label}`, {
-        gaps: s.gaps.map((f) =>
-          f.properties.gap_id === id
-            ? {
-                ...f,
-                properties: {
-                  ...f.properties,
-                  // ⚠️ original_class 必须在覆盖 class 之前取旧值
-                  original_class: f.properties.original_class ?? f.properties.class,
-                  class: cls,
-                  class_label: CLASS_STYLES[cls].label,
-                  class_reason: '用户手工改判',
-                  edited: true,
-                  edited_by: 'user',
-                  reviewed: true,
-                },
-              }
-            : f,
-        ),
-        manualEdited: s.manualEdited + 1,
-        logs: appendLog(s.logs, `改判 ${id} 类别为 ${CLASS_STYLES[cls].label}`),
-      })
+      return commit(
+        s,
+        `改判 ${id} 为${CLASS_STYLES[cls].label}`,
+        {
+          gaps: s.gaps.map((f) =>
+            f.properties.gap_id === id
+              ? {
+                  ...f,
+                  properties: {
+                    ...f.properties,
+                    // ⚠️ original_class 必须在覆盖 class 之前取旧值
+                    original_class: f.properties.original_class ?? f.properties.class,
+                    class: cls,
+                    class_label: CLASS_STYLES[cls].label,
+                    class_reason: '用户手工改判',
+                    edited: true,
+                    edited_by: 'user',
+                    reviewed: true,
+                  },
+                }
+              : f,
+          ),
+          manualEdited: s.manualEdited + 1,
+          logs: appendLog(s.logs, `改判 ${id} 类别为 ${CLASS_STYLES[cls].label}`),
+        },
+        [id],
+      )
     }),
 
   applySimplifiedReviewAction: (id, action) =>
@@ -1283,29 +1389,35 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const label = isClassChanged
         ? `简化复核 ${id}：${actionLabel}（${CLASS_STYLES[res.nextClass].label}）`
         : `简化复核确认 ${id}：${actionLabel}`
-      return commit(s, label, {
-        gaps: s.gaps.map((f) =>
-          f.properties.gap_id === id
-            ? {
-                ...f,
-                properties: {
-                  ...f.properties,
-                  original_class: isClassChanged
-                    ? f.properties.original_class ?? f.properties.class
-                    : f.properties.original_class,
-                  class: res.nextClass,
-                  class_label: CLASS_STYLES[res.nextClass].label,
-                  class_reason: res.classReason ?? f.properties.class_reason,
-                  edited: res.edited,
-                  edited_by: res.edited ? 'user' : f.properties.edited_by,
-                  reviewed: true,
-                },
-              }
-            : f,
-        ),
-        manualEdited: isClassChanged ? s.manualEdited + 1 : s.manualEdited,
-        logs: appendLog(s.logs, label),
-      })
+      return commit(
+        s,
+        label,
+        {
+          gaps: s.gaps.map((f) =>
+            f.properties.gap_id === id
+              ? {
+                  ...f,
+                  properties: {
+                    ...f.properties,
+                    original_class: isClassChanged
+                      ? f.properties.original_class ?? f.properties.class
+                      : f.properties.original_class,
+                    class: res.nextClass,
+                    class_label: CLASS_STYLES[res.nextClass].label,
+                    class_reason: res.classReason ?? f.properties.class_reason,
+                    edited: res.edited,
+                    edited_by: res.edited ? 'user' : f.properties.edited_by,
+                    reviewed: true,
+                  },
+                }
+              : f,
+          ),
+          manualEdited: isClassChanged ? s.manualEdited + 1 : s.manualEdited,
+          logs: appendLog(s.logs, label),
+        },
+        // 确认原类别时类别与几何均未变，传入 [] 直接零成本保留现有估算与种植点位
+        isClassChanged ? [id] : [],
+      )
     }),
 
   setRoi: (geom) =>
@@ -1332,8 +1444,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
       return {
         clearanceM: m,
-        // 退让变了，旧估算结果立刻失效（避免界面显示过期株数）
-        estimateResult: null,
+        estimateResult: refreshEstimateWithParams(s, { clearanceM: m }),
         logs: appendLog(s.logs, `排坑退让距离改为 ${m} m`),
       }
     }),
@@ -1357,7 +1468,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'trees' as ThresholdMode,
-        estimateResult: null,
+        estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: areaSqm }),
         logs: appendLog(
           s.logs,
           trees <= 1
@@ -1385,7 +1496,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
           minPlantTrees: 1,
           minPlantAreaSqm: 0,
           thresholdMode: 'ha' as ThresholdMode,
-          estimateResult: null,
+          estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: 0 }),
           logs: appendLog(s.logs, '最小起种门槛设为：不限（0 ha）'),
         }
       }
@@ -1405,7 +1516,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'ha' as ThresholdMode,
-        estimateResult: null,
+        estimateResult: refreshEstimateWithParams(s, { minPlantAreaSqm: areaSqm }),
         logs: appendLog(
           s.logs,
           `最小起种门槛设为：≥ ${formatHa(areaSqm)}（约 ${trees} 株 / ${Math.round(areaSqm)} m²）`,
@@ -1534,7 +1645,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         detectParams: next,
         minPlantTrees: nextTrees,
         minPlantAreaSqm: nextArea,
-        estimateResult: null,
+        estimateResult: refreshEstimateWithParams(s, {
+          targetDensity: next.targetDensity,
+          minPlantAreaSqm: nextArea,
+        }),
       }
     }),
 
@@ -1590,7 +1704,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }),
 
   resetDetectParams: () =>
-    set(() => {
+    set((s) => {
       // workers 重新算：常量是模块加载时算的，换机器 / 换分辨率后就不准了
       const next: DetectParams = { ...DEFAULT_DETECT_PARAMS, workers: recommendWorkers() }
       saveDetectParams(next)
@@ -1600,7 +1714,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: 1,
         minPlantAreaSqm: 0,
         thresholdMode: 'trees' as ThresholdMode,
-        estimateResult: null,
+        estimateResult: refreshEstimateWithParams(s, {
+          targetDensity: next.targetDensity,
+          minPlantAreaSqm: 0,
+        }),
       }
     }),
 

@@ -180,6 +180,7 @@ const ZH = {
   'lp.minThreshold': '最小起种门槛',
   'lp.unlimited': '不限',
   'lp.thresholdFoot': '即时生效（0 秒过滤地图 / 复核 / 放样 / 导出），不删底层检测结果。',
+  'lp.selectedCount': '已选 {n} 块',
   'lp.clearSel': '取消选中',
 
   // RightPanel
@@ -358,6 +359,7 @@ const EN: Record<MsgKey, string> = {
   'lp.minThreshold': 'Min Planting Threshold',
   'lp.unlimited': 'All',
   'lp.thresholdFoot': 'Applies instantly (map / review / points / export) without deleting raw detections.',
+  'lp.selectedCount': '{n} selected',
   'lp.clearSel': 'Clear Selection',
 
   // RightPanel
