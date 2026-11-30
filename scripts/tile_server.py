@@ -31,6 +31,7 @@ import json
 import math
 import os
 import re
+import secrets
 import sys
 import threading
 import time
@@ -49,6 +50,9 @@ from rasterio.warp import reproject, transform_bounds
 ROOT = Path(__file__).resolve().parent.parent
 
 TILE_SIZE = 256
+# 每次服务启动生成随机标识，配合 (source_gen, mtime_ns, size) 构成瓦片内容指纹，
+# 防止开启浏览器缓存后跨进程重启“s1 撞 s1”显示成上一幅影像的旧瓦片。
+_SERVER_BOOT_TAG = secrets.token_hex(4)
 # 区块名（job）长度上限，必须与 `desktop/src-tauri/src/lib.rs` 的 JOB_MAX_LEN 一致
 JOB_MAX_LEN = 40
 # 同名影像的候选名上限（`job`、`job-2` … `job-99`），与 Rust 的 JOB_MAX_TRIES 一致。
@@ -650,9 +654,12 @@ class TileServer:
         # 切到块 B 再切回块 A 时，A 的已渲染瓦片与打开句柄仍在缓存池中，实现毫秒级秒切。
         self._source_gen: int = 1
         self._source_key: str = str(source)
+        self._tile_v: str = self._compute_tile_v(source, self._source_gen)
         self.cache: OrderedDict[tuple[str, int, int, int], bytes] = OrderedDict()
         self.cache_size = cache_size
         self.lock = threading.Lock()
+        # 限制并发实时渲染线程数：检测期间多进程抢核时避免数十个瓦片同时重投影打满 CPU
+        self._render_sem = threading.BoundedSemaphore(max(2, min(4, os.cpu_count() or 2)))
         self._ds = None
         self._meta: dict | None = None
         self._gaps_cache: bytes | None = None
@@ -705,6 +712,7 @@ class TileServer:
                 self.source = src
                 self._source_key = str(src)
                 self._source_gen += 1
+                self._tile_v = self._compute_tile_v(src, self._source_gen)
                 self._meta = None
             self.gaps_explicit = Path(gaps) if gaps else None
             self.gaps_path = self.gaps_explicit
@@ -760,8 +768,21 @@ class TileServer:
                 "zoom": zoom,
                 "has_overviews": bool(ds.overviews(1)),
                 "tile_url": f"/tiles/s{self._source_gen}/{{z}}/{{x}}/{{y}}.png",
+                "tile_v": self._tile_v,
             }
         return self._meta
+
+    @staticmethod
+    def _compute_tile_v(source: Path, gen: int) -> str:
+        try:
+            st = Path(source).stat()
+            return f"{_SERVER_BOOT_TAG}-s{gen}-{st.st_mtime_ns:x}-{st.st_size:x}"
+        except OSError:
+            return f"{_SERVER_BOOT_TAG}-s{gen}"
+
+    def tile_version(self) -> str:
+        with self.lock:
+            return self._tile_v
 
     # ---- 瓦片 ----
     def tile(self, z: int, x: int, y: int) -> bytes:
@@ -811,10 +832,10 @@ class TileServer:
         if win.width < 1 or win.height < 1:
             return blank_png()
 
-        # 3) 降采样读：把源窗口压到「目标瓦片量级」，内存与耗时都可控。
+        # 3) 降采样读：把源窗口压到「目标瓦片 2 倍量级」，减少重投影计算量同时保持放大后清晰度。
         #    ⚠️ 只取 RGB 前 3 个波段。本影像第 4 波段恒为 255（Alpha），
         #    若把 4 个波段一起送进 reproject 而目标是 3 波段，GDAL 会直接报错。
-        budget = TILE_SIZE * 4
+        budget = TILE_SIZE * 2
         decim = max(1, int(math.ceil(max(win.width, win.height) / budget)))
         out_w = max(1, int(round(win.width / decim)))
         out_h = max(1, int(round(win.height / decim)))
@@ -822,46 +843,48 @@ class TileServer:
             indexes = [1, 2, 3]
         else:
             indexes = [1] * 3
-        try:
-            arr = ds.read(
-                indexes,
-                window=win,
-                out_shape=(3, out_h, out_w),
-                resampling=Resampling.average,
-                boundless=False,
-            )
-        except Exception:
-            return blank_png()
-        if arr.size == 0:
-            return blank_png()
+        with self._render_sem:
+            try:
+                arr = ds.read(
+                    indexes,
+                    window=win,
+                    out_shape=(3, out_h, out_w),
+                    resampling=Resampling.average,
+                    boundless=False,
+                )
+            except Exception:
+                return blank_png()
+            if arr.size == 0:
+                return blank_png()
 
-        # 4) 小图 → 3857 的 256×256
-        bw, bs, be, bn = rasterio.windows.bounds(win, ds.transform)
-        src_transform = transform_from_bounds(bw, bs, be, bn, arr.shape[2], arr.shape[1])
-        mx0, my0 = lonlat_to_mercator(west, south)
-        mx1, my1 = lonlat_to_mercator(east, north)
-        dst_transform = transform_from_bounds(mx0, my0, mx1, my1, TILE_SIZE, TILE_SIZE)
-        dst = np.zeros((3, TILE_SIZE, TILE_SIZE), dtype=np.uint8)
-        try:
-            reproject(
-                source=arr,
-                destination=dst,
-                src_transform=src_transform,
-                src_crs=ds.crs,
-                dst_transform=dst_transform,
-                dst_crs=WEB_MERCATOR,
-                resampling=Resampling.bilinear,
-                dst_nodata=0,
-                num_threads=2,
-            )
-        except Exception:
-            return blank_png()
+            # 4) 小图 → 3857 的 256×256
+            bw, bs, be, bn = rasterio.windows.bounds(win, ds.transform)
+            src_transform = transform_from_bounds(bw, bs, be, bn, arr.shape[2], arr.shape[1])
+            mx0, my0 = lonlat_to_mercator(west, south)
+            mx1, my1 = lonlat_to_mercator(east, north)
+            dst_transform = transform_from_bounds(mx0, my0, mx1, my1, TILE_SIZE, TILE_SIZE)
+            dst = np.zeros((3, TILE_SIZE, TILE_SIZE), dtype=np.uint8)
+            try:
+                reproject(
+                    source=arr,
+                    destination=dst,
+                    src_transform=src_transform,
+                    src_crs=ds.crs,
+                    dst_transform=dst_transform,
+                    dst_crs=WEB_MERCATOR,
+                    resampling=Resampling.bilinear,
+                    dst_nodata=0,
+                    num_threads=1,
+                )
+            except Exception:
+                return blank_png()
 
-        rgb = np.moveaxis(dst, 0, -1)
-        img = Image.fromarray(rgb, mode="RGB")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG", optimize=False, compress_level=3)
-        return buf.getvalue()
+            rgb = np.moveaxis(dst, 0, -1)
+            img = Image.fromarray(rgb, mode="RGB")
+            buf = io.BytesIO()
+            # 本地回环传输不缺带宽，compress_level=1 显著降低 CPU 压缩耗时
+            img.save(buf, format="PNG", optimize=False, compress_level=1)
+            return buf.getvalue()
 
     # ---- 检测结果 ----
     def _pick_gaps(self) -> Path | None:
@@ -1602,11 +1625,20 @@ def _get_export_task(task_id: str) -> dict | None:
 # --------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     server_version = "FGD-TileServer/0.1"
+    # 启用 HTTP/1.1 Keep-Alive 复用本机连接，避免几十块瓦片并发时反复握手建连
+    protocol_version = "HTTP/1.1"
+    timeout = 30
     tile_server: TileServer
 
     def log_message(self, fmt: str, *args) -> None:  # noqa: A003
         # 人类日志走 stderr（与 sidecar 的约定一致：stdout 不污染）
         sys.stderr.write("  %s\n" % (fmt % args))
+
+    def log_error(self, fmt: str, *args) -> None:  # noqa: A003
+        # Keep-Alive 空闲连接超时关闭是正常回收行为，避免无意义刷屏
+        if isinstance(fmt, str) and fmt.startswith("Request timed out"):
+            return
+        super().log_error(fmt, *args)
 
     # ---- CORS ----
     def _cors(self) -> None:
@@ -1633,14 +1665,23 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(
+        self,
+        code: int,
+        body: bytes,
+        ctype: str,
+        cache_control: str = "no-store",
+    ) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self._cors()
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _json(self, obj, code: int = 200) -> None:
         self._send(
@@ -1652,6 +1693,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- 路由 ----
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
+        self.send_header("Content-Length", "0")
         self._cors()
         self.end_headers()
 
@@ -1725,7 +1767,15 @@ class Handler(BaseHTTPRequestHandler):
             if not (0 <= z <= 22) or x < 0 or y < 0 or x >= 2 ** z or y >= 2 ** z:
                 self._json({"ok": False, "error": "瓦片索引越界"}, 400)
                 return
-            self._send(200, self.tile_server.tile(z, x, y), "image/png")
+            qs = parse_qs(urlparse(self.path).query)
+            req_v = (qs.get("v") or [""])[0]
+            # 仅当请求带有版本号且与当前影像指纹严格匹配时才允许浏览器不可变缓存，彻底杜绝跨会话串图
+            cache_hdr = (
+                "private, max-age=86400, immutable"
+                if len(parts) == 5 and req_v and req_v == self.tile_server.tile_version()
+                else "no-store"
+            )
+            self._send(200, self.tile_server.tile(z, x, y), "image/png", cache_control=cache_hdr)
             return
         self._json({"ok": False, "error": f"未知路径 {path}"}, 404)
 

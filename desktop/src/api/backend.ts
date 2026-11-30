@@ -96,10 +96,12 @@ export function setBackendPort(port: number): void {
   portReady = Promise.resolve()
 }
 
-/** MapLibre 的 raster 图层地址模板（端口动态；优先采用 /meta 返回的带代际号 tile_url 防浏览器旧瓦片缓存） */
-export function tileUrlTemplate(tileUrlPath?: string | null): string {
+/** MapLibre 的 raster 图层地址模板（端口动态；优先采用 /meta 返回的带代际号 tile_url + 指纹防浏览器旧瓦片串图） */
+export function tileUrlTemplate(tileUrlPath?: string | null, tileVersion?: string | null): string {
   const rel = tileUrlPath && tileUrlPath.startsWith('/') ? tileUrlPath : '/tiles/{z}/{x}/{y}.png'
-  return `${backendBase()}${rel}`
+  const sep = rel.includes('?') ? '&' : '?'
+  const qs = tileVersion ? `${sep}v=${encodeURIComponent(tileVersion)}` : ''
+  return `${backendBase()}${rel}${qs}`
 }
 
 async function getJson<T>(path: string, timeoutMs = 8000): Promise<T> {

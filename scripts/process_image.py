@@ -1290,7 +1290,17 @@ def resolve_workers(n: int) -> int:
 
 def _worker_init(in_path: str, chm_path, seg_path, px_m: float, grid,
                  args, out_dir: str, elev_params, roi_geom, fp: str) -> None:
-    """子进程启动钩子：锁线程 + 开一次句柄。**不要在这里写 stdout。**"""
+    """子进程启动钩子：锁线程 + 设低于正常优先级 + 开一次句柄。**不要在这里写 stdout。**"""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            # BELOW_NORMAL_PRIORITY_CLASS (0x00004000)：系统空闲时满速跑批，
+            # 与地图瓦片渲染/UI 抢核时自动让路，减少低配机看图糊块
+            ctypes.windll.kernel32.SetPriorityClass(
+                ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000
+            )
+        except Exception:
+            pass
     # 护栏 3：进程内单线程，把并行度完全交给外层进程池
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
               "NUMEXPR_NUM_THREADS", "GDAL_NUM_THREADS"):

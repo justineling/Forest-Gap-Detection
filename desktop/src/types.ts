@@ -191,6 +191,8 @@ export interface RasterMeta {
    */
   has_overviews?: boolean
   tile_url: string
+  /** 当前服务会话与影像指纹（boot_tag-sGen-mtime-size），用于安全开启瓦片浏览器缓存 */
+  tile_v?: string
 }
 
 /** 补种点位 */
