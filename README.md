@@ -97,14 +97,19 @@
 **环境要求**：Windows 10/11 64 位、Python 3.11+、Node.js 20+、Rust 工具链（MSVC）、
 [VS 2022 生成工具](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（勾选「使用 C++ 的桌面开发」）。
 
+> **全新电脑一键构建说明**（无需提前创建 `D:\dev-cache` 或配置环境变量）：
+> - **自动安装**：Python 3.12、Node.js 20、Rust 工具链与全部缓存会自动装到 `D:\dev-cache`（无 D 盘时回退 `%LOCALAPPDATA%\dev-cache`），并在 `.venv`、`desktop\node_modules` 与项目根 `src-tauri\target` 完成构建。
+> - **需人工提前准备**：**Git** 与 **VS 2022 生成工具**（勾选「使用 C++ 的桌面开发」，需管理员权限、约 2~6 GB；未安装时构建脚本会在阶段 3 前明确阻断并给出下载链接）。
+> - **构建期间需联网**：首次构建需联网下载 Python/npm 依赖、PyInstaller、Rust crates 以及 NSIS/WiX 打包工具（部分从 GitHub / crates.io / PyPI 拉取）；最终打出的安装包分发给使用者时内置完整 Python 运行时（仅老系统缺 WebView2 时需在安装期联网补装，Win11 自带）。
+
 ```bat
-:: ① 一键配齐环境（Python venv / 依赖 / Node / Rust，约 5-15 分钟）
+:: ① 一键配齐全套开发/AI 环境（含 PyTorch 与模型权重，约 5-15 分钟）
 scripts\一键配置环境.bat
 
 :: ② 开发态启动桌面端（自动拉起 vite + 瓦片服务）
 1. 启动桌面端.bat
 
-:: ③ 打安装包（会自动 PyInstaller 打包 Python 运行时，首次约 20-30 分钟）
+:: ③ 打安装包（自动按最小构建依赖配齐环境 + PyInstaller 打包 Python 运行时，首次约 15-30 分钟）
 2. 构建安装包.bat
 ```
 

@@ -111,7 +111,6 @@ $dirs = @{
     NpmCache  = Join-Path $InstallRoot 'npm-cache'
     RustupHome= Join-Path $InstallRoot 'rust\rustup'
     CargoHome = Join-Path $InstallRoot 'rust\cargo'
-    CargoTarget= Join-Path $InstallRoot 'rust\target'
     Downloads = Join-Path $InstallRoot 'downloads'
     Logs      = Join-Path $InstallRoot 'logs'
     HfCache   = Join-Path $InstallRoot 'hf-cache'
@@ -121,11 +120,12 @@ foreach ($k in $dirs.Keys) {
     if (-not (Test-Path $dirs[$k])) { New-Item -ItemType Directory -Path $dirs[$k] -Force | Out-Null }
 }
 
-# 把大体积产物全部指向 D 盘（进程级 + 用户级持久化）
+# 把大体积缓存与工具链全部指向 D 盘（进程级 + 用户级持久化）
+# ⚠️ 不再写入用户级 CARGO_TARGET_DIR：本项目的 desktop/src-tauri/.cargo/config.toml
+#    已统一把编译产物定在项目根 src-tauri\target，设全局 CARGO_TARGET_DIR 反而会劫持它。
 $env:PIP_CACHE_DIR     = $dirs.PipCache
 $env:CARGO_HOME        = $dirs.CargoHome
 $env:RUSTUP_HOME       = $dirs.RustupHome
-$env:CARGO_TARGET_DIR  = $dirs.CargoTarget
 $env:npm_config_cache  = $dirs.NpmCache
 $env:HF_HOME           = $dirs.HfCache
 $env:TORCH_HOME        = $dirs.TorchCache
@@ -136,7 +136,6 @@ foreach ($pair in @(
     @('PIP_CACHE_DIR',$dirs.PipCache),
     @('CARGO_HOME',$dirs.CargoHome),
     @('RUSTUP_HOME',$dirs.RustupHome),
-    @('CARGO_TARGET_DIR',$dirs.CargoTarget),
     @('npm_config_cache',$dirs.NpmCache),
     @('HF_HOME',$dirs.HfCache),
     @('TORCH_HOME',$dirs.TorchCache),
@@ -624,14 +623,29 @@ if (-not $pythonForVenv) {
         } -Arguments @($vpy, (@('-m','pip','install','--upgrade','pip','wheel','setuptools') + $mirrorArgs))
         if ($r.Success) { Ok "完成（耗时 $([int]$r.Elapsed.TotalSeconds) 秒）" } else { Warn "pip 升级有告警，可继续" }
 
-        # ONNX Runtime 同样按有无 GPU 选择版本
+        # 1) 核心依赖统一走根目录 requirements.txt（与 CI / 打包运行时单一真值对齐，含 pyshp）
+        $reqFile = Join-Path $projRoot 'requirements.txt'
+        if (Test-Path $reqFile) {
+            Act '安装：核心运行依赖 -> requirements.txt（含 numpy / rasterio / shapely / pyproj / pyshp / pillow / pandas）'
+            $r = Invoke-Heartbeat -Name 'pip 安装 requirements.txt' -Script {
+                param($py,$a) & $py @a 2>&1 | Out-String
+            } -Arguments @($vpy, (@('-m','pip','install','-r',$reqFile) + $mirrorArgs))
+            if ($r.Success) {
+                Ok "完成（耗时 $([int]$r.Elapsed.TotalSeconds) 秒）"
+                Add-Result 'pip: 核心运行依赖' '已安装' 'requirements.txt'
+            } else {
+                Warn 'requirements.txt 部分依赖可能未装成功'
+                Add-Result 'pip: 核心运行依赖' '失败' '可重试或查看日志'
+                Beat "输出末尾：$((($r.Output -split "`n") | Select-Object -Last 4) -join ' | ')"
+            }
+        }
+
+        # 2) 额外加速与 AI 推理包（ONNX Runtime 按有无 GPU 选择版本）
         $onnxPkg = 'onnxruntime'
         $onnxLabel = 'AI 运行时 ONNX（CPU 版）'
         if ($gpuName) { $onnxPkg = 'onnxruntime-gpu'; $onnxLabel = 'AI 运行时 ONNX（GPU 版）' }
         $pkgGroups = @(
-            @{ n='基础科学计算';            p=@('numpy','scipy','pandas') },
-            @{ n='地理处理（自带 GDAL）';    p=@('rasterio','shapely','pyproj','pyogrio') },
-            @{ n='图像处理';                p=@('pillow','opencv-python-headless') },
+            @{ n='图像处理加速';           p=@('opencv-python-headless') },
             @{ n=$onnxLabel;               p=@($onnxPkg) }
         )
         foreach ($g in $pkgGroups) {
@@ -735,9 +749,13 @@ else {
 }
 
 if (-not $SkipNode -and (Test-Cmd 'npm')) {
-    $pkgJson = Join-Path $projRoot 'package.json'
-    if (Test-Path $pkgJson) {
-        Act '安装前端依赖（npm install，缓存已指向 D 盘）'
+    $desktopPkg = Join-Path $projRoot 'desktop\package.json'
+    $rootPkg    = Join-Path $projRoot 'package.json'
+    $npmDir     = if (Test-Path $desktopPkg) { Join-Path $projRoot 'desktop' }
+                  elseif (Test-Path $rootPkg) { $projRoot }
+                  else { $null }
+    if ($npmDir) {
+        Act "安装前端依赖（npm install @ $npmDir，缓存已指向 D 盘）"
         $r = Invoke-Heartbeat -Name 'npm install' -Script {
             param($root,$mirror)
             Push-Location $root
@@ -745,11 +763,11 @@ if (-not $SkipNode -and (Test-Cmd 'npm')) {
                 if ($mirror) { & npm config set registry https://registry.npmmirror.com | Out-Null }
                 & npm install 2>&1 | Out-String
             } finally { Pop-Location }
-        } -Arguments @($projRoot,[bool]$UseChinaMirror) -IntervalSeconds 30
-        if ($r.Success) { Ok '前端依赖安装完成'; Add-Result 'npm 依赖' '已安装' 'package.json' }
+        } -Arguments @($npmDir,[bool]$UseChinaMirror) -IntervalSeconds 30
+        if ($r.Success) { Ok '前端依赖安装完成'; Add-Result 'npm 依赖' '已安装' (Split-Path $npmDir -Leaf) }
         else { Warn '前端依赖安装失败'; Add-Result 'npm 依赖' '失败' '可稍后重试' }
     } else {
-        Info 'package.json 尚不存在（前端未初始化），跳过 npm install'
+        Info 'desktop\package.json 不存在（前端未初始化），跳过 npm install'
         Add-Result 'npm 依赖' '跳过' 'package.json 不存在' '前端必需'
     }
 }
@@ -800,7 +818,7 @@ Write-Host '  ── 磁盘占用提示 ──' -ForegroundColor Cyan
 Say "   工具链目录 : $InstallRoot" Gray
 Say "   Python 环境 : $projRoot\.venv" Gray
 Say "   模型权重   : $projRoot\models" Gray
-Say "   Rust 编译产物 : $($dirs.CargoTarget)" Gray
+Say "   Rust 编译产物 : $projRoot\src-tauri\target" Gray
 
 Write-Host ''
 Write-Host '  ── 下一步该做什么 ──' -ForegroundColor Cyan

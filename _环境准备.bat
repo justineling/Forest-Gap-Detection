@@ -313,7 +313,9 @@ rem 改走文件末尾的 :ensure_env_en —— 最小安装，命令本身都�
 if "%FG_LANG%"=="en" goto :ensure_env_en
 
 rem 调用项目已有的环境配置向导（scripts\一键配置环境.bat → 配置环境.ps1）。
-rem 那个脚本会做 6 个阶段：系统检测 / 工具链 / GPU / 安装 / venv+依赖 / 模型+前端依赖。
+rem 传 minimal 时跳过 PyTorch / 大模型（仅用于打桌面端安装包，省 ~3 GB 下载）。
+set "FG_SETUP_ARGS="
+if /i "%~1"=="minimal" set "FG_SETUP_ARGS=-SkipAI -SkipModels"
 if not exist "%~dp0scripts\一键配置环境.bat" (
     echo   [错误] 找不到 scripts\一键配置环境.bat，无法自动配置环境。
     exit /b 1
@@ -324,9 +326,12 @@ rem ⚠️ 必须设 FGD_NO_PAUSE：向导开头有 pause，自动调用时没�
 rem    整个构建会永久卡在 "Press any key to continue"（2026-10-21 实测：
 rem    用户等了 22 分钟，向导一步都没跑，只有心跳在刷屏）。
 set "FGD_NO_PAUSE=1"
-call "%~dp0scripts\一键配置环境.bat"
+call "%~dp0scripts\一键配置环境.bat" %FG_SETUP_ARGS%
 set "FG_ENV_RC=%ERRORLEVEL%"
 set "FGD_NO_PAUSE="
+rem 新装的 Python / Node / Rust 不在当前 cmd 启动时的 PATH 快照里 —— 立刻刷新到本进程，
+rem 避免紧接着 check_runtime 报「组件已安装，但仍检测不到」要求关窗重开。
+call :refresh_tool_paths
 if not "%FG_ENV_RC%"=="0" exit /b 1
 exit /b 0
 
@@ -389,7 +394,18 @@ set "FG_EN_RC=1"
 goto :en_rust_done
 
 :en_rust_absent
-echo   [ERROR] cargo not found. Install Rust from https://rustup.rs and re-run this script.
+echo   Rust not found - installing Rust MSVC toolchain automatically.
+call :install_tools_en rust
+if errorlevel 1 goto :en_rust_absent_err
+cargo --version >nul 2>nul
+if errorlevel 1 goto :en_rust_absent_err
+rustc --version >nul 2>nul
+if errorlevel 1 goto :en_rust_absent_err
+echo   [ready] Rust toolchain installed.
+goto :en_rust_done
+
+:en_rust_absent_err
+echo   [ERROR] Could not install Rust automatically. Install from https://rustup.rs and re-run this script.
 set "FG_EN_RC=1"
 goto :en_rust_done
 
@@ -465,8 +481,8 @@ exit /b %FG_EN_RC%
 
 
 :install_tools_en
-rem 参数：python | node | all
-rem 英文路径的工具安装（Python / Node.js）：用户级、免管理员、英文输出。
+rem 参数：python | node | rust | all
+rem 英文路径的工具安装（Python / Node.js / Rust）：用户级、免管理员、英文输出。
 rem 装到 FG_TOOLS_ROOT（默认 D:\dev-cache，与中文向导同一约定）。
 if not defined FG_TOOLS_ROOT (
     if exist "D:\" (set "FG_TOOLS_ROOT=D:\dev-cache") else (set "FG_TOOLS_ROOT=%LOCALAPPDATA%\dev-cache")
@@ -475,9 +491,26 @@ set "FGD_TOOLS_ROOT=%FG_TOOLS_ROOT%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install_prereqs_en.ps1" -Tool %~1
 set "FG_TOOL_RC=%ERRORLEVEL%"
 rem 新装的工具不在当前进程的 PATH 里 —— 手动补上，本进程立刻可用
-if exist "%FG_TOOLS_ROOT%\python312\python.exe" set "PATH=%FG_TOOLS_ROOT%\python312;%FG_TOOLS_ROOT%\python312\Scripts;%PATH%"
-if exist "%FG_TOOLS_ROOT%\node-v20.18.1-win-x64\node.exe" set "PATH=%FG_TOOLS_ROOT%\node-v20.18.1-win-x64;%PATH%"
+call :refresh_tool_paths
 exit /b %FG_TOOL_RC%
+
+
+:refresh_tool_paths
+rem 把配置向导刚装进 D:\dev-cache 或系统盘 dev-cache 的 Python / Node / Rust
+rem 同步进当前 cmd 进程的 PATH（以及 CARGO_HOME / RUSTUP_HOME），避免要求用户关窗重开。
+for %%r in ("%FGD_TOOLS_ROOT%" "%FG_TOOLS_ROOT%" "D:\dev-cache" "%LOCALAPPDATA%\dev-cache" "%SystemDrive%\dev-cache") do (
+    if not "%%~r"=="" if exist "%%~r" (
+        if exist "%%~r\python312\python.exe" set "PATH=%%~r\python312;%%~r\python312\Scripts;%PATH%"
+        if exist "%%~r\node-v20.18.1-win-x64\node.exe" set "PATH=%%~r\node-v20.18.1-win-x64;%PATH%"
+        if exist "%%~r\rust\cargo\bin\cargo.exe" (
+            if not defined CARGO_HOME set "CARGO_HOME=%%~r\rust\cargo"
+            if not defined RUSTUP_HOME set "RUSTUP_HOME=%%~r\rust\rustup"
+            set "PATH=%%~r\rust\cargo\bin;%PATH%"
+        )
+    )
+)
+if exist "%USERPROFILE%\.cargo\bin\cargo.exe" set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
+exit /b 0
 
 
 :ensure_npm

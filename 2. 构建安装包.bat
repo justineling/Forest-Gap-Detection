@@ -38,7 +38,7 @@ echo.
 echo   检测到环境不完整，将调用项目自带的「一键配置环境」向导（约 5~15 分钟）。
 echo.
 call "%~dp0_环境准备.bat" start_heartbeat "仍在配置环境" 40
-call "%~dp0_环境准备.bat" ensure_python_env
+call "%~dp0_环境准备.bat" ensure_python_env minimal
 set "FG_RC=%ERRORLEVEL%"
 call "%~dp0_环境准备.bat" stop_heartbeat
 if not "%FG_RC%"=="0" goto :setup_fail

@@ -1,19 +1,20 @@
 ﻿<#
 .SYNOPSIS
-    Install the Python / Node.js prerequisites for the English build path.
+    Install the Python / Node.js / Rust prerequisites for the English build path.
 
 .DESCRIPTION
     The Chinese wizard (scripts\一键配置环境.bat) installs everything but prints
     Chinese only, which shows up as boxes in some consoles. This script covers the
-    two tools the build actually needs, with English output, and installs them
+    tools the build actually needs, with English output, and installs them
     per-user (no administrator rights required).
 
-    Both tools go under a tools root on the data drive:
+    All tools go under a tools root on the data drive:
       Python  -> <root>\python312\python.exe
       Node.js -> <root>\node-v20.18.1-win-x64\node.exe  (portable zip, added to user PATH)
+      Rust    -> <root>\rust\{cargo,rustup}            (added to user env & PATH)
 
 .PARAMETER Tool
-    python | node | all
+    python | node | rust | all
 
 .PARAMETER InstallRoot
     Where to put the tools. Defaults to $env:FGD_TOOLS_ROOT, then D:\dev-cache,
@@ -27,7 +28,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('all', 'python', 'node')]
+    [ValidateSet('all', 'python', 'node', 'rust')]
     [string]$Tool = 'all',
     [string]$InstallRoot = ''
 )
@@ -125,6 +126,55 @@ function Install-Node {
     return $true
 }
 
+# ---------------------------------------------------------------------- Rust
+function Install-Rust {
+    $rustRoot   = Join-Path $InstallRoot 'rust'
+    $cargoHome  = Join-Path $rustRoot 'cargo'
+    $rustupHome = Join-Path $rustRoot 'rustup'
+    foreach ($d in @($rustRoot, $cargoHome, $rustupHome)) {
+        if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+    }
+
+    $env:CARGO_HOME  = $cargoHome
+    $env:RUSTUP_HOME = $rustupHome
+    [Environment]::SetEnvironmentVariable('CARGO_HOME', $cargoHome, 'User')
+    [Environment]::SetEnvironmentVariable('RUSTUP_HOME', $rustupHome, 'User')
+
+    $cargoExe = Join-Path $cargoHome 'bin\cargo.exe'
+    $rustcExe = Join-Path $cargoHome 'bin\rustc.exe'
+    if ((Test-Path $cargoExe) -and (Test-Path $rustcExe)) {
+        $rv = ((& $rustcExe --version 2>&1) -join '').Trim()
+        if ($rv -match '^rustc \d') {
+            Say "  [ok] Rust already present: $rv"
+            return $true
+        }
+    }
+
+    $rustupExe = Join-Path $Downloads 'rustup-init.exe'
+    $url = 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe'
+    Say "  Installing Rust MSVC toolchain into $rustRoot (per-user, no admin needed)"
+    if (-not (Get-File $url $rustupExe 'rustup-init.exe')) { return $false }
+
+    Say '  Running rustup-init (downloading ~300 MB, takes several minutes)...'
+    $rargs = @('-y', '--no-modify-path', '--default-toolchain', 'stable-x86_64-pc-windows-msvc', '--profile', 'default')
+    $proc = Start-Process -FilePath $rustupExe -ArgumentList $rargs -Wait -PassThru
+    if (-not (Test-Path $cargoExe) -or -not (Test-Path $rustcExe)) {
+        Say "  [ERROR] rustup-init exited with code $($proc.ExitCode) but cargo/rustc is missing."
+        Say '          Install manually from https://rustup.rs and re-run this script.'
+        return $false
+    }
+
+    $cargoBin = Join-Path $cargoHome 'bin'
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if ($userPath -notlike "*$cargoBin*") {
+        [Environment]::SetEnvironmentVariable('Path', "$userPath;$cargoBin", 'User')
+        Say '  [ok] Added Rust to the user PATH (new terminals will see it)'
+    }
+    $rv = ((& $rustcExe --version 2>&1) -join '').Trim()
+    Say "  [ok] Rust installed: $rv"
+    return $true
+}
+
 # ---------------------------------------------------------------------- main
 Say ''
 Say '  ===================================================='
@@ -136,6 +186,7 @@ Say ''
 $ok = $true
 if ($Tool -eq 'all' -or $Tool -eq 'python') { if (-not (Install-Python)) { $ok = $false } }
 if ($Tool -eq 'all' -or $Tool -eq 'node') { if (-not (Install-Node)) { $ok = $false } }
+if ($Tool -eq 'all' -or $Tool -eq 'rust') { if (-not (Install-Rust)) { $ok = $false } }
 
 Say ''
 if ($ok) {
