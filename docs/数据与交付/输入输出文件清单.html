@@ -125,7 +125,7 @@
         <b>优先级</b>（自动探测，不用手填）：<br>
         ① 影像同目录<br>
         ② 影像目录下的 <span class="mono">output/</span><br>
-        ③ 数据根 <span class="mono">%LOCALAPPDATA%\fgd\data\</span><br>
+        ③ 数据根（安装版：程序旁的 <span class="mono">data\</span>；开发态：仓库根）<br>
         ④ 数据根下的 <span class="mono">output/</span><br>
         <span class="dim">检测前会预检并提示缺哪一项。</span>
       </td>
@@ -161,7 +161,7 @@
       <td>
         从 <span class="mono">dsm.tif</span> 算：最小值滤波估出地面高程（DTM），再用 DSM 减 DTM 得到树高。
         窗口 30 m，尖峰抑制 4 m，水面自动排除。<br>
-        <span class="dim">CLI：<span class="mono">--dsm --segment --ortho --out output/chm.tif</span></span>
+        <span class="dim">CLI：<span class="mono">--dsm --segment --ortho --out output/&lt;任务&gt;/&lt;任务&gt;-chm.tif</span></span>
       </td>
     </tr>
     <tr>
@@ -182,7 +182,7 @@
         从 <span class="mono">chm.tif</span> + <span class="mono">tree_info.json</span> + 影像算：
         按 100 m 区块统计树心密度，油棕种植区 110~160 株/ha、未开发林 20~60 株/ha，
         低于阈值且连片的划为「非种植区」。<br>
-        <span class="dim">CLI：<span class="mono">--chm --tree-info --ortho --out output/forest-mask.geojson</span></span>
+        <span class="dim">CLI：<span class="mono">--chm --tree-info --ortho --out output/&lt;任务&gt;/&lt;任务&gt;-forest-mask.geojson</span></span>
       </td>
     </tr>
   </tbody>
@@ -193,7 +193,7 @@
   <p style="margin:0">
   「⋯ 更多 → 生成高度图与林地边界…」一步完成两步（约 1 分钟，本项目实测 42 秒）：
   先出 <span class="mono">chm.tif</span>，再出 <span class="mono">forest-mask.geojson</span>，
-  直接写进数据根的 <span class="mono">output/</span>，之后的检测自动用上。<br>
+  直接写进 <span class="mono">output/&lt;任务&gt;/</span>，之后的检测自动用上。<br>
   <span class="dim">命令行仍可用（<span class="mono">scripts/build_derived.py</span>），
   但现场用户不需要碰它。生成完记得重跑一次检测 —— 旧结果是用旧高度图算的。</span>
   </p>
@@ -292,7 +292,7 @@
   <thead><tr><th style="width:30%">文件 / 目录</th><th style="width:12%">体积</th><th>作用</th><th style="width:15%">能删吗</th></tr></thead>
   <tbody>
     <tr>
-      <td><span class="mono">output/caches/{job}/tiles/*.json</span></td>
+      <td><span class="mono">output/&lt;任务&gt;/caches/tiles/*.json</span></td>
       <td>约 529 个<br>约 16 MB</td>
       <td>逐瓦片缓存。断点续跑靠它；改参数（含 CHM 档位）会让缓存整体失效。</td>
       <td class="ok">能（下次重算）</td>
@@ -322,7 +322,7 @@
       <td class="ok">能（可重新对比）</td>
     </tr>
     <tr>
-      <td><span class="mono">output/diagnostics/fgd-diagnostics-*.zip</span></td>
+      <td><span class="mono">output/fgd-diagnostics-*.zip</span></td>
       <td>几十 KB</td>
       <td>一键排障诊断包（仅含环境摘要、配置快照与日志尾部，不含任何航拍影像）。</td>
       <td class="ok">能</td>
@@ -429,7 +429,7 @@
     <tr><td><span class="mono">*-ArcGIS通用JSON-UTM49N.json</span></td><td>✅ 直接可用</td><td>✅ 直接可用</td><td>标准 Esri JSON，内置 <span class="mono">wkid=32649</span>，跑 <span class="mono">JSON To Features</span> 无需手动指定坐标系</td></tr>
     <tr><td><span class="mono">*-WGS84.geojson</span></td><td>✅ 直接可用</td><td>❌ 默认不支持</td><td>标准 RFC 7946 GeoJSON（WGS84）；ArcMap 10.x 默认只认 Esri JSON</td></tr>
     <tr><td><span class="mono">*-UTM49N.geojson</span></td><td>⚠️ 坐标会跑偏</td><td>❌ 不支持</td><td>ArcGIS 读 GeoJSON 时忽略 <span class="mono">crs</span> 字段，把米制坐标当经纬度；需手动 Define Projection</td></tr>
-    <tr><td><span class="mono">output/*-gaps.geojson</span>（内部结果）</td><td>❌ 不可用</td><td>❌ 不可用</td><td>要素嵌在 <span class="mono">blocks[].gaps</span>，顶层无 <span class="mono">features</span>，请勿直接导入 GIS</td></tr>
+    <tr><td><span class="mono">output/&lt;任务&gt;/*-gaps.geojson</span>（内部结果）</td><td>❌ 不可用</td><td>❌ 不可用</td><td>要素嵌在 <span class="mono">blocks[].gaps</span>，顶层无 <span class="mono">features</span>，请勿直接导入 GIS</td></tr>
   </tbody>
 </table>
 
@@ -473,8 +473,7 @@
 
 <footer>
   数据来源：本项目 2026-10-19 实测（<span class="mono">scripts/sidecar.py</span> 的 PARAM_SPEC、
-  <span class="mono">scripts/export_arcgis.py</span>、<span class="mono">desktop/src-tauri/src/lib.rs</span>、
-  <span class="mono">output/desktop-export-e2e/</span>）。<br>
+  <span class="mono">scripts/export_arcgis.py</span>、<span class="mono">desktop/src-tauri/src/lib.rs</span>）。目录结构详见 <span class="mono">输出目录结构.md</span>。<br>
   配套阅读：<span class="mono">桌面端使用手册.md</span>（怎么操作）· <span class="mono">输入输出文件清单-小白版.html</span>（非技术版）
 </footer>
 
