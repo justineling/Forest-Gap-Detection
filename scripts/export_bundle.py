@@ -108,6 +108,9 @@ def export_bundle(
     grid = base.get("planting_grid") or (payload or {}).get("planting_grid") or {}
     clearance = float((payload or {}).get("clearance_m") or 0.5)
     min_plant_area = max(0.0, float((payload or {}).get("min_plant_area_sqm") or 0.0))
+    threshold_mode = str((payload or {}).get("threshold_mode") or "trees").strip().lower()
+    raw_min_trees = int((payload or {}).get("min_plant_trees") or 0)
+    min_plant_trees = raw_min_trees if (threshold_mode == "trees" and raw_min_trees >= 2) else 0
     raw_density = float((payload or {}).get("target_density") or 150.0)
     target_density = max(50.0, min(300.0, raw_density))
     single_tree_sqm = 10000.0 / target_density
@@ -122,6 +125,36 @@ def export_bundle(
     features = EA.build_features(obj)
     plantable_all = EA.filter_plantable(features, min_area_sqm=0.0)
     plantable = EA.filter_plantable(features, min_area_sqm=min_plant_area)
+    # U5 实排株数兜底：设了「按株数门槛 ≥K 株」时，若面积够大但排坑不足 K 株，也不得计入可补种区
+    excluded_below_trees: set[str] = set()
+    if min_plant_trees >= 2 and grid.get("plant_pitch_m"):
+        try:
+            import planting_points as PP
+            from grid_prior import GridModel
+
+            gm_chk = GridModel(
+                plant_pitch_m=grid["plant_pitch_m"],
+                row_pitch_m=grid["row_pitch_m"],
+                skew_offset_m=grid.get("skew_offset_m", grid["plant_pitch_m"] / 2.0),
+                origin_x_m=grid["origin_x_m"],
+                origin_y_m=grid["origin_y_m"],
+                row_azimuth_deg=grid.get("row_azimuth_deg") or grid.get("azimuth_deg") or 0.0,
+                quality=float(grid.get("quality", 0.0)),
+                method=str(grid.get("method", "")),
+                density_per_ha=float(grid.get("density_per_ha", target_density)),
+            )
+            chk_res = PP.generate_planting_points(
+                feats, gm_chk, clearance_m=clearance, min_area_sqm=min_plant_area,
+                target_crs=PP.grid_crs(grid), min_trees=min_plant_trees,
+            )
+            excluded_below_trees = set(chk_res.get("skipped_below_trees") or [])
+            if excluded_below_trees:
+                plantable = [
+                    (pr_p, rg_p) for pr_p, rg_p in plantable
+                    if str(pr_p.get("gap_id") or "") not in excluded_below_trees
+                ]
+        except Exception:  # noqa: BLE001
+            excluded_below_trees = set()
     below_count = max(0, len(plantable_all) - len(plantable))
     below_sqm = max(
         0.0,
@@ -230,7 +263,7 @@ def export_bundle(
         try:
             points_res = EA.export_planting_points(
                 obj, outdir, clearance_m=clearance, min_area_sqm=min_plant_area,
-                lang=lang, utm_spec=utm_spec,
+                lang=lang, utm_spec=utm_spec, min_trees=min_plant_trees,
             )
             for key in (
                 "points_geojson_wgs",
@@ -253,6 +286,8 @@ def export_bundle(
                 for f in feats:
                     pr_f = f.get("properties") or {}
                     if _tier_of(str(pr_f.get("class", ""))) != "definite_plant":
+                        continue
+                    if str(pr_f.get("gap_id") or "") in excluded_below_trees:
                         continue
                     g_f = f.get("geometry") or {}
                     gt = g_f.get("type")

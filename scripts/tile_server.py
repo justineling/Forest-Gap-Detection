@@ -667,7 +667,7 @@ class TileServer:
         self._gaps_sig: tuple[str, int, int] | None = None
         self._gaps_obj: dict | None = None
         self._gaps_obj_sig: tuple[str, int, int] | None = None
-        self._pp_cache: dict[tuple[float, float], bytes] = {}
+        self._pp_cache: dict[tuple[float, float, int], bytes] = {}
         # 结果文件是**每次请求**都要校验的（懒发现），而 /gaps 与
         # /planting-points 可能并发进来 —— 用一把独立的锁，不占瓦片缓存的锁
         self._gaps_lock = threading.RLock()
@@ -1084,7 +1084,8 @@ class TileServer:
             return self._gaps_obj
 
     def planting_points_json(self, clearance_m: float = 0.5,
-                             min_area_sqm: float = 0.0) -> bytes:
+                             min_area_sqm: float = 0.0,
+                             min_trees: int = 0) -> bytes:
         """按退让距离与最小起种门槛生成补种点位（GeoJSON FeatureCollection）。
 
         为什么放在服务端：前端 TS 用局部等距圆柱近似，与 Python 的 UTM 结算
@@ -1096,7 +1097,8 @@ class TileServer:
         """
         clr = round(float(clearance_m), 3)
         min_area = round(max(0.0, float(min_area_sqm or 0.0)), 2)
-        cache_key = (clr, min_area)
+        min_tr = max(0, int(min_trees or 0))
+        cache_key = (clr, min_area, min_tr)
         # ⚠️ 先取数据再查缓存：`_gaps_data()` 会顺带做"结果文件是否已更新"的
         #    校验，文件变了会把 _pp_cache 清空。反过来先查缓存的话，检测刚跑完
         #    时会返回上一轮的点位（数字对不上，且没有任何报错）。
@@ -1130,7 +1132,7 @@ class TileServer:
         )
         res = PP.generate_planting_points(
             feats, gm, clearance_m=clr, min_area_sqm=min_area,
-            target_crs=PP.grid_crs(grid),
+            target_crs=PP.grid_crs(grid), min_trees=min_tr,
         )
         used_crs = (res.get("grid") or {}).get("crs") or PP.TARGET_CRS
         out = {
@@ -1157,6 +1159,7 @@ class TileServer:
                 "by_source": res["by_source"],
                 "clearance_m": clr,
                 "min_area_sqm": min_area,
+                "min_trees": min_tr,
                 "crs": "EPSG:4326",
                 "utm_crs": used_crs,
                 "authority": f"python/planting_points.py（{used_crs} 结算）",
@@ -1731,7 +1734,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "min_area_sqm 应在 0~1000000 m²"}, 400)
                 return
             try:
-                body = self.tile_server.planting_points_json(clr, min_area)
+                min_trees = int((qs.get("min_trees") or ["0"])[0])
+            except ValueError:
+                self._json({"ok": False, "error": "min_trees 必须是整数"}, 400)
+                return
+            if not (0 <= min_trees <= 1000):
+                self._json({"ok": False, "error": "min_trees 应在 0~1000 株"}, 400)
+                return
+            try:
+                body = self.tile_server.planting_points_json(clr, min_area, min_trees)
             except Exception as e:  # noqa: BLE001
                 self._json({"ok": False, "error": f"点位生成失败：{e}"}, 500)
                 return

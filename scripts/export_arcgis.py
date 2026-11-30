@@ -623,7 +623,8 @@ def export_planting_points(src_obj: dict, outdir: Path,
                            min_area_sqm: float = 0.0,
                            *,
                            lang: str = "zh",
-                           utm_spec: dict | None = None) -> dict:
+                           utm_spec: dict | None = None,
+                           min_trees: int = 0) -> dict:
     """生成补种点位交付物：GeoJSON(×2) / Shapefile(×2) / KML / CSV。
 
     返回 `planting_points.generate_planting_points` 的结果字典。
@@ -658,7 +659,7 @@ def export_planting_points(src_obj: dict, outdir: Path,
 
     res = PP.generate_planting_points(
         feats, grid, clearance_m=clearance_m, min_area_sqm=min_area_sqm,
-        target_crs=spec["epsg"],
+        target_crs=spec["epsg"], min_trees=min_trees,
     )
     pts = res["points"]
     if not pts:
