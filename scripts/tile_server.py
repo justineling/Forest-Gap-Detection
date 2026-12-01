@@ -975,8 +975,11 @@ class TileServer:
                 explicit = None
 
             if own is not None and explicit is not None:
+                # 平局归用户的明确选择：只有本区块结果**确实更新**（被重跑过）才接管。
+                # 原来用 `>=`，两份文件在同一个时间戳刻度内写完时 mtime 相等，平局判给了 own，
+                # 用户亲手指定的文件时灵时不灵（test_block_jobs 12 次失败 4 次，2026-12-02）。
                 best: Path | None = (
-                    own if _mtime_ns(own) >= _mtime_ns(explicit) else explicit
+                    own if _mtime_ns(own) > _mtime_ns(explicit) else explicit
                 )
             else:
                 best = own if own is not None else explicit
