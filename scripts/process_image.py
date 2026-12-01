@@ -258,6 +258,90 @@ def build_exg_field(ds, args, use_elevation_seg: bool):
 VW_PER_DP = 0.25 / 0.3
 
 
+def evidence_file_sig(path: str | Path | None) -> dict | None:
+    """R15/R7：证据图或外置金字塔文件的内容签名（size + mtime_ns）；不存在记 None。"""
+    if not path:
+        return None
+    p = Path(path)
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    return {"size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+
+
+def evidence_fingerprint_fields(chm_path: str | None, segment_path: str | None,
+                                enabled: bool = True) -> dict:
+    """R15：CLI 与 sidecar 共用的 CHM / 分割图指纹字段，覆盖重建或删除同一路径。"""
+    if not enabled:
+        return {"chm_sig": None, "segment_sig": None}
+    return {
+        "chm_sig": evidence_file_sig(chm_path),
+        "segment_sig": evidence_file_sig(segment_path),
+    }
+
+
+def overview_sig(ds, in_path: str | Path) -> dict:
+    """R7：记录正射影像内部与外部 `.ovr` 金字塔签名，供纯 RGB 阈值场缓存校验。"""
+    internal = list(ds.overviews(1)) if getattr(ds, "count", 0) >= 1 else []
+    return {
+        "internal": internal,
+        "ovr_sig": evidence_file_sig(f"{in_path}.ovr"),
+    }
+
+
+def exg_overview_fingerprint_fields(ds, in_path: str | Path, args) -> dict:
+    """R7：仅在纯 RGB 阈值场真正生效时把金字塔签名写入指纹；有可用分割图时保持不变。"""
+    seg = getattr(args, "segment", None)
+    use_elevation_seg = (
+        not getattr(args, "no_elevation", False)
+        and bool(seg)
+        and Path(seg).exists()
+    )
+    if use_elevation_seg or getattr(args, "exg_threshold", None) is not None:
+        return {}
+    return {"exg_overview_sig": overview_sig(ds, in_path)}
+
+
+def grid_fingerprint_summary(grid: GridModel) -> dict:
+    """O1：`--grid-from` 钉网格时纳入瓦片指纹的全局网格摘要。"""
+    return {
+        "plant_pitch_m": round(float(grid.plant_pitch_m), 6),
+        "row_pitch_m": round(float(grid.row_pitch_m), 6),
+        "skew_offset_m": round(float(grid.skew_offset_m), 6),
+        "origin_x_m": round(float(grid.origin_x_m), 4),
+        "origin_y_m": round(float(grid.origin_y_m), 4),
+        "row_azimuth_deg": round(float(grid.row_azimuth_deg), 6),
+        "quality": round(float(grid.quality), 6),
+        "method": str(grid.method),
+    }
+
+
+def load_grid_from_file(path: str | Path) -> GridModel:
+    """R5：从 `--grid-only` 产出的 grid-survey.json 或结果 GeoJSON 读取 GridModel。"""
+    import dataclasses as _dc
+
+    _raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(_raw, dict):
+        raise ValueError(f"网格文件 {path} 必须是 JSON 对象，实际为 {type(_raw).__name__}")
+    _gd = _raw.get("consensus") or _raw.get("planting_grid") or _raw
+    if not isinstance(_gd, dict):
+        raise ValueError(f"网格文件 {path} 无法提取有效网格字典")
+    _fields = _dc.fields(GridModel)
+    _all_names = {f.name for f in _fields}
+    _required = {
+        f.name for f in _fields
+        if f.default is _dc.MISSING and f.default_factory is _dc.MISSING
+    }
+    _missing = sorted(k for k in _required if k not in _gd)
+    if _missing:
+        raise ValueError(
+            f"网格文件 {path} 缺少必要网格字段：{_missing}"
+            "（需要 grid-survey.json 的 consensus 或结果文件的 planting_grid）"
+        )
+    return GridModel(**{k: v for k, v in _gd.items() if k in _all_names})
+
+
 # ============================================================================
 # 参数指纹：影像或参数一变，旧瓦片缓存自动失效
 # ============================================================================
@@ -454,6 +538,7 @@ def survey_grid(ds, tiles: list[Tile], px_m: float, sample_n: int = 7,
                 use_saturation: bool = DEFAULT_USE_SATURATION,
                 exg_lo: float = DEFAULT_EXG_LO,
                 exg_hi: float = DEFAULT_EXG_HI,
+                min_canopy_blob: int = 2000,
                 n_valid_hint: int | None = None,
                 target_density_per_ha: float | None = None,
                 verbose: bool = True) -> tuple[GridModel, dict]:
@@ -531,6 +616,8 @@ def survey_grid(ds, tiles: list[Tile], px_m: float, sample_n: int = 7,
             continue
 
         canopy = canopy_structural(rgb, sigma=sigma, pct=pct, quiet=True,
+                                   min_blob_px=px_area_at(min_canopy_blob, px_m),
+                                   px_m=px_m,
                                    exg_threshold=exg_threshold,
                                    use_saturation=use_saturation,
                                    exg_lo=exg_lo, exg_hi=exg_hi) & valid
@@ -1543,6 +1630,9 @@ def main() -> int:
         "target_density_per_ha": args.target_density,
         "chm": args.chm or "",
         "segment": args.segment or "",
+        **evidence_fingerprint_fields(
+            args.chm, args.segment, enabled=not args.no_elevation,
+        ),
         "elevation_enabled": not args.no_elevation,
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
@@ -1556,11 +1646,12 @@ def main() -> int:
     #    无条件加 → 无 ROI 的既有缓存全部失效（重跑一次全量 1,048 秒）。
     if getattr(args, "roi", ""):
         fp_params["roi_path"] = args.roi
+
+    ds = rasterio.open(in_path)
+    fp_params.update(exg_overview_fingerprint_fields(ds, in_path, args))
     fp = fingerprint(str(in_path), fp_params)
     log(f"任务 {args.job}  参数指纹 {fp}")
     log(f"中间态目录 {job_dir}")
-
-    ds = rasterio.open(in_path)
     set_work_crs_from_raster(ds)
     log(f"影像 {in_path.name}：{ds.width} × {ds.height} 像素，"
         f"{ds.count} 波段，CRS={ds.crs}")
@@ -1637,19 +1728,22 @@ def main() -> int:
 
     if args.grid_from:
         # ---- 从文件读网格，跳过勘察（A/B 对比用）----
-        import dataclasses as _dc
-
-        from grid_prior import GridModel as _GM
-
-        _raw = json.loads(Path(args.grid_from).read_text(encoding="utf-8"))
-        # 两种来源：grid-survey.json 的 consensus / 结果文件的 planting_grid
-        _gd = _raw.get("consensus") or _raw.get("planting_grid") or _raw
-        _fields = {f.name for f in _dc.fields(_GM)}
-        grid = _GM(**{k: v for k, v in _gd.items() if k in _fields})
+        try:
+            grid = load_grid_from_file(args.grid_from)
+        except Exception:
+            ds.close()
+            raise
+        # O1：钉网格切换不同文件或参数时，更新指纹以避免复用旧网格的瓦片缓存
+        fp_params["grid_from_model"] = grid_fingerprint_summary(grid)
+        fp = fingerprint(str(in_path), fp_params)
+        log(f"（--grid-from）含网格指纹 {fp}")
+        # R6：把"取 CHM 树冠顶点"与"定全局网格"拆开，钉网格时仍加载顶点做局部相位重分类
+        load_chm_tops(args, say=log, image_bounds_utm=image_bounds_utm(ds))
         log(f"网格来自 {args.grid_from}（跳过勘察）："
             f"株距 {grid.plant_pitch_m} / 行距 {grid.row_pitch_m} / "
             f"方位 {grid.row_azimuth_deg:.4f}° / 质量 {grid.quality:.3f}")
         report = {"source": "grid-from", "path": str(args.grid_from),
+                  "consensus": grid.to_dict(),
                   "requested": 0, "probed": 0, "used": 0, "samples": []}
     elif (_chm_grid := grid_from_chm(args, image_bounds_utm=image_bounds_utm(ds))) is not None:
         grid, report = _chm_grid
@@ -1660,6 +1754,7 @@ def main() -> int:
                                    exg_threshold=args.exg_threshold,
                                    use_saturation=args.use_saturation,
                                    exg_lo=args.exg_lo, exg_hi=args.exg_hi,
+                                   min_canopy_blob=args.min_canopy_blob,
                                    n_valid_hint=len(good),
                                target_density_per_ha=args.target_density,
                                verbose=not args.quiet)
@@ -2331,6 +2426,34 @@ def check_evidence_inputs(ds, args) -> list[str]:
     return out
 
 
+def load_chm_tops(args, say=None, image_bounds_utm=None) -> np.ndarray | None:
+    """R6：只要 CHM 可用就提取并裁剪树冠顶点，供全局周期图与局部相位共用。"""
+    say = say or log
+    chm = getattr(args, "chm", None)
+    if getattr(args, "no_elevation", False) or not chm or not Path(chm).exists():
+        args._lattice_tops = None
+        return None
+    tops = chm_tree_tops(chm, work_crs())
+    if image_bounds_utm is not None:
+        x0, y0, x1, y1 = image_bounds_utm
+        before = len(tops)
+        if before:
+            keep = ((tops[:, 0] >= x0) & (tops[:, 0] <= x1)
+                    & (tops[:, 1] >= y0) & (tops[:, 1] <= y1))
+            tops = tops[keep]
+        if len(tops) < CHM_GRID_MIN_TOPS:
+            say(f"CHM 与影像不重叠：落在影像范围内的树冠顶点 {len(tops):,}/{before:,} "
+                f"< {CHM_GRID_MIN_TOPS}，退回 RGB 网格勘察"
+                f"（请检查 --chm / chm_path 是否指向本园区的高度图：{chm}）")
+            args._lattice_tops = None
+            return None
+        if len(tops) < before:
+            say(f"CHM 树冠顶点按影像范围裁剪：{before:,} → {len(tops):,} 个"
+                "（影像外的顶点属于别的地块，不参与本次格网估计）")
+    args._lattice_tops = tops
+    return tops
+
+
 def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dict] | None:
     """用 CHM 树冠顶点的二维周期图估全局格网参数（2026-11-04；CLI 与 sidecar 共用）。
 
@@ -2346,25 +2469,9 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
     CHM 属于别的地块，退回旧勘察。有 ROI 时仍然传整幅影像范围（样本越多越稳）。
     """
     say = say or log
-    chm = getattr(args, "chm", None)
-    if getattr(args, "no_elevation", False) or not chm or not Path(chm).exists():
+    tops = load_chm_tops(args, say=say, image_bounds_utm=image_bounds_utm)
+    if tops is None:
         return None
-    tops = chm_tree_tops(chm, work_crs())
-    if image_bounds_utm is not None:
-        x0, y0, x1, y1 = image_bounds_utm
-        before = len(tops)
-        if before:
-            keep = ((tops[:, 0] >= x0) & (tops[:, 0] <= x1)
-                    & (tops[:, 1] >= y0) & (tops[:, 1] <= y1))
-            tops = tops[keep]
-        if len(tops) < CHM_GRID_MIN_TOPS:
-            say(f"CHM 与影像不重叠：落在影像范围内的树冠顶点 {len(tops):,}/{before:,} "
-                f"< {CHM_GRID_MIN_TOPS}，退回 RGB 网格勘察"
-                f"（请检查 --chm / chm_path 是否指向本园区的高度图：{chm}）")
-            return None
-        if len(tops) < before:
-            say(f"CHM 树冠顶点按影像范围裁剪：{before:,} → {len(tops):,} 个"
-                "（影像外的顶点属于别的地块，不参与本次格网估计）")
     lat = lattice_from_tops(tops)
     if lat is None or lat["contrast"] < LATTICE_MIN_CONTRAST:
         say(f"CHM 周期图对比度不足（{(lat or {}).get('contrast', 0):.0f} < {LATTICE_MIN_CONTRAST:g}），"
@@ -2392,11 +2499,12 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
         notes=(f"CHM 树冠顶点 {len(tops)} 个的二维周期图（对比度 {lat['contrast']:.0f}）；"
                f"相位按每块空地周围 {LATTICE_RADIUS_M:g} m 内的顶点单独求（局部相干度中位 {q:.2f}）"),
     )
-    args._lattice_tops = tops
     say(f"格网（CHM 周期图）：株距 {pitch:.3f} m / 行距 {row:.3f} m / 方位 {az:.3f}° / "
         f"对比度 {lat['contrast']:.0f} / 局部相干度中位 {q:.2f}（{len(tops):,} 个树冠顶点）")
+    # R5：补全 consensus，与 survey_grid 同构，确保 --grid-only → --grid-from 可往返读取
     report = {"source": PERIODOGRAM_METHOD, "tops": int(len(tops)),
               "contrast": round(lat["contrast"], 1), "local_coherence_median": round(q, 3),
+              "consensus": grid.to_dict(),
               "requested": 0, "probed": 0, "used": int(len(tops)), "samples": []}
     return grid, report
 
@@ -2446,7 +2554,8 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
 
     say = say or log
     tops = getattr(args, "_lattice_tops", None)
-    if tops is None or len(tops) == 0 or grid.method != PERIODOGRAM_METHOD:
+    if tops is None or len(tops) == 0:
+        say("局部格网相位：无可用 CHM 树冠顶点，沿用全局格网相位")
         return features
     kd = cKDTree(tops)
     to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
@@ -2786,22 +2895,68 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
             pending.append((gid_k, ps, pu, float(pu.area), pr))
 
     if pending:
+        import dataclasses as _dc
+
         labs: dict[str, dict] = {}
         if grid is not None:
-            labels = classify_gaps([gap_geometry(pu, gk, a) for gk, _ps, pu, a, _pr in pending],
-                                   grid, **classify_kwargs(args))
-            labs = {lab["gap_id"]: lab for lab in labels}
+            kw = classify_kwargs(args)
+            for gk, _ps, pu, a, base in pending:
+                g_here = grid
+                lp = base.get("lattice_phase")
+                lo = base.get("lattice_origin_utm")
+                cells = base.get("lattice_cells") or []
+                slot_trusted = True
+                # R8：已有局部相位的碎块（如独立 apply_forest_mask.py 后处理）沿用母块局部原点
+                if lo and len(lo) >= 2:
+                    g_here = _dc.replace(grid, origin_x_m=float(lo[0]), origin_y_m=float(lo[1]))
+                elif cells:
+                    cx, cy = float(pu.centroid.x), float(pu.centroid.y)
+                    best_c = None
+                    best_d2 = float("inf")
+                    for cc in cells:
+                        co = cc.get("origin_utm")
+                        if not co or len(co) < 2:
+                            continue
+                        ci = cc.get("cell")
+                        if ci and len(ci) >= 2:
+                            mx = (float(ci[0]) + 0.5) * LATTICE_CELL_M
+                            my = (float(ci[1]) + 0.5) * LATTICE_CELL_M
+                        else:
+                            mx, my = float(co[0]), float(co[1])
+                        d2 = (mx - cx) ** 2 + (my - cy) ** 2
+                        if d2 < best_d2:
+                            best_d2 = d2
+                            best_c = cc
+                    if best_c is not None:
+                        co = best_c["origin_utm"]
+                        g_here = _dc.replace(grid, origin_x_m=float(co[0]), origin_y_m=float(co[1]))
+                        if lp == "cells":
+                            slot_trusted = (
+                                best_c.get("source") == "own"
+                                and float(best_c.get("coherence") or 0.0)
+                                >= lattice_coherence_threshold(int(best_c.get("support") or 0))
+                            )
+                elif lp == "global":
+                    slot_trusted = False
+                lab0 = classify_gaps([gap_geometry(pu, gk, a)], g_here, **kw)[0]
+                if lp is not None and not slot_trusted:
+                    lab0 = downgrade_borrowed_slot(lab0, False)
+                labs[gk] = lab0
         made: dict[str, dict] = {}
         for gk, ps, pu, a, base in pending:
+            lp = base.get("lattice_phase")
             if gk in labs:
-                feat = _gap_feature(gk, pu, a, labs[gk], ps)
+                feat = _gap_feature(gk, pu, a, labs[gk], ps, lattice_phase=lp)
             else:                        # 没有网格（只给了结果文件）：沿用原类别，只更新几何
                 feat = {"type": "Feature", "geometry": mapping(ps),
                         "properties": {**base, "gap_id": gk, "area_sqm": round(a, 2),
                                        "centroid_utm": [round(pu.centroid.x, 2),
                                                         round(pu.centroid.y, 2)]}}
-            if "seam_pieces" in base:
-                feat["properties"]["seam_pieces"] = base["seam_pieces"]
+            for key in ("seam_pieces", "lattice_phase", "lattice_origin_utm",
+                        "lattice_origin_lonlat", "lattice_coherence",
+                        "lattice_support", "lattice_cells"):
+                if key in base:
+                    feat["properties"][key] = base[key]
             feat["properties"]["mask_split"] = True
             made[gk] = feat
         out = [made[x] if isinstance(x, str) else x for x in out]

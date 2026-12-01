@@ -498,6 +498,9 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
         "target_density_per_ha": args.target_density,
         "chm_path": args.chm or None,
         "segment_path": args.segment or None,
+        **PI.evidence_fingerprint_fields(
+            args.chm, args.segment, enabled=not args.no_elevation,
+        ),
         "elevation_enabled": not args.no_elevation,
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
@@ -510,8 +513,6 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
     #    （重跑一次全量要 1,048 秒）。未启用时指纹与旧版逐位一致。
     if args.roi:
         fp_params["roi_path"] = args.roi
-    fp = PI.fingerprint(str(in_path), fp_params)
-    diag(f"任务 {args.job}  参数指纹 {fp}")
 
     # --- 打开影像 ---
     try:
@@ -524,6 +525,10 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             raise SidecarError(
                 "E1005", "影像缺少地理坐标信息（无 CRS 或 transform），"
                          "无法计算实际面积", "open_image", False)
+
+        fp_params.update(PI.exg_overview_fingerprint_fields(ds, in_path, args))
+        fp = PI.fingerprint(str(in_path), fp_params)
+        diag(f"任务 {args.job}  参数指纹 {fp}")
 
         b = ds.bounds
         set_work_crs_from_raster(ds)
@@ -614,6 +619,7 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
                 prior_pitch_m=args.prior_pitch_m, pct=args.pct, sigma=args.sigma,
                 exg_threshold=args.exg_threshold, use_saturation=args.use_saturation,
                 exg_lo=args.exg_lo, exg_hi=args.exg_hi,
+                min_canopy_blob=args.min_canopy_blob,
                 n_valid_hint=len(good), verbose=False)
 
         PI.atomic_write_json(job_dir / "grid-survey.json", {

@@ -242,5 +242,50 @@ for name, xl, xr in (("压在缝上", X0 + 0.0001, XM + 0.0001), ("完整落在 
           and all(f["geometry"]["type"] == "Polygon" for f in out),
           f"{name}：缝合后总面积不丢、每个要素仍是 Polygon", f"{len(out)} 块")
 
+# ---------------------------------------------------------------- J. R8：掩膜切分沿用母块局部原点
+print("\nJ. R8：先重分类后掩膜 vs 母块局部原点一致，且保留 lattice_* 属性")
+_shift_grid = PI.GridModel if hasattr(PI, "GridModel") else GRID
+_local_origin = (utm(big).centroid.x + 2.1, utm(big).centroid.y + 1.4)
+import dataclasses as _dc  # noqa: E402
+_g_local = _dc.replace(GRID, origin_x_m=_local_origin[0], origin_y_m=_local_origin[1],
+                       method="chm_periodogram")
+_r8_utm = box(utm(big).bounds[0], utm(big).bounds[1],
+              utm(big).bounds[0] + 18.0, utm(big).bounds[1] + 18.0)
+_r8_wgs = PI.shp_transform(bwd, _r8_utm)
+_lab_parent = classify_gaps([gap_geometry(_r8_utm, "R8-1", float(_r8_utm.area))], _g_local)[0]
+_parent_feat = PI._gap_feature("R8-1", _r8_utm, float(_r8_utm.area), _lab_parent, _r8_wgs,
+                               lattice_phase="local")
+_parent_feat["properties"].update({
+    "lattice_phase": "local",
+    "lattice_origin_utm": [round(_local_origin[0], 3), round(_local_origin[1], 3)],
+    "lattice_origin_lonlat": [111.2, 1.18],
+    "lattice_coherence": 0.91,
+    "lattice_support": 42,
+})
+with tempfile.TemporaryDirectory() as td:
+    mk_r8 = Path(td) / "mask_r8.geojson"
+    bx = _r8_wgs.bounds
+    mk_box = box(bx[0] - 1e-5, bx[1] - 1e-5, (bx[0] + bx[2]) / 2.0, bx[3] + 1e-5)
+    mk_r8.write_text(json.dumps({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {}, "geometry": mk_box.__geo_interface__}]}),
+        encoding="utf-8")
+    _out_r8, _, _, _ = PI._apply_forest_mask(
+        [_parent_feat], str(mk_r8), float(_r8_utm.area),
+        grid=_dc.replace(GRID, method="chm_periodogram"), args=ARGS, src_crs=SRC,
+    )
+    _kept_r8 = [f for f in _out_r8 if f["properties"]["class"] != "undeveloped"]
+    _kept_utm = utm(shape(_kept_r8[0]["geometry"]))
+    _expected_lab = classify_gaps([gap_geometry(_kept_utm, "EXP", float(_kept_utm.area))], _g_local)[0]
+    _kp = _kept_r8[0]["properties"]
+    _exp_nd = _expected_lab["grid"]["node_distance_m"]
+    check(_kp["class"] == _expected_lab["class"]
+          and abs(_kp["node_distance_m"] - _exp_nd) < 1e-3,
+          "★ R8：切出的掩膜外碎块按母块局部原点（而非全局原点）重分类",
+          f"{_kp['class']} vs {_expected_lab['class']}")
+    check(_kp.get("lattice_phase") == "local"
+          and _kp.get("lattice_origin_utm") == _parent_feat["properties"]["lattice_origin_utm"]
+          and _kp.get("grid_cell") is None,
+          "R8：保留全部 lattice_* 属性且局部相位不落回全局 grid_cell")
+
 print(f"\n{'✅ 全部通过' if failures == 0 else f'❌ {failures} 项失败'}")
 sys.exit(0 if failures == 0 else 1)

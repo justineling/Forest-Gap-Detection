@@ -82,6 +82,7 @@ CLI_SCRIPTS = [
     "scripts/build_forest_mask.py",
     "scripts/build_derived.py",
     "scripts/export_arcgis.py",
+    "scripts/apply_forest_mask.py",
     "scripts/planting_points.py",
     "scripts/report_summary.py",
     "scripts/field_companion.py",
@@ -337,6 +338,12 @@ def main() -> int:
     ok, dt = run([str(PY), "scripts/test_tile_security.py"], ROOT,
                  "test_tile_security（13.2 验收 23 项）")
     rec("tile-security", ok, dt)
+
+    # ---- 12i. P2 缓存 / 相位 / 网格往返 / 分辨率换算回归（R5/R6/R7/R15/R16/O1）----
+    print("\n[12i] P2 缓存指纹、--grid-from 局部相位与往返回归")
+    ok, dt = run([str(PY), "scripts/test_p2_fixes.py"], ROOT,
+                 "test_p2_fixes（R5 / R6 / R7 / R15 / R16 / O1）")
+    rec("p2-fixes", ok, dt)
 
     # ---- 13. 契约测试 ----
     if not args.fast:
