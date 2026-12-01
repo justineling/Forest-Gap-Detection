@@ -39,7 +39,8 @@
   tr:hover td { background: rgba(255,255,255,.02); }
   .keep { color: var(--accent); font-weight: 600; }
   .cache { color: var(--warn); font-weight: 600; }
-  .gone { color: var(--dim); }
+  .gone { color: var(--danger); font-weight: 600; }
+  .muted { color: var(--dim); font-weight: 600; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
   .card.warn { border-color: #4a3a1a; background: #1d1810; }
   .card.ok { border-color: #1e4a37; background: #101d18; }
@@ -65,314 +66,277 @@
 <header>
   <h1>数据文件说明 · 专业版</h1>
   <div class="sub">
-    安装目录 <span class="mono">D:\Forest Gap Detection</span> 里那些 geojson / tif / caches 到底是什么<br>
-    2026-10-23 ｜ 以本机实际文件为准（体积、块数均为实测）
+    按任务隔离的新版目录规范（2026-12-01 同步 <code>输出目录结构.md</code>）｜ 解释 <code>output\&lt;任务&gt;\</code>、<code>_baseline\</code>、<code>caches\</code> 与 <code>export\</code> 各自职责
   </div>
 </header>
 
 <p class="lead">
-一句话：<b>同一个结果有三种形态</b> —— 界面上看的「内部结果」、重跑时省时间的「缓存」、
-交给 ArcGIS 的「交付包」。它们长得像，用途完全不同，混用会出问题。
+一句话：<b>按任务隔离、数据根统一</b> —— 每张航拍影像在 <code>&lt;数据根&gt;\output\&lt;任务&gt;\</code> 下自成一体，内部结果、前置证据、断点缓存与默认导出交付包各就各位；<code>_baseline\</code> 与 <code>_archive\</code> 保留在隔离区，程序从不误读或覆盖。
 </p>
 
-<h2>1. 数据流：一份影像怎么变成交付包</h2>
-
-<div class="flow">
-  <div class="node src">
-    <b>① 正射影像</b>
-    <span><code>drone data\WGR17-002.tif</code><br>4.66 GB，你自己提供</span>
-  </div>
-  <div class="arrow">→</div>
-  <div class="node mid">
-    <b>② 中间产物</b>
-    <span><code>output\chm.tif</code><br><code>output\forest-mask-*.geojson</code><br>从 DSM / 树木清单派生</span>
-  </div>
-  <div class="arrow">→</div>
-  <div class="node mid">
-    <b>③ 瓦片缓存</b>
-    <span><code>output\caches\&lt;job&gt;\tiles\*.json</code><br>每块一个子目录</span>
-  </div>
-  <div class="arrow">→</div>
-  <div class="node out">
-    <b>④ 内部结果</b>
-    <span><code>output\&lt;区块&gt;-gaps.geojson</code><br>界面读它、你编辑它</span>
-  </div>
-  <div class="arrow">→</div>
-  <div class="node out">
-    <b>⑤ 交付包</b>
-    <span><code>…\output\desktop-export\</code><br>20 个文件，给 ArcGIS</span>
-  </div>
-</div>
+<h2>1. 数据根与目录总览</h2>
 
 <p>
-注意 ②③ 都是<b>可再生的</b>：删掉不影响正确性，只是下次要重新算。
-④ 是你的人工编辑成果（删了误报、改判类别都在里面），<b>删了就没了</b>。
-⑤ 是最终交付物，可以随便拷走。
+所有 <code>output\</code> 产物均落在同一个<b>数据根（<code>data_root</code>）</b>下，按运行方式自动解析（与 <code>job_layout.rs</code> / <code>tile_server.py::data_root()</code> 一致）：
 </p>
-
-<h2>2. <span class="mono">data\output\</span> 逐文件说明</h2>
 
 <table>
   <thead>
-    <tr><th style="width:26%">文件</th><th style="width:9%">体积</th><th style="width:22%">是什么</th><th>谁在用 / 删了会怎样</th></tr>
+    <tr><th style="width:28%">运行方式</th><th style="width:36%">数据根位置</th><th>说明</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>&lt;区块&gt;-chm.tif</code></td>
-      <td>60 MB</td>
-      <td><b>高度图</b>（冠层高度模型）。每个像素一个"高出地面多少米"的值。</td>
-      <td>
-        检测时用来区分「高的是树」和「矮的是空地」。<br>
-        <span class="cache">可再生</span>：<b>⋯ 更多 → 生成高度图与林地边界</b>，约 42 秒。<br>
-        <span class="dim">缺了它会退化成纯 RGB 判断 → 水塘、幼林容易误判。</span>
-      </td>
+      <td>环境变量显式指定</td>
+      <td><code>FGD_DATA_ROOT</code></td>
+      <td>最高优先级，适合测试与自定义数据盘挂载</td>
     </tr>
     <tr>
-      <td><code>&lt;区块&gt;-forest-mask-50m-exg60.geojson</code></td>
-      <td>1.4 MB</td>
-      <td><b>林地掩膜</b>：用 50 m 网格 + ExG 阈值圈出"哪些地方是已开发的种植园"。</td>
-      <td>
-        检测时把未开发天然林排除在外 —— 否则天然林里的空隙会被当成"该补种的空地"。<br>
-        <span class="cache">可再生</span>：同上面那个菜单项一起生成。<br>
-        <span class="dim">文件名里的 <code>50m</code> / <code>exg60</code> 是当时的参数，改参数会生成新名字。</span>
-      </td>
+      <td>开发态（<code>npm run tauri dev</code> / 脚本）</td>
+      <td>仓库根目录</td>
+      <td>直接读写仓库内的 <code>output\</code>，与冻结基线并存但分目录隔离</td>
     </tr>
     <tr>
-      <td><code>&lt;区块&gt;-gaps.geojson</code></td>
-      <td>25 MB<br><span class="dim">1,726 块</span></td>
-      <td><b>当前检测结果（内部格式）</b>。界面读的就是它，你的删除 / 改判也写回它。</td>
-      <td>
-        <span class="keep">别删</span>：这是你的工作成果。<br>
-        <span class="dim">结构是 <code>blocks[0].gaps</code>（按"作业块"嵌套），
-        <b>不是</b>标准 GeoJSON 的 <code>features</code> —— 所以 ArcGIS 直接导入会失败，见 §5。</span>
-      </td>
+      <td>安装版 · 便携可写目录</td>
+      <td>安装包旁边的 <code>data\</code>（如 <code>D:\Forest Gap Detection\data\</code>）</td>
+      <td>同时存放 <code>settings.json</code>，整目录拷走即可迁移</td>
     </tr>
     <tr>
-      <td><code>_archive\wgr17-final-gaps.geojson</code></td>
-      <td>14.5 MB<br><span class="dim">1,762 块</span></td>
-      <td>10-19 那一轮的旧结果（带 ROI 裁剪）。</td>
-      <td>
-        <span class="gone">程序不读它</span>，已移进 <code>_archive\</code> 并附 README。<br>
-        确认不需要对照历史后，<b>整个 <code>_archive</code> 可以删</b>。
-      </td>
-    </tr>
-    <tr>
-      <td><code>caches\&lt;job&gt;\grid-survey.json</code></td>
-      <td>3 KB</td>
-      <td><b>网格标定审计</b>：每个瓦片采样出的株距 / 行距 / 方位角 / 密度，外加"设计密度 vs 估计密度"检查。</td>
-      <td>
-        排查「为什么放样点位看着偏了」时用它，是<b>诊断证据</b>。<br>
-        <span class="cache">可再生</span>：下次检测会重写。
-      </td>
-    </tr>
-    <tr>
-      <td><code>caches\&lt;job&gt;\tiles\*.json</code><br><span class="dim">每个区块一套（本例 528 个，约 8.8 MB）</span></td>
-      <td>8.8 MB</td>
-      <td><b>瓦片缓存</b>：每个 2048 px 瓦片的检测中间结果，带一个<b>参数指纹</b>。</td>
-      <td>
-        重跑时若影像与参数都没变，直接复用（实测 322 个 done + 206 个 skipped），省几分钟。<br>
-        <span class="cache">可再生</span>：删掉只是下次全量重算，结果不会变。<br>
-        <span class="dim">指纹不一致的瓦片会自动失效重算，不需要你手动清。</span>
-      </td>
+      <td>安装版 · 只读程序目录（如 Program Files）</td>
+      <td><code>%LOCALAPPDATA%\fgd\data\</code></td>
+      <td>无管理员权限也可读写，不污染程序安装目录</td>
     </tr>
   </tbody>
 </table>
 
-<div class="card">
-  <p style="margin:0">
-    <b>关于 <code>caches\</code>（2026-10-23 由 <code>jobs\</code> 改名）：为什么它看起来"没用"却一直存在</b><br>
-    它只服务于两件事：<b>重跑加速</b>（瓦片缓存）和<b>事后查账</b>（网格标定）。
-    界面不会展示它，所以你感觉没用到它 —— 这是正常的。它不会越滚越大：
-    同一个 job 名只保留一套缓存，参数变了旧瓦片会被指纹判死并覆盖。
-  </p>
-</div>
-
-<h2>3. 交付包：<span class="mono">desktop-export\</span></h2>
-
-<p>
-位置：<code>py-runtime\desktop_entry\output\desktop-export\</code>。
-<b>为什么在 py-runtime 下面</b>：导出的默认目录是"程序目录下的 <code>output\desktop-export</code>"，
-而安装版里程序目录就是 <code>py-runtime\desktop_entry</code>。想放到别处，在导出对话框里改目标目录即可。<br><b>即使你选了目标目录，它也会在里面按区块再建一层</b>（<code>你选的目录\&lt;区块&gt;\</code>）——因为交付包里的文件名是固定的，两块写进同一个目录会<b>静默互相覆盖</b>。如果末段已经是区块名，就不会重复套娃。
-</p>
-
-<table>
-  <thead><tr><th style="width:34%">文件</th><th>用途</th></tr></thead>
-  <tbody>
-    <tr><td><code>gaps-all-wgs84.geojson</code><br><code>gaps-all-utm49n.geojson</code></td>
-        <td>全量空地的<b>标准</b> GeoJSON，两种坐标系各一份（经纬度 / UTM 49N）。ArcGIS、QGIS 直接拖进去就能用。</td></tr>
-    <tr><td><code>gaps-all-wgs84-shp.zip</code><br><code>gaps-all-utm49n-shp.zip</code></td>
-        <td>Shapefile 压缩包（含 <code>.prj</code> 投影文件）。老 ArcGIS 工作流、给测绘同事时用这个。</td></tr>
-    <tr><td><code>gaps-all.kml</code></td>
-        <td>给 Google Earth / 奥维互动地图看的。手机上也能打开。</td></tr>
-    <tr><td><code>by-class\gaps-&lt;类别&gt;-utm49n-shp.zip</code><br><span class="dim">本次 7 个（有几个类别就有几个）</span></td>
-        <td><b>按类别分包</b>：只想要"道路"或只想要"待复核"时，单独拿一个包，不用在大表里筛。</td></tr>
-    <tr><td><code>planting-points-*</code><br><span class="dim">2 GeoJSON + 2 Shapefile + 1 KML + 1 CSV</span></td>
-        <td><b>放样点位</b>（每一株该种在哪）。由 Python 逐格排坑算出，和界面上看到的一致。<br>
-            <span class="dim">结果里没有种植规格时会整组跳过。</span></td></tr>
-    <tr><td><code>gaps-edited.csv</code></td>
-        <td>纯表格：编号 / 类别 / 面积 / 中心经纬度 / 是否人工改过。给不装 GIS 的人看。</td></tr>
-    <tr><td><code>补种勘察一页报告.html</code></td>
-        <td>一页纸：三类（确定要补 / 待复核 / 不需要）的块数与面积。可以直接打印或转 PDF 交上去。</td></tr>
-  </tbody>
-</table>
-
-<p class="dim">
-本次实测 20 个文件 = 13 个顶层 + 7 个按类别分包（结果里有 7 个类别）。
-换成 8 个类别就是 21 个 —— <b>文件数会随数据变</b>，导出对话框里的预览就是按这个规则算的。
-</p>
-
-<h2>4. 为什么内部结果和交付包不能合并成一套</h2>
-
-<table>
-  <thead><tr><th style="width:24%">对比项</th><th style="width:38%">内部结果<br><span class="mono dim">output\*-gaps.geojson</span></th><th>交付包<br><span class="mono dim">desktop-export\*</span></th></tr></thead>
-  <tbody>
-    <tr><td>数据结构</td><td><code>blocks[0].gaps</code>（按作业块嵌套）</td><td>标准 <code>features</code> 数组</td></tr>
-    <tr><td>坐标系</td><td>只有 WGS84，<code>crs</code> 是字符串</td><td>WGS84 + UTM 49N 双份</td></tr>
-    <tr><td>附带信息</td><td>置信度、判定依据、网格单元等内部字段</td><td>只留交付需要的字段</td></tr>
-    <tr><td>能被 ArcGIS 直接打开</td><td class="gone">不能（找不到 features）</td><td class="keep">能</td></tr>
-    <tr><td>为什么需要它</td><td>界面要按块管理、要支持人工编辑与撤销</td><td>对方要能直接拖进 GIS 干活</td></tr>
-  </tbody>
-</table>
-
-<div class="card warn">
-  <p style="margin:0">
-    <b>最常见的坑</b>：把 <code>output\&lt;区块&gt;-gaps.geojson</code> 拖进 ArcGIS → 报"没有要素"。
-    不是文件坏了，是<b>格式不对</b>。要给别人一律用 <code>desktop-export\</code> 里的
-    <code>gaps-all-wgs84.geojson</code>（或 Shapefile 包）。
-  </p>
-</div>
-
-<h2>5. 多区块：一个园区分成好几张图怎么办</h2>
-
-<p>
-2026-10-23 起，<b>每张影像各自一套数据</b>，互不覆盖。区块名（下称 <code>&lt;区块&gt;</code>）
-由影像文件名生成：<code>WGR17-002.tif</code> → <code>wgr17-002</code>；
-两个同名影像会自动加后缀（<code>wgr17-002-2</code>）。
-</p>
-
-<table>
-  <thead><tr><th style="width:30%">产物</th><th>路径</th></tr></thead>
-  <tbody>
-    <tr><td>检测结果</td><td><code>output\&lt;区块&gt;-gaps.geojson</code></td></tr>
-    <tr><td>瓦片缓存</td><td><code>output\caches\&lt;区块&gt;\tiles\</code></td></tr>
-    <tr><td>网格标定审计</td><td><code>output\caches\&lt;区块&gt;\grid-survey.json</code></td></tr>
-    <tr><td>高度图</td><td><code>output\&lt;区块&gt;-chm.tif</code></td></tr>
-    <tr><td>高度图的归属元数据</td><td><code>output\&lt;区块&gt;-chm.json</code></td></tr>
-    <tr><td>林地边界</td><td><code>output\&lt;区块&gt;-forest-mask*.geojson</code></td></tr>
-    <tr><td>导出交付包</td><td><code>desktop-export\&lt;区块&gt;\</code></td></tr>
-  </tbody>
-</table>
+<pre>&lt;数据根&gt;/
+├── settings.json                       配置（仅安装版便携模式在这里；否则在 %LOCALAPPDATA%\fgd\）
+├── tasks.json                          任务中心列表（多任务队列状态）
+└── output/
+    ├── &lt;任务&gt;/                          一张影像 = 一个任务（由文件名生成，如 wgr17-002）
+    │   ├── &lt;任务&gt;-gaps.geojson         检测结果（内部 blocks[0].gaps 格式，界面复核写回它）
+    │   ├── &lt;任务&gt;-chm.tif              冠层高度图（由 DSM 派生）
+    │   ├── &lt;任务&gt;-chm.json             高度图归属卡（source_image / image_path 防串台）
+    │   ├── &lt;任务&gt;-forest-mask*.geojson 未开发林掩膜（文件名带参数后缀，如 -50m-exg60）
+    │   ├── &lt;任务&gt;-checkin.json         外业扫码打卡回传（导入「外业验收」后产生）
+    │   ├── caches/                     断点续跑缓存
+    │   │   ├── cache-owner.json        缓存归属校验文件
+    │   │   ├── grid-survey.json        种植网格标定审计（含 consensus / 局部相干度）
+    │   │   └── tiles/*.json            逐瓦片检测缓存（带指纹，改参数/证据图自动失效）
+    │   └── export/                     默认交付包目录（已按 N6 解耦出只读程序目录）
+    ├── change-compare/
+    │   └── compare-&lt;时间戳&gt;/           多期变化对比（change-detection.geojson / report / summary）
+    ├── fgd-diagnostics-&lt;时间&gt;.zip      一键排障诊断包（仅摘要与日志尾部，不含原图）
+    ├── .tile-cache/                    运行时缩略金字塔副本（以 . 开头，不认作任务）
+    ├── _baseline/                      仅开发仓库：冻结交付基线与 150 块验证样本（不可修改）
+    └── _archive/                       历史旧结果与旧缓存归档（以 _ 开头，程序不读）</pre>
 
 <div class="card ok">
   <p style="margin:0">
-    <b>切回上一个区块会自动带回它的结果。</b>
-    在向导里重新选 block A 的影像 → 后端按区块名找到
-    <code>&lt;区块&gt;-gaps.geojson</code> 并挂上，界面上立刻是 A 的多边形。
-    日志里会写「已切换到区块 wgr17-002（结果：有 · 高度图：有）」。
+    <b>已修复（N6，2026-12-01）：</b>旧版本不选目录直接导出时曾写入安装程序目录下的 <code>py-runtime\desktop_entry\output\desktop-export\</code>，升级重装容易连带覆盖，<code>.tile-cache</code> 也会写进程序目录。现已在打包态注入 <code>FGD_DATA_ROOT</code> 并由 <code>tile_server.py::data_root()</code> 统一接管，默认导出直接落入 <code>&lt;数据根&gt;\output\&lt;任务&gt;\export\</code>。
   </p>
 </div>
 
-<div class="card ok">
-  <p style="margin:0">
-    <b>2026-10-24 起：工具栏上多了一个「区块」下拉，不用再翻文件对话框。</b>
-    它列出 <code>output\</code> 下所有 <code>&lt;区块&gt;-gaps.geojson</code>，
-    每一条显示「大小 · 有没有高度图 · 什么时候跑的」，当前在用的那块标
-    <b>当前</b>并置灰。点另一块 → 后端从结果文件里记的影像路径直接挂上
-    （影像 / 结果 / 高度图一起切），<b>不移动、不删除任何文件</b>。
-  </p>
+<h2>2. 数据流：一份影像怎样变成交付包</h2>
+
+<div class="flow">
+  <div class="node src">
+    <b>① 原始航拍输入</b>
+    <span>正射影像（<code>*.tif</code>）+ 可选 <code>dsm.tif</code> / <code>segment.tif</code> / <code>tree_info.json</code>（原位读取不复制）</span>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node mid">
+    <b>② 前置证据产物</b>
+    <span><code>&lt;任务&gt;-chm.tif</code> + <code>-chm.json</code><br><code>&lt;任务&gt;-forest-mask*.geojson</code><br>自动归属到当前任务目录</span>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node mid">
+    <b>③ 瓦片与格网缓存</b>
+    <span><code>caches\grid-survey.json</code><br><code>caches\tiles\*.json</code><br>带完整指纹支持断点续跑</span>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node out">
+    <b>④ 内部工作结果</b>
+    <span><code>&lt;任务&gt;-gaps.geojson</code><br>桌面端渲染、框选与改判写回它</span>
+  </div>
+  <div class="arrow">→</div>
+  <div class="node out">
+    <b>⑤ 对外交付包</b>
+    <span><code>output\&lt;任务&gt;\export\</code><br>含标准 GIS 矢量、放样点、一页报告与外业 HTML</span>
+  </div>
 </div>
 
-<div class="card warn">
-  <p style="margin:0">
-    <b>影像被挪走/改名了怎么办？</b>
-    结果文件里记着影像的完整路径；那个路径失效时，后端会退回<b>按文件名</b>认领
-    —— 所以把 <code>WGR17-002.tif</code> 从 D 盘挪到 E 盘之后，旧结果仍然是"你的"，
-    不用重跑 6 分钟。下拉里那一块会标一句「影像不在原位置了」；
-    点它时后端会在数据根下按同名文件找，找不到会明确告诉你"请重新选择影像"
-    （而不是拿别的影像顶上）。
-  </p>
-</div>
-
-<div class="card warn">
-  <p style="margin:0">
-    <b>找结果的第一优先级是"本区块自己的文件"，不是"最新的文件"。</b>
-    多区块下这两个不一样：切回 A 时，刚跑完的 B 结果修改时间更新，
-    按"最新"取会把 B 的空地画在 A 的影像上 —— <b>数字自洽、不报错</b>，
-    只有到现场才发现坑挖错地方。这条有专门的测试守着（<code>test_block_jobs.py</code>）。
-  </p>
-</div>
-
-<div class="card ok">
-  <p style="margin:0">
-    <b>2026-10-24：高度图也带"归属"了（<code>&lt;区块&gt;-chm.json</code>）。</b>
-    高度图以前只靠文件名判归属，而"只生成过高度图、还没跑过检测"时磁盘上
-    没有任何占用证据 —— 两张<b>同名</b>影像会算出同一个区块名，
-    于是 A 用上 B 的树高：高程整体偏移、结果看着正常、<b>全程不报错</b>。
-    现在 <code>build_chm.py</code> 写完 tif 会顺手写一份
-    <code>{"source_image": …, "image_path": …}</code>，
-    区块名分配、预检、切区块三处都会读它：<b>明确是别人的就拒</b>
-    （预检里显示"这份高度图属于别的影像，已忽略"，提示你重算一次）。
-    没有元数据的老高度图仍然照用 —— 否则升级后每个人都要白等 42 秒重算。
-  </p>
-</div>
-
-<p class="dim">
-升级到这一版时，旧目录会做一次性改名：<code>output\jobs</code> → <code>output\caches</code>、
-<code>wgr17-desktop-gaps.geojson</code> → <code>&lt;区块&gt;-gaps.geojson</code>、
-<code>chm.tif</code> → <code>&lt;区块&gt;-chm.tif</code>。
-<b>只改名、不删任何文件</b>，目标已存在就跳过。
-</p>
-
-<p class="dim">
-2026-10-24 又放宽了两处（都不删数据，改动会写在界面顶部的提示条里）：
-</p>
-<ul class="dim">
-  <li>
-    老结果<b>不再只认一个历史名</b>。凡是 <code>*-gaps.geojson</code> 的文件名前缀与它自己
-    记的影像名对不上，都算老命名并按内容改名 —— <code>wgr17-final-gaps.geojson</code>
-    这类以前永远不会被采纳，用户看到的是"升级后数据没了"。
-  </li>
-  <li>
-    <code>jobs\</code> 与 <code>caches\</code> 同时存在时<b>按区块合并</b>：
-    只搬 <code>caches\</code> 里没有的子目录，同名的两边都留着。
-    以前是"什么都不动"，于是旧目录里的瓦片成了孤儿，切到那些区块时 528 块全量重算
-    （几十分钟），界面上没有任何解释。
-  </li>
-</ul>
-
-<h2>6. 另外两个常见困惑</h2>
-
-<h3>6.1 为什么导出目录在 <code>py-runtime</code> 下面，而不是 <code>data</code> 下面？</h3>
-<p>
-导出默认写到「程序目录 / <code>output</code> / <code>desktop-export</code>」。
-安装版里程序目录是 <code>py-runtime\desktop_entry</code>，所以就在那儿。
-这不是 bug，但确实不直观 —— 建议在导出对话框里把目标目录改成
-<code>D:\Forest Gap Detection\data\desktop-export</code>，以后所有交付包都在一处。
-</p>
-
-<h3>6.2 <code>&lt;区块&gt;-chm.tif</code> 和 <code>forest-mask</code> 算"输入"还是"输出"？</h3>
-<p>
-对<b>检测</b>来说是输入（检测读它们）；对<b>你</b>来说是输出（程序从 DSM / 树木清单算出来的）。
-所以它们放在 <code>output\</code> 里，但可以随时重新生成。真正的"只进不出"的输入只有那个
-<b>4.66 GB 的正射影像</b>（以及可选的 DSM / 地物分类图 / 树木清单）。
-</p>
-
-<h2>7. 清理建议</h2>
+<h2>3. <code>output\&lt;任务&gt;\</code> 逐文件职责与清理评估</h2>
 
 <table>
-  <thead><tr><th style="width:32%">想清的东西</th><th style="width:16%">能删吗</th><th>代价</th></tr></thead>
+  <thead>
+    <tr><th style="width:29%">文件 / 目录</th><th style="width:14%">属性</th><th style="width:23%">作用说明</th><th>谁在用 / 删了会怎样</th></tr>
+  </thead>
   <tbody>
-    <tr><td><code>_archive\</code></td><td class="keep">能</td><td>失去 10-19 那轮 1,762 块结果的对照副本。</td></tr>
-    <tr><td><code>caches\&lt;job&gt;\tiles\</code></td><td class="cache">能</td><td>下次检测全量重算，多花几分钟；结果不变。</td></tr>
-    <tr><td><code>chm.tif</code> / <code>forest-mask-*</code></td><td class="cache">能</td><td>检测前要重新生成（约 42 秒），否则精度下降。</td></tr>
-    <tr><td><code>*-gaps.geojson</code>（当前结果）</td><td class="gone">别删</td><td>人工编辑全部丢失，要重跑 6 分钟且改判回不来。</td></tr>
-    <tr><td><code>desktop-export\</code></td><td class="keep">能</td><td>交付物丢了，重新导出一次即可（几十秒）。</td></tr>
+    <tr>
+      <td><code>&lt;任务&gt;-gaps.geojson</code></td>
+      <td><span class="gone">核心工作成果</span></td>
+      <td>当前任务检测与人工复核结果（内部 <code>blocks[0].gaps</code> 嵌套格式 + <code>planting_grid</code> + <code>inputs_snapshot</code>）。</td>
+      <td>
+        <b>别删</b>：你的删除误报、改判类别、手画补块全在这里；删了只能重跑全图且人工修改不可恢复。<br>
+        <span class="dim">注意：非标准 GeoJSON <code>features</code> 扁平结构，交给 ArcGIS 请用 <code>export\</code> 下的导出包。</span>
+      </td>
+    </tr>
+    <tr>
+      <td><code>&lt;任务&gt;-chm.tif</code><br><code>&lt;任务&gt;-chm.json</code></td>
+      <td><span class="cache">可再生前置证据</span></td>
+      <td>CHM 冠层高度模型（树高与地面差值）及其来源影像签名。</td>
+      <td>
+        参与树冠周期图定格网、局部相位校正与高程双证据过滤。<br>
+        删除后可在检测前约 1 分钟自动或手动重算；CHM 同路径被重写时，R15 内容指纹会使其关联瓦片缓存自动失效重算。
+      </td>
+    </tr>
+    <tr>
+      <td><code>&lt;任务&gt;-forest-mask*.geojson</code></td>
+      <td><span class="cache">可再生前置证据</span></td>
+      <td>基于树冠 / ExG 与 50 m 格网生成的已开发种植区外林地边界。</td>
+      <td>
+        排除天然林内空隙误报；跨界空地会沿掩膜切开并按母块局部原点重分类（R8）。<br>
+        删除后可用「生成高度图与林地边界」重新生成。
+      </td>
+    </tr>
+    <tr>
+      <td><code>&lt;任务&gt;-checkin.json</code></td>
+      <td><span class="gone">外业验收记录</span></td>
+      <td>导入移动端 <code>外业补种导航.html</code> 回传的核验与拍照打卡数据。</td>
+      <td>
+        <b>别删</b>：删除会丢失已导入的实地打卡状态（若手机导出回传 JSON 仍在，可重新导入）。
+      </td>
+    </tr>
+    <tr>
+      <td><code>caches\grid-survey.json</code><br><code>caches\tiles\*.json</code></td>
+      <td><span class="cache">可再生计算缓存</span></td>
+      <td>前者记录全园种植格网勘察报告与 <code>consensus</code>（R5 支持 <code>--grid-from</code> 往返读取），后者存逐瓦片结果及参数/证据指纹。</td>
+      <td>
+        参数、CHM/分割图内容（R15）、无分割图下的外部 <code>.ovr</code>（R7）或钉网格模型（O1）变化时自动失效重算。<br>
+        <span class="keep">安全可删</span>：清理后仅多花一次重算时间，结果逐位一致。
+      </td>
+    </tr>
+    <tr>
+      <td><code>export\</code></td>
+      <td><span class="keep">交付产物</span></td>
+      <td>导出给 GIS、现场施工队长与管理层的全套对外交付包。</td>
+      <td>
+        <span class="keep">安全可删</span>：随时可基于 <code>&lt;任务&gt;-gaps.geojson</code> 在几秒到几十秒内重新导出。
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. 保留目录与特殊文件（<code>_baseline</code> / <code>_archive</code> / <code>.tile-cache</code>）</h2>
+
+<div class="card warn">
+  <p style="margin:0">
+    <b>目录过滤铁律（<code>job_layout.rs::is_reserved_output_subdir</code>）：</b><code>output\</code> 下所有以 <code>_</code> 或 <code>.</code> 开头的子目录（以及 <code>change-compare\</code>）均不会被桌面端识别成检测任务，避免把冻结基线或历史归档混进任务列表。
+  </p>
+</div>
+
+<table>
+  <thead>
+    <tr><th style="width:28%">目录 / 文件</th><th style="width:24%">谁建的 / 用途</th><th>能否删除与注意事项</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>output\_baseline\</code><br><span class="dim">（仅开发仓库）</span></td>
+      <td>存放冻结交付基线 <code>wgr17-final-gaps.geojson</code>、150 块验证样本 <code>validation-sample-150.json</code> 与基准点位 <code>planting-grid.json</code>。</td>
+      <td>
+        <span class="gone">严禁改删</span>：测试套与 D2 人工真值标注锚定在此文件；<code>planting-grid.json</code> 可由 <code>planting_points.py</code> 按基线刷新。
+      </td>
+    </tr>
+    <tr>
+      <td><code>output\_archive\</code></td>
+      <td>早期平铺版本与实验脚本产出的历史留档（含 <code>README</code>）。</td>
+      <td>
+        <span class="keep">确认无需历史对照后可整目录删除</span>；程序始终忽略它。
+      </td>
+    </tr>
+    <tr>
+      <td><code>output\.tile-cache\</code></td>
+      <td>无金字塔大图在打开预览时自动构建的缓存副本。</td>
+      <td>
+        <span class="keep">安全可删</span>：下次看大图若需加速会自动重建。
+      </td>
+    </tr>
+    <tr>
+      <td><code>output\change-compare\</code></td>
+      <td>多期变化监测对比报告（<code>change-detection.geojson</code>、HTML 与汇总 JSON）。</td>
+      <td>
+        <span class="keep">安全可删</span>：可选择前后两期结果重新对比生成。
+      </td>
+    </tr>
+    <tr>
+      <td><code>tasks.json</code> / <code>fgd-diagnostics-*.zip</code></td>
+      <td>任务中心记录 / 一键打包的环境与日志诊断快照。</td>
+      <td>
+        <code>fgd-diagnostics-*.zip</code> <span class="keep">可随时删</span>；<code>tasks.json</code> 删除会清空列表，但已有 <code>&lt;任务&gt;-gaps.geojson</code> 仍在磁盘，重新选中影像即可找回。
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>5. 交付包清单（<code>output\&lt;任务&gt;\export\</code>）</h2>
+
+<p>
+导出一份完整交付包（有种植网格且开启点位导出时共 <b>26 个文件</b>，含 N2 新增的 9 列 <code>planting-points.csv</code> 与 <code>source</code> 分列字段；类别数不同时 <code>by-class\</code> 文件数相应增减）：
+</p>
+
+<table>
+  <thead><tr><th style="width:36%">文件 / 子目录</th><th>使用对象与说明</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>gaps-all-wgs84.geojson</code><br><code>gaps-all-utm49n.geojson</code></td>
+      <td>标准扁平 <code>FeatureCollection</code> GeoJSON（分别使用经纬度与对应 UTM 带米制投影），ArcGIS / QGIS 直接拖拽导入。</td>
+    </tr>
+    <tr>
+      <td><code>gaps-all-wgs84-shp.zip</code><br><code>gaps-all-utm49n-shp.zip</code></td>
+      <td>Shapefile 压缩包（内含 <code>.shp / .dbf / .shx / .prj / .cpg</code>），适配传统测绘与 ArcMap 工作流。</td>
+    </tr>
+    <tr>
+      <td><code>gaps-all.kml</code></td>
+      <td>带分类颜色样式的 KML，用于 Google Earth 或移动端 GIS 软件直观浏览空地范围。</td>
+    </tr>
+    <tr>
+      <td><code>by-class\gaps-&lt;类别&gt;-&lt;utm&gt;-shp.zip</code></td>
+      <td>按空地/地物类别拆分导出（通常 7–8 类），方便只取「确定补种」或「道路/水体」核对。</td>
+    </tr>
+    <tr>
+      <td><code>planting-points-wgs84.geojson</code> / <code>-utm*.geojson</code><br><code>planting-points-*-shp.zip</code> / <code>.kml</code></td>
+      <td>放样点位矢量文件，每点均含 <code>source</code> 属性区分 <code>grid</code>（正格点）、<code>snap</code>（允许离行时弹性吸附）、<code>slot</code>（单株空缺补位）。</td>
+    </tr>
+    <tr>
+      <td><code>planting-points.csv</code></td>
+      <td><b>9 列放样坐标表</b>：<code>point_id, gap_id, class, source, lon, lat, utm_x, utm_y, clearance_m</code>，供采购统计「正行株数 vs 吸附株数」与 RTK 放样。</td>
+    </tr>
+    <tr>
+      <td><code>gaps-edited.csv</code> / <code>补种勘察一页报告.html</code></td>
+      <td>空地汇总台账表 &amp; 一页纸管理汇报（含 <code>grid / snap / slot</code> 构成拆解、三档面积汇总与总览 SVG 图，支持浏览器打印 PDF）。</td>
+    </tr>
+    <tr>
+      <td><code>外业补种导航.html</code> / <code>00-文件用途说明.md</code></td>
+      <td>单文件离线手机 H5（GPS 定位引导补种点 + 拍照打卡导出回传 JSON）；以及随交付包附带的阅读说明书。</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>6. 为什么「内部结果」与「交付包」不合并</h2>
+
+<table>
+  <thead><tr><th style="width:24%">对比维度</th><th style="width:38%">内部结果（<code>&lt;任务&gt;-gaps.geojson</code>）</th><th>交付包（<code>export\gaps-all-*.geojson</code>）</th></tr></thead>
+  <tbody>
+    <tr><td>JSON 结构</td><td><code>blocks[0].gaps</code> 嵌套 + 网格与快照元数据</td><td>标准扁平 <code>FeatureCollection.features</code></td></tr>
+    <tr><td>坐标系与字段</td><td>WGS84 为主，附带 <code>lattice_*</code>、置信度、复核标志</td><td>WGS84 与工作投影 UTM 双份，只保留业务交付字段</td></tr>
+    <tr><td>ArcGIS 直接兼容</td><td class="gone">不能（缺少标准顶层 features）</td><td class="keep">可直接打开并套用分类属性</td></tr>
+    <tr><td>职责边界</td><td>桌面端增量渲染、撤销/重做、复核保存</td><td>冻结只读交付，方便归档与第三方施工使用</td></tr>
   </tbody>
 </table>
 
 <footer>
-  Forest Gap Detection · 数据文件说明（专业版）· 2026-10-23<br>
-  配套阅读：<a href="输入输出文件清单.html" style="color:#5aa9e6">输入输出文件清单</a>（全流程每个文件的产生时机）
+  Forest Gap Detection · 数据文件说明（专业版）· 2026-12-01（对齐任务隔离目录规范）<br>
+  配套参考：<code>docs/数据与交付/输出目录结构.md</code> ｜ <code>docs/数据与交付/输入输出文件清单.html</code>
 </footer>
 
 </div>
