@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开发和打包都用最新代码：冻结运行时是什么、为什么会跑旧算法 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>开发和打包都用最新代码：冻结运行时是什么、为什么会跑旧算法</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：开发模式两次真机启动均为 .venv 源码；-CheckStale 五种情况实测；构建冒烟三项、cargo test 93 项、check_all 24/24 全过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>开发模式（<code>tauri dev</code>）解析后端时"打包运行时优先"，会悄悄跑 <code>target/debug/py-runtime/</code> 里上一次打包的 Python；安装包构建前的 <code>-CheckStale</code> 只比修改时间，会漏判（旧代码进包）也会误判（白白重打）。</p></div>
+  <div><b>方案</b><p>开发构建（<code>cfg!(debug_assertions)</code>）改为 <code>.venv</code> 源码优先；<code>-CheckStale</code> 改为比对打包时写入的内容指纹 <code>source-manifest.json</code>（源码 SHA-256 + <code>pip freeze</code> SHA-256）。</p></div>
+  <div><b>改动规模</b><p>代码 6 个文件（Rust 3 + 测试 1、PowerShell 1、bat 1），文档 3 个；+229 −49 行</p></div>
+  <div><b>验证</b><p>两次真机启动开发模式，日志均为"开发态解释器 …\.venv"；<code>-CheckStale</code> 五种情况实测；构建冒烟三项全过；<code>cargo test</code> 93 项、<code>check_all</code> 全过（见文末）</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<h3>开发模式跑旧算法</h3>
+<p>根因链：<code>tauri.conf.json</code> 的 <code>resources</code> 把 <code>../runtime/desktop_entry</code> 映射到 <code>py-runtime/desktop_entry</code> → <code>tauri dev</code> 构建时也把它复制进 <code>src-tauri/target/debug/py-runtime/</code> → <code>resolve_backend</code> 原顺序是 <code>FGD_BACKEND</code> → 资源目录里的 <code>desktop_entry.exe</code> → 同级 <code>py-runtime</code> → 仓库 <code>.venv</code> → 开发态的资源目录就是 <code>target/debug</code>，第 2 步必中 → 开发模式跑的是复制件里的快照。<code>1. 启动桌面端.bat</code> 不调用 <code>ensure_py_runtime</code>，所以连"已过期"的提示都没有。</p>
+<p>12-02 实测：<code>desktop/runtime/…/desktop_entry.exe</code> 07:09（刚重建），<code>target/debug/py-runtime/…/desktop_entry.exe</code> 12-01 19:47。</p>
+<h3><code>-CheckStale</code> 的判据问题</h3>
+<p>原判据是"<code>scripts\*.py</code>（排除 <code>check_</code> / <code>test_</code>）或 <code>requirements.txt</code> 的 <code>LastWriteTimeUtc</code> 晚于 exe"。修改时间与内容之间没有必然关系：带旧时间戳复制进来的改动、删除模块、<code>.venv</code> 升级库，都判"新鲜"；只被 git 切换碰过的文件判"过期"。</p>
+<h3>顺带发现的两处</h3>
+<ul>
+<li><code>detect_runner.rs</code> 的 <code>build_derived</code>（生成 CHM 等）一律按 <code>bundled_data_root</code> 补全相对路径，源码后端下会补到 <code>target/debug/data</code>，与任务列表用的 <code>data_base</code>（仓库根）不在一处。以前开发态几乎不走源码后端，所以没暴露。</li>
+<li>瓦片服务启动日志的"数据根"一律打印 <code>bundled_data_root</code>，源码后端实际以仓库根为工作目录，日志会把人引向错误的目录。</li>
+<li>冒烟测试 ②③ 以仓库根为当前目录运行冻结程序，sidecar 的相对路径按 cwd 解析，在仓库 <code>output/</code> 写出 <code>smoke-frozen/</code>（上一提交只设了 <code>FGD_DATA_ROOT</code>，不够）。已删除该目录并修正。</li>
+</ul>
+</section>
+
+<section>
+<h2>🗺️ 方案设计</h2>
+<pre class="mermaid">flowchart TD
+  R["resolve_backend"] --> F{"FGD_BACKEND 已设？"}
+  F -- "是" --> FB["用它（排障 / 专门测打包运行时）"]
+  F -- "否" --> O["backend_search_order(PREFER_DEV_SOURCE)"]
+  O -- "debug：开发构建" --> D1["dev_source_backend：.venv + scripts"] --> D2["bundled_backend（兜底）"]
+  O -- "release：安装包" --> B1["bundled_backend：py-runtime"] --> B2["dev_source_backend（兜底）"]
+  BI["2. 构建安装包.bat"] --> EP["ensure_py_runtime → -CheckStale"]
+  EP --> M{"source-manifest.json 与现在的指纹一致？"}
+  M -- "否 / 没有指纹" --> RB["重打运行时并写新指纹"]
+  M -- "是" --> TB["tauri build"]
+  RB --> TB</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>desktop/src-tauri/src/config.rs</code></td><td>修改</td><td><code>PREFER_DEV_SOURCE</code>、<code>BackendSource</code>、<code>backend_search_order</code>；<code>resolve_backend</code> 拆成 <code>bundled_backend</code> / <code>dev_source_backend</code> 两个查找函数</td><td>★★★</td></tr>
+<tr><td><code>scripts/build_desktop_runtime.ps1</code></td><td>修改</td><td><code>Get-SourceFingerprint</code>；<code>-CheckStale</code> 按指纹逐项比对；打包成功后写 <code>source-manifest.json</code>；冒烟 ②③ 在临时目录运行，② 失败也退出 1</td><td>★★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/detect_runner.rs</code></td><td>修改</td><td><code>build_derived</code> 相对路径改按 <code>data_base</code> 补全</td><td>★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/tile_server.rs</code></td><td>修改</td><td>启动日志显示实际生效的数据根</td><td>★</td></tr>
+<tr><td><code>desktop/src-tauri/src/tests.rs</code></td><td>修改</td><td><code>dev_build_prefers_latest_python_source</code></td><td>★★</td></tr>
+<tr><td><code>1. 启动桌面端.bat</code></td><td>修改</td><td>第 3 阶段打印算法后端与数据根；设了 <code>FGD_BACKEND</code> 时提示</td><td>★</td></tr>
+<tr><td><code>desktop/README.md</code>、<code>AGENTS.md</code>、执行单 15.10</td><td>修改</td><td>寻址表改为按构建类型分列；数据根随后端变化；指纹判据</td><td>★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>1. 编译期决定查找顺序</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/config.rs:65-118</code>（节选）</p>
+<pre><code class="language-rust">pub(crate) const PREFER_DEV_SOURCE: bool = cfg!(debug_assertions);
+
+pub(crate) fn backend_search_order(prefer_dev_source: bool) -&gt; [BackendSource; 2] {
+    if prefer_dev_source {
+        [BackendSource::DevSource, BackendSource::Bundled]
+    } else {
+        [BackendSource::Bundled, BackendSource::DevSource]
+    }
+}
+
+pub(crate) fn resolve_backend(app: &amp;tauri::AppHandle) -&gt; Option&lt;Backend&gt; {
+    // ...（FGD_BACKEND 永远最高，逻辑不变）
+    for src in backend_search_order(PREFER_DEV_SOURCE) {
+        let found = match src {
+            BackendSource::DevSource =&gt; dev_source_backend(app),
+            BackendSource::Bundled =&gt; bundled_backend(app),
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}</code></pre>
+<ul>
+<li><b>为什么用 <code>cfg!(debug_assertions)</code>，不在 bat 里设 <code>FGD_BACKEND</code></b>：环境变量只覆盖从 bat 启动这一条路，直接 <code>npm run tauri dev</code> 照样会跑旧代码。编译期常量跟着构建类型走，<code>tauri dev</code> 一定是 debug，<code>tauri build</code> 一定是 release。</li>
+<li><code>cfg!()</code> 是宏，在编译期展开成 <code>true</code> / <code>false</code>，两个分支都会被编译、类型检查，不会出现"release 才编译到的代码里有错"的情况（<code>#[cfg]</code> 属性则会把代码整个去掉）。</li>
+<li>把顺序抽成纯函数 <code>backend_search_order</code>，是因为 <code>resolve_backend</code> 需要 <code>AppHandle</code>，单测里构造不了；纯函数可以直接断言两种顺序（<code>tests.rs:1974</code>）。</li>
+</ul>
+
+<h3>2. 后端形态决定数据根（连带影响）</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/lib.rs:166-171</code>（未改动，理解影响用）</p>
+<pre><code class="language-rust">pub(crate) fn data_base(app: &amp;tauri::AppHandle) -&gt; PathBuf {
+    match resolve_backend(app) {
+        Some(Backend::Dev { root, .. }) =&gt; root,
+        _ =&gt; bundled_data_root(app),
+    }
+}</code></pre>
+<p>任务列表、区块、预检都用 <code>data_base</code>。开发构建改走源码后端后，开发模式的数据根从 <code>bundled_data_root</code>（开发态为 <code>target/debug/data</code>）变成仓库根，任务落在 <code>output/&lt;job&gt;/</code>，与 AGENTS.md 的目录规范一致。旧的开发态数据（10 月的 <code>wgr17-desktop</code>）仍在 <code>target/debug/data/</code>，没有迁移也没有删除。<code>detect_runner.rs:62</code> 改用 <code>data_base</code>，正是为了和这里保持一致。</p>
+
+<h3>3. 内容指纹</h3>
+<p class="code-cap"><code>scripts/build_desktop_runtime.ps1:114-130</code>、<code>:132-176</code>（节选）</p>
+<pre><code class="language-powershell">function Get-SourceFingerprint {
+    $files = [ordered]@{}
+    $items = @(Get-ChildItem -LiteralPath (Join-Path $Root 'scripts') -Filter '*.py' -File |
+            Where-Object { $_.Name -notmatch '^(check_|test_)' } | Sort-Object Name)
+    $items += Get-Item -LiteralPath (Join-Path $Root 'requirements.txt')
+    foreach ($it in $items) {
+        $files[$it.Name] = (Get-FileHash -LiteralPath $it.FullName -Algorithm SHA256).Hash.ToLower()
+    }
+    $freeze = @(Invoke-Native { &amp; $Py -m pip freeze --disable-pip-version-check 2&gt;$null }) | Sort-Object
+    $deps = Get-Sha256Text ($freeze -join "`n")
+    return [ordered]@{ files = $files; pip_freeze_sha256 = $deps }
+}
+# -CheckStale：没有指纹 → 过期；逐项比对 → 内容变化 / 新增 / 删除 / 依赖库变化都列出来</code></pre>
+<ul>
+<li>范围与原判据相同（<code>scripts\*.py</code> 第一层，排除 <code>check_</code> / <code>test_</code>，加 <code>requirements.txt</code>），因为 PyInstaller 就是从 <code>desktop_entry.py</code> 沿 import 在这一层收集的。</li>
+<li>指纹只在打包成功后写。阶段 2 会删掉整个 <code>desktop\runtime</code>，打包中途被打断时不会留下指纹，下次一定判过期。</li>
+<li>指纹放在运行时目录里，随 <code>resources</code> 一起进安装包，装好的程序目录里也能看到 <code>built_at</code> / <code>git_head</code>。</li>
+<li><code>pip freeze</code> 用 <code>Invoke-Native</code> 包住：脚本开着 <code>$ErrorActionPreference = 'Stop'</code>，Windows PowerShell 5.1 会把原生程序的 stderr 当成终止错误。</li>
+</ul>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>编译期 <code>cfg!(debug_assertions)</code> 决定顺序（采用）</td><td>所有开发启动方式都生效；发布版行为不变</td><td>开发态不再天天检验打包运行时，打包问题只能靠构建冒烟和安装包发现</td><td>采用</td></tr>
+<tr><td><code>1. 启动桌面端.bat</code> 里设 <code>FGD_BACKEND</code></td><td>不改 Rust</td><td>直接 <code>npm run tauri dev</code> 仍跑旧代码</td><td>否</td></tr>
+<tr><td>bat 里调用 <code>ensure_py_runtime</code>，过期就重打</td><td>开发态仍测打包产物</td><td>每改一次 Python 多等 3~8 分钟；改了不重启也看不到</td><td>否</td></tr>
+<tr><td>指纹判据（采用）</td><td>判的是内容；漏判、误判两类都消除</td><td><code>-CheckStale</code> 多花 1~3 秒（<code>pip freeze</code>）</td><td>采用</td></tr>
+<tr><td>保留修改时间判据</td><td>零成本</td><td>12-02 实测会把改过的文件判成"已就绪"</td><td>否</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li><b>开发模式真机启动两次</b>（<code>npm run tauri:dev</code>，未设 <code>FGD_BACKEND</code>）：<code>app.log</code> 为"瓦片服务后端：开发态解释器 …\Forest-Gap-Detection\.venv\Scripts\python.exe"；第二次（改日志后）为"…启动瓦片服务（端口 8765，数据根 …\Forest-Gap-Detection）"。验证后已关闭窗口与子进程。</li>
+<li><b><code>-CheckStale</code> 五种情况</b>：刚打完包 0；只改修改时间 0（旧判据会误报）；内容改了但时间改回 30 天前 1、列出 <code>report_summary.py</code>（旧判据会漏判）；新增模块 1、标"新增"；还原后 0。<code>pip freeze</code> 变化这条路径没有实测（没有为测试去改 <code>.venv</code>）。</li>
+<li><b>构建</b>：<code>-Smoke -SkipInstall</code> 三项冒烟全过，写入指纹（22 个 <code>.py</code> + <code>requirements.txt</code>，提交 <code>b24e83f</code>），仓库 <code>output/</code> 没有再出现 <code>smoke-frozen/</code>。</li>
+<li><b>单测</b>：<code>cargo test</code> 93 项全过（含新增 1 项）。</li>
+</ul>
+<div class="callout warn"><b>风险与限制</b><p>① 开发态默认不再运行打包产物，"漏收某个库"这类打包问题要靠 <code>2. 构建安装包.bat</code>（<code>-CheckStale</code> 后自检）和 <code>build_desktop_runtime.ps1 -Smoke</code> 发现。想在开发态专门测打包运行时，设 <code>FGD_BACKEND=&lt;仓库&gt;\desktop\runtime\desktop_entry\desktop_entry.exe</code>。<br>② 开发模式数据根变为仓库根：以前开发模式里的任务（<code>target/debug/data</code>）不再显示；<code>settings.json</code> 仍按 <code>config_target</code>（<code>config.rs:386</code>，主程序旁的 <code>data/</code>，开发态即 <code>target/debug/data/settings.json</code>）读取，与后端无关，所以首次启动显示的"检测结果"来自上次在开发模式里选过的文件（12-02 为 <code>%LOCALAPPDATA%\fgd\data\output\wgr17-final-gaps.geojson</code>），在界面里切换任务即可。<br>③ 已经装好的安装版不受这次改动影响，要重新跑 <code>2. 构建安装包.bat</code> 才会用上今天的算法。</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+<li><b>确认开发模式用的是哪份算法</b> → 启动窗口第 3 阶段的"算法后端"一行；或 <code>%LOCALAPPDATA%\fgd\logs\app.log</code> 里的"瓦片服务后端：…"</li>
+<li><b>开发态临时改回打包运行时</b> → 启动前设 <code>FGD_BACKEND</code> 指向 exe；永久改回 → <code>config.rs:65</code> 的 <code>PREFER_DEV_SOURCE</code></li>
+<li><b>想知道安装包里的 Python 是哪份代码</b> → 安装目录 <code>py-runtime\desktop_entry\source-manifest.json</code> 的 <code>built_at</code> / <code>git_head</code>；<code>git_dirty_scripts=true</code> 表示打包时 <code>scripts/</code> 有未提交改动</li>
+<li><b>把新目录纳入指纹</b>（例如以后 <code>scripts/</code> 下出现子包）→ 改 <code>build_desktop_runtime.ps1</code> 的 <code>Get-SourceFingerprint</code> 的 <code>$items</code></li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b><code>cfg!</code> 与 <code>#[cfg]</code></b>：前者是表达式级宏，两个分支都编译；后者按条件删代码。<code>debug_assertions</code> 在 dev profile 默认开、release 默认关。延伸：Rust Reference 中的 "Conditional compilation"。</li>
+<li><b>PyInstaller 冻结（freeze）</b>：把解释器、依赖与字节码打成独立目录；<code>sys.frozen</code> 为真时程序的"自身目录"是打包目录。延伸：PyInstaller 文档 "Run-time Information"。</li>
+<li><b>内容寻址与构建缓存</b>：按内容哈希判断"是否需要重建"，是 Bazel、Nix、ccache 等构建工具的共同做法；按修改时间判断（make 的默认方式）在复制、解压、切换分支时会出错。搜索关键词：content-addressed build cache vs mtime。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">宿主与通信</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开发和打包都用最新代码：冻结运行时是什么、为什么会跑旧算法 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>开发和打包都用最新代码：冻结运行时是什么、为什么会跑旧算法</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：开发模式两次真机启动均为 .venv 源码；-CheckStale 五种情况实测；构建冒烟三项、cargo test 93 项、check_all 24/24 全过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前，就算你用"1. 启动桌面端.bat"开发，检测算法用的也可能是上一次打包时的旧版本，而且没有任何提示；打安装包时，判断"要不要重新打包"的规则也会看走眼。现在，开发模式一律直接跑最新的 Python 源码；打安装包时，改成逐个比对文件内容，有任何不同就重新打包。</p>
+</section>
+
+<section>
+<h2>🎮 先弄清楚：什么是"冻结运行时"</h2>
+<div class="callout analogy"><b>游戏的"绿色免安装版"</b>
+<p>你玩过那种解压就能玩的"绿色版"游戏吗？开发者把游戏本体、需要的运行库、素材全部塞进一个文件夹，别人的电脑上没装任何东西也能直接运行。</p>
+<p>这个项目的检测算法是用 Python 写的。别人的电脑上不一定装了 Python，也不一定有 numpy、rasterio 这些库。所以在发布之前，会用一个叫 PyInstaller 的工具，把 Python 解释器、所有库、所有 <code>.py</code> 文件打成一个"绿色版"程序：<code>desktop_entry.exe</code>，整个文件夹约 358 MB。</p>
+<p><b>"冻结"</b>就是 PyInstaller 对这个过程的叫法：打包那一刻的代码被拍成快照、封进 exe。之后你再改 <code>scripts/*.py</code>，exe 里的代码不会跟着变，就像绿色版游戏不会因为开发者改了源码就自己更新。</p></div>
+<p>所以"冻结运行时"<b>不是</b>开发环境，也不完全等于生产环境。它是"给安装包用的 Python 部分"。问题出在：以前开发模式也在用它。</p>
+</section>
+
+<section>
+<h2>🧩 桌面端其实是三块拼起来的</h2>
+<div class="table-wrap"><table>
+<tr><th>部分</th><th>负责什么</th><th>源码在哪</th><th>以前开发模式用的是</th><th>现在</th></tr>
+<tr><td>界面</td><td>你看到的按钮、地图</td><td><code>desktop/src/</code></td><td>✅ 最新</td><td>✅ 最新</td></tr>
+<tr><td>外壳</td><td>窗口、启动别的程序、管文件</td><td><code>desktop/src-tauri/</code></td><td>✅ 最新（每次启动都重新编译）</td><td>✅ 最新</td></tr>
+<tr><td><b>算法</b></td><td>检测空地、出地图瓦片</td><td><code>scripts/*.py</code></td><td>❌ <b>上一次打包的快照</b></td><td>✅ 最新源码</td></tr>
+</table></div>
+<p>你的直觉"开发模式 = 最新代码"只对了前两行。第三行是外壳去找的：它有一张"找算法程序"的清单，以前清单的第一项是"打包好的 exe"。开发模式启动时，工具会顺手把 exe 复制到编译目录里，于是清单第一项总能找到，轮不到最新的源码。</p>
+<p>12-02 实测：源码今天已经改了，开发模式用的那份复制件却是 12-01 19:47 的。</p>
+</section>
+
+<section>
+<h2>🪜 这次怎么修的</h2>
+<ol class="steps">
+<li><b>开发模式：清单换顺序。</b>外壳在编译时就知道自己是"开发版"还是"发布版"。开发版先找仓库里的 <code>.venv</code> 和 <code>scripts/*.py</code>，找不到才用打包的 exe。</li>
+<li><b>安装包：不再比"修改时间"，改比"内容"。</b>打包成功时，给每个 <code>.py</code> 文件算一个"指纹"，连同 Python 库的清单一起存进运行时文件夹。下次打安装包前，重新算一遍，逐个对照。</li>
+<li><b>对不上就重打。</b>任何一个文件内容变了、多了、少了，或者库升级了，都判"过期"，自动重新打包，然后才做安装包。</li>
+<li><b>顺手修了两处。</b>生成高度图时，相对路径会补到错误的文件夹；启动日志里的"数据根"写的也不是实际用的那个。这两处都改正了。</li>
+</ol>
+<pre class="mermaid">flowchart TD
+  S["双击 1. 启动桌面端.bat"] --> D{"开发版外壳找算法程序"}
+  D -- "第一选择" --> V[".venv + scripts/*.py（最新源码）"]
+  D -- "没有 .venv 才用" --> E["打包的 desktop_entry.exe"]
+  B["双击 2. 构建安装包.bat"] --> C{"指纹和现在的源码一致？"}
+  C -- "一致" --> P["直接打安装包"]
+  C -- "不一致" --> R["先重新打包 Python，再打安装包"]
+  R --> P</pre>
+</section>
+
+<section>
+<h2>🔍 为什么"修改时间"靠不住</h2>
+<p>以前判断"要不要重新打包"的规则是：有没有哪个 <code>.py</code> 文件比 exe 新？这条规则回答的是"文件被碰过没有"，而不是"内容一样不一样"。我把四种情况都实测了一遍：</p>
+<div class="table-wrap"><table>
+<tr><th>情况</th><th>旧规则（比时间）</th><th>新规则（比内容）</th></tr>
+<tr><td>只是打开存盘、内容没变</td><td>误判"过期"，白白重打 3~8 分钟</td><td>✅ 已就绪</td></tr>
+<tr><td>内容改了，但文件带着旧时间（比如从别处复制来）</td><td>❌ <b>误判"已就绪"，旧代码进安装包</b></td><td>✅ 过期</td></tr>
+<tr><td>新增一个模块</td><td>能判出</td><td>✅ 过期（标"新增"）</td></tr>
+<tr><td>升级了 numpy 之类的库</td><td>❌ 判不出</td><td>✅ 过期（标"依赖库"）</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🗂️ 改了哪里</h2>
+<ul>
+<li><code>desktop/src-tauri/src/config.rs</code>：外壳"找算法程序"的清单。开发版和发布版现在用不同的顺序。</li>
+<li><code>scripts/build_desktop_runtime.ps1</code>：打包 Python 的脚本。打包时存指纹，检查时比指纹；打包后的试跑也改成在临时文件夹里进行。</li>
+<li><code>1. 启动桌面端.bat</code>：启动时会告诉你"算法后端用的是最新源码"。</li>
+</ul>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<p>外壳决定"先找谁"的核心（<code>desktop/src-tauri/src/config.rs</code>）：</p>
+<div class="line-explain">
+  <div><code>pub(crate) const PREFER_DEV_SOURCE: bool = cfg!(debug_assertions);</code><span>编译时就定好：开发版为"是"，安装包为"否"。</span></div>
+  <div><code>if prefer_dev_source {</code><span>如果是开发版……</span></div>
+  <div><code>    [BackendSource::DevSource, BackendSource::Bundled]</code><span>……先找最新源码，再找打包的 exe。</span></div>
+  <div><code>} else {</code><span>如果是安装包……</span></div>
+  <div><code>    [BackendSource::Bundled, BackendSource::DevSource]</code><span>……先找打包的 exe。用户的电脑上没有仓库，也没有 .venv。</span></div>
+</div>
+</section>
+
+<section>
+<h2>⚠️ 你需要知道的一件事：数据会换地方</h2>
+<p>外壳根据算法用的是哪一份，来决定数据放在哪：</p>
+<ul>
+<li>开发模式（现在用源码）：数据在<b>仓库里的 <code>output/</code></b>，和项目文档规定的目录规范一致。</li>
+<li>以前开发模式的数据在 <code>src-tauri\target\debug\data\</code>（编译产物文件夹），里面是 10 月的 <code>wgr17-desktop</code> 任务。现在开发模式不会再显示它们，但文件还在，没有删。</li>
+<li>安装版的数据仍在 <code>D:\Forest Gap Detection\data\</code>，不受影响。</li>
+</ul>
+<p>所以统一生成和标注时，固定用开发模式或安装版其中一种，两边的任务不互通。</p>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>冻结运行时 <small>frozen runtime</small></dt><dd>把 Python、所有库和代码打包成一个不需要装 Python 也能跑的程序。打包那一刻的代码就封在里面。<br>🍱 类比：游戏的绿色免安装版。<br>📌 本项目里：<code>desktop/runtime/desktop_entry/desktop_entry.exe</code>。</dd></div>
+  <div><dt>开发版 / 发布版 <small>debug / release build</small></dt><dd>同一份源码编译出的两种程序：开发版带调试信息、编译快；发布版优化过，用来给别人装。<br>🍱 类比：游戏的测试服和正式服。<br>📌 本项目里：<code>tauri dev</code> 出开发版，<code>tauri build</code> 出安装包。</dd></div>
+  <div><dt>指纹 <small>hash / SHA-256</small></dt><dd>把一个文件的全部内容算成一串字符，内容差一个字节，指纹就完全不同。<br>🍱 类比：每份存档的校验码。<br>📌 本项目里：<code>source-manifest.json</code> 里每个 <code>.py</code> 一条。</dd></div>
+  <div><dt>修改时间 <small>mtime</small></dt><dd>文件最后一次被写入的时间。复制、解压、切换分支都可能改它，也可能保留旧值。<br>🍱 类比：存档上显示的"最后游玩时间"。<br>📌 本项目里：旧的过期判断只看它。</dd></div>
+  <div><dt>数据根 <small>data root</small></dt><dd>程序把任务和结果放在哪个文件夹。<br>🍱 类比：存档目录。<br>📌 本项目里：开发模式是仓库根，安装版是 <code>D:\Forest Gap Detection\data</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+<li><b>看开发模式用的是哪份算法。</b>双击"1. 启动桌面端.bat"，在第 3 步会看到"[已就绪] 算法后端：.venv\Scripts\python.exe + scripts\*.py（仓库最新源码…）"。</li>
+<li><b>问打包的 Python 是不是最新的。</b>在项目根目录运行 <code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -CheckStale</code>。会显示"与源码内容一致，打包于 …，提交 …"，或者列出哪几个文件不一致。这个命令只检查，不打包。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 你改了 process_image.py，然后双击"1. 启动桌面端.bat"检测。以前和现在，跑的分别是哪份算法？</summary><p>以前跑的是上一次打包时的旧算法（exe 里的快照），而且没有提示。现在跑的是你刚改的源码，启动窗口会明确写出来。</p></details>
+<details class="quiz"><summary>2. 为什么不干脆让安装包也直接跑源码？</summary><p>用户的电脑上没有项目仓库，也没有装 Python 和那些库。安装包只能带上打包好的 exe，所以需要在打安装包之前，确认这个 exe 是用最新代码打的。</p></details>
+<details class="quiz"><summary>3. 有人从同事那里复制了一个改过的 tile_server.py 进来，文件的修改时间是上周的。旧规则和新规则分别会怎样？</summary><p>旧规则看到"上周的文件比 exe 旧"，判"已就绪"，改动没进安装包。新规则比对内容，发现指纹不同，判"过期"并重新打包。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+<li><b>编译型语言和解释型语言</b>：为什么 Rust 外壳每次都会重新编译，而 Python 需要"打包"才能脱离 Python 环境运行。</li>
+<li><b>哈希（SHA-256）</b>：这次判断"代码变没变"靠的就是它，前面验证集的基线检查用的也是同一个思路。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">宿主与通信</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

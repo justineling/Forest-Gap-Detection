@@ -157,8 +157,11 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
 
 验收：`scripts/test_tile_security.py`（23 项，进 `check_all.py` 第 12h 层）。
 
-⚠️ **改了 `tile_server.py` 之后，`npm run tauri dev` 默认仍用旧的冻结运行时**（`target/debug/py-runtime/desktop_entry.exe`），
-跑的不是你刚改的代码。两种办法：设 `FGD_BACKEND=<仓库>\.venv\Scripts\python.exe` 让外壳直接跑仓库脚本；或重新打包运行时。
+✅ **2026-12-02 起，`npm run tauri dev`（含 `1. 启动桌面端.bat`）默认直接跑仓库源码**（`.venv` + `scripts/*.py`），
+改了 `tile_server.py` / `process_image.py` 立刻生效，不再需要设 `FGD_BACKEND` 或重新打包运行时。
+以前开发态也是"打包运行时优先"，会悄悄跑 `target/debug/py-runtime/desktop_entry.exe` 里上一次打包的旧代码。
+开关在 `desktop/src-tauri/src/config.rs` 的 `PREFER_DEV_SOURCE`（= `cfg!(debug_assertions)`）。
+想在开发态专门测打包运行时：设 `FGD_BACKEND=<仓库>\desktop\runtime\desktop_entry\desktop_entry.exe`。
 新前端配旧运行时时，`/meta` 里没有 `"auth": "token-v1"`，外壳会认出来（`tile_diagnose` 的 `auth_ok=false`），
 启动日志直接提示"运行时版本过旧，请重建"，而不是只报 Failed to fetch。
 
@@ -197,14 +200,18 @@ powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -Smok
    `FGD_DATA_ROOT` → `resources/data` → `%LOCALAPPDATA%\fgd\data`（自动创建）
    → 主程序同级 的顺序解析。
 
-**Rust 侧双模寻址**（生产优先、开发兜底）：
+**Rust 侧双模寻址**（2026-12-02 起按构建类型分：开发构建源码优先，发布构建打包优先）：
 
-| 顺序 | 位置 | 场景 |
+| 顺序 | 开发构建（`tauri dev`，debug） | 发布构建（`tauri build`，安装包） |
 |---|---|---|
-| 1 | `FGD_BACKEND` 环境变量 | 排障时强制指定 |
-| 2 | `resources/py-runtime/desktop_entry.exe` | 安装包 |
-| 3 | 主程序同级 `py-runtime/desktop_entry.exe` | 免安装 zip |
-| 4 | 仓库 `.venv/Scripts/python.exe` + `scripts/*.py` | 日常开发 |
+| 1 | `FGD_BACKEND` 环境变量（排障时强制指定） | 同左 |
+| 2 | 仓库 `.venv/Scripts/python.exe` + `scripts/*.py`（**最新源码**） | `resources/py-runtime/desktop_entry.exe`（安装包） |
+| 3 | 打包运行时（`.venv` 不存在时兜底） | 主程序同级 `py-runtime/desktop_entry.exe`（免安装 zip） |
+| 4 | — | 仓库 `.venv`（兜底） |
+
+⚠️ 后端形态同时决定**数据根**（`lib.rs` 的 `data_base`）：源码后端 = 仓库根（`drone data/`、`output/`），
+打包后端 = `bundled_data_root`（安装目录旁的 `data/` 或 `%LOCALAPPDATA%\fgd\data`）。
+所以 12-02 之后开发模式的任务在仓库 `output/` 下；以前开发模式的数据在 `src-tauri\target\debug\data\`（编译产物目录，`cargo clean` 会一并删掉）。
 
 打包态还会把 params 里的**相对路径**（`drone data/...`、`output/chm.tif`）
 补成数据根下的绝对路径 —— 打包版没有"仓库根"这回事。
@@ -1220,6 +1227,12 @@ headless Chrome 此前静默退出、不产出文件；环境放开权限后已�
 
     实测：改前 exe 10-19、源码 10-21 → 正确判过期并重建（3m22s，158 MB）；
     重建后再判 → `[已就绪]（与源码同步）`。
+
+    2026-12-02 升级为**按内容判**：打包成功时写 `desktop/runtime/desktop_entry/source-manifest.json`
+    （`scripts\*.py`、`requirements.txt` 的 SHA-256 + `pip freeze` 的 SHA-256 + 提交号），`-CheckStale`
+    重算后逐项比对。修改时间判不出的三种情况现在都会判过期：带旧时间戳复制进来的改动、删掉的模块、
+    `.venv` 里升级的库；只被 git 切换"碰过"、内容没变的文件也不再触发白白的重建。
+    没有指纹文件（12-02 之前打的包）一律判过期。指纹随运行时进安装包，装好的程序也能查到是哪份代码打的。
 
 50. **`desktop/runtime/desktop_entry/.gitkeep` 会被打包清掉，随后被 `git add` 一起提交**
 

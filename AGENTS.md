@@ -28,5 +28,6 @@
 
 - Rust 编译产物在**项目根的 `src-tauri\target`**（`desktop/src-tauri/.cargo/config.toml` 指定，`_环境准备.bat` 的 `FG_TARGET` 与之同步）。
 - 本机瓦片服务要求会话令牌：桌面端自动处理；浏览器开发模式要把 `tile_server.py` 启动时打印的令牌设成 `VITE_FGD_TOKEN`（见 `desktop/README.md` 第一节）。
-- `npm run tauri dev` 默认用**旧的冻结 Python 运行时**；改了 `scripts/` 想在桌面端里看效果，设 `FGD_BACKEND=<仓库>\.venv\Scripts\python.exe`。发版前必须重建运行时。
+- **开发模式（`1. 启动桌面端.bat` / `npm run tauri dev`）默认直接跑仓库源码**（`.venv` + `scripts/*.py`，2026-12-02 起，`config.rs` 的 `PREFER_DEV_SOURCE`），改了 `scripts/` 立刻生效；数据根是仓库根（`output/`）。
+  安装包走打包运行时：`2. 构建安装包.bat` 会先用 `build_desktop_runtime.ps1 -CheckStale` 按**内容指纹**核对，源码 / 依赖库有任何变化就自动重打，确保装进去的是最新代码。
 - 每完成一次有实质内容的改动，在 `docs/项目讲解/ai-explained/` 生成专业版 + 小白版讲解（dual-explain）。
