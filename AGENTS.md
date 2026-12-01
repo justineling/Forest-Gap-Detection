@@ -3,7 +3,7 @@
 ## 先读这里
 
 - **当前待办的唯一入口**：[`docs/项目评审/第四轮审查意见与执行单_20261105.md`](docs/项目评审/第四轮审查意见与执行单_20261105.md) 的**第 15 节**
-  （15.6 是完整待办清单，15.3 是下一件该做的事）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
+  （15.6 是完整待办清单，**15.8 是截至 2026-12-01 的三阶段交接路线图与下一步指引**）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
 - 文档总索引：[`docs/文档索引.md`](docs/文档索引.md)。开发与运行说明：[`desktop/README.md`](desktop/README.md)。
 
 ## 必须遵守
@@ -14,7 +14,7 @@
 3. **改完跑 `.venv/Scripts/python.exe scripts/check_all.py`，全过才算完成**；提交说明里写的验证结果必须是实际跑出来的。
 4. **放样点有两份实现**：交付走 Python `scripts/planting_points.py`，地图预览走 `desktop/src/lib/estimate.ts`。改一边必须同步另一边，
    并用共用夹具 `scripts/test_shared_points.py`（`--verify`）和 `desktop/tests/sharedPoints.test.ts` 逐点对账。
-5. **分类规则、放样算法的改动要有客观证据**：没有真值时，用大疆 `drone data/tree_info.json` 作独立裁判
+5. **分类规则、放样算法的改动要有客观证据**：没有真值时，用大疆 `drone data/tree_info.json`（当前开发机实盘位于 `D:\WGR\drone original data\WGR17\tree_info.json`，CHM 局部相位版 WGR17 结果位于 `D:\Forest Gap Detection\data\output\wgr17\wgr17-gaps.geojson`）作独立裁判
    （方法见执行单 15.4、第 8 节），把改动前后的表格写进执行单。
 6. 用 Python 一律用项目虚拟环境 `.venv/Scripts/python.exe`（系统 Python 缺 pyproj / shapely）。
 
