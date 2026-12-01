@@ -259,7 +259,15 @@ if ($Smoke) {
     Say '  ② 瓦片服务 /meta（另起进程，5 秒后自动结束）：' '  [2] Tile service /meta - separate process, auto-stops after 5 seconds:'
     # 执行单 13.2：服务要求会话令牌，经环境变量传入（子进程继承），请求头带上
     $env:FGD_TOKEN = [guid]::NewGuid().ToString('N')
-    $srv = Start-Process -FilePath $OutExe -ArgumentList '--run-tile-server','--port','8799' -PassThru -WindowStyle Hidden
+    # 冻结态的"自动探测影像"只看运行时目录与 D:\WGR\，仓库里的影像必须用 --source 显式传入，
+    # 否则服务找不到影像直接退出，/meta 报"无法连接"（2026-12-02 在 MSI 上踩到）。
+    # 影像 12-01 由 WGR17-002.tif 改名为 WGR17.tif，两个名字都认。
+    $DataRoot = Join-Path $Root 'drone data'
+    $Img = @('WGR17.tif', 'WGR17-002.tif') | ForEach-Object { Join-Path $DataRoot $_ } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    $srvArgs = @('--run-tile-server', '--port', '8799')
+    if ($Img) { $srvArgs += @('--source', ('"' + $Img + '"')) }
+    $srv = Start-Process -FilePath $OutExe -ArgumentList $srvArgs -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 6
     try {
         $meta = Invoke-RestMethod -Uri 'http://127.0.0.1:8799/meta' -TimeoutSec 20 -Headers @{ 'X-FGD-Token' = $env:FGD_TOKEN }
@@ -272,9 +280,13 @@ if ($Smoke) {
     Write-Host ''
     Say '  ③ 多进程检测（--workers 2 + ROI + limit 4）：' '  [3] Multi-process detection: --workers 2 + ROI + limit 4:'
     Say '     需要 data 目录里有影像；没有就跳过。' '     Needs an image under the data directory; skipped if absent.'
-    $DataRoot = Join-Path $Root 'drone data'
-    $Img = Join-Path $DataRoot 'WGR17-002.tif'
-    if (Test-Path $Img) {
+    if ($Img) {
+        # ⚠️ 参数走文件（--params-file），不走 --params-json：Windows PowerShell 5.1 把字符串传给原生程序时
+        #    会吞掉 JSON 里的双引号，sidecar 收到的不是合法 JSON（E1002）。
+        # 冻结态的数据根 = 当前目录；指到临时目录，冒烟产物不会写进仓库的 output/。
+        $SmokeRoot = Join-Path $env:TEMP ('fgd-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Force $SmokeRoot | Out-Null
+        $ParamFile = Join-Path $SmokeRoot 'params.json'
         $params = @{
             input = $Img
             job = 'smoke-frozen'
@@ -282,15 +294,23 @@ if ($Smoke) {
             limit = 4
             force = $true
         } | ConvertTo-Json -Compress
-        Invoke-Native { & $OutExe --params-json $params 2>$null } | Select-String '"event": "result"|"event": "error"'
-        if ($LASTEXITCODE -eq 0) {
-            Say '  [通过] 冻结态多进程检测 exit 0' '  [PASS] frozen multi-process detection exit 0'
+        [IO.File]::WriteAllText($ParamFile, $params, (New-Object System.Text.UTF8Encoding($false)))
+        $prevRoot = $env:FGD_DATA_ROOT
+        $env:FGD_DATA_ROOT = $SmokeRoot
+        try {
+            Invoke-Native { & $OutExe --params-file $ParamFile 2>$null } | Select-String '"event": "result"|"event": "error"'
+            $rc = $LASTEXITCODE
+        } finally {
+            $env:FGD_DATA_ROOT = $prevRoot
+        }
+        if ($rc -eq 0) {
+            Say ('  [通过] 冻结态多进程检测 exit 0（产物在 ' + $SmokeRoot + '）') ('  [PASS] frozen multi-process detection exit 0 (output in ' + $SmokeRoot + ')')
         } else {
-            Say ('  [失败] 冻结态检测退出码 ' + $LASTEXITCODE) ('  [FAIL] frozen detection exit code ' + $LASTEXITCODE)
+            Say ('  [失败] 冻结态检测退出码 ' + $rc) ('  [FAIL] frozen detection exit code ' + $rc)
             exit 1
         }
     } else {
-        Say ('  [跳过] 找不到影像 ' + $Img) ('  [skip] image not found ' + $Img)
+        Say ('  [跳过] drone data 下找不到 WGR17.tif / WGR17-002.tif') ('  [skip] WGR17.tif / WGR17-002.tif not found under drone data')
     }
 }
 
