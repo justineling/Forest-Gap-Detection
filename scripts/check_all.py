@@ -345,6 +345,20 @@ def main() -> int:
                      "test_sidecar_contract（127 项）")
         rec("contract", ok, dt)
 
+        print("\n[14] 端到端导出链路（/gaps + /export + 换批次）")
+        if (ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson").exists() or (
+            ROOT / "output" / "wgr17-final-gaps.geojson"
+        ).exists():
+            ok_e2e, dt_e2e = run(
+                [str(PY), "desktop/tests/e2e/e2e_export_bundle.py"],
+                ROOT,
+                "e2e_export_bundle（基线动态期望）",
+            )
+            rec("e2e-export", ok_e2e, dt_e2e)
+        else:
+            print("  [SKIP] 无基线交付文件，跳过端到端导出测试")
+            rec("e2e-export", True, 0.0)
+
     # ---- 汇总 ----
     total = sum(dt for _, _, dt in results)
     failed = [label for label, ok, _ in results if not ok]
