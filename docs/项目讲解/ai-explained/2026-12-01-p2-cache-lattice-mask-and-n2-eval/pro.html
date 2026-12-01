@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N2 实测复核、7 项 P2 一致性修复与数据目录文档重构 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>N2 实测复核、7 项 P2 一致性修复与数据目录文档重构</h1>
+    <p class="meta">2026-12-01 · Forest Gap Detection · ✅ 已验证（tree_info 复测 + test_p2_fixes + test_stitch + check_docs）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 这次做了什么</h2>
+<p>本轮一次完成三件事，打通了 N2 客观证据闭环与 7 项工程 P2 一致性缺陷：</p>
+<div class="tldr">
+  <div><b>1. N2 客观裁判回填</b><p>基于本机大疆实测活树清单 <code>tree_info.json</code>（16,544 株）对「严格对行 0 m」vs「允许离行 ≤ 2.2 m」补跑逐点复测，将实测表格写入执行单 15.4 节与 <a href="../../../算法与实测/弹性吸附与行距决策方案_N2.html">N2 交互决策方案</a>。</p></div>
+  <div><b>2. 7 项 P2 一致性修复</b><p>落地 <b>R15</b>（CHM/分割图内容指纹）、<b>R5</b>（<code>--grid-only</code> → <code>--grid-from</code> 往返）、<b>R6</b>（<code>--grid-from</code> 不再跳过局部相位）、<b>R8</b>（掩膜碎块沿用母块局部原点）、<b>R7</b>（纯 RGB 阈值场 <code>.ovr</code> 指纹）、<b>R16</b>（勘察按 <code>px_m</code> 换算树冠）、<b>O1</b>（钉网格进指纹）。</p></div>
+  <div><b>3. 文档同步与双层讲解</b><p>按 <a href="../../../数据与交付/输出目录结构.md">输出目录结构</a> 重写过时的 <a href="../../../数据与交付/数据文件说明-专业版.html">数据文件说明（专业版 / 小白版）</a>，移除旧 <code>desktop-export\</code> 口径并通过 <code>check_docs.py</code>；重建冻结运行时并归档本组讲解。</p></div>
+</div>
+</section>
+
+<section>
+<h2>📊 一、N2 大疆 <code>tree_info.json</code> 独立裁判回填结果</h2>
+<p>使用 <code>D:\WGR\drone original data\WGR17\tree_info.json</code>（<code>16,544</code> 株实测活树，独立拟合格网 <code>pitch=8.5541 m / row=7.4080 m / az=59.0°</code>），对本机最新版 CHM 周期图结果（<code>D:\Forest Gap Detection\data\output\wgr17\wgr17-gaps.geojson</code>，1,109 块、968 块含局部相位）直接跑两组开关复测（仓库冻结基线 <code>output/_baseline/wgr17-final-gaps.geojson</code> 按 D2 规则保持未动）：</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>口径 / 子集</th><th>点数</th><th>2 m 压树率</th><th>离树行 P50</th><th>离树行 P90</th><th>1 m 内对齐率</th></tr></thead>
+  <tbody>
+    <tr><td><b>0.5 m · 严格对行（默认 · <code>0 m</code>）</b></td><td><b>2,827</b></td><td><b>2.90%</b></td><td><b>0.58 m</b></td><td>2.52 m</td><td><b>72.3%</b></td></tr>
+    <tr><td><b>0.5 m · 允许离行（<code>≤ 2.2 m</code>）</b></td><td><b>3,136</b></td><td><b>2.81%</b></td><td>0.63 m</td><td>2.71 m</td><td>65.0%</td></tr>
+    <tr><td>0.5 m · <code>flex</code> 中正行点（<code>grid+slot</code>）</td><td>2,783</td><td>2.91%</td><td>0.58 m</td><td>2.49 m</td><td>72.5%</td></tr>
+    <tr><td><b>0.5 m · 仅 <code>snap</code> 新增吸附点</b></td><td><b>353</b></td><td><b>1.98%</b></td><td><b>2.34 m</b></td><td>3.34 m</td><td><b>5.7%</b></td></tr>
+    <tr><td>1.0 m · 严格对行（<code>0 m</code>）</td><td>2,678</td><td>2.84%</td><td>0.57 m</td><td>2.42 m</td><td>73.4%</td></tr>
+    <tr><td>1.0 m · 允许离行（<code>≤ 2.2 m</code>）</td><td>2,963</td><td>2.77%</td><td>0.63 m</td><td>2.71 m</td><td>66.3%</td></tr>
+    <tr><td>1.0 m · 仅 <code>snap</code> 吸附点</td><td>325</td><td>2.15%</td><td>2.26 m</td><td>3.51 m</td><td>7.4%</td></tr>
+    <tr><td>随机点基线（可补种空地均匀采样）</td><td>3,300</td><td>1.42%</td><td>3.28 m</td><td>4.30 m</td><td>4.0%</td></tr>
+  </tbody>
+</table></div>
+<div class="callout info"><b>实测结论</b><p>默认「严格对行」把 1 m 内对齐率稳在 <b>72.3%</b>（P50 0.58 m）；多出来的 353 个 <code>snap</code> 吸附点虽然压树仅 1.98%，但离树行 P50 达 2.34 m（1 m 对齐仅 5.7%，接近随机 4.0%）。这组数据直接印证了「默认严格对行 + 可选放宽 + CSV 拆出 <code>source</code>」的设计。</p></div>
+</section>
+
+<section>
+<h2>🧭 二、7 项工程 P2 缺陷与修复架构图</h2>
+<p>这 7 项看似分散，其实都归在同一个原则名下：<b>“结果取决于什么，缓存指纹和后处理传递链路就必须带上它——不能漏、也不能两套路径各算各的。”</b></p>
+<pre class="mermaid">flowchart TD
+  IN["影像 + 参数"] --> FP["指纹计算 fingerprint()"]
+  CHM["CHM / 分割图"] -- "R15: size+mtime_ns / None" --> FP
+  OVR["影像 .ovr 金字塔"] -- "R7: 仅纯RGB阈值场生效时" --> FP
+  GF["--grid-from 网格"] -- "O1: 摘要写入 fp_params" --> FP
+  GS["R5: --grid-only 输出含 consensus"] -- "load_grid_from_file" --> GF
+  GF --> TOPS["R6: load_chm_tops() 独立取树冠顶点"]
+  CHM --> TOPS
+  TOPS --> RELABEL["relabel_with_local_lattice() 不限 grid.method"]
+  MASK["R8: _apply_forest_mask() 切分"] -- "沿用母块 lattice_origin_utm 与 lattice_*" --> OUT["最终交付 GeoJSON"]
+  RELABEL --> OUT
+  SURVEY["R16: survey_grid()"] -- "透传 px_m 与 px_area_at(min_canopy_blob)" --> GS</pre>
+</section>
+
+<section>
+<h2>🔍 三、关键改动逐项走读</h2>
+
+<h3>1. R15 + R7 + O1：瓦片指纹共享助函数（<code>scripts/process_image.py:261-319</code> &amp; <code>scripts/sidecar.py:501-531</code>）</h3>
+<p><b>旧问题</b>：<code>fp_params</code> 只存 <code>chm</code> / <code>segment</code> 字符串路径；桌面端重新生成 <code>&lt;任务&gt;-chm.tif</code> 覆盖原路径、纯 RGB 模式下用 <code>gdaladdo</code> 新建外部 <code>.ovr</code>、或者同 <code>--job</code> 换 <code>--grid-from</code> 文件时，指纹都不变，主进程直接复用旧瓦片缓存。</p>
+<p class="code-cap"><code>scripts/process_image.py:261-317</code></p>
+<pre><code class="language-python">def evidence_file_sig(path: str | Path | None) -&gt; dict | None:
+    if not path:
+        return None
+    p = Path(path)
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    return {"size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+
+def exg_overview_fingerprint_fields(ds, in_path: str | Path, args) -&gt; dict:
+    seg = getattr(args, "segment", None)
+    use_elevation_seg = (not getattr(args, "no_elevation", False)
+                         and bool(seg) and Path(seg).exists())
+    if use_elevation_seg or getattr(args, "exg_threshold", None) is not None:
+        return {}   # 有分割图时不建阈值场，不破坏既有有分割图缓存指纹
+    return {"exg_overview_sig": overview_sig(ds, in_path)}</code></pre>
+<p><b>取舍</b>：<code>exg_overview_fingerprint_fields</code> 只在纯 RGB 阈值场真正生效时才追加金字塔签名；有 <code>segment.tif</code> 时返回空字典，保证常规有证据图任务零多余缓存失效。</p>
+
+<h3>2. R5 + R6：<code>--grid-only</code> 往返读取与 <code>--grid-from</code> 不再跳过局部相位</h3>
+<p><b>旧问题</b>：① <code>grid_from_chm</code> 返回的 <code>grid-survey.json</code> 缺少 <code>consensus</code> 键，导致 <code>--grid-from</code> 落空并触发 <code>GridModel(**{})</code> <code>TypeError</code>；② <code>args._lattice_tops</code> 只在 <code>grid_from_chm</code> 里赋值，且 <code>relabel_with_local_lattice</code> 判断了 <code>grid.method != PERIODOGRAM_METHOD</code>，于是钉网格做 A/B 时所有空地静默退回全局原点。</p>
+<p class="code-cap"><code>scripts/process_image.py:1729-1748 &amp; 2429-2455 &amp; 2545-2550</code></p>
+<pre><code class="language-diff">-    if tops is None or len(tops) == 0 or grid.method != PERIODOGRAM_METHOD:
+-        return features
++    if tops is None or len(tops) == 0:
++        say("局部格网相位：无可用 CHM 树冠顶点，沿用全局格网相位")
++        return features</code></pre>
+<p>同时拆出 <code>load_chm_tops(args, say, image_bounds_utm)</code>：无论网格来自 <code>--grid-from</code> 还是 <code>grid_from_chm</code>，只要 CHM 可用就提取顶点；<code>load_grid_from_file</code> 校验所有必填字段并在缺失时抛出明确 <code>ValueError</code>。</p>
+
+<h3>3. R8：独立掩膜工具与管线顺序无关（<code>scripts/process_image.py:2761-2945</code>）</h3>
+<p><b>旧问题</b>：管线先掩膜切分再求局部相位，而独立工具 <code>scripts/apply_forest_mask.py</code> 对已重分类的 GeoJSON 再沿掩膜切分，切出的碎块用全局 <code>grid</code> 重分类并丢失母块的 <code>lattice_*</code> 属性。</p>
+<p><b>修法</b>：在 <code>_apply_forest_mask</code> 重分类碎块前，优先取母块的 <code>lattice_origin_utm</code>（或 <code>lattice_cells</code> 中距碎片质心最近的单元原点）替换 <code>grid</code> 原点，同步保留 R18 借用相位降级规则，并将 <code>lattice_phase</code> / <code>lattice_origin_*</code> / <code>lattice_cells</code> 拷贝回碎块属性，同时把 <code>lattice_phase</code> 传给 <code>_gap_feature</code> 保持 <code>grid_cell=None</code>。</p>
+
+<h3>4. R16：网格勘察按地面分辨率换算最小树冠面积（<code>scripts/process_image.py:450 &amp; 533</code>、<code>scripts/sidecar.py:612</code>）</h3>
+<p><code>survey_grid</code> 新增 <code>min_canopy_blob: int = 2000</code> 参数，传给 <code>canopy_structural</code> 时统一带入 <code>px_m=px_m</code> 与 <code>min_blob_px=px_area_at(min_canopy_blob, px_m)</code>；<code>px_m=0.033</code> 的本园结果不变，非 3.3 cm 影像的勘察与检测树冠口径不再打架。</p>
+</section>
+
+<section>
+<h2>📝 四、改动清单</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>文件</th><th>改动内容</th></tr></thead>
+  <tbody>
+    <tr><td><code>scripts/process_image.py</code></td><td>新增 R15/R7/O1 签名助函数、R5 <code>load_grid_from_file</code> 与 <code>consensus</code>、R6 <code>load_chm_tops</code>、R8 <code>_apply_forest_mask</code> 局部原点继承、R16 <code>survey_grid</code> 换算</td></tr>
+    <tr><td><code>scripts/sidecar.py</code></td><td>复用 <code>evidence_fingerprint_fields</code> 与 <code>exg_overview_fingerprint_fields</code>，并在 <code>survey_grid</code> 透传 <code>min_canopy_blob</code></td></tr>
+    <tr><td><code>scripts/test_p2_fixes.py</code> / <code>test_stitch.py</code> / <code>check_all.py</code></td><td>新增 R5/R6/R7/R15/R16/O1 回归测试集与 R8 掩膜顺序一致性用例，并接入 <code>check_all.py</code> 第 <code>[12i]</code> 项</td></tr>
+    <tr><td><code>docs/数据与交付/数据文件说明-专业版.html</code> / <code>-小白版.html</code> / <code>输出目录结构.md</code></td><td>彻底按任务隔离结构（<code>output/&lt;任务&gt;/</code>、<code>_baseline/</code>、<code>_archive/</code>、26 文件交付包）重写并标记已同步</td></tr>
+    <tr><td><code>docs/项目评审/第四轮审查意见与执行单_20261105.md</code> / <code>docs/算法与实测/弹性吸附与行距决策方案_N2.html</code></td><td>回填 2026-12-01 <code>tree_info.json</code> 两档复测表格并关闭已修 P2 待办条目</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 五、验证与留存边界</h2>
+<ul>
+  <li><b>独立裁判复测</b>：使用 <code>D:\WGR\drone original data\WGR17\tree_info.json</code>（16,544 株）复测 <code>0.5 m</code> 与 <code>1.0 m</code> 两档退让；仓库冻结基线 <code>output/_baseline/wgr17-final-gaps.geojson</code> 未修改。</li>
+  <li><b>回归测试</b>：<code>test_p2_fixes.py</code>（6 大项全过）、<code>test_stitch.py</code>（含 J 节 R8 全过）、<code>check_docs.py</code>（12 个 HTML 全过）、<code>scripts/build_desktop_runtime.ps1</code> 重建冻结运行时且 <code>-CheckStale</code> 返回 0、全量 <code>check_all.py</code> 全通过（仅 <code>ruff</code> 因虚拟环境未装按约定跳过）。</li>
+  <li><b>后续边界</b>：尚未重跑整幅 WGR17 全量 A/B，因此需全图指标或真值裁定的算法级 P2（<b>R2</b> 周期图模型检验、<b>R9</b>、<b>R10</b>、<b>R17</b>）留在后续有真值或专门 A/B 窗口处理，不顺手改动默认算法常数。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
