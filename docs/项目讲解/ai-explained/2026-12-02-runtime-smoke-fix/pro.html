@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重建冻结运行时：修好从没真正跑过的冒烟测试 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>重建冻结运行时：修好从没真正跑过的冒烟测试</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：-Smoke 三项全过，-CheckStale 退出码 0</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>重建冻结运行时后，冒烟测试 ② 瓦片服务 <code>/meta</code> 报"无法连接"，③ 冻结态检测被"跳过"。运行时本身其实没坏，坏的是测试。</p></div>
+  <div><b>方案</b><p>② 显式传 <code>--source</code>；③ 改用 <code>--params-file</code>，新旧影像名都认，数据根指到临时目录。</p></div>
+  <div><b>改动规模</b><p>1 个文件 <code>scripts/build_desktop_runtime.ps1</code>，+29 −9 行（提交 <code>7cd4fd3</code>）</p></div>
+  <div><b>验证</b><p><code>-Smoke -SkipInstall</code> 三项全过；<code>-CheckStale</code> 退出码 0</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<h3>② <code>/meta</code> 无法连接</h3>
+<p>根因链：冒烟测试启动 <code>desktop_entry.exe --run-tile-server</code> 时不传影像 → 瓦片服务自动探测影像，冻结态下 <code>ROOT</code> 是运行时目录，候选只有 <code>&lt;运行时&gt;/drone data/WGR17*.tif</code> 和 <code>D:/WGR/WGR17*.tif</code> → MSI 上都不存在，进程打印"找不到正射影像"后退出 → 6 秒后请求 <code>/meta</code>，端口上没有服务。54BJ862 上能过，是因为那台机器恰好有 <code>D:\WGR\WGR17.tif</code>。手动复现时用 <code>-RedirectStandardError</code> 抓到了这句报错。</p>
+<h3>③ 被跳过，而且修了路径也会失败</h3>
+<ol>
+<li>只认 <code>drone data/WGR17-002.tif</code>，12-01 影像已改名为 <code>WGR17.tif</code>，于是"跳过"。</li>
+<li>就算找到影像，<code>&amp; $OutExe --params-json $params</code> 在 Windows PowerShell 5.1 下也会失败：5.1 把字符串传给原生程序时不转义内部的双引号，sidecar 收到 <code>{input:...}</code>，报 E1002"参数不是合法 JSON"。手动复现得到的正是这个错误。</li>
+</ol>
+<p>"跳过"不会让构建失败，所以 ③ 很可能从来没真正跑过。</p>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/build_desktop_runtime.ps1</code></td><td>修改</td><td>② 找影像并传 <code>--source</code>；③ 参数写文件、用 <code>--params-file</code>，<code>FGD_DATA_ROOT</code> 指到临时目录</td><td>★★★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>1. 找影像并显式传给瓦片服务</h3>
+<p class="code-cap"><code>scripts/build_desktop_runtime.ps1</code>（冒烟 ② 段）</p>
+<pre><code class="language-powershell">$DataRoot = Join-Path $Root 'drone data'
+$Img = @('WGR17.tif', 'WGR17-002.tif') | ForEach-Object { Join-Path $DataRoot $_ } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+$srvArgs = @('--run-tile-server', '--port', '8799')
+if ($Img) { $srvArgs += @('--source', ('"' + $Img + '"')) }
+$srv = Start-Process -FilePath $OutExe -ArgumentList $srvArgs -PassThru -WindowStyle Hidden</code></pre>
+<p>路径外面手动加一层双引号：仓库路径含空格（<code>2. 智</code>、<code>drone data</code>），<code>Start-Process -ArgumentList</code> 会把数组元素用空格拼起来，不加引号就会被拆成几个参数。<code>$Img</code> 在 ③ 里复用。</p>
+
+<h3>2. 参数走文件，数据根指到临时目录</h3>
+<p class="code-cap"><code>scripts/build_desktop_runtime.ps1</code>（冒烟 ③ 段，节选）</p>
+<pre><code class="language-powershell">$SmokeRoot = Join-Path $env:TEMP ('fgd-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+[IO.File]::WriteAllText($ParamFile, $params, (New-Object System.Text.UTF8Encoding($false)))
+$prevRoot = $env:FGD_DATA_ROOT
+$env:FGD_DATA_ROOT = $SmokeRoot
+try {
+    Invoke-Native { &amp; $OutExe --params-file $ParamFile 2&gt;$null } | Select-String '"event": "result"|"event": "error"'
+    $rc = $LASTEXITCODE
+} finally {
+    $env:FGD_DATA_ROOT = $prevRoot
+}</code></pre>
+<ul>
+<li><b>为什么用 <code>[IO.File]::WriteAllText</code> 和不带 BOM 的 UTF-8</b>：5.1 的 <code>Out-File -Encoding utf8</code> 会写 BOM，JSON 解析器不一定接受；路径里有中文，也不能用 ANSI。</li>
+<li><b>为什么改 <code>FGD_DATA_ROOT</code></b>：冻结态的 <code>data_root()</code> 取当前目录（<code>scripts/tile_server.py:53-60</code>），在仓库根目录构建时，会往 <code>output/</code> 写一个 <code>smoke-frozen</code> 任务，违反 <code>output/</code> 目录规范。</li>
+<li><code>$rc</code> 要在 <code>finally</code> 之前取：还原环境变量不会改 <code>$LASTEXITCODE</code>，但先存下来更不容易被以后加的命令覆盖。</li>
+</ul>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td><code>--params-file</code>（采用）</td><td>与 PowerShell 版本无关，sidecar 本来就支持</td><td>多写一个临时文件</td><td>采用</td></tr>
+<tr><td>手动把 <code>"</code> 转义成 <code>\"</code></td><td>不用文件</td><td>在 PowerShell 7.3+ 下会变成双重转义，行为随版本变</td><td>否</td></tr>
+<tr><td><code>--params-stdin</code></td><td>不落盘</td><td>5.1 管道传给原生程序有编码问题，中文路径风险大</td><td>否</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li>MSI，2026-12-02：<code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -Smoke -SkipInstall</code>，结果：自检 OK；<code>/meta</code> ok、有金字塔，中心 111.2039, 1.1838；2 进程检测 4 块瓦片，exit 0，20 块空地。</li>
+<li><code>-CheckStale</code> 退出码 0；运行时约 358 MB。</li>
+</ul>
+<div class="callout warn"><b>限制</b><p>① 临时目录 <code>%TEMP%\fgd-smoke-*</code> 不会自动删除（保留以便排查），多次构建会累积，每次约几 MB。<br>② 两个影像名都没有时 ② 仍不传 <code>--source</code>，在没有 <code>D:\WGR\</code> 的机器上依然会失败，这时它报的是"找不到影像"，不是运行时坏了。<br>③ 安装包没有重打，安装版 <code>D:\Forest Gap Detection</code> 仍是旧运行时。</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+<li><b>影像再改名</b> → 改冒烟 ② 段的 <code>@('WGR17.tif', 'WGR17-002.tif')</code></li>
+<li><b>冒烟 ② 又报"无法连接"</b> → 照这次的办法：<code>Start-Process ... -RedirectStandardError</code> 单独启动 <code>desktop_entry.exe --run-tile-server</code>，看它退出前打印了什么</li>
+<li><b>想确认运行时是否含最新代码</b> → <code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -CheckStale</code>，0 = 新鲜、1 = 过期（会列出哪些源码更新）、2 = 未打包</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>PowerShell 原生命令传参</b>：Windows PowerShell 5.1 与 PowerShell 7.3+ 对含引号参数的处理不同（7.3 引入 <code>$PSNativeCommandArgumentPassing</code>）。搜索关键词：PSNativeCommandArgumentPassing。</li>
+<li><b>冒烟测试（smoke test）</b>：打包后只验最关键的几条路径能不能跑通，不追求覆盖率。"跳过"要和"通过"分开看待。</li>
+<li><b>冻结态（PyInstaller frozen）</b>：<code>sys.frozen</code> 为真时，程序的"自身目录"是打包目录，不是源码仓库，凡是"相对源码目录找文件"的逻辑都要重新考虑。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

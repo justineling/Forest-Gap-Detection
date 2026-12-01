@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重建冻结运行时：修好从没真正跑过的冒烟测试 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>重建冻结运行时：修好从没真正跑过的冒烟测试</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：-Smoke 三项全过，-CheckStale 退出码 0</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前，打包好的程序做"出厂试玩"时，有一关说程序坏了、另一关直接跳过，其实是试玩脚本找错了文件、传错了话。现在脚本会把文件位置直接告诉程序，用纸条传话，三关都真正跑通了。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<div class="callout analogy"><b>新版本客户端的自动试玩</b>
+<p>游戏打好新版本客户端后，会让机器人自动试玩三关：开机检查、进地图看能不能加载、打一场战斗。</p>
+<p>第二关失败：机器人只去两个默认文件夹找地图文件，地图其实放在别的文件夹，于是报"游戏连不上"。</p>
+<p>第三关被跳过：机器人按旧名字找战斗地图，地图改名了；而且它用"聊天框"给游戏发战斗配置，聊天框把配置里的引号全过滤掉了，游戏读不懂。</p>
+<p>修法：直接告诉游戏"地图在这个位置"；战斗配置写在纸条（文件）上递过去，不走聊天框；试玩的存档放到临时文件夹，不弄乱正式存档。</p></div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th></tr>
+<tr><td>自动试玩三关</td><td>冒烟测试 ①②③（<code>-Smoke</code>）</td></tr>
+<tr><td>新版本客户端</td><td>冻结运行时 <code>desktop_entry.exe</code></td></tr>
+<tr><td>告诉游戏地图在哪</td><td><code>--source "drone data/WGR17.tif"</code></td></tr>
+<tr><td>聊天框吞掉引号</td><td>Windows PowerShell 5.1 传参时去掉 JSON 的双引号</td></tr>
+<tr><td>用纸条递配置</td><td><code>--params-file</code></td></tr>
+<tr><td>试玩存档放临时文件夹</td><td><code>FGD_DATA_ROOT</code> 指到 <code>%TEMP%</code></td></tr>
+</table></div>
+<p>这个比方不准确的地方：PowerShell 不是"过滤"引号，而是把参数交给程序时没有给内部的引号加转义，效果上等于引号不见了。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+<li><b>重建运行时。</b>把最新的 Python 代码打包成 358 MB 的程序。</li>
+<li><b>试玩第二关失败。</b>我单独启动它，抓到报错"找不到正射影像"，原因是它只在两个默认位置找。</li>
+<li><b>试玩第三关跳过。</b>它找旧名字 <code>WGR17-002.tif</code>；手动试了一下，又发现参数里的引号丢了。</li>
+<li><b>改脚本。</b>传影像位置、用参数文件、换临时数据目录。</li>
+<li><b>再打包一次。</b>三关全过，"是否过期"检查返回 0。</li>
+</ol>
+</section>
+
+<section>
+<h2>🗂️ 改了哪里</h2>
+<ul>
+<li><code>scripts/build_desktop_runtime.ps1</code>：打包和试玩的总脚本，只改了试玩的第二、三关。</li>
+</ul>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<div class="line-explain">
+  <div><code>$Img = @('WGR17.tif', 'WGR17-002.tif') | ...</code><span>新名字、旧名字都试一下……</span></div>
+  <div><code>    Where-Object { Test-Path $_ } | Select-Object -First 1</code><span>……取第一个真的存在的。</span></div>
+  <div><code>if ($Img) { $srvArgs += @('--source', ...) }</code><span>找到了，就把位置直接告诉瓦片服务。</span></div>
+  <div><code>[IO.File]::WriteAllText($ParamFile, $params, ...)</code><span>把战斗配置写进一个文件。</span></div>
+  <div><code>&amp; $OutExe --params-file $ParamFile</code><span>告诉程序"配置在这个文件里"，不再在命令行里传。</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>冒烟测试 <small>smoke test</small></dt><dd>打包后最基本的"能不能跑"检查。<br>🍱 类比：新客户端的自动试玩。<br>📌 本项目里：<code>build_desktop_runtime.ps1 -Smoke</code> 的三关。</dd></div>
+  <div><dt>冻结运行时 <small>frozen runtime</small></dt><dd>把 Python 和所有依赖打包成一个不需要装 Python 也能跑的程序。<br>🍱 类比：免安装绿色版游戏。<br>📌 本项目里：<code>desktop/runtime/desktop_entry/</code>。</dd></div>
+  <div><dt>转义 <small>escaping</small></dt><dd>给特殊字符加标记，让它被当成普通字符传过去。<br>🍱 类比：聊天时给引号加反斜杠，免得被当成格式符号。<br>📌 本项目里：PowerShell 5.1 没给 JSON 的引号加转义。</dd></div>
+  <div><dt>数据根 <small>data root</small></dt><dd>程序把结果写在哪个文件夹。<br>🍱 类比：存档目录。<br>📌 本项目里：环境变量 <code>FGD_DATA_ROOT</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+<li><b>问运行时是不是最新的。</b>在项目根目录运行 <code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -CheckStale</code>。显示"[已就绪] … 与源码同步"、退出码 0 就是最新。这个命令只检查，不打包。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 为什么"跳过"比"失败"更危险？</summary><p>失败会让你停下来查；跳过看起来像"没问题"，构建照样成功。这次的第三关很可能从来没真正跑过，却一直没人发现。</p></details>
+<details class="quiz"><summary>2. 如果不改数据根，在仓库目录里打包会发生什么？</summary><p>冻结程序把当前目录当数据根，会在项目的 <code>output/</code> 里留下一个 <code>smoke-frozen</code> 任务，弄乱"只放正式任务"的目录规范。</p></details>
+<details class="quiz"><summary>3. 为什么同一个脚本在另一台电脑（54BJ862）上第二关能过？</summary><p>那台电脑的 <code>D:\WGR\</code> 下恰好有 <code>WGR17.tif</code>，正好是程序默认会去找的位置之一。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+<li><b>命令行参数是怎么传给程序的</b>：理解 shell、引号和转义，以后看到"参数不是合法 JSON"就知道往哪查。</li>
+<li><b>PyInstaller 的冻结态</b>：打包后"程序在哪个目录"会变，很多找文件的逻辑要跟着变。</li>
+</ol>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
