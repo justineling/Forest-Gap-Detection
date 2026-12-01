@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弹性吸附与树行对齐决策方案（N2 · 2 选 1 开关设计）</title>
+<style>
+  :root{
+    --bg:#f7f7f5;--card:#ffffff;--ink:#1c2120;--muted:#5c6562;--line:#e2e5e2;
+    --code:#eff2ef;--green:#16794f;--green-soft:#e8f5ee;--amber:#b45309;--amber-soft:#fef3c7;
+    --red:#c62828;--red-soft:#fdecec;--blue:#1d4ed8;--blue-soft:#eff6ff;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#121514;--card:#1a1e1c;--ink:#e7ece9;--muted:#99a39f;--line:#2d3431;
+      --code:#222825;--green:#4ade80;--green-soft:#163326;--amber:#fbbf24;--amber-soft:#352811;
+      --red:#f87171;--red-soft:#3a181a;--blue:#60a5fa;--blue-soft:#172542;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 18px 60px}
+  header{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px 26px;margin-bottom:22px}
+  .tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--green-soft);color:var(--green);letter-spacing:.03em}
+  h1{margin:10px 0 8px;font-size:clamp(22px,3vw,30px);line-height:1.3}
+  .lead{margin:0;color:var(--muted)}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:18px}
+  h2{margin:0 0 12px;font-size:19px;border-bottom:2px solid var(--line);padding-bottom:8px}
+  h3{margin:18px 0 8px;font-size:16px}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--code);padding:1px 6px;border-radius:5px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+  .stat{border:1px solid var(--line);border-top:3px solid var(--green);border-radius:10px;padding:12px 14px}
+  .stat.warn{border-top-color:var(--amber)}
+  .stat b{display:block;font-size:12px;color:var(--muted)}
+  .stat .num{font-size:22px;font-weight:700;margin:4px 0 2px}
+  .stat p{margin:0;font-size:13px;color:var(--muted)}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--code);font-weight:600}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .callout{border:1px solid var(--line);border-left:4px solid var(--blue);background:var(--blue-soft);border-radius:10px;padding:12px 15px;margin:14px 0}
+  .callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+  .callout.tip{border-left-color:var(--green);background:var(--green-soft)}
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .tab{border:1px solid var(--line);background:var(--card);color:var(--muted);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+  .tab.active{background:var(--green);border-color:var(--green);color:#fff}
+  .demo-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+  @media (max-width:860px){.demo-grid{grid-template-columns:1fr}}
+  .svg-box{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+  .panel{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--green-soft);color:var(--green)}
+  .pts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .pt-card{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 9px;font-size:12.5px}
+  .pt-card span{display:block;color:var(--muted)}
+  .pt-card b.grid{color:var(--green)}
+  .pt-card b.snap{color:var(--amber)}
+  .pt-card b.rej{color:var(--red)}
+  .csv-strip{font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--muted)}
+  footer{text-align:center;color:var(--muted);font-size:13px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="tag">决策记录 · 执行单 N2 · 2026-12-01 已落地</span>
+    <h1>弹性吸附与放样树行对齐决策方案（检测 2 选 1 开关）</h1>
+    <p class="lead">围绕「理论种植格点落在树冠边界外时，允许偏离原树行找空腔补点，还是严格守住种植行距」的技术证据、候选方案交互对比与最终工程落地。</p>
+  </header>
+
+  <section>
+    <h2>一、问题本质与大疆独立裁判数据</h2>
+    <p>早期排坑只有一条硬规则：理论三角格点（本园实测 <code>8.35 m × 7.23 m</code>，60° 错行）必须落在退让边界内且周围开阔度达标才下点。为消除“明明看得到空腔却因格点差半步而少排一棵”的视觉尴尬，<code>005ffcc</code> 引入了<b>弹性吸附</b>：原格点不在安全区内时，自动在周围 <code>0.8 / 1.5 / 2.2 m</code> 三圈 × 8 方向（24 个候选位）里向空地内部挪动。</p>
+    <p>但在未读取过该文件的前提下，拿大疆测绘原始活树坐标（<code>drone data/tree_info.json</code>）作为第三方裁判，复测揭示了一个关键事实：<b>新增的 485 个吸附点确实避开了活树，但几乎全部脱离了原有种植行</b>。</p>
+
+    <div class="cards">
+      <div class="stat">
+        <b>活树压树率（2 m 内有活树）</b>
+        <div class="num">2.9%</div>
+        <p>仅看新增 485 个吸附点（低于随机基线 4.5% 与老版 4.4%）</p>
+      </div>
+      <div class="stat warn">
+        <b>离大疆真实树行中位偏离</b>
+        <div class="num">2.36 m</div>
+        <p>老版正行点仅 0.54 m；2.2 m 挪位接近半条行距</p>
+      </div>
+      <div class="stat warn">
+        <b>落在真实树行 1 m 内的比例</b>
+        <div class="num">5.7%</div>
+        <p>老版正行点为 76.9%，随机撒点基线为 5.2%</p>
+      </div>
+      <div class="stat">
+        <b>老点误删对照（开阔度门槛）</b>
+        <div class="num">60 株</div>
+        <p>原本 63.8% 在 1 m 行内、压树仅 1.7%，因 6/12 开阔度被过滤</p>
+      </div>
+    </div>
+
+    <div class="table-wrap"><table>
+      <thead><tr><th>点集</th><th class="num">点数</th><th class="num">2 m 内有活树（压树）</th><th class="num">离大疆树行格网 P50</th><th class="num">1 m 内对齐率</th></tr></thead>
+      <tbody>
+        <tr><td>旧版（无弹性吸附）</td><td class="num">3,363</td><td class="num">4.4%</td><td class="num">0.54 m</td><td class="num">76.9%</td></tr>
+        <tr><td>开启 2.2 m 弹性吸附后</td><td class="num">3,788</td><td class="num">4.3%</td><td class="num">0.61 m</td><td class="num">67.5%</td></tr>
+        <tr><td><b>仅新版新增的 485 点</b></td><td class="num"><b>485</b></td><td class="num"><b>2.9%</b></td><td class="num"><b>2.36 m</b></td><td class="num"><b>5.7%</b></td></tr>
+        <tr><td>新版被开阔度过滤的 60 个旧点</td><td class="num">60</td><td class="num">1.7%</td><td class="num">0.56 m</td><td class="num">63.8%</td></tr>
+        <tr><td>随机点基线</td><td class="num">3,788</td><td class="num">4.5%</td><td class="num">3.24 m</td><td class="num">5.2%</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>二、交互对比图：候选方案与最终 2 选 1 决策</h2>
+    <p>点击下方不同方案按钮，可以在同一个油棕园空地俯视图里看到 4 类典型点位（<code>P1 正格点</code>、<code>P2 离行 2.0 m 大吸附</code>、<code>P3 贴边 0.8 m 微调</code>、<code>P4 窄口准点</code>）的变化与业务后果：</p>
+
+    <div class="tabs" id="n2-tabs"></div>
+
+    <div class="demo-grid">
+      <div class="svg-box">
+        <svg viewBox="0 0 460 278" width="100%" aria-label="N2 方案俯视对比图">
+          <defs>
+            <marker id="m-grid" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 8 5 L 0 9 z" fill="#16794f"/></marker>
+            <marker id="m-snap" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 8 5 L 0 9 z" fill="#b45309"/></marker>
+            <marker id="m-rej" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 8 5 L 0 9 z" fill="#c62828"/></marker>
+          </defs>
+          <g stroke="#cbd2cd" stroke-width="1" stroke-dasharray="4 4">
+            <line x1="16" y1="62" x2="444" y2="62"/>
+            <line x1="16" y1="138" x2="444" y2="138"/>
+            <line x1="16" y1="214" x2="444" y2="214"/>
+          </g>
+          <text x="20" y="54" font-size="11" fill="#6b7470">理论种植行 1</text>
+          <text x="20" y="130" font-size="11" fill="#6b7470">理论种植行 2</text>
+          <text x="20" y="206" font-size="11" fill="#6b7470">理论种植行 3</text>
+
+          <path d="M 88 90 C 122 50, 178 44, 212 88 C 234 114, 276 80, 326 92 C 378 104, 396 146, 360 182 C 330 212, 268 182, 240 216 C 216 244, 152 246, 118 206 C 98 182, 66 124, 88 90 Z"
+                fill="#1d4ed8" fill-opacity="0.09" stroke="#1d4ed8" stroke-width="1.6"/>
+          <path d="M 98 96 C 128 62, 174 58, 204 96 C 228 124, 278 92, 322 102 C 366 112, 382 146, 350 176 C 322 200, 266 172, 232 208 C 212 232, 158 232, 128 198 C 110 176, 80 124, 98 96 Z"
+                fill="none" stroke="#1d4ed8" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3"/>
+          <text x="330" y="84" font-size="11" fill="#1d4ed8">空地（虚线为退让区）</text>
+
+          <g fill="#16794f" fill-opacity="0.16" stroke="#16794f" stroke-opacity="0.55" stroke-width="1.2">
+            <circle cx="54" cy="62" r="24"/><circle cx="290" cy="62" r="26"/><circle cx="404" cy="62" r="24"/>
+            <circle cx="52" cy="138" r="25"/><circle cx="418" cy="138" r="25"/><circle cx="76" cy="214" r="24"/>
+            <circle cx="386" cy="214" r="25"/>
+          </g>
+          <g font-size="11" fill="#16794f" text-anchor="middle">
+            <text x="54" y="66">活树</text><text x="290" y="66">活树</text><text x="418" y="142">活树</text>
+          </g>
+
+          <g id="svg-p1">
+            <circle cx="156" cy="138" r="8" fill="#16794f" stroke="#16794f" stroke-width="2"/>
+            <text x="156" y="159" font-size="11" font-weight="700" fill="#16794f" text-anchor="middle">P1 正格点</text>
+          </g>
+
+          <g id="svg-p2">
+            <circle id="ring22" cx="268" cy="104" r="46" fill="none" stroke="#7d8682" stroke-opacity="0.5" stroke-dasharray="2 3"/>
+            <circle id="ring10" cx="268" cy="104" r="22" fill="none" stroke="#1d4ed8" stroke-opacity="0.6" stroke-dasharray="3 2"/>
+            <path d="M 263 99 L 273 109 M 273 99 L 263 109" stroke="#7d8682" stroke-width="1.6"/>
+            <text x="268" y="92" font-size="11" fill="#6b7470" text-anchor="middle">原格点(界外)</text>
+            <line id="arr-p2" x1="272" y1="109" x2="294" y2="141" stroke-width="1.8"/>
+            <circle id="dot-p2" cx="298" cy="148" r="8" stroke-width="2"/>
+            <text id="lbl-p2" x="304" y="169" font-size="11" font-weight="700" text-anchor="middle">P2 吸附 +2.0m</text>
+          </g>
+
+          <g id="svg-p3">
+            <circle id="p3ring10" cx="196" cy="214" r="22" fill="none" stroke="#1d4ed8" stroke-opacity="0.6" stroke-dasharray="3 2"/>
+            <path d="M 191 209 L 201 219 M 201 209 L 191 219" stroke="#7d8682" stroke-width="1.6"/>
+            <line id="arr-p3" x1="196" y1="210" x2="198" y2="201" stroke-width="1.8"/>
+            <circle id="dot-p3" cx="198" cy="193" r="8" stroke-width="2"/>
+            <text id="lbl-p3" x="198" y="236" font-size="11" font-weight="700" text-anchor="middle">P3 微调 +0.8m</text>
+          </g>
+
+          <g id="svg-p4">
+            <circle cx="124" cy="94" r="18" fill="none" stroke="#7d8682" stroke-opacity="0.45" stroke-dasharray="2 2"/>
+            <circle id="dot-p4" cx="124" cy="94" r="7.5" stroke-width="2"/>
+            <text id="lbl-p4" x="128" y="76" font-size="11" font-weight="700" text-anchor="middle">P4 准点(开阔5/12)</text>
+          </g>
+
+          <g transform="translate(14,258)" font-size="11" fill="#6b7470">
+            <circle cx="6" cy="4" r="5" fill="#16794f"/><text x="16" y="8">正格点 grid</text>
+            <circle cx="106" cy="4" r="5" fill="#b45309"/><text x="116" y="8">吸附点 snap</text>
+            <circle cx="206" cy="4" r="5" fill="none" stroke="#c62828" stroke-width="1.8" stroke-dasharray="2 2"/><text x="216" y="8">丢弃/不落点</text>
+            <circle cx="308" cy="4" r="5" fill="none" stroke="#7d8682" stroke-dasharray="2 2"/><text x="318" y="8">2.2 m 搜索圈</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+          <b id="n2-title" style="font-size:15px"></b>
+          <span id="n2-badge" class="badge"></span>
+        </div>
+        <p id="n2-concept" style="margin:0 0 10px;color:var(--muted)"></p>
+        <div class="pts" id="n2-pts"></div>
+        <p id="n2-effect" style="margin:8px 0 10px;font-size:13.5px"></p>
+        <div id="n2-csv" class="csv-strip"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>三、为什么最终把「2 选 1」定成“严格对行（0 m）” vs “允许脱离树行（≤2.2 m）”？</h2>
+    <p>在真实交付基线 <code>output/_baseline/wgr17-final-gaps.geojson</code>（1,655 块，按 150 株/ha 面积口径共 4,613 株）上实测各半径档位后，发现了两个决定性工程事实：</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>候选设置（退让 0.5 m）</th><th class="num">总放样点</th><th class="num">正格点 grid</th><th class="num">吸附点 snap</th><th class="num">株位点 slot</th><th>发现的问题 / 结论</th></tr></thead>
+      <tbody>
+        <tr><td><b>严格对行（0 m 偏离）</b></td><td class="num"><b>3,824</b></td><td class="num">3,553</td><td class="num">0</td><td class="num">271</td><td>全在种植行上，严格满足 3,824 ≤ 面积口径 4,613，且预览仅需 ~243 ms</td></tr>
+        <tr><td>微调 ≤ 0.8 m</td><td class="num">4,532</td><td class="num">3,476</td><td class="num">785</td><td class="num">271</td><td>虽满足 4,532 ≤ 4,613，但总数反而比 2.2 m 多 158 株，开关呈非单调</td></tr>
+        <tr><td>微调 ≤ 1.0 m</td><td class="num">4,659</td><td class="num">3,462</td><td class="num">926</td><td class="num">271</td><td>反超 150 株/ha 面积口径（4,659 &gt; 4,613）且高于 2.2 m（4,374）</td></tr>
+        <tr><td><b>允许脱离树行（≤ 2.2 m）</b></td><td class="num"><b>4,374</b></td><td class="num">3,520</td><td class="num">583</td><td class="num">271</td><td>较 0 m 净增 +550 株空腔补点，<code>source="snap"</code> 与正点分开统计</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="callout warn">
+      <b>为什么小半径（1.0 m）反而比大半径（2.2 m）排出了更多的点？</b>
+      <p style="margin:6px 0 0">因为评分函数偏向更深入空腔，<code>2.2 m</code> 吸附会把边缘两侧的格点往空地中央推近，进而触发 Pass-2 邻近去重（<code>0.88 × 三角邻距 ≈ 7.35 m</code>）彼此吃掉；而 <code>0.8 / 1.0 m</code> 留在外圈互不碰撞，导致“收紧半径反而暴增株数”。因此，用户交互层的「2 选 1」最终采用逻辑单调、语义零歧义的二分法：<b>默认严格对行（0 m 偏离，3,824 株）</b> vs <b>允许脱离树行（≤ 2.2 m 弹性吸附，4,374 株）</b>，并在全部交付物里标出 <code>source</code>（<code>grid</code> / <code>snap</code> / <code>slot</code>）。</p>
+    </div>
+
+    <h3>交付基线三档退让全实测对照</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>退让距离</th><th class="num">严格对行（grid / slot）</th><th class="num">允许离行（grid / snap / slot）</th><th class="num">吸附增量</th></tr></thead>
+      <tbody>
+        <tr><td><code>0.5 m</code>（默认）</td><td class="num"><b>3,824</b>（3,553 / 0 / 271）</td><td class="num"><b>4,374</b>（3,520 / 583 / 271）</td><td class="num">+550（+14.4%）</td></tr>
+        <tr><td><code>1.0 m</code></td><td class="num"><b>3,267</b>（2,996 / 0 / 271）</td><td class="num"><b>3,974</b>（2,965 / 738 / 271）</td><td class="num">+707（+21.6%）</td></tr>
+        <tr><td><code>2.0 m</code></td><td class="num"><b>2,408</b>（2,137 / 0 / 271）</td><td class="num"><b>3,227</b>（2,085 / 871 / 271）</td><td class="num">+819（+34.0%）</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>四、全栈落地入口清单</h2>
+    <div class="callout tip">
+      <b>一条开关贯穿检测、预览与交付四端</b>
+      <p style="margin:6px 0 0">用户在「开始检测设置」或顶栏「补种口径」切换 2 选 1 后，无需记忆内部参数：检测阶段决定 <code>demote_zero_point_patches</code> 并写入结果 <code>planting_grid.allow_off_row</code>；前端地图预览与后端导出（CSV 9 列含 <code>source</code>、KML 备注、一页管理报告与 <code>00-文件用途说明.md</code>）全部自动对齐。</p>
+    </div>
+    <ul>
+      <li><code>scripts/planting_points.py</code>：<code>generate_planting_points(..., allow_off_row=False)</code> 控制是否启用 2.2 m 吸附圈，返回 <code>by_source={"grid","snap","slot"}</code> 与 9 列 CSV 表头。</li>
+      <li><code>scripts/process_image.py</code> / <code>scripts/sidecar.py</code>：CLI 参数 <code>--allow-off-row</code> 与 sidecar <code>PARAM_SPEC["allow_off_row"]</code>（默认 <code>False</code>），写进产出 <code>params</code> 与 <code>planting_grid</code>。</li>
+      <li><code>scripts/tile_server.py</code> / <code>scripts/export_bundle.py</code> / <code>scripts/export_arcgis.py</code> / <code>scripts/report_summary.py</code>：透传 <code>allow_off_row</code>，并在 HTML 管理报告、KML 与 README 中分列正格点、吸附点与株位点。</li>
+      <li><code>desktop/src/lib/estimate.ts</code> / <code>desktop/src/components/DetectSettings.tsx</code> / <code>PlantingRulesMenu.tsx</code> / <code>RightPanel.tsx</code> / <code>ExportDialog.tsx</code>：前端逐点镜像 + 检测期 2 选 1 开关 + 实时预览 + 过期检测（<code>exportStaleReason</code>）。</li>
+    </ul>
+  </section>
+
+  <footer>Forest Gap Detection · N2 弹性吸附与行距决策档案（离线自包含文档，不引用外部资源）</footer>
+</div>
+
+<script>
+(function(){
+  var DATA = [
+    {
+      id:'FINAL', tab:'最终落地 · 2 选 1',
+      title:'最终工程落地：严格对行 (0m) vs 允许离行 (≤2.2m)',
+      badge:'已进产品 + 报告分列',
+      ring22:true, ring10:false,
+      pts:[['P1 正格点','grid','保留 (grid)'],['P2 离行 +2.0m','snap','严格模式丢弃 / 离行模式 snap'],['P3 贴边 +0.8m','snap','严格模式丢弃 / 离行模式 snap'],['P4 窄口准点','rej','待 D2 真值评估']],
+      concept:'把原本混算的 2.2 m 弹性吸附升级为显式「2 选 1」：默认「严格对行（0 m）」100% 落理论种植行；切到「允许脱离树行（≤2.2 m）」则自动在 CSV / KML / 一页报告中拆分 source="snap"。',
+      effect:'消除了 ≤1.0 m 带来的“半径缩小株数反增”反直觉现象；默认全园 3,824 株、前端估算仅 243 ms；需要最大化补种数时一键切到 4,374 株且账目清清楚楚。',
+      csv:'strict=False(对行): 3,824 (grid 3,553 + slot 271) ｜ True(离行): 4,374 (grid 3,520 + snap 583 + slot 271)'
+    },
+    {
+      id:'A', tab:'方案 A · 现状(2.2m)',
+      title:'方案 A · 保持原状（强制 2.2 m 吸附且不标注）',
+      badge:'历史问题态',
+      ring22:true, ring10:false,
+      pts:[['P1 正格点','grid','保留'],['P2 离行 +2.0m','grid','混作普通点保留'],['P3 贴边 +0.8m','grid','混作普通点保留'],['P4 窄口准点','rej','被 6/12 丢弃']],
+      concept:'无论园区是否允许偏离种植行，一律启用最远 2.2 m 24 向搜索，且产出文件中不区分原格点与吸附点。',
+      effect:'全园新增 485 点偏离树行 P50 达 2.36 m（1 m 对齐率仅 5.7% ≈ 随机 5.2%），容易误导采购与打乱机械行距。',
+      csv:'全部标记同一口径，采购与施工端无法过滤偏位点'
+    },
+    {
+      id:'B', tab:'方案 B · 收紧≤1.0m',
+      title:'方案 B · 单纯收紧半径到 ≤ 1.0 m',
+      badge:'实测非单调',
+      ring22:false, ring10:true,
+      pts:[['P1 正格点','grid','保留'],['P2 离行 +2.0m','rej','超过 1.0 m 丢弃'],['P3 贴边 +0.8m','grid','0.8 m 内保留'],['P4 窄口准点','rej','被 6/12 丢弃']],
+      concept:'把 2.2 m 搜索圈裁到 1.0 m，理论上只抓擦边小挪移的点。',
+      effect:'实测全园 4,659 株（snap 暴增到 926），反而高于 2.2 m 的 4,374 株并超过 150 株/ha 面积上限（4,613），因为少了内推去重合并。',
+      csv:'实测 r≤1.0 m → 4,659 株 > r≤2.2 m → 4,374 株（已记录在第三节）'
+    },
+    {
+      id:'C', tab:'方案 C · source 分列',
+      title:'方案 C · 仅在交付物拆分 source="snap"',
+      badge:'已并入最终方案',
+      ring22:true, ring10:false,
+      pts:[['P1 正格点','grid','标 grid'],['P2 离行 +2.0m','snap','标 snap'],['P3 贴边 +0.8m','snap','标 snap'],['P4 窄口准点','rej','被 6/12 丢弃']],
+      concept:'保留原有吸附加权，同时在 GeoJSON、9 列 CSV、KML 和一页管理报告中明确写清多少株来自正格点、多少株来自吸附。',
+      effect:'账目完全透明，但若没有前置开关，地图与放样坐标里始终混杂偏离树行的点位；故最终与 2 选 1 开关结合交付。',
+      csv:'point_id, gap_id, class, source(grid/snap/slot), lon, lat, utm_x, utm_y, clearance_m'
+    },
+    {
+      id:'D', tab:'方案 D · 放宽开阔度',
+      title:'方案 D · 对正格点放宽开阔度（留待 D2 真值定）',
+      badge:'待 150 块真值标完',
+      ring22:false, ring10:false,
+      pts:[['P1 正格点','grid','保留'],['P2 离行 +2.0m','rej','取决于模式'],['P3 贴边 +0.8m','rej','取决于模式'],['P4 窄口准点','grid','若放宽则救回 60 点']],
+      concept:'只放宽正行格点原本 1.8 m 半径 ≥ 6/12 方向的开阔度门槛，把那 60 个对齐树行（压树率仅 1.7%）的老点救回来。',
+      effect:'改动涉及树冠阴影边缘阈值本身，执行单要求先保住 D2（150 块验证集）基线与真值核验后再拍板是否下调 6/12 门槛。',
+      csv:'当前保持 6/12 门槛不变，待 D2 标注完成后统一评估'
+    }
+  ];
+  var active = 'FINAL';
+  function paintPoint(dotId, arrId, lblId, st){
+    var dot = document.getElementById(dotId), arr = document.getElementById(arrId), lbl = document.getElementById(lblId);
+    var c = st === 'grid' ? '#16794f' : st === 'snap' ? '#b45309' : '#c62828';
+    dot.setAttribute('fill', st === 'rej' ? 'transparent' : c);
+    dot.setAttribute('stroke', c);
+    dot.setAttribute('stroke-dasharray', st === 'rej' ? '3 2' : '');
+    lbl.setAttribute('fill', c);
+    arr.setAttribute('stroke', c);
+    arr.setAttribute('stroke-dasharray', st === 'rej' ? '2 2' : '');
+    arr.setAttribute('marker-end', st === 'grid' ? 'url(#m-grid)' : st === 'snap' ? 'url(#m-snap)' : 'url(#m-rej)');
+  }
+  function render(){
+    var o = DATA.find(function(x){ return x.id === active; });
+    var tabs = document.getElementById('n2-tabs');
+    tabs.innerHTML = '';
+    DATA.forEach(function(item){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tab' + (item.id === active ? ' active' : '');
+      b.textContent = item.tab;
+      b.onclick = function(){ active = item.id; render(); };
+      tabs.appendChild(b);
+    });
+    document.getElementById('ring22').style.display = o.ring22 ? '' : 'none';
+    document.getElementById('ring10').style.display = o.ring10 ? '' : 'none';
+    document.getElementById('p3ring10').style.display = (o.ring10 || o.ring22) ? '' : 'none';
+    paintPoint('dot-p2','arr-p2','lbl-p2', o.pts[1][1] === 'grid' ? 'grid' : o.pts[1][1] === 'snap' ? 'snap' : 'rej');
+    paintPoint('dot-p3','arr-p3','lbl-p3', o.pts[2][1] === 'grid' ? 'grid' : o.pts[2][1] === 'snap' ? 'snap' : 'rej');
+    var p4d = document.getElementById('dot-p4'), p4l = document.getElementById('lbl-p4'), p4c = o.pts[3][1] === 'grid' ? '#16794f' : '#c62828';
+    p4d.setAttribute('fill', o.pts[3][1] === 'grid' ? '#16794f' : 'transparent');
+    p4d.setAttribute('stroke', p4c);
+    p4d.setAttribute('stroke-dasharray', o.pts[3][1] === 'grid' ? '' : '3 2');
+    p4l.setAttribute('fill', p4c);
+
+    document.getElementById('n2-title').textContent = o.title;
+    document.getElementById('n2-badge').textContent = o.badge;
+    document.getElementById('n2-concept').textContent = o.concept;
+    document.getElementById('n2-effect').textContent = o.effect;
+    document.getElementById('n2-csv').textContent = o.csv;
+    var pg = document.getElementById('n2-pts');
+    pg.innerHTML = '';
+    o.pts.forEach(function(p){
+      var d = document.createElement('div');
+      d.className = 'pt-card';
+      d.innerHTML = '<span>' + p[0] + '</span><b class="' + p[1] + '">' + p[2] + '</b>';
+      pg.appendChild(d);
+    });
+  }
+  render();
+})();
+</script>
+</body>
+</html>
