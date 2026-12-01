@@ -1655,5 +1655,10 @@
       "lat": 1.18037562
     }
   ],
-  "records": {}
+  "records": {},
+  "baseline": {
+    "file": "wgr17-final-gaps.geojson",
+    "gap_count": 1258,
+    "sha256": "75491387f3666d8108e893cb763bc8c9fe62389693acd3e1e6f1ba41a925676a"
+  }
 }

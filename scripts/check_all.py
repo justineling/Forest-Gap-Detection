@@ -339,6 +339,15 @@ def main() -> int:
                  "test_tile_security（13.2 验收 23 项）")
     rec("tile-security", ok, dt)
 
+    # ---- 12j. 交付基线与验证集样本一致性（执行单 15.9 ②，2026-12-02）----
+    # 守的是"两台电脑的 output/_baseline 是不同文件、却都叫基线"（12-01 实际发生：MSI 1,258 块 /
+    # 54BJ862 1,655 块）：样本文件记录了基线指纹，这里核对指纹、编号、类别与代表点。
+    # 本机没有基线时只提示跳过。秒级，进 --fast。
+    print("\n[12j] 交付基线与验证集样本一致性（指纹 / 编号 / 类别 / 代表点）")
+    ok, dt = run([str(PY), "scripts/check_baseline.py"], ROOT,
+                 "check_baseline（基线就是样本抽取时的那一份）")
+    rec("baseline", ok, dt)
+
     # ---- 12i. P2 缓存 / 相位 / 网格往返 / 分辨率换算回归（R5/R6/R7/R15/R16/O1）----
     print("\n[12i] P2 缓存指纹、--grid-from 局部相位与往返回归")
     ok, dt = run([str(PY), "scripts/test_p2_fixes.py"], ROOT,
