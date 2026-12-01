@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>端到端导出自检修复与冻结运行时重建（N3 + N4） · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>端到端导出自检修复与冻结运行时重建（N3 + N4）</h1>
+    <p class="meta">2026-12-01 · Forest Gap Detection · ✅ 已验证：check_all 全量 22 项全过（278.3s）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 改动总览（TL;DR）</h2>
+<div class="tldr">
+  <div><b>解决什么</b><p>端到端导出测试长期滞后离线未接入自检（N3），以及打包态冻结 Python 运行时仍停留在旧版（N4）</p></div>
+  <div><b>核心做法</b><p>动态现场计算基线期望 + 桩影像归属重绑并接入 <code>check_all.py</code>；重建 <code>desktop_entry.exe</code> 并通过 <code>-CheckStale</code></p></div>
+  <div><b>主要文件</b><p><code>desktop/tests/e2e/e2e_export_bundle.py</code>、<code>scripts/check_all.py</code>、<code>desktop/runtime/desktop_entry/desktop_entry.exe</code></p></div>
+  <div><b>全量实测</b><p><code>check_all.py</code> <b>22 个检查全过（278.3s）</b>；e2e 1655 块 / 8 类 / 26 文件 / 4374 点</p></div>
+</div>
+
+<pre class="mermaid">flowchart LR
+  subgraph N3["N3 端到端导出链路自检"]
+    G["基线 wgr17-final-gaps.geojson"] --> C["_compute_baseline_expectations()<br/>现场算 1655 块 / 8 类 / 4374 点"]
+    G --> B["重绑桩影像 source_image<br/>+ FGD_DATA_ROOT 隔离"]
+    C --> T["起真 HTTP tile_server<br/>GET /gaps → POST /export → 换批次"]
+    B --> T
+    T --> W["接入 check_all.py 第 14 项"]
+  end
+  subgraph N4["N4 冻结 Python 运行时重建"]
+    S["scripts/*.py 最新源码<br/>含令牌 / N1 / N5 / N6"] --> P["PyInstaller --onedir 打包<br/>275.2 MB + 保留 .gitkeep"]
+    P --> V["-CheckStale 同步 + --self-test<br/>+ 冻结态 /meta ok=True"]
+  end</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>位置</th><th>改了什么</th><th>为什么</th></tr>
+<tr><td><code>desktop/tests/e2e/e2e_export_bundle.py:116-226</code></td><td>新增 <code>_compute_baseline_expectations()</code>、重绑副本 <code>source_image</code> 与 <code>inputs_snapshot.image.path</code>、注入 <code>FGD_DATA_ROOT</code>、自动选空闲端口、强制控制台 UTF-8 与空报告路径保护</td><td>去掉 10-19 过时硬编码（1726 块 / 3691 点），解决被 <code>gaps_owner</code> 判成 <code>foreign</code> 返回 0 块、端口冲突与 Windows 管道编码崩溃</td></tr>
+<tr><td><code>scripts/check_all.py:348-360</code></td><td>非 <code>--fast</code> 模式下新增第 <code>[14]</code> 项运行 <code>e2e_export_bundle.py</code>；无基线数据自动 <code>[SKIP]</code></td><td>把 <code>/gaps → /export → 换样本</code> 纳入发布前全量守门，同时保证干净 CI clone 不报错</td></tr>
+<tr><td><code>scripts/build_desktop_runtime.ps1</code>（执行产出）</td><td>重新打包 <code>desktop/runtime/desktop_entry/desktop_entry.exe</code>（约 <code>275.2 MB</code>），自动补回 <code>.gitkeep</code></td><td>把 13.2 会话令牌、N1/N5 点位去重与 N6 <code>FGD_DATA_ROOT</code> 隔离打进冻结运行时</td></tr>
+<tr><td><code>docs/项目评审/第四轮审查意见与执行单_20261105.md:1094-1108</code></td><td>15.5 与 15.6 待办清单标记 N3、N4 于 2026-12-01 完成并记录实测指标</td><td>保持执行单与实际验证状态一致</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔍 N3 关键细节：为什么原来的端到端测试跑不通？</h2>
+<p><code>e2e_export_bundle.py</code> 在干净临时目录里拉起真实 <code>tile_server.py</code>，依次验证 <b>读基线 <code>/gaps</code> → <code>POST /export</code> 导出交付包 → 放入更新小样本自动接管</b>。本次修复一次清除了四个隐蔽故障点：</p>
+<ol class="steps">
+  <li><b>期望值僵化</b>：旧版写死 <code>EXPECT_FEATURES=1726</code>、<code>EXPECT_FILES=21</code>、<code>EXPECT_POINTS=3691</code>（10-19 口径）。现在由 <code>_compute_baseline_expectations()</code> 读取当前交付基线，并直接调用权威函数 <code>planting_points.generate_planting_points(..., clearance_m=0.5, target_crs=PP.grid_crs(g_cfg))</code> 现场算出预期总数（带 <code>features ≥ 1000</code>、<code>classes ≥ 6</code>、<code>points ≥ 2000</code> 合理性下界守卫，防止空文件导致假绿）。</li>
+  <li><b>多区块安检误杀（返回 0 块）</b>：当前基线 <code>wgr17-final-gaps.geojson</code> 记的 <code>source_image</code> 是 <code>"WGR17.tif"</code>，而测试生成的桩影像是 <code>WGR17-002.tif</code>；<code>tile_server.gaps_owner()</code> 为防同名串台将其判为 <code>foreign</code>，导致 <code>/gaps</code> 返回 0 个要素、<code>/export</code> 直接报错。修复方式是在写临时副本时显式把 <code>source_image</code> 与 <code>inputs_snapshot.image.path</code> 绑定到该桩影像（第 ⑤-c 步小样本也同步绑定）。</li>
+  <li><b>数据根隔离与端口冲突</b>：默认端口从写死的 <code>8799</code> 改为 <code>0</code>（通过 <code>_pick_free_port()</code> 动态绑定空闲端口），避免撞上本机正在运行的服务；子进程环境补充 <code>FGD_DATA_ROOT</code> 指向临时目录，保证 <code>.tile-cache</code> 与导出不污染仓库。</li>
+  <li><b>Windows 终端编码与空路径异常</b>：入口处将 <code>stdout</code> / <code>stderr</code> 重设为 UTF-8（<code>errors="replace"</code>），避免非 UTF-8 管道打印中文时抛出 <code>UnicodeEncodeError</code>；修复 <code>report</code> 缺失时 <code>Path("")</code> 变成当前目录 <code>'.'</code> 引发的 <code>PermissionError</code>。</li>
+</ol>
+
+<p class="code-cap"><code>desktop/tests/e2e/e2e_export_bundle.py:122-151</code></p>
+<pre><code class="language-python">def _compute_baseline_expectations(base_obj: dict) -&gt; tuple[int, int, int]:
+    """从当前交付基线现场算预期块数、类别数与 0.5 m 权威放样点数，避免期望值滞后。"""
+    feats = flatten(base_obj)
+    classes = {f.get("properties", {}).get("class") for f in feats}
+    classes.discard(None)
+    ...
+    pts_total = int(
+        PP.generate_planting_points(
+            feats, gm, clearance_m=0.5, target_crs=PP.grid_crs(g_cfg),
+        )["total"]
+    )
+    return len(feats), len(classes), pts_total</code></pre>
+
+<p class="code-cap"><code>scripts/check_all.py:348-360</code></p>
+<pre><code class="language-python">        print("\n[14] 端到端导出链路（/gaps + /export + 换批次）")
+        if (ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson").exists() or (
+            ROOT / "output" / "wgr17-final-gaps.geojson"
+        ).exists():
+            ok_e2e, dt_e2e = run(
+                [str(PY), "desktop/tests/e2e/e2e_export_bundle.py"],
+                ROOT,
+                "e2e_export_bundle（基线动态期望）",
+            )
+            rec("e2e-export", ok_e2e, dt_e2e)
+        else:
+            print("  [SKIP] 无基线交付文件，跳过端到端导出测试")
+            rec("e2e-export", True, 0.0)</code></pre>
+</section>
+
+<section>
+<h2>📦 N4 关键细节：冻结运行时重建与冒烟边界</h2>
+<p>桌面端发版依赖 PyInstaller <code>--onedir</code> 打出的单入口目录 <code>desktop/runtime/desktop_entry/</code>（由 <code>desktop_entry.exe</code> 分发 <code>--run-tile-server</code>、sidecar 与 <code>--self-test</code>）。只要修改过 <code>scripts/*.py</code> 而没重打，打包后的应用依然运行旧内核。</p>
+<ul>
+  <li><b>新鲜度判定（<code>-CheckStale</code>）</b>：<code>scripts/build_desktop_runtime.ps1:97-119</code> 会扫描所有非 <code>check_*</code>/<code>test_*</code> 的 <code>scripts/*.py</code> 与 <code>requirements.txt</code>，只要任一文件修改时间晚于 <code>desktop_entry.exe</code> 即返回退出码 <code>1</code>。重建后本次已变为退出码 <code>0</code>（与源码同步）。</li>
+  <li><b>打包产出与 CI 保护</b>：重建产出约 <code>275.2 MB</code>，阶段 2 清理目录后，脚本第 <code>236-241</code> 行会自动重建受 git 跟踪的 <code>.gitkeep</code>（配合 <code>check_all.py</code> 第 <code>[11]</code> 项，防止 CI 干净 clone 上 <code>tauri-build</code> 缺目录报错）。</li>
+  <li><b>关于 <code>-Smoke</code> 阶段 ② / ③ 在本机的表现</b>：<code>desktop_entry.exe --self-test</code> 直接通过（<code>proj_ok: true</code>, <code>gdal_driver_ok: true</code>）。但本机仓库没有默认大图 <code>drone data/WGR17-002.tif</code>，无参数拉起 <code>desktop_entry.exe --run-tile-server</code> 会立即找不到影像并退出（阶段 ③ 同理跳过）；改用临时 <code>256×256</code> 桩影像并显式传 <code>--source</code> 与 <code>FGD_DATA_ROOT</code> 后，冻结态服务正常启动，<code>/meta</code> 返回 <code>ok=True</code>。</li>
+</ul>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="callout info">
+  <b>为什么不把 <code>e2e_export_bundle.py</code> 写进 <code>--fast</code>？</b>
+  <p>端到端导出会起子进程并把 26 个交付产物完整落盘（实测耗时 <code>21.8 s</code>）。放在全量模式第 <code>[14]</code> 项里，平时改小代码跑 <code>--fast</code> 依然保持快速反馈，发版与合入前跑完整 <code>check_all.py</code> 则一条链路兜底到底。</p>
+</div>
+<div class="callout tip">
+  <b>为什么“现场算期望值”还要额外加下界断言（<code>≥ 1000</code> 块 / <code>≥ 2000</code> 点）？</b>
+  <p>纯现场计算如果基线文件不小心被空样本覆盖，可能会算出 <code>0 == 0</code> 导致“假绿”。加上规模下界再配对端实际导出后的汇报数字核对，既不用每次改参数手工追数字，也不会放过基线损坏。</p>
+</div>
+</section>
+
+<section>
+<h2>🛠️ 维护与排查指南</h2>
+<ul class="howto">
+  <li><b>改完 Python 源码准备打桌面安装包</b> → 先跑 <code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -CheckStale</code>，非 0 时执行同脚本（去掉 <code>-CheckStale</code>）重建冻结运行时。</li>
+  <li><b>单独复测端到端导出链路</b> → 运行 <code>.\.venv\Scripts\python.exe desktop\tests\e2e\e2e_export_bundle.py</code>（想留着临时产物排障可加 <code>--keep</code>）。</li>
+  <li><b>发版前全量门禁</b> → 运行 <code>.\.venv\Scripts\python.exe scripts\check_all.py</code>（不加 <code>--fast</code>，覆盖第 <code>[13]</code> 项契约与第 <code>[14]</code> 项端到端导出）。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">动手课 2 · 反复出现的设计模式</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · 宿主与通信</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/6_动手加一个功能.html">动手课 6 · 动手加一个功能</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

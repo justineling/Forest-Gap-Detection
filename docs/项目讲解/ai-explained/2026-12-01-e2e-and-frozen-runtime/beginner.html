@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>端到端导出自检修复与冻结运行时重建（N3 + N4） · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>端到端导出自检修复与冻结运行时重建（N3 + N4）</h1>
+    <p class="meta">2026-12-01 · Forest Gap Detection · ✅ 已验证：check_all 全量 22 项全过（278.3s）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 发生了什么？（打个比方）</h2>
+<div class="callout analogy">
+  <b>两个发版前不得不做的动作</b>
+  <p><b>N3 就像给质检员换一把真尺子</b>：以前端到端质检员拿的是一个月前写死的“旧尺子”（期望 1726 块、3691 个点），又认死工牌号，一测就报警；现在他每次开工前现场量一遍当前最新基线、给样品贴上正确工牌，并且被正式编进了全厂出厂安检的最后一道关卡。</p>
+  <p><b>N4 就像重新封好料理包再装箱</b>：你刚在厨房更新了秘方（Python 代码里的安全令牌、去重和导出路径隔离），如果打包出厂的还是上周封好的“老料理包”（<code>desktop_entry.exe</code>），用户装上新版桌面软件后用的还是老内核。这次我们把新秘方重新封进“料理包”，并拿检验仪器测到与源码完全同步。</p>
+</div>
+
+<pre class="mermaid">flowchart LR
+  subgraph B["修复前：各唱各的调"]
+    O1["N3 旧测试脚本<br/>写死 10-19 旧数字 + 工牌不认"] --> F1["一跑就失败<br/>还不在总自检清单里"]
+    O2["N4 旧冻结运行时<br/>停留在昨天源码"] --> F2["新版桌面端一打包<br/>里头还是老代码"]
+  end
+  subgraph A["修复后：全链路同步"]
+    N1["N3 现场读当前基线<br/>1655 块 / 4374 点 + 隔离目录"] --> P1["接入 check_all.py 第 14 项<br/>全量 22 个检查全过"]
+    N2["N4 重建 desktop_entry.exe<br/>275.2 MB"] --> P2["-CheckStale 绿灯<br/>冻结态服务正常响应"]
+  end</pre>
+</section>
+
+<section>
+<h2>🔄 修复前 vs 修复后</h2>
+<div class="table-wrap"><table>
+<tr><th>项目</th><th>修复前</th><th>修复后</th></tr>
+<tr><td>端到端导出期望值</td><td>写死 10-19 的 <code>1726 块 / 21 文件 / 3691 点</code>，算法或基线一改就假失败</td><td>启动时读取当前基线现场计算（本次实测 <code>1655 块 / 8 类 / 26 文件 / 4374 点</code>），换小样本会跟着降到 <code>1 块 / 19 文件</code></td></tr>
+<tr><td>测试样本认领与环境</td><td>副本保留 <code>WGR17.tif</code> 名却配 <code>WGR17-002.tif</code> 桩影像，安检拒收返回 0 块；Windows 默认终端编码打印中文直接崩溃</td><td>自动改绑副本归属、注入临时 <code>FGD_DATA_ROOT</code>、自动挑空闲端口并切 UTF-8 输出，双击或脚本运行都稳</td></tr>
+<tr><td>是否进全量总检</td><td>孤立脚本，全靠人工记得跑</td><td>正式接入 <code>check_all.py</code> 第 <code>[14]</code> 项（全量模式自动跑完 21.8s）</td></tr>
+<tr><td>打包态 Python 运行时</td><td><code>-CheckStale</code> 报红：比最新 <code>tile_server.py</code>、<code>planting_points.py</code> 等源码旧</td><td>重建完成（约 <code>275.2 MB</code>），<code>-CheckStale</code> 与 <code>--self-test</code>、冻结态 <code>/meta</code> 全绿灯</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>📖 词典</h2>
+<dl class="glossary">
+  <div><dt>端到端测试 <small>End-to-End (E2E)</small></dt><dd>不像普通单测只测一个函数，而是真的起一个后端小服务器、发 HTTP 请求读取空地再导出 20 多个真实文件，验证整条链路到底通不通。<br>🍱 类比：不是单独试刹车片灵不灵，而是把车开上真马路踩一脚刹车看停不停得住。</dd></div>
+  <div><dt>冻结 Python 运行时 <small>Frozen Runtime</small></dt><dd>用 PyInstaller 把 Python 解释器、地图计算库和本项目脚本打成一个不依赖本机环境的独立程序文件夹（<code>desktop_entry.exe</code> + <code>_internal</code>）。<br>🍱 类比：把整间厨房连锅带米封进成品罐头，发给没装过 Python 的同事双击就能跑。</dd></div>
+  <div><dt>新鲜度检查 <small>-CheckStale</small></dt><dd>比对 <code>scripts/*.py</code> 与打包好的 <code>desktop_entry.exe</code> 谁更新，发现源码改过但还没重新打包就亮红灯阻止错发版。<br>🍱 类比：看牛奶瓶盖日期是不是晚于最近一次进货。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试一试</h2>
+<ol class="steps">
+  <li><b>单独跑一遍端到端导出自检</b>：在项目根目录运行 <code>.\.venv\Scripts\python.exe desktop\tests\e2e\e2e_export_bundle.py</code>，观察屏幕打印出基线 <code>1655 块 / 8 类 / 4374 点</code> 和换样本后自动切换成 <code>1 块 / 19 文件</code>。</li>
+  <li><b>检查冻结运行时是否跟源码同步</b>：运行 <code>powershell -ExecutionPolicy Bypass -File scripts\build_desktop_runtime.ps1 -CheckStale</code>，你会看到绿色提示 <code>[已就绪] Python 运行时（与源码同步）</code>。</li>
+  <li><b>跑一次全量门禁</b>：运行 <code>.\.venv\Scripts\python.exe scripts\check_all.py</code>，体验从类型检查、前端断言、Rust 单测、127 项契约测试一直到端到端导出全绿灯（约 4~5 分钟）。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 为什么旧版端到端测试拿着 WGR17.tif 的结果配 WGR17-002.tif 桩影像，只拿到了 0 块空地？</summary><p>因为后台有“防不同区块串台”的安检机制（<code>gaps_owner</code>）：一旦发现结果里记的影像名和当前打开的影像不一样，就拒绝加载（判成 <code>foreign</code>），避免把别人的空地画在你的图上。测试里必须把临时副本的归属改绑到那张桩影像。</p></details>
+<details class="quiz"><summary>2. 每次改了 Python 代码（比如 tile_server.py），为什么发桌面安装包前一定要重建冻结运行时？</summary><p>因为桌面安装包内置的是打包好的 <code>desktop_entry.exe</code>（老代码副本），不会去读仓库里你刚改的 <code>.py</code> 源码；不重建的话，用户装好新界面后，后台跑的还是改之前的旧逻辑。</p></details>
+<details class="quiz"><summary>3. 既然端到端期望值改成“现场读基线计算”，万一基线文件不小心坏成空的，测试会傻傻放行吗？</summary><p>不会！代码里加了规模守卫（必须同时满足 <code>≥ 1000</code> 块、<code>≥ 6</code> 类、<code>≥ 2000</code> 个放样点），否则直接报基线异常退出。</p></details>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">动手课 2 · 反复出现的设计模式</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · 宿主与通信</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/6_动手加一个功能.html">动手课 6 · 动手加一个功能</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
