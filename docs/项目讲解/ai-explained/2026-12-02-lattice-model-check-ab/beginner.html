@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周期图模型检验（R2 / R9）与 R10 全幅 A/B · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>周期图模型检验（R2 / R9）与 R10 全幅 A/B</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：test_lattice E–I 节、check_all 24/24；全幅 A/B 本园分类不变，R10 窗口化对齐率 77.0%→72.4% 不采用</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前，程序认定每个园子的树都像跳棋盘那样排列，量株距的尺子也只有固定的一截；园子不是这样排、或者株距超出那一截时，它会硬套一个错的格子，还不报错。现在，它会先检查"这真的是跳棋盘吗""答案是不是卡在尺子的尽头"，不对就老实退回旧办法。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<div class="callout analogy"><b>跳棋盘还是象棋盘？</b>
+<p>油棕是按"等边三角形"种的：每棵树和周围 6 棵等距，就像中国跳棋的棋盘。程序看一张俯视图，任务是猜出棋盘格子有多大、朝哪个方向摆，这样才知道哪个格子上缺了棋子（缺了树）。</p>
+<p>以前它有三个毛病：第一，不管拿到什么棋盘都当跳棋盘，给它一张国际象棋盘（正方形格子），它也能硬猜出一个"最像跳棋盘"的答案；第二，它量格子用的尺子只有 7.85–9.12 这一截，格子是 9.4 的时候，它会说"9.12 最合适"；第三，它给每块地打的"可信分"直接抄全园平均分。</p>
+<p>大园子其实是好几块棋盘拼起来的，块和块之间错开了一点。所以这次还试了一种新量法：把园子切成 100 m 的小块，每块单独量，再汇总。</p></div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th><th>这次的改动</th></tr>
+<tr><td>跳棋盘（三角形格子）</td><td>等边三角形种植格网</td><td>—</td></tr>
+<tr><td>检查"三个方向的格子间距一样、互成 60°"</td><td><code>lattice_direction_fit</code> + <code>check_equilateral</code></td><td>R2：不是跳棋盘就退回</td></tr>
+<tr><td>量格子的尺子</td><td>株距搜索范围</td><td>R9：以先验为中心 ±15%，卡在尽头就退回</td></tr>
+<tr><td>每块地的可信分</td><td>局部格网的 <code>quality</code></td><td>R2：用这块地周围自己的对齐程度</td></tr>
+<tr><td>拼接棋盘、每块单独量</td><td>窗口内相干、窗口间非相干</td><td>R10：试了，真实园子上更差，不用</td></tr>
+<tr><td>裁判</td><td>大疆无人机自己数出的 16,544 棵树心</td><td>用来判断哪种量法更准</td></tr>
+</table></div>
+<p>这个比方不准确的地方：真实的树不在格子正中，会偏几十厘米；程序看到的也不是棋子，而是从高度图里找出的树冠顶点（本园找到 14,001 个，大疆数出的树是 16,544 棵）。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+<li><b>先定尺子。</b>默认先验株距 8.45 m，在 7.18–9.72 m 里找；用户填了设计株距或设计密度，就以它为中心。</li>
+<li><b>找最强的周期。</b>在这把尺子的范围里，找"三个方向都最整齐"的格子大小和方向。</li>
+<li><b>答案卡在尺子尽头？</b>是的话，真实株距多半在范围外，退回旧办法，日志写"株距超出先验范围"。</li>
+<li><b>检查是不是跳棋盘。</b>把园子切成 100 m 小块，三个方向分别量。三个间距相差不超过 1%、夹角离 60° 不超过 1°，才算跳棋盘。</li>
+<li><b>每块空地自己打分。</b>每块空地用周围的树定位格子，可信分就用这块地自己的对齐程度；周围树很少时，要求更高。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["树冠顶点"] --> B["在尺子范围里找格子"]
+  B --> C{"卡在尺子尽头？"}
+  C -- "是" --> X["退回旧办法"]
+  C -- "否" --> D{"三个方向一样、互成 60°？"}
+  D -- "否" --> X
+  D -- "是" --> E["采用这张跳棋盘"]</pre>
+</section>
+
+<section>
+<h2>🗂️ 改了哪里</h2>
+<ul>
+<li><code>scripts/grid_prior.py</code>：量格子的工具箱。新增"分块、分方向量"的工具和"是不是跳棋盘"的判断。</li>
+<li><code>scripts/process_image.py</code>：检测流程的总指挥。决定用哪把尺子、检查不过就退回，以及每块空地的可信分怎么给。</li>
+<li><code>scripts/test_lattice.py</code>：考试卷。用电脑造出正方形、长方形、"压扁的三角形"园子，确认它们都会被退回。</li>
+</ul>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<p>这是"是不是跳棋盘"的最后一步判断（<code>scripts/grid_prior.py</code> 的 <code>check_equilateral</code>）：</p>
+<div class="line-explain">
+  <div><code>s = np.asarray(fit["spacings"], dtype=float)</code><span>拿到三个方向量出来的行距。</span></div>
+  <div><code>spread = float(s.max() / s.min() - 1.0)</code><span>最大的比最小的多出百分之几。</span></div>
+  <div><code>ratio = float(e.min() / max(e.max(), 1e-9))</code><span>最弱方向的"整齐程度"是最强方向的几分之几。正方形棋盘在 60° 方向上根本不整齐，这个值接近 0。</span></div>
+  <div><code>ok = (spread &lt;= EQUILATERAL_SPACING_TOL</code><span>间距相差不超过 1%……</span></div>
+  <div><code>      and ang_err &lt;= EQUILATERAL_ANGLE_TOL_DEG</code><span>……夹角离 60° 不超过 1°……</span></div>
+  <div><code>      and ratio &gt;= EQUILATERAL_ENERGY_RATIO)</code><span>……最弱方向不低于最强的四分之一，三条都满足才算跳棋盘。</span></div>
+</div>
+</section>
+
+<section>
+<h2>📊 裁判怎么说</h2>
+<p>新量法（分块量）在电脑造的园子上误差小了一个数量级，但真实园子要看裁判。我们用大疆树心，量"放样点离真实树位置的格子有多远"：</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>原来</th><th>这次（R9 + R2）</th><th>再加分块量（R10）</th></tr>
+<tr><td>离格点距离的中位数</td><td>0.54 m</td><td>0.53 m</td><td>0.61 m</td></tr>
+<tr><td>1 m 以内的比例</td><td>77.0%</td><td>77.0%</td><td>72.4%</td></tr>
+<tr><td>确定需补种</td><td>577 块</td><td>577 块</td><td>580 块</td></tr>
+</table></div>
+<p>所以这次的检查没有改变本园的任何分类结果；分块量在真实园子上反而更差，就没有采用。电脑造的园子，行是笔直的；真实园子的行可能有点弯，分块量会把弯曲当成"格子变大了"。</p>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>株距 <small>plant pitch</small></dt><dd>同一行里相邻两棵树的距离。<br>🍱 类比：跳棋盘格子的边长。<br>📌 本项目里：本园约 8.55 m。</dd></div>
+  <div><dt>周期图 <small>periodogram</small></dt><dd>在各种间距和方向上试，看哪个让点"最整齐"。<br>🍱 类比：用不同尺寸的模板往棋盘上套，看哪个最贴合。<br>📌 本项目里：<code>lattice_from_tops</code>。</dd></div>
+  <div><dt>相位 <small>phase</small></dt><dd>格子整体往哪边挪了多少。<br>🍱 类比：两块拼接的棋盘错开了半格。<br>📌 本项目里：每块空地都用周围的树单独定。</dd></div>
+  <div><dt>相干 / 非相干 <small>coherent / incoherent</small></dt><dd>先把带方向的量加起来，叫相干；先各自算大小再加，叫非相干。<br>🍱 类比：整片拼接地板一起量，还是每块单独量再汇总。<br>📌 本项目里：现状用相干，R10 的分块量用非相干。</dd></div>
+  <div><dt>先验 <small>prior</small></dt><dd>动手量之前，你对答案的大致估计。<br>🍱 类比：买鞋前先知道自己大概穿几码。<br>📌 本项目里：默认 8.45 m，可用 <code>--prior-pitch-m</code> 改。</dd></div>
+  <div><dt>独立裁判 <small>independent judge</small></dt><dd>和被测算法无关的另一份数据，用来打分。<br>🍱 类比：比赛请外校的老师当评委。<br>📌 本项目里：大疆的 <code>tree_info.json</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+<li><b>看考试卷。</b>运行 <code>.venv/Scripts/python.exe scripts/test_lattice.py</code>，看 F 节：正方形、长方形、压扁三角形都显示"3/3 退回旧勘察"，每行后面写着为什么。</li>
+<li><b>看对照。</b>同一个输出的 G 节，每行最后是"对照 相干"的误差，比分块量大得多。这就是为什么"电脑造的园子"上分块量看起来更好。</li>
+</ol>
+<p>这两步只运行测试，不改任何文件，大约 45 秒。</p>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 如果去掉"卡在尺子尽头就退回"这一步，9.4 m 的园子会怎样？</summary><p>用旧尺子（最大 9.12 m）时，程序会说株距是 9.196 m，并照样采用。离空地 100 m 的地方，格子会偏出好几十厘米，放样点种到行间。</p></details>
+<details class="quiz"><summary>2. 分块量在电脑造的园子上更准，为什么不用？</summary><p>因为真实园子上，大疆树心这个裁判打的分更差（1 m 内比例从 77.0% 降到 72.4%）。执行单的规则是"合成更好，并且真实全幅不变差"才换，第二条没满足。</p></details>
+<details class="quiz"><summary>3. 一块空地周围只找到 12 棵树时，为什么要更高的门槛？</summary><p>点越少，随机乱放的点也越容易"碰巧看起来整齐"。固定门槛 0.2 时，12 个随机点有大约 39% 能过；门槛随点数提高后，只有约 1%。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+<li><b>傅里叶变换的直觉</b>：周期图就是它的一个特例，理解了它，就知道"找最整齐的间距"是在算什么。</li>
+<li><b>圆形统计（Rayleigh 检验）</b>：局部门槛公式 <code>sqrt(ln(1/α)/(2N))</code> 的来源。</li>
+<li><b>A/B 实验</b>：同一份数据、只改一处，再用独立裁判比较，这是这次决定"不采用 R10"的方法。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/5_种植格网与局部相位.html">种植格网与局部相位</a></li>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

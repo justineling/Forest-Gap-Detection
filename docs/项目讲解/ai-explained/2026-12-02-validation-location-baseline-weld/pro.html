@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标注按位置找回、基线带指纹、点接触多瓣焊成一块 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>标注按位置找回、基线带指纹、点接触多瓣焊成一块</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：eval_validation 自检 / test_stitch K 节 / check_baseline / check_all 全过，全幅对照焊接后少丢 16 块碎块</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>人工标注只认 <code>gap_id</code>，重新检测后编号可能指向别的地块；两台机器的基线不是同一份却无从察觉；只在一点相接的自交"多瓣"被当成几块小空地，各自过不了 30 m² 门槛。</p></div>
+  <div><b>方案</b><p>样本带地块内代表点，评估先核对位置再认编号；样本记下基线指纹并由 <code>check_baseline.py</code> 核对；缝合时在接触点放 1 mm 小圆把多瓣焊成一块。</p></div>
+  <div><b>改动规模</b><p>4 个提交、13 个文件，+953 −166 行（其中 602 行是样本文件补 lon/lat 的格式变化）</p></div>
+  <div><b>验证</b><p>评估自检、前端测试、<code>test_stitch</code> K 节、<code>check_baseline</code> 正反例、<code>check_all --fast</code> 全过；12-02 全幅对照：焊接后少丢 16 块碎块</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<h3>① 标注按编号对，编号会"搬家"</h3>
+<p>根因链：<code>gap_id</code> 由<b>瓦片位置 + 瓦片内序号</b>组成（如 <code>r014336_c008192-S0001</code>）→ 重新检测时多边形稍有变化，瓦片内的序号就会移位 → 同一个编号可能落在另一块空地上 → <code>eval_validation.py</code> 原来只按编号取结果，会把 A 地块的人工真值记到 B 地块头上，而且不报错。</p>
+<h3>② 两台机器的"基线"同名不同物</h3>
+<p><code>output/</code> 不进版本库，只有 <code>output/_baseline/validation-sample-150.json</code> 受版本控制。MSI 上基线是 1,258 块，54BJ862 上是 1,655 块，文件名却一样。样本文件里没有记录"我抽自哪份基线"，在错的机器上标注不会有任何提示。</p>
+<h3>③ R17：点接触的多瓣各算各的</h3>
+<p>根因链：反投影后自交的多边形被修复成几瓣，瓣与瓣只在一个点上相接 → <code>unary_union</code> 不会把点接触的部分并成一个 Polygon → <code>stitch_seams</code> 里每瓣单独过面积门槛、单独分类 → 小瓣被丢；一块空地变两块要素；两瓣各 &lt; 30 m² 但合计 ≥ 30 m² 时整块消失。结果还会随瓦片切法变化。</p>
+<h3>附：偶发测试失败（<code>d5546ea</code>）</h3>
+<p><code>test_block_jobs</code> 时过时不过（先观察到 5 次失败 2 次）。一开始按"时钟误差"假设给 mtime 加了 2 秒余量，仍是 12 次失败 4 次，已撤回。真正原因是用户指定的结果文件和本区块结果在同一个时间戳刻度内写完，mtime 相等，而 <code>&gt;=</code> 把平局判给了"本区块结果"，用户亲手选的文件时灵时不灵。</p>
+</section>
+
+<section>
+<h2>🗺️ 方案设计</h2>
+<pre class="mermaid">flowchart TD
+  S["样本文件 validation-sample-150.json<br/>gap_id + algo_class + lon/lat + baseline 指纹"] --> CB{"check_baseline.py<br/>本机基线指纹一致？"}
+  B["本机基线 wgr17-final-gaps.geojson"] --> CB
+  CB -- "不一致" --> STOP["退出码 1：不要在这台机器标注 / 评估"]
+  CB -- "一致" --> EV["eval_validation.py"]
+  L["人工标注 labels"] --> EV
+  R["待评估的检测结果"] --> M{"match_feature<br/>同编号地块包含代表点？"}
+  EV --> M
+  M -- "是" --> ID["按编号命中 id"]
+  M -- "否" --> AT{"按代表点找包含它的地块"}
+  AT -- "找到" --> REL["relocated / located"]
+  AT -- "没有" --> MISS["id_mismatch / missing"]</pre>
+<p>R17 不在评估链上，它发生在检测管线 <code>finalize_features → stitch_seams</code> 内部：碎块先 <code>unary_union</code>，拆成 Polygon 列表后多走一步 <code>_weld_point_contacts</code>。</p>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/eval_validation.py</code></td><td>修改</td><td><code>ResultIndex</code>（带几何与 STRtree）+ <code>match_feature</code>；报告统计"按位置匹配 / 编号被复用"；自检 +5 项</td><td>★★★</td></tr>
+<tr><td><code>scripts/process_image.py</code></td><td>修改</td><td><code>WELD_RADIUS_M</code>、<code>_weld_point_contacts</code>；<code>stitch_seams</code> 调用并计数 <code>welded</code></td><td>★★★</td></tr>
+<tr><td><code>scripts/check_baseline.py</code></td><td>新增</td><td>核对本机基线 sha256 / 块数、样本编号与类别、代表点包含关系；<code>--update</code> 写指纹</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/lib/validation.ts</code></td><td>修改</td><td><code>samplePoint</code>：抽样时给每块记一个地块内代表点</td><td>★★</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td>复用已有标注进度时补齐缺失的 lon/lat 并保存</td><td>★★</td></tr>
+<tr><td><code>output/_baseline/validation-sample-150.json</code></td><td>修改</td><td>150 块回填 lon/lat（与前端抽样逐点一致）+ <code>baseline</code> 指纹</td><td>★★</td></tr>
+<tr><td><code>scripts/check_all.py</code></td><td>修改</td><td>新增 <code>[12j]</code> 层调用 <code>check_baseline.py</code></td><td>★</td></tr>
+<tr><td><code>scripts/test_stitch.py</code></td><td>修改</td><td>K 节 4 个用例（含道路压在接触点上的对照）</td><td>★★</td></tr>
+<tr><td><code>desktop/tests/validation.test.ts</code></td><td>修改</td><td>J 节：每块都有代表点、代表点在自身地块内、抽样可复现</td><td>★</td></tr>
+<tr><td><code>scripts/tile_server.py</code></td><td>修改</td><td><code>_pick_gaps</code> mtime 平局归用户选择</td><td>★★</td></tr>
+<tr><td><code>docs/数据与交付/输出目录结构.md</code></td><td>修改</td><td>第 5 节：换基线的时机与步骤（含 <code>--update</code>）</td><td>★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>1. 先核对位置，再认编号</h3>
+<p class="code-cap"><code>scripts/eval_validation.py:181-197</code></p>
+<pre><code class="language-python">def match_feature(features: dict, sample: dict) -&gt; tuple[dict | None, str]:
+    gid = sample["gap_id"]
+    feat = features.get(gid)
+    lon, lat = sample.get("lon"), sample.get("lat")
+    if lon is None or lat is None or not isinstance(features, ResultIndex):
+        return feat, ("id" if feat is not None else "missing")
+    if feat is not None and features.covers(gid, float(lon), float(lat)):
+        return feat, "id"
+    hit = features.at(float(lon), float(lat))
+    if hit is not None:
+        return features[hit], ("relocated" if feat is not None else "located")
+    return None, ("id_mismatch" if feat is not None else "missing")</code></pre>
+<ul>
+<li><b>向后兼容</b>：样本没有代表点、或调用方传的是普通 <code>dict</code> 时，行为与原来完全一样。<code>ResultIndex</code> 继承 <code>dict</code>，旧代码 <code>features.get(gid)</code> 不受影响。</li>
+<li><b>为什么先 <code>covers</code> 再 <code>at</code></b>：绝大多数情况编号没变，<code>covers</code> 只查一个几何，开销小；只有对不上时才用 STRtree 全局找。</li>
+<li><b><code>at</code> 取面积最小的命中</b>（<code>:169-178</code>）：结果里可能有重叠的大块与小块，代表点同时落在两者内时，小块更具体。</li>
+<li>代表点用的是<b>地块内的点</b>（前端 <code>interiorPoint</code>），不是质心：凹形、环形空地的质心可能落在地块外面，用它核对会误报"编号被复用"。</li>
+</ul>
+<p class="code-cap"><code>desktop/src/lib/validation.ts:177-186</code></p>
+<pre><code class="language-typescript">export function samplePoint(f: GapFeature): { lon?: number; lat?: number } {
+  try {
+    if (!f.geometry) return {}
+    const [lon, lat] = interiorPoint(f.geometry)
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return {}
+    return { lon: Math.round(lon * 1e8) / 1e8, lat: Math.round(lat * 1e8) / 1e8 }
+  } catch {
+    return {}
+  }
+}</code></pre>
+<p>保留 8 位小数（赤道上约 1 mm），足够判断"点在哪块地里"。几何异常时返回空对象而不是抛错：抽样不能因为一块坏几何整体失败，缺点的样本自动退回"只按编号"。</p>
+
+<h3>2. 样本记住自己抽自哪份基线</h3>
+<p class="code-cap"><code>scripts/check_baseline.py:110-132</code></p>
+<pre><code class="language-python">rec = sample.get("baseline") or {}
+if not rec:
+    ck(False, "样本文件记录了它抽自哪份基线", "缺少 baseline 字段；确认基线无误后运行 --update")
+else:
+    ck(rec.get("sha256") == fp["sha256"] and rec.get("gap_count") == fp["gap_count"],
+       "本机基线就是样本抽取时的那一份", ...)
+# ...
+changed = [s["gap_id"] for s in samples
+           if s["gap_id"] in props and props[s["gap_id"]].get("class") != s.get("algo_class")]
+# ...
+outside = [s["gap_id"] for s in with_pt
+           if s["gap_id"] in geoms and geoms[s["gap_id"]]
+           and not shape(geoms[s["gap_id"]]).covers(Point(s["lon"], s["lat"]))]</code></pre>
+<p>三层核对，从粗到细：文件指纹（sha256 + 块数）→ 每块编号与类别 → 每块代表点是否落在同编号地块内。只有指纹不同而后两项都对时，说明是无关紧要的重写（比如字段顺序变了），报告里能看出来；反例测试（把基线副本改一块类别）会同时报"指纹不符"和"类别变了 1 块"，退出码 1。本机没有基线文件时跳过并返回 0，因为 <code>output/</code> 不进版本库，新克隆的仓库本来就没有它。</p>
+
+<h3>3. R17：在接触点放一个 1 mm 小圆</h3>
+<p class="code-cap"><code>scripts/process_image.py:994-1017</code>（提交 <code>d34bb76</code> 时的行号）</p>
+<pre><code class="language-python">pts: list = []
+for (i, j), inter in contacts.items():
+    if i in members:
+        for g in getattr(inter, "geoms", [inter]):
+            pts.append(g if g.geom_type == "Point" else g.representative_point())
+disks = [Point(pt.x, pt.y).buffer(eps, quad_segs=4) for pt in pts]
+joined = shapely.unary_union([parts[k] for k in idxs] + disks)
+if blocker_tree is not None:
+    near = [blockers[int(b)] for d in disks for b in blocker_tree.query(d, predicate="intersects")]
+    if near:
+        joined = joined.difference(shapely.unary_union(near))
+polys = _polygon_parts(joined)
+if len(polys) == 1:
+    out.append(polys[0])
+    welded += 1
+else:
+    out.extend(parts[k] for k in idxs)   # 焊不上（被不可种植地物隔开）→ 保持原样</code></pre>
+<ul>
+<li><b>分组</b>（同函数前半段）：用 union-find 按"两瓣相交"把瓣分组。<code>unary_union</code> 之后仍相交的只可能是点或线接触，所以"相交"就等于"需要焊"。</li>
+<li><b>只在接触点放小圆，不整体外扩</b>：每处面积变化约 3×10⁻⁶ m²；如果把整块外扩 1 mm，周长 300 m 的空地会多出约 0.15 m²，超过执行单要求的 0.01 m²/块。</li>
+<li><b>道路压在接触点上就不焊</b>：两瓣本来就被道路隔开，扣掉道路后又断成两块，于是原样保留。这条只对空地生效（<code>key == "gap"</code>）。</li>
+<li>源坐标是经纬度时，半径换算成 <code>WELD_RADIUS_M / 111_320</code> 度（<code>:2286</code>）。这里用粗略换算没问题：1 mm 和 1.0x mm 对结果没有区别。</li>
+</ul>
+<p class="code-cap"><code>scripts/tile_server.py:979-982</code></p>
+<pre><code class="language-diff">-                    own if _mtime_ns(own) &gt;= _mtime_ns(explicit) else explicit
++                    own if _mtime_ns(own) &gt; _mtime_ns(explicit) else explicit</code></pre>
+<p>一个字符的改动：平局归用户的明确选择，只有本区块结果确实更新（被重跑过）才接管。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>样本带代表点，按位置核对（采用）</td><td>编号怎么变都能找回原地块；旧样本自动退回只按编号</td><td>样本文件变大；两块重叠时要定规则（取小块）</td><td>采用</td></tr>
+<tr><td>改用稳定编号（几何哈希）</td><td>不用存点</td><td>多边形改一个顶点哈希就变，比现在更不稳</td><td>否</td></tr>
+<tr><td>按最大重叠面积匹配（存整个多边形）</td><td>对大幅变形更稳</td><td>样本文件体积大十几倍；150 块标注不需要这么强</td><td>暂不做</td></tr>
+<tr><td>接触点放 1 mm 小圆焊接（采用）</td><td>面积几乎不变；可被道路否决</td><td>多一次 union-find 与几何运算</td><td>采用</td></tr>
+<tr><td>整块 buffer(+ε).buffer(−ε)</td><td>写法短</td><td>会改动所有边界、尖角变圆，面积漂移随周长增长</td><td>否</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li>评估：<code>eval_validation.py --selftest</code> 全过，新增 5 项里有一个反例：只按编号匹配时，构造的"编号被复用"场景准确率掉到 50%。基线上 150 块全部按编号命中且位置吻合（<code>match=id</code> 150/150）。</li>
+<li>前端：<code>validation.test.ts</code> J 节全过，样本文件的 150 个代表点与软件现场抽样逐点一致。</li>
+<li>基线：MSI 本机 <code>check_baseline.py</code> 全部一致（1,258 块，sha256 前缀 <code>75491387f366</code>），已接入 <code>check_all</code> 的 <code>[12j]</code>。</li>
+<li>R17：<code>test_stitch.py</code> K 节 4 项全过；用改动前的代码跑，用例①（两瓣各约 20 m²）整块消失，用例②小瓣被丢（59.99 vs 67.99 m²）。</li>
+<li>R17 全幅（2026-12-02，MSI，<code>drone data/WGR17.tif</code>，2048/128 瓦片，复用同一份瓦片缓存只换缝合代码）：跨缝合并 500 → 501 块（来自 1,918 → 1,938 块碎块），合并后仍 &lt; 30 m² 被丢弃 598 → 582 块，道路要素 103 → 99 块，确定需补种 264,457 → 264,547 m²（+90 m²），总要素 1,258 → 1,253。</li>
+<li>偶发失败：<code>test_block_jobs</code> 连续 15 次 0 失败。</li>
+</ul>
+<div class="callout warn"><b>已知限制</b><p>① 按位置匹配假设代表点所在的地块就是"同一块空地"。重新检测后如果一块大空地被切成两块，代表点只会落进其中一块，另一块拿不到这条标注。<br>② <code>check_baseline</code> 只能告诉你"不是同一份"，不能告诉你哪份是对的；两台机器要统一，还是要按 <code>输出目录结构.md</code> 第 5 节在一台机器上重新生成并 <code>--update</code>。<br>③ R17 焊接也作用于道路等不可种植地物（道路要素少了 4 块），这符合"一条路就是一块"的语义，但道路块数统计会因此变化。</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+<li><b>想改"多块命中时选哪块"的规则</b> → 改 <code>scripts/eval_validation.py:169-178</code> 的 <code>ResultIndex.at</code>（现在取面积最小）</li>
+<li><b>正式换了基线、要让检查通过</b> → 按 <code>docs/数据与交付/输出目录结构.md</code> 第 5 节：软件验证集页签导出覆盖样本文件 → <code>.venv/Scripts/python.exe scripts/check_baseline.py --update</code> → 再跑一次不带参数的检查</li>
+<li><b>想调焊接半径</b> → 改 <code>scripts/process_image.py</code> 的 <code>WELD_RADIUS_M</code>；改完跑 <code>scripts/test_stitch.py</code>，看 K 节面积误差仍 &lt; 0.01 m²</li>
+<li><b>怀疑某块空地被焊错</b> → 缝合日志会打印"N 处点接触的多瓣焊成一块（R17）"（12-02 起）；在 <code>_weld_point_contacts</code> 里打印 <code>pts</code> 的坐标即可定位接触点</li>
+<li><b>想知道评估里有多少块是按位置找回的</b> → 看 <code>eval_validation.py</code> 报告中的"按样本代表点的位置匹配"和"编号被复用"两行（非零才打印）</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>地块内代表点（representative point / point on surface）</b>：保证落在多边形内部的一个点，和质心不同。这里用它作"位置指纹"。延伸：Shapely 文档中的 <code>representative_point</code>。</li>
+<li><b>STRtree 空间索引</b>：把几何按外接矩形组织成树，点查询从 O(n) 降到约 O(log n)。<code>ResultIndex.at</code> 和焊接分组都用到它。延伸：Shapely 文档 "STRtree"。</li>
+<li><b>并查集（union-find）</b>：把"两两相交"的关系合并成"连通组"，带路径压缩时几乎是常数时间。延伸搜索关键词：disjoint set union path compression。</li>
+<li><b>内容指纹（sha256）</b>：同名文件是不是同一份，比较内容哈希最可靠；修改时间和文件名都不可靠。</li>
+<li><b>时间戳刻度与平局</b>：文件系统 mtime 有分辨率，两次写入可能拿到同一个值，比较时要想清楚平局归谁。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/4_跨瓦片缝合.html">跨瓦片缝合</a></li>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

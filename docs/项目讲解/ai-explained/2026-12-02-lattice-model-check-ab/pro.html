@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周期图模型检验（R2 / R9）与 R10 全幅 A/B · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>周期图模型检验（R2 / R9）与 R10 全幅 A/B</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：test_lattice E–I 节、check_all 24/24；全幅 A/B 本园分类不变，R10 窗口化对齐率 77.0%→72.4% 不采用</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>周期图只会拟合"等边三角种植"，株距搜索范围写死在 7.85–9.12 m；换成正方形 / 矩形 / 等腰园区、或株距超出范围时，照样采用一个错的格网，而且不报错。局部格网还继承全局质量，全局 q &lt; 0.15 时整园"不确定"。</p></div>
+  <div><b>方案</b><p>R9：以先验株距为中心 ±15% 搜索，峰卡在边缘就退回。R2：逐方向拟合（窗口内相干、窗口间非相干）检验三方向是否等距、互成 60°；局部质量改用局部相干度；局部门槛随支撑点数缩放。R10：做了全幅 A/B，不采用。</p></div>
+  <div><b>改动规模</b><p>3 个代码文件，+340 −14 行（<code>grid_prior.py</code> +116 −3、<code>process_image.py</code> +85 −11、<code>test_lattice.py</code> +139）</p></div>
+  <div><b>验证</b><p><code>test_lattice</code> E–I 节、<code>check_all</code> 24/24；全幅 A/B：B 与现状各类块数 / 面积完全一致；R10 窗口化让放样点对齐率 77.0% → 72.7%，按规则不采用</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<p>格网来自 CHM 树冠顶点的二维周期图（<code>lattice_from_tops</code>）：在三个互成 60° 的方向上找能量最大的空间频率。它有三个隐含假设，执行单 R2 / R9 / R10 分别对应：</p>
+<ol>
+<li><b>假设园区是等边三角种植（R2 第 1 条）</b>。正方形、矩形、等腰园区也能找到一个"最像等边"的峰，对比度照样上千，于是被采用：等腰 9.0×7.5 m 被拟合成 8.659 m 等边，离空地质心 100 m 处格点偏 2.56 m。旧的"三方向相干能量比"判据不可用：本园三个方向的全园相干能量是 [29, 1584, 0.45]（分块相位互相干涉），和坏例子只差一两个数量级。</li>
+<li><b>假设株距在 7.85–9.12 m（R9）</b>。<code>kmag_range=(1/7.9, 1/6.8)</code> 写死；9.4 m 园区的峰会卡在边上（合成实测估成 9.196 m），却照样采用。</li>
+<li><b>全园相干求和（R10）</b>。各种植块相位不同，求和时互相干涉，峰位随机偏移。</li>
+</ol>
+<p>另外两处（R2 第 2、3 条）：<code>relabel_with_local_lattice</code> 里 <code>g_loc = replace(grid, origin…)</code> 继承全局 <code>quality</code>，全局 q &lt; 0.15 时局部相干度 0.9 的空地也被判"不确定"；单圆局部相位用固定门槛 0.2，纯随机点 N = 12~20 时有 21–39% 能通过。</p>
+</section>
+
+<section>
+<h2>🗺️ 方案设计</h2>
+<pre class="mermaid">flowchart TD
+  T["CHM 树冠顶点"] --> P["lattice_prior_pitch<br/>先验株距"]
+  P --> L["lattice_from_tops<br/>先验 ±15% 搜索"]
+  L --> E{"峰卡在搜索边缘？"}
+  E -- "是" --> R1["退回旧勘察：株距超出先验范围"]
+  E -- "否" --> C{"对比度 ≥ 50？"}
+  C -- "否" --> R2["退回旧勘察：对比度不足"]
+  C -- "是" --> D["lattice_direction_fit<br/>100 m 窗口，逐方向拟合"]
+  D --> Q{"check_equilateral<br/>行距差 ≤1%、夹角 ≤1°、能量比 ≥0.25"}
+  Q -- "否" --> R3["退回旧勘察：不支持等边三角种植"]
+  Q -- "是" --> G["采用：株距 / 方位取相干估计<br/>（LATTICE_ESTIMATOR = coherent）"]
+  G --> LOC["每块空地局部相位<br/>门槛随 N 缩放，quality = 局部相干度"]</pre>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/grid_prior.py</code></td><td>修改</td><td><code>lattice_from_tops</code> 加 <code>prior_pitch_m</code> / <code>at_edge</code> / <code>pitch_range</code>；新增 <code>lattice_direction_fit</code>、<code>check_equilateral</code> 与 4 个阈值常量</td><td>★★★</td></tr>
+<tr><td><code>scripts/process_image.py</code></td><td>修改</td><td>新增 <code>lattice_prior_pitch</code>、<code>fit_chm_lattice</code>、<code>LATTICE_ESTIMATOR</code>；<code>grid_from_chm</code> 走模型检验并把搜索范围、逐方向拟合写进 <code>grid-survey.json</code>；局部相位的门槛与质量；<code>fill_cell_nearests</code> 记 <code>origin_coherence</code>；缝合日志加 R17 焊接计数</td><td>★★★</td></tr>
+<tr><td><code>scripts/test_lattice.py</code></td><td>修改</td><td>E–I 节共 18 项：R9 先验 / 卡边、R2 三种错误模型各 3 种子、R10 多块随机相位、随机点通过率、35% 种植 + 65% 随机林</td><td>★★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>1. 逐方向拟合：窗口内相干、窗口间非相干</h3>
+<p class="code-cap"><code>scripts/grid_prior.py:1964-2020</code>（节选）</p>
+<pre><code class="language-python">wid = np.floor((P - lo) / window_m).astype(np.int64)        # 每个点属于哪个 100 m 窗口
+# ...（丢掉点数 &lt; 12 的窗口，inv = 窗口编号）
+def energy(th: float, km: float) -&gt; float:
+    ph = 2 * np.pi * (Pc @ np.array([km * np.cos(th), km * np.sin(th)]))
+    re = np.bincount(inv, weights=np.cos(ph), minlength=n_win)   # 窗口内：复数相加（相干）
+    im = np.bincount(inv, weights=np.sin(ph), minlength=n_win)
+    return float((re * re + im * im).sum() / len(Pc))              # 窗口间：能量相加（非相干）
+
+for i in range(3):                       # 三个方向各自独立拟合，不强制互成 60°
+    base = th0 + i * np.pi / 3
+    # 粗搜 ±3° × ±4%，细搜 ±0.25° × ±0.4%
+    # ...
+    spacings.append(float(1.0 / kb)); angles.append(float(np.degrees(tb))); energies.append(float(e))</code></pre>
+<ul>
+<li><b>为什么要窗口</b>：一个 100 m 窗口大致落在一个种植块里，块内相位一致，复数相加能得到强峰；不同窗口之间相位不同，所以只加能量（模平方），不让它们互相抵消。</li>
+<li><b>为什么三个方向分开拟合</b>：如果像 <code>lattice_from_tops</code> 那样把三个方向绑在一起、强制 60°，就永远看不出"其实不是 60°"。分开拟合后，正方形园区在 60° 方向上根本没有峰（能量约 0.5，主方向约 120），等腰园区的行距会差 3%、夹角差 1.9°。</li>
+<li><code>np.bincount(inv, weights=…)</code> 是按组求和的向量化写法，一次算完所有窗口，8,000 个点逐方向拟合约 0.5 秒。</li>
+</ul>
+
+<h3>2. 判据与退回</h3>
+<p class="code-cap"><code>scripts/process_image.py:2572-2600</code>（节选）</p>
+<pre><code class="language-python">lat = lattice_from_tops(tops, prior_pitch_m=prior_pitch_m)
+if lat is None:
+    return None, None, "CHM 树冠顶点不足 200 个，无法估周期图", None
+if lat["at_edge"]:
+    lo, hi = lat["pitch_range"]
+    return lat, None, (f"株距超出先验范围（以 {prior_pitch_m:.2f} m 为中心 ±{PITCH_SEARCH_FRAC:.0%}"
+                       f" 搜索 {lo:.2f}~{hi:.2f} m，周期图峰卡在边缘 {lat['pitch']:.2f} m）"), None
+if lat["contrast"] &lt; LATTICE_MIN_CONTRAST:
+    return lat, None, ..., None
+fit = lattice_direction_fit(tops, lat["row"], lat["azimuth_deg"])
+ok, why = check_equilateral(fit)
+if not ok:
+    return lat, fit, f"逐方向拟合不支持等边三角种植：{why}", why
+return lat, fit, None, why</code></pre>
+<p>把"估格网 + 检验"抽成纯函数 <code>fit_chm_lattice</code>，<code>grid_from_chm</code> 与测试共用，测试不需要构造 CHM 文件和 <code>args</code>。检查顺序从便宜到贵：点数 → 卡边 → 对比度 → 逐方向拟合。<code>at_edge</code> 的定义是"细化后的峰离搜索边缘不到一个粗步长"（<code>grid_prior.py:1946</code>）。</p>
+
+<h3>3. 局部质量用局部相干度，门槛随支撑点数缩放</h3>
+<p class="code-cap"><code>scripts/process_image.py:2758-2764</code></p>
+<pre><code class="language-diff">-        if res is not None and res[1] &gt;= LATTICE_MIN_COHERENCE:
++        if res is not None and res[1] &gt;= lattice_coherence_threshold(len(idx)):
+             o, coh = res
+-            g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]))
++            g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]),
++                                quality=float(coh))</code></pre>
+<p>门槛 <code>max(0.2, sqrt(ln(1/α)/(2N)))</code>，α = 1%（N = 12 → 0.438，N = 31 → 0.273）。分单元路径用"给出这个原点的单元"的相干度：自己算出的用自己的，借来的用被借单元的（<code>fill_cell_nearests</code> 新记 <code>origin_coherence</code>）。</p>
+<div class="callout info"><b>只改 quality，不改 regularity</b><p>执行单写的是"quality / regularity 都用局部相干度"。但 <code>regularity</code> 会进入 <code>classify_gaps</code> 的格点容差（<code>node_tol = min(0.35 × (1 + 0.3 × (1 − reg)), 0.45) × 株距</code>），改它等于改分类规则，按 AGENTS.md 第 5 条要另取客观证据。所以这次只改 <code>quality</code>（它只决定"可不可用"和置信度数值），<code>regularity</code> 仍沿用全局。</p></div>
+</section>
+
+<section>
+<h2>📊 全幅 A/B（R10 是否采用）</h2>
+<p>条件：2026-12-02，MSI，<code>drone data/WGR17.tif</code>（5,005,353,424 字节），CHM <code>output/wgr17-002/wgr17-002-chm.tif</code>，2048/128 瓦片，严格对行放样。A = <code>d5546ea</code>（现状），B = 本次改动（R9 + R2，株距仍取相干估计），C = B 再把 <code>LATTICE_ESTIMATOR</code> 改成 <code>"windowed"</code>。裁判是大疆 <code>drone data/tree_info.json</code>（16,544 棵）。</p>
+<div class="table-wrap"><table>
+<tr><th>指标</th><th>A 现状</th><th>B R9+R2</th><th>C +R10 窗口化</th></tr>
+<tr><td>株距 / 方位</td><td>8.5526 m / 58.975°</td><td>8.5503 m / 58.975°</td><td>8.5876 m / 59.002°</td></tr>
+<tr><td>q（局部相干度中位）</td><td>0.527</td><td>0.527</td><td>0.534</td></tr>
+<tr><td>确定需补种</td><td>577 块 / 264,547 m²</td><td>577 块 / 264,547 m²</td><td>580 块 / 264,603 m²</td></tr>
+<tr><td>株位空缺 / 林间空隙 / 连片 / 不确定</td><td>358 / 154 / 219 / 314</td><td>358 / 154 / 219 / 314</td><td>363 / 157 / 217 / 308</td></tr>
+<tr><td>单圆定相位 / 分单元</td><td>993 / 52</td><td>992 / 53</td><td>1,003 / 42</td></tr>
+<tr><td>放样点（严格档）</td><td>3,348</td><td>3,349</td><td>3,331</td></tr>
+<tr><td>放样点相位偏差 P50（40 m，本结果参数）</td><td>0.539 m</td><td>0.535 m</td><td><b>0.606 m</b></td></tr>
+<tr><td>1 m 内对齐率（40 m）</td><td>77.0%</td><td>77.0%</td><td><b>72.7%</b></td></tr>
+<tr><td>同上（20 m 窗口）</td><td>0.698 m / 67.1%</td><td>0.696 m / 67.0%</td><td><b>0.787 m / 62.8%</b></td></tr>
+<tr><td>压在活树上（2 m 内）</td><td>4.5%</td><td>4.5%</td><td>4.4%</td></tr>
+<tr><td><code>eval_grid.py</code> 离树行格网 P50 / 1 m 内</td><td>0.54 m / 77.0%</td><td>0.53 m / 77.0%</td><td><b>0.61 m / 72.4%</b></td></tr>
+<tr><td><code>eval_phase.py</code> 单圆连片空地 P50 / 1 m 内</td><td>0.50 m / 81.2%</td><td>0.50 m / 81.5%</td><td><b>0.60 m / 72.3%</b></td></tr>
+<tr><td><code>eval_class.py</code> 株位空缺"有空格点" / 林间空隙"有空格点"</td><td>72.3% / 13.9%</td><td>72.3% / 13.9%</td><td>72.1% / 14.5%</td></tr>
+<tr><td><code>metrics.py</code> 重叠对 / 跨缝矛盾 / 空地∩不可种植</td><td>0 / 0 / 0</td><td>0 / 0 / 0</td><td>0 / 0 / 0</td></tr>
+</table></div>
+<p>"放样点相位偏差"那几行来自本次新写的裁判：用<b>每组自己的</b>株距和方位、按放样点周围的大疆树心定相位，避免 <code>eval_grid.py</code> 用大疆树心的相干估计当参数、可能偏向相干估计的问题。两种裁判结论一致。</p>
+<p>结论：B 与现状的分类结果完全一致（R2 第 3 条让 1 块空地从单圆改走分单元，这正是执行单的验收项"本园结果应不变"）。C 的 CHM 局部相干度更高，但用独立裁判量，放样点离真实树位更远，<b>R10 不采用</b>，<code>LATTICE_ESTIMATOR</code> 保持 <code>"coherent"</code>。</p>
+<div class="callout info"><b>为什么合成数据与真实数据结论相反</b><p>合成多块随机相位（18 组）：窗口化株距 RMS 误差 0.12%，相干 0.86%。真实数据上，大疆树心相邻株距中位数约 8.53 m，相干估计 8.554 m，窗口化 8.576 m（60 m 窗口）到 8.587 m（100 m 窗口），而且窗口越大估得越大。合成园区的行是笔直的；真实园区的行会弯（等高线种植）或局部株距变化，固定方向去拟合一个 100 m 窗口时，会把这些吸收成偏大的行距。这是推断，没有逐块验证。</p></div>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>逐方向、窗口间非相干的模型检验（采用）</td><td>本园三向能量均衡（比值 0.81），三种错误模型 9/9 被挡</td><td>多算约 0.5 秒；本园行距差 0.55%，离 1% 阈值的余量只有 0.45%</td><td>采用</td></tr>
+<tr><td>全园相干能量 min/max 比值（审查方初稿）</td><td>不用新函数</td><td>本园自己就只有 2.8e-4，和坏例子只差一两个数量级</td><td>作废</td></tr>
+<tr><td>R10 用窗口化估计株距 / 方位</td><td>合成数据误差小一个量级</td><td>本园真实数据对齐率 −4.3 个百分点</td><td>不采用，留开关与数字</td></tr>
+<tr><td>R10 写成命令行参数</td><td>换园区时可直接切换</td><td>多一个用户看不懂的选项</td><td>暂用模块常量</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li><code>scripts/test_lattice.py</code> 全过（约 43 秒）。E 节：9.4 m 园区先验 8.45 m 时估成 9.358 m（误差 0.44%），旧范围下 9.196 m 被识别为卡边；10.5 m 园区退回，先验改 10 m 后采用（逐方向株距 10.525 m）。F 节：正方形 7.5 / 8.0 m、矩形 8.45×7.3 m、等腰 9.0×7.5 m 各 3/3 退回，等边 3/3 通过。G 节：窗口化误差 ≤ 0.09% / 0.12°。H 节：缩放门槛下随机点通过率 1.00%（固定 0.2 时 29.0%，9,000 次）。I 节：全局 q = 0.10 时，种植区空地正常分类（相干度 0.968），随机林空地仍是"不确定"。</li>
+<li><code>scripts/check_all.py</code>：24/24 通过，222 秒。</li>
+</ul>
+<div class="callout warn"><b>已知风险</b><p>① 本园三向行距相差 0.55%，阈值是 1%；用 150 m 窗口时会到 1.0–1.1% 而被拒。换到地形更起伏的园区，可能把一个"足够好"的格网拒掉，退回已知很差的旧勘察。日志会写明三向行距和夹角，遇到时先看这一行。<br>② 等边判据只在合成正方形、矩形、等腰上标定过，没有真实的非等边园区数据。<br>③ R9 改变了粗搜的采样点，本园株距从 8.5526 变成 8.5503 m（−0.03%），对分类结果没有影响，但格网指纹变了，旧的瓦片缓存会失效重算。</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+<li><b>换园区后日志说"不支持等边三角种植"</b> → 看同一行打印的三向行距与夹角；确认是真等边、只是行距差略超 1%，再考虑放宽 <code>scripts/grid_prior.py:1959</code> 的 <code>EQUILATERAL_SPACING_TOL</code></li>
+<li><b>园区设计株距明显不是 8.45 m</b> → 检测时传 <code>--prior-pitch-m</code>，或只传 <code>--target-density</code>（按等边三角形换算）；逻辑在 <code>scripts/process_image.py:2558</code> <code>lattice_prior_pitch</code></li>
+<li><b>想在别的园区重做 R10 的 A/B</b> → 把 <code>scripts/process_image.py:2555</code> 的 <code>LATTICE_ESTIMATOR</code> 改成 <code>"windowed"</code>，在独立 git worktree 里跑全幅，再用大疆树心比放样点对齐率；<code>grid-survey.json</code> 的 <code>direction_fit</code> 已记下窗口化估计，不跑也能先看差多少</li>
+<li><b>想把 regularity 也改成局部</b> → 改 <code>scripts/process_image.py:2763</code> 附近的 <code>_dc.replace(..., quality=...)</code>，再加 <code>regularity=</code>；这会改格点容差，要用 <code>eval_class.py</code> 做 A/B</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>相干与非相干求和</b>：先把复数（带相位）加起来再取模，叫相干；先各自取模平方再加，叫非相干。前者对相位一致的信号放大 N 倍，后者在相位随机时仍能保留能量。搜索关键词：coherent vs incoherent integration。</li>
+<li><b>倒格矢与二维周期图</b>：在空间频率 k 上算 Σ e<sup>2πi k·p</sup> 的模，峰的位置给出行距（1/|k|）和行方向（⟂ k）。</li>
+<li><b>Rayleigh 检验</b>：N 个随机相位的平均向量长度超过 t 的概率约为 e<sup>−N t²</sup>，局部门槛公式由此而来。搜索关键词：Rayleigh test circular statistics。</li>
+<li><b>独立裁判</b>：评价算法时，不要用同一个算法的产物当标准答案。这里用大疆树心，并且用每组结果自己的株距和方位定相位，避免偏向某一种估计。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/5_种植格网与局部相位.html">种植格网与局部相位</a></li>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
