@@ -90,31 +90,76 @@ function Invoke-Native([scriptblock]$Block) {
 #  说"已就绪"，修复根本没进包。真机验证时 bug 依旧，很容易被误判成
 #  "修复无效"，白跑一整轮构建 + 安装。
 #
-#  判据：任何会被冻进 exe 的源码（scripts\*.py，排除检查/测试脚本）
-#  或依赖清单比 exe 新 → 过期。保守但便宜：重建只要 3~8 分钟，
-#  而漏掉一次修复要花掉一整天。
+#  判据（2026-12-02 起按**内容**，不再按修改时间）：
+#  打包成功时把"会被冻进 exe 的东西"的指纹写进运行时目录的 source-manifest.json：
+#    · scripts\*.py（排除 check_ / test_）与 requirements.txt 的 SHA-256；
+#    · `.venv` 里 `pip freeze` 的 SHA-256（升级了库也算过期）。
+#  -CheckStale 重新算一遍逐项比对：内容变了、新增、删除、依赖库变了 → 过期。
+#
+#  为什么不再比修改时间：mtime 回答的是"文件被碰过没有"，不是"打进去的代码和现在一样吗"。
+#  带着旧时间戳复制进来的改动、删掉的模块、.venv 里升级的库，mtime 都发现不了，
+#  会把旧算法当成"已就绪"打进安装包（用户要求：构建安装包必须确保用最新代码）。
+#  反过来，只是被 git 切换"碰过"、内容没变的文件，也不会再触发一次白白的重建。
+#
+#  保守但便宜：重建只要 3~8 分钟，而漏掉一次修复要花掉一整天。
 # ============================================================
+$ManifestPath = Join-Path $DistDir 'desktop_entry\source-manifest.json'
+
+function Get-Sha256Text([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $bytes = [Text.Encoding]::UTF8.GetBytes($Text)
+    return -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
+}
+
+function Get-SourceFingerprint {
+    $files = [ordered]@{}
+    $items = @(
+        Get-ChildItem -LiteralPath (Join-Path $Root 'scripts') -Filter '*.py' -File |
+            Where-Object { $_.Name -notmatch '^(check_|test_)' } | Sort-Object Name
+    )
+    $items += Get-Item -LiteralPath (Join-Path $Root 'requirements.txt')
+    foreach ($it in $items) {
+        $files[$it.Name] = (Get-FileHash -LiteralPath $it.FullName -Algorithm SHA256).Hash.ToLower()
+    }
+    $deps = $null
+    if (Test-Path $Py) {
+        $freeze = @(Invoke-Native { & $Py -m pip freeze --disable-pip-version-check 2>$null }) | Sort-Object
+        $deps = Get-Sha256Text ($freeze -join "`n")
+    }
+    return [ordered]@{ files = $files; pip_freeze_sha256 = $deps }
+}
+
 if ($CheckStale) {
     if (-not (Test-Path $OutExe)) {
         Say '  [缺失]   Python 运行时尚未打包' '  [missing] Python runtime bundle not built yet'
         exit 2
     }
-    $exeTime = (Get-Item -LiteralPath $OutExe).LastWriteTimeUtc
-    $sources = @(
-        Get-ChildItem -LiteralPath (Join-Path $Root 'scripts') -Filter '*.py' -File |
-            Where-Object { $_.Name -notmatch '^(check_|test_)' }
-    )
-    $sources += Get-Item -LiteralPath (Join-Path $Root 'requirements.txt')
-    $stale = @()
-    foreach ($s in $sources) {
-        if ($s.LastWriteTimeUtc -gt $exeTime) { $stale += $s.Name }
-    }
-    if ($stale.Count -gt 0) {
-        Say ('  [过期]   Python 运行时比源码旧，需重建：' + ($stale -join '、')) `
-            ('  [stale]  Python runtime is older than: ' + ($stale -join ', '))
+    if (-not (Test-Path $ManifestPath)) {
+        Say '  [过期]   运行时没有源码指纹（2026-12-02 之前打的包），无法确认是否最新，需重建' `
+            '  [stale]  Python runtime has no source fingerprint (built before 2026-12-02); rebuild required'
         exit 1
     }
-    Say '  [已就绪] Python 运行时（与源码同步）' '  [ready]  Python runtime (up to date with sources)'
+    $old = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $now = Get-SourceFingerprint
+    $staleCn = @(); $staleEn = @()
+    foreach ($k in $now.files.Keys) {
+        $prev = $old.files.$k
+        if (-not $prev) { $staleCn += "$k（新增）"; $staleEn += "$k (added)" }
+        elseif ($prev -ne $now.files[$k]) { $staleCn += $k; $staleEn += $k }
+    }
+    foreach ($p in $old.files.PSObject.Properties) {
+        if (-not $now.files.Contains($p.Name)) { $staleCn += "$($p.Name)（已删除）"; $staleEn += "$($p.Name) (removed)" }
+    }
+    if ($now.pip_freeze_sha256 -and $old.pip_freeze_sha256 -ne $now.pip_freeze_sha256) {
+        $staleCn += 'Python 依赖库（pip freeze 变了）'; $staleEn += 'Python packages (pip freeze changed)'
+    }
+    if ($staleCn.Count -gt 0) {
+        Say ('  [过期]   Python 运行时与源码内容不一致，需重建：' + ($staleCn -join '、')) `
+            ('  [stale]  Python runtime differs from sources: ' + ($staleEn -join ', '))
+        exit 1
+    }
+    Say ('  [已就绪] Python 运行时（与源码内容一致，打包于 ' + $old.built_at + '，提交 ' + $old.git_head + '）') `
+        ('  [ready]  Python runtime (matches sources; built ' + $old.built_at + ', commit ' + $old.git_head + ')')
     exit 0
 }
 
@@ -240,6 +285,24 @@ if (-not (Test-Path $KeepFile)) {
         '  Restored placeholder desktop\runtime\desktop_entry\.gitkeep (required by CI)'
 }
 
+# 源码指纹：只在打包成功后写。阶段 2 会删掉整个 desktop\runtime，
+# 所以打包中途被打断时不会留下指纹 → 下次 -CheckStale 判"过期"，自动重打。
+# 指纹随运行时目录一起进安装包，装好的程序也能查到"自己是哪份代码打的"。
+$fp = Get-SourceFingerprint
+$gitHead = (Invoke-Native { git -C $Root rev-parse --short HEAD 2>$null })
+$gitDirty = [bool](Invoke-Native { git -C $Root status --porcelain -- scripts requirements.txt 2>$null })
+$manifest = [ordered]@{
+    built_at          = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+    git_head          = if ($gitHead) { "$gitHead" } else { 'unknown' }
+    git_dirty_scripts = $gitDirty
+    pip_freeze_sha256 = $fp.pip_freeze_sha256
+    files             = $fp.files
+}
+[IO.File]::WriteAllText($ManifestPath, ($manifest | ConvertTo-Json -Depth 4),
+    (New-Object System.Text.UTF8Encoding($false)))
+Say ('  已写入源码指纹 source-manifest.json（' + $fp.files.Count + ' 个文件 + 依赖库，提交 ' + $manifest.git_head + '）') `
+    ('  Wrote source fingerprint source-manifest.json (' + $fp.files.Count + ' files + packages, commit ' + $manifest.git_head + ')')
+
 # ============================================================
 #  阶段 4/4：冻结态冒烟（可选）
 # ============================================================
@@ -265,17 +328,30 @@ if ($Smoke) {
     $DataRoot = Join-Path $Root 'drone data'
     $Img = @('WGR17.tif', 'WGR17-002.tif') | ForEach-Object { Join-Path $DataRoot $_ } |
         Where-Object { Test-Path $_ } | Select-Object -First 1
-    $srvArgs = @('--run-tile-server', '--port', '8799')
-    if ($Img) { $srvArgs += @('--source', ('"' + $Img + '"')) }
-    $srv = Start-Process -FilePath $OutExe -ArgumentList $srvArgs -PassThru -WindowStyle Hidden
-    Start-Sleep -Seconds 6
-    try {
-        $meta = Invoke-RestMethod -Uri 'http://127.0.0.1:8799/meta' -TimeoutSec 20 -Headers @{ 'X-FGD-Token' = $env:FGD_TOKEN }
-        Say ('  [通过] /meta ok=' + $meta.ok + '  金字塔=' + $meta.has_overviews + '  中心=' + ($meta.center -join ',')) ('  [PASS] /meta ok=' + $meta.ok + '  overviews=' + $meta.has_overviews + '  center=' + ($meta.center -join ','))
-    } catch {
-        Say ('  [失败] /meta 请求失败：' + $_.Exception.Message) ('  [FAIL] /meta request failed: ' + $_.Exception.Message)
-    } finally {
-        if ($srv -and -not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+    # ②③ 都在临时目录里跑：冻结态的数据根 = **当前目录**，sidecar 的相对路径（output/<job>/、
+    # 缓存）也按当前目录解析。只设 FGD_DATA_ROOT 不够 —— 12-02 第一次修时就因此把
+    # output/smoke-frozen/ 写进了仓库。与 Rust 启动打包运行时的方式一致：cwd 与 FGD_DATA_ROOT 同指数据根。
+    $SmokeRoot = Join-Path $env:TEMP ('fgd-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force $SmokeRoot | Out-Null
+    $prevRoot = $env:FGD_DATA_ROOT
+    $env:FGD_DATA_ROOT = $SmokeRoot
+    if (-not $Img) {
+        Say '  [跳过] drone data 下找不到 WGR17.tif / WGR17-002.tif' '  [skip] WGR17.tif / WGR17-002.tif not found under drone data'
+    } else {
+        $srvArgs = @('--run-tile-server', '--port', '8799', '--source', ('"' + $Img + '"'))
+        $srv = Start-Process -FilePath $OutExe -ArgumentList $srvArgs -WorkingDirectory $SmokeRoot -PassThru -WindowStyle Hidden
+        Start-Sleep -Seconds 6
+        $metaOk = $false
+        try {
+            $meta = Invoke-RestMethod -Uri 'http://127.0.0.1:8799/meta' -TimeoutSec 20 -Headers @{ 'X-FGD-Token' = $env:FGD_TOKEN }
+            $metaOk = [bool]$meta.ok
+            Say ('  [通过] /meta ok=' + $meta.ok + '  金字塔=' + $meta.has_overviews + '  中心=' + ($meta.center -join ',')) ('  [PASS] /meta ok=' + $meta.ok + '  overviews=' + $meta.has_overviews + '  center=' + ($meta.center -join ','))
+        } catch {
+            Say ('  [失败] /meta 请求失败：' + $_.Exception.Message) ('  [FAIL] /meta request failed: ' + $_.Exception.Message)
+        } finally {
+            if ($srv -and -not $srv.HasExited) { Stop-Process -Id $srv.Id -Force }
+        }
+        if (-not $metaOk) { $env:FGD_DATA_ROOT = $prevRoot; exit 1 }
     }
     Write-Host ''
     Say '  ③ 多进程检测（--workers 2 + ROI + limit 4）：' '  [3] Multi-process detection: --workers 2 + ROI + limit 4:'
@@ -283,9 +359,6 @@ if ($Smoke) {
     if ($Img) {
         # ⚠️ 参数走文件（--params-file），不走 --params-json：Windows PowerShell 5.1 把字符串传给原生程序时
         #    会吞掉 JSON 里的双引号，sidecar 收到的不是合法 JSON（E1002）。
-        # 冻结态的数据根 = 当前目录；指到临时目录，冒烟产物不会写进仓库的 output/。
-        $SmokeRoot = Join-Path $env:TEMP ('fgd-smoke-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-        New-Item -ItemType Directory -Force $SmokeRoot | Out-Null
         $ParamFile = Join-Path $SmokeRoot 'params.json'
         $params = @{
             input = $Img
@@ -295,12 +368,12 @@ if ($Smoke) {
             force = $true
         } | ConvertTo-Json -Compress
         [IO.File]::WriteAllText($ParamFile, $params, (New-Object System.Text.UTF8Encoding($false)))
-        $prevRoot = $env:FGD_DATA_ROOT
-        $env:FGD_DATA_ROOT = $SmokeRoot
+        Push-Location $SmokeRoot
         try {
             Invoke-Native { & $OutExe --params-file $ParamFile 2>$null } | Select-String '"event": "result"|"event": "error"'
             $rc = $LASTEXITCODE
         } finally {
+            Pop-Location
             $env:FGD_DATA_ROOT = $prevRoot
         }
         if ($rc -eq 0) {
@@ -310,6 +383,7 @@ if ($Smoke) {
             exit 1
         }
     } else {
+        $env:FGD_DATA_ROOT = $prevRoot
         Say ('  [跳过] drone data 下找不到 WGR17.tif / WGR17-002.tif') ('  [skip] WGR17.tif / WGR17-002.tif not found under drone data')
     }
 }
