@@ -137,6 +137,66 @@ def resolve_gt(sample: dict, records: dict) -> int | None:
     return None
 
 
+class ResultIndex(dict):
+    """检测结果：`{gap_id: properties}`，另带几何，用于按位置核对与兜底匹配。
+
+    是 `dict` 的子类，所以只认编号的旧调用方式（`features.get(gid)`）不受影响。
+
+    为什么要按位置核对（2026-12-02，执行单 15.9 ①）：`gap_id` 由瓦片位置加瓦片内序号组成
+    （如 `r014336_c008192-S0001`），重新检测后瓦片内序号会随多边形变化而移位，**同一编号可能指向别的地块**。
+    只按编号对，会把 A 地块的人工真值记到 B 地块头上，而且不会报错。
+    样本带了代表点（`lon` / `lat`，前端 `interiorPoint`）时，先看同编号地块是否包含该点，
+    不包含就改按位置找；样本没有代表点时，行为与原来完全一样（只按编号）。
+    """
+
+    def __init__(self, props: dict, geoms: dict) -> None:
+        super().__init__(props)
+        self._geoms = geoms          # {gap_id: shapely 几何}
+        self._ids: list[str] = []
+        self._tree = None
+
+    def _ensure_tree(self) -> None:
+        if self._tree is None:
+            from shapely.strtree import STRtree
+            self._ids = list(self._geoms)
+            self._tree = STRtree([self._geoms[i] for i in self._ids])
+
+    def covers(self, gid: str, lon: float, lat: float) -> bool:
+        from shapely.geometry import Point
+        g = self._geoms.get(gid)
+        return bool(g is not None and g.covers(Point(lon, lat)))
+
+    def at(self, lon: float, lat: float) -> str | None:
+        """包含该点的地块；有多块时取面积最小的（更具体的那块）。"""
+        from shapely.geometry import Point
+        if not self._geoms:
+            return None
+        self._ensure_tree()
+        hits = self._tree.query(Point(lon, lat), predicate="covered_by")
+        if len(hits) == 0:
+            return None
+        return min((self._ids[int(i)] for i in hits), key=lambda g: self._geoms[g].area)
+
+
+def match_feature(features: dict, sample: dict) -> tuple[dict | None, str]:
+    """为一块样本找结果里的对应地块。返回 `(properties 或 None, 方式)`。
+
+    方式：`id`（编号命中且位置吻合，或样本无位置）· `relocated`（编号被别的地块复用，按位置找到）·
+    `located`（编号不存在，按位置找到）· `id_mismatch`（编号存在但不在该位置，按位置也没找到）· `missing`。
+    """
+    gid = sample["gap_id"]
+    feat = features.get(gid)
+    lon, lat = sample.get("lon"), sample.get("lat")
+    if lon is None or lat is None or not isinstance(features, ResultIndex):
+        return feat, ("id" if feat is not None else "missing")
+    if feat is not None and features.covers(gid, float(lon), float(lat)):
+        return feat, "id"
+    hit = features.at(float(lon), float(lat))
+    if hit is not None:
+        return features[hit], ("relocated" if feat is not None else "located")
+    return None, ("id_mismatch" if feat is not None else "missing")
+
+
 def load_features(path: Path) -> dict[str, dict]:
     """读检测结果，返回 {gap_id: properties}。
 
@@ -149,12 +209,19 @@ def load_features(path: Path) -> dict[str, dict]:
         for b in obj.get("blocks", []):
             feats.extend(b.get("gaps", []))
     out: dict[str, dict] = {}
+    geoms: dict = {}
+    from shapely.geometry import shape
     for f in feats:
         p = f.get("properties") or {}
         gid = p.get("gap_id")
         if gid:
             out[gid] = p
-    return out
+            try:
+                if f.get("geometry"):
+                    geoms[gid] = shape(f["geometry"])
+            except Exception:  # noqa: BLE001 —— 几何坏了只是不能按位置核对，不影响按编号
+                pass
+    return ResultIndex(out, geoms)
 
 
 def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
@@ -176,6 +243,9 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
     tp = fp = fn = 0
     # 结果文件里找不到的样本（换了一批数据？）
     missing = 0
+    # 15.9 ①：按位置找到的（编号不存在 / 编号被别的地块复用）
+    by_location = 0
+    id_reused = 0
 
     for s in samples:
         gid = s["gap_id"]
@@ -192,10 +262,14 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
             unsure += 1
             continue
 
-        feat = features.get(gid)
+        feat, how = match_feature(features, s)
+        if how in ("relocated", "id_mismatch"):
+            id_reused += 1
         if feat is None:
             missing += 1
             continue
+        if how in ("relocated", "located"):
+            by_location += 1
 
         pred = class_to_gt(feat.get("class", ""))
         weight = float(s.get("weight") or 1.0)
@@ -231,6 +305,8 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
         "unsure": unsure,
         "pending": len(samples) - labeled - unsure,
         "missing_in_result": missing,
+        "matched_by_location": by_location,
+        "id_reused_elsewhere": id_reused,
         "sample_acc": correct / labeled if labeled else 0.0,
         "weighted_acc": w_correct / w_sum if w_sum else 0.0,
         "area_acc": a_correct / a_sum if a_sum else 0.0,
@@ -282,7 +358,7 @@ def evaluate_merged(gt_blob: dict, features: dict[str, dict], name: str) -> dict
             unsure += 1
             continue
 
-        feat = features.get(s["gap_id"])
+        feat, _how = match_feature(features, s)
         if feat is None:
             missing += 1
             continue
@@ -349,6 +425,10 @@ def print_report(r: dict, merged: dict | None = None) -> None:
     print(f"  抽样 {r['total']} 块 · 已标 {r['labeled']} · 存疑 {r['unsure']} · 未标 {r['pending']}")
     if r["missing_in_result"]:
         print(f"  ⚠️ 有 {r['missing_in_result']} 块在结果文件里找不到（换了一批数据？）")
+    if r.get("id_reused_elsewhere"):
+        print(f"  ⚠️ 有 {r['id_reused_elsewhere']} 块的编号在这份结果里指向了别的地块（重新检测后编号被复用），已改按位置匹配")
+    if r.get("matched_by_location"):
+        print(f"  ℹ️ 共 {r['matched_by_location']} 块按样本代表点的位置匹配")
     if r["labeled"] == 0:
         print("  ❌ 没有可用标注，无法打分")
         if merged is not None:
@@ -549,6 +629,41 @@ def selftest() -> int:
     ck(abs(m6["weight_all"] - 15.0) < 1e-9,
        "合并口径：计分权重 + 待复核权重 = 总权重（没有凭空消失）",
        f"{m6['weight_sum']:.0f} + {m6['review_w']:.0f} = {m6['weight_all']:.0f}")
+
+    # ④ 15.9 ①：编号被复用时按位置匹配（重新检测后 S0001 指向了另一块地）
+    from shapely.geometry import box
+    gt_loc = {
+        "samples": [
+            {"gap_id": "S1", "stratum": "L1_top_area", "weight": 1, "algo_class": "open_patch",
+             "area_sqm": 100, "lon": 0.5, "lat": 0.5},
+            {"gap_id": "S9", "stratum": "L1_top_area", "weight": 1, "algo_class": "open_patch",
+             "area_sqm": 100, "lon": 5.5, "lat": 5.5},
+            {"gap_id": "S2", "stratum": "L1_top_area", "weight": 1, "algo_class": "open_patch",
+             "area_sqm": 100},
+        ],
+        "records": {"S1": {"gt": 1}, "S9": {"gt": 3}, "S2": {"gt": 1}},
+    }
+    # 新结果：S1 被复用到 (5,5) 那块（道路），原 (0,0) 那块现在叫 S7（连片空地）；S9 不存在
+    idx = ResultIndex(
+        {"S1": {"class": "road"}, "S7": {"class": "open_patch"}, "S2": {"class": "open_patch"}},
+        {"S1": box(5, 5, 6, 6), "S7": box(0, 0, 1, 1), "S2": box(10, 10, 11, 11)},
+    )
+    f_s1, how_s1 = match_feature(idx, gt_loc["samples"][0])
+    ck(how_s1 == "relocated" and f_s1["class"] == "open_patch",
+       "编号被复用：S1 改按位置匹配到原地块（现名 S7）", how_s1)
+    f_s9, how_s9 = match_feature(idx, gt_loc["samples"][1])
+    ck(how_s9 == "located" and f_s9["class"] == "road", "编号不存在：S9 按位置找到", how_s9)
+    f_s2, how_s2 = match_feature(idx, gt_loc["samples"][2])
+    ck(how_s2 == "id" and f_s2["class"] == "open_patch", "样本无代表点：仍只按编号（旧行为）", how_s2)
+    r_loc = evaluate(gt_loc, idx, "loc")
+    ck(r_loc["labeled"] == 3 and r_loc["correct" if "correct" in r_loc else "sample_acc"] == 1.0
+       and r_loc["matched_by_location"] == 2 and r_loc["id_reused_elsewhere"] == 1,
+       "按位置匹配后三块全对、计数正确",
+       f"按位置 {r_loc['matched_by_location']} · 编号复用 {r_loc['id_reused_elsewhere']}")
+    # 不按位置核对时（普通 dict），S1 会被错误地记到道路上 —— 这正是要防的错
+    r_old = evaluate(gt_loc, {"S1": {"class": "road"}, "S2": {"class": "open_patch"}}, "old")
+    ck(r_old["sample_acc"] < 1.0, "反例：只按编号时 S1 被记到道路上、准确率被拉低",
+       f"{r_old['sample_acc'] * 100:.0f}%")
 
     print()
     if bad == 0:

@@ -19,6 +19,7 @@ import {
   type GtRecord,
   type GtSample,
 } from '../src/lib/validation'
+import { pointInGeometry } from '../src/lib/geometry'
 import type { GapFeature, GapClass } from '../src/types'
 
 let failures = 0
@@ -401,6 +402,19 @@ console.log('\nI. U4 验收：验证集页行为与复核模式完全解耦')
       `★ ${reviewStyle} 模式下验证集按键 1~4 / Space 语义逐键相同`,
     )
   }
+}
+
+console.log('\nJ. 15.9 ①：样本带地块内代表点（标注才能跨版本复用）')
+{
+  const feats = realisticSet()
+  const byId = new Map(feats.map((f) => [f.properties.gap_id, f]))
+  const s = buildValidationSample(feats)
+  const withPt = s.filter((x) => typeof x.lon === 'number' && typeof x.lat === 'number')
+  check(withPt.length === s.length, '每块样本都有代表点 lon / lat', `${withPt.length} / ${s.length}`)
+  const inside = withPt.filter((x) => pointInGeometry([x.lon as number, x.lat as number], byId.get(x.gap_id)!.geometry))
+  check(inside.length === withPt.length, '★ 代表点都落在自己的地块内（凹形 / 带洞也不例外）', `${inside.length} / ${withPt.length}`)
+  const again = buildValidationSample(feats)
+  check(JSON.stringify(again) === JSON.stringify(s), '加了代表点后抽样仍然可复现（同输入同输出）')
 }
 
 // ---------- 汇总 ----------

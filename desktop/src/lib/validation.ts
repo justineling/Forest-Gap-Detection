@@ -1,5 +1,6 @@
 import type { GapFeature, GapClass } from '../types'
 import { CLASS_STYLES } from './classes'
+import { interiorPoint } from './geometry'
 
 /**
  * 验证集抽样：三层不等概率 + 逆概率权重。
@@ -84,6 +85,16 @@ export interface GtSample {
   stratum_total: number
   /** 该层实际抽了多少 */
   stratum_sampled: number
+  /**
+   * 地块内的一个代表点（WGS84，保证落在多边形内，取自 `interiorPoint`）。
+   *
+   * 为什么要存位置（2026-12-02，执行单 15.9 ①）：评估脚本原来只按 `gap_id` 对结果，
+   * 而 `gap_id` 由瓦片位置加瓦片内序号组成（如 `r014336_c008192-S0001`），重新检测后瓦片内序号会随
+   * 多边形变化而移位，**同一编号可能指向别的地块**。有了代表点，评估时先核对"同编号的地块是否真的包含这个点"，
+   * 不包含就改按位置找 —— 人工标注才能跨版本复用。旧样本没有这两个字段，评估退回只按编号。
+   */
+  lon?: number
+  lat?: number
 }
 
 export type StratumKey =
@@ -162,6 +173,18 @@ function shuffle<T>(arr: T[], rng: () => number): T[] {
  * 内部先按 `gap_id` 排序再抽样，所以不依赖输入数组的顺序
  * （后端扫目录、合并 blocks 的顺序变了也不影响）。
  */
+/** 样本代表点：地块内一点（8 位小数 ≈ 1 mm），几何缺失时不写 */
+export function samplePoint(f: GapFeature): { lon?: number; lat?: number } {
+  try {
+    if (!f.geometry) return {}
+    const [lon, lat] = interiorPoint(f.geometry)
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return {}
+    return { lon: Math.round(lon * 1e8) / 1e8, lat: Math.round(lat * 1e8) / 1e8 }
+  } catch {
+    return {}
+  }
+}
+
 export function buildValidationSample(
   features: GapFeature[],
   seed: number = DEFAULT_SEED,
@@ -188,6 +211,7 @@ export function buildValidationSample(
     area_sqm: f.properties.area_sqm ?? 0,
     stratum_total: total,
     stratum_sampled: sampled,
+    ...samplePoint(f),
   })
 
   const out: GtSample[] = []

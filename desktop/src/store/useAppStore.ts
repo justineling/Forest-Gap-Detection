@@ -1003,7 +1003,20 @@ export const useAppStore = create<AppState>()((set, get) => ({
         const a = new Set(saved.samples.map((x) => x.gap_id))
         const same = samples.every((x) => a.has(x.gap_id))
         if (same) {
-          return { validation: { scope, samples: saved.samples, records: saved.records, seed: saved.seed } }
+          // 15.9 ①：旧版本存下的样本没有代表点 —— 从这次按同一结果新抽的样本里补上，
+          // 否则导出的标注仍然只能按编号匹配。记录（records）原样保留。
+          const fresh = new Map(samples.map((x) => [x.gap_id, x]))
+          let filled = false
+          const merged = saved.samples.map((x) => {
+            const f = fresh.get(x.gap_id)
+            if (x.lon == null && f?.lon != null) {
+              filled = true
+              return { ...x, lon: f.lon, lat: f.lat }
+            }
+            return x
+          })
+          if (filled) saveValidation(scope, { samples: merged, records: saved.records, seed: saved.seed })
+          return { validation: { scope, samples: merged, records: saved.records, seed: saved.seed } }
         }
       }
       const blob: ValidationBlob = { samples, records: {}, seed }
