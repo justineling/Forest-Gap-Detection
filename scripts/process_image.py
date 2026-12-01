@@ -107,6 +107,7 @@ from detect import (  # noqa: E402
 )
 from grid_prior import (  # noqa: E402
     chm_tree_tops, lattice_from_tops, lattice_phase_origin, PERIODOGRAM_METHOD,
+    lattice_direction_fit, check_equilateral, PITCH_SEARCH_FRAC, DIRFIT_WINDOW_M,
     estimate_grid, gap_geometry, classify_gaps, GridModel,
     CLASS_VACANT_SLOT, CLASS_ALLEY_GAP, CLASS_OPEN_PATCH, CLASS_UNCERTAIN,
     CLASS_LABEL_CN, METHOD_PRIOR_FALLBACK, summarize_classes,
@@ -2546,6 +2547,53 @@ def load_chm_tops(args, say=None, image_bounds_utm=None) -> np.ndarray | None:
     return tops
 
 
+# R10（执行单 15.9 ④）：全局株距 / 方位取哪个估计。
+#   "coherent" = 全园相干周期图（lattice_from_tops，现状）；
+#   "windowed" = 逐方向拟合（窗口内相干、窗口间非相干，lattice_direction_fit）。
+# 合成多块随机相位上 windowed 误差小一个量级，但真实园区要以全幅 A/B + 大疆树心为准，
+# 结论与数字见执行单 15.9。两种估计都会写进 grid-survey.json，便于日后在别的园区复核。
+LATTICE_ESTIMATOR = "coherent"
+
+
+def lattice_prior_pitch(args) -> float:
+    """R9：周期图株距搜索范围的中心。
+
+    用户改了 ``--prior-pitch-m`` 就用它；否则改了 ``--target-density``（设计密度）就按等边三角形
+    换算（密度 = 1e4 / (株距² · sin60°)）；都是默认值时用默认先验 8.45 m。
+    """
+    prior = float(getattr(args, "prior_pitch_m", None) or DEFAULT_PRIOR_PITCH_M)
+    dens = getattr(args, "target_density", None)
+    if (prior == DEFAULT_PRIOR_PITCH_M and dens and dens > 0
+            and dens != DEFAULT_TARGET_DENSITY_PER_HA):
+        prior = float(np.sqrt(1e4 / (dens * np.sin(np.radians(60.0)))))
+    return prior
+
+
+def fit_chm_lattice(tops: np.ndarray, prior_pitch_m: float
+                    ) -> tuple[dict | None, dict | None, str | None, str | None]:
+    """周期图估格网 + 模型检验（R9 / R2 第 1 条）。``grid_from_chm`` 与测试共用。
+
+    返回 ``(周期图结果, 逐方向拟合, 拒绝原因, 检验明细)``；拒绝原因为 None 表示采用。依次检查：
+    点数 → 峰是否卡在先验 ±15% 的搜索边缘（R9）→ 周期性对比度 → 三个方向是否等距、互成 60°（R2）。
+    任何一步不过都退回旧勘察 —— 宁可退回，也不要把正方形 / 等腰园区当成等边三角形整园错位。
+    """
+    lat = lattice_from_tops(tops, prior_pitch_m=prior_pitch_m)
+    if lat is None:
+        return None, None, "CHM 树冠顶点不足 200 个，无法估周期图", None
+    if lat["at_edge"]:
+        lo, hi = lat["pitch_range"]
+        return lat, None, (f"株距超出先验范围（以 {prior_pitch_m:.2f} m 为中心 ±{PITCH_SEARCH_FRAC:.0%}"
+                           f" 搜索 {lo:.2f}~{hi:.2f} m，周期图峰卡在边缘 {lat['pitch']:.2f} m）"), None
+    if lat["contrast"] < LATTICE_MIN_CONTRAST:
+        return lat, None, (f"CHM 周期图对比度不足（{lat['contrast']:.0f} < "
+                           f"{LATTICE_MIN_CONTRAST:g}）"), None
+    fit = lattice_direction_fit(tops, lat["row"], lat["azimuth_deg"])
+    ok, why = check_equilateral(fit)
+    if not ok:
+        return lat, fit, f"逐方向拟合不支持等边三角种植：{why}", why
+    return lat, fit, None, why
+
+
 def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dict] | None:
     """用 CHM 树冠顶点的二维周期图估全局格网参数（2026-11-04；CLI 与 sidecar 共用）。
 
@@ -2564,12 +2612,16 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
     tops = load_chm_tops(args, say=say, image_bounds_utm=image_bounds_utm)
     if tops is None:
         return None
-    lat = lattice_from_tops(tops)
-    if lat is None or lat["contrast"] < LATTICE_MIN_CONTRAST:
-        say(f"CHM 周期图对比度不足（{(lat or {}).get('contrast', 0):.0f} < {LATTICE_MIN_CONTRAST:g}），"
-            "退回 RGB 网格勘察")
+    lat, dirfit, why_reject, why_check = fit_chm_lattice(tops, lattice_prior_pitch(args))
+    if why_reject is not None:
+        say(f"{why_reject}，退回 RGB 网格勘察")
         return None
-    pitch, row, skew, az = lat["pitch"], lat["row"], lat["skew"], lat["azimuth_deg"]
+    say(f"模型检验（逐方向拟合，{dirfit['windows']} 个 {DIRFIT_WINDOW_M:g} m 窗口）：{why_check} → 等边三角种植")
+    if LATTICE_ESTIMATOR == "windowed":
+        pitch, row, az = dirfit["pitch"], dirfit["row"], dirfit["azimuth_deg"]
+        skew = pitch / 2.0
+    else:
+        pitch, row, skew, az = lat["pitch"], lat["row"], lat["skew"], lat["azimuth_deg"]
     ref = np.median(tops, axis=0)
     origin, _coh = lattice_phase_origin(tops, pitch, row, skew, az, ref=ref)
     # 质量 = 局部相干度的中位数（每 160 m 抽一个 80 m 窗口）：全局相干度会被分块相位拉低，不代表格网本身好坏
@@ -2596,6 +2648,12 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
     # R5：补全 consensus，与 survey_grid 同构，确保 --grid-only → --grid-from 可往返读取
     report = {"source": PERIODOGRAM_METHOD, "tops": int(len(tops)),
               "contrast": round(lat["contrast"], 1), "local_coherence_median": round(q, 3),
+              "pitch_search_m": [round(v, 3) for v in lat["pitch_range"]],
+              "direction_fit": {"spacings_m": [round(v, 4) for v in dirfit["spacings"]],
+                                "angles_deg": [round(v, 3) for v in dirfit["angles_deg"]],
+                                "pitch_m": round(dirfit["pitch"], 4),
+                                "azimuth_deg": round(dirfit["azimuth_deg"], 3),
+                                "windows": int(dirfit["windows"])},
               "consensus": grid.to_dict(),
               "requested": 0, "probed": 0, "used": int(len(tops)), "samples": []}
     return grid, report
@@ -2609,21 +2667,29 @@ def fill_cell_nearests(cells: list[dict], pool: list[tuple], to_ll) -> list[dict
     外推（参数误差 0.2% × 100 m = 0.2 m，可接受）。
     ``pool`` 由调用方在**所有**空地算完 own 之后汇总，避免要素顺序依赖
     —— 否则两种瓦片切法（要素顺序不同）会给出不同结果。
+
+    ``pool`` 的元素是 ``(单元中心, 原点)`` 或 ``(单元中心, 原点, 相干度)``。R2 第 2 条：
+    每个单元记下 ``origin_coherence`` = 给出这个原点的单元的相干度，作为该相位的局部质量。
     """
     trusted = [cc for cc in cells if cc["origin_utm"] is not None]
     for cc in cells:
         if cc["origin_utm"] is not None:
             cc["source"] = "own"
+            cc["origin_coherence"] = float(cc["coherence"])
             continue
         near = (min(trusted, key=lambda t: np.linalg.norm(t["ctr"] - cc["ctr"]))
                 if trusted else None)
         if near is not None:
             cc["origin_utm"] = np.asarray(near["origin_utm"])
             cc["origin_lonlat"] = near["origin_lonlat"]
+            cc["origin_coherence"] = float(near["coherence"])
         elif pool:
-            _pc, po = min(pool, key=lambda t: np.linalg.norm(t[0] - cc["ctr"]))
+            best = min(pool, key=lambda t: np.linalg.norm(t[0] - cc["ctr"]))
+            po = best[1]
             cc["origin_utm"] = np.asarray(po)
             cc["origin_lonlat"] = to_ll.transform(float(po[0]), float(po[1]))
+            if len(best) > 2 and best[2] is not None:
+                cc["origin_coherence"] = float(best[2])
         cc["source"] = "nearest" if cc["origin_utm"] is not None else None
     return [cc for cc in cells if cc["origin_utm"] is not None]
 
@@ -2688,9 +2754,14 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
         res = (lattice_phase_origin(tops[idx], pitch, row, skew, az, ref=c)
                if len(idx) >= LATTICE_MIN_TOPS else None)
         area = float(pr.get("area_sqm") or g_utm.area)
-        if res is not None and res[1] >= LATTICE_MIN_COHERENCE:
+        # R2 第 3 条：门槛随支撑点数缩放（与分单元路径同一个函数）；固定 0.2 时 N=12 的随机点有 40% 能过
+        if res is not None and res[1] >= lattice_coherence_threshold(len(idx)):
             o, coh = res
-            g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]))
+            # R2 第 2 条：局部质量 = 本块空地的局部相干度，不继承全局中位数 ——
+            # 否则全局 q < 0.15（如种植区只占一部分的影像）时，相位对得很准的空地也被整体判"不确定"。
+            # regularity 仍沿用全局：它决定 classify_gaps 的格点容差，改它等于改分类规则，需另行取证。
+            g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]),
+                                quality=float(coh))
             lon, lat = to_ll.transform(float(o[0]), float(o[1]))
             _emit(k, f, pr, g_utm, area, g_loc, {
                 "lattice_phase": "local",
@@ -2707,7 +2778,8 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
     # ---- 阶段 2：全局可信池（跨空地），再统一补 nearest ----
     # 两阶段是为了**消除要素顺序依赖**：若一边算一边补，前面的空地看不到后面
     # 空地的可信单元，两种瓦片切法（要素顺序不同）就会给出不同结果。
-    pool = [(cc["ctr"], cc["origin_utm"]) for _k, _f, _pr, _g, _a, _c, cells, _n in pending
+    pool = [(cc["ctr"], cc["origin_utm"], cc["coherence"])
+            for _k, _f, _pr, _g, _a, _c, cells, _n in pending
             for cc in cells if cc["origin_utm"] is not None]
 
     for k, f, pr, g_utm, area, c, cells, n_support in pending:
@@ -2726,7 +2798,9 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
         # estimate 按点所在单元分别选原点（R13 第 3 条）。
         ref = min(usable, key=lambda cc: np.linalg.norm(cc["ctr"] - c))
         o = ref["origin_utm"]
-        g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]))
+        # R2 第 2 条：质量 = 给出这个原点的那个单元的相干度（own 是自己的，nearest 是被借单元的）
+        g_loc = _dc.replace(grid, origin_x_m=float(o[0]), origin_y_m=float(o[1]),
+                            quality=float(ref.get("origin_coherence", grid.quality)))
         cell_props = [{
             "cell": cc["cell"],
             "origin_utm": [round(float(cc["origin_utm"][0]), 3),
@@ -2820,7 +2894,7 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
     features, info = stitch_seams(features, grid, args, src_crs)
     say(f"跨瓦片缝合：{info['seam_pieces']} 块跨缝碎块 → 合并出 {info['merged']} 块"
         f"（来自 {info['merged_from']} 块碎块），{info['dropped_small']} 块合并后仍"
-        f" < {args.min_area:g} m² 已丢弃")
+        f" < {args.min_area:g} m² 已丢弃；{info.get('welded', 0)} 处点接触的多瓣焊成一块（R17）")
     if getattr(args, "forest_mask", None):
         features, _a, n_msk, a_msk = _apply_forest_mask(
             features, args.forest_mask, 0.0, say=say, grid=grid, args=args,

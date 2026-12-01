@@ -1880,15 +1880,32 @@ def _lattice_vectors(pitch: float, row: float, skew: float, az_deg: float):
     return a1, a2, k1, k2
 
 
-def lattice_from_tops(tops: np.ndarray, kmag_range=(1 / 7.9, 1 / 6.8),
-                      max_points: int = 8000, seed: int = 0) -> dict[str, float] | None:
+# R9（执行单 15.9 ④，2026-12-02）：株距搜索范围 = 先验 ±15%。原来写死行距 6.8~7.9 m
+# （株距约 7.85~9.12 m），9.4 m 的种植园会"卡在边上"被估成 9.12 m 且照样采用。
+PITCH_SEARCH_FRAC = 0.15
+
+
+def lattice_from_tops(tops: np.ndarray, kmag_range=None,
+                      max_points: int = 8000, seed: int = 0,
+                      prior_pitch_m: float | None = None) -> dict[str, float] | None:
     """二维周期图：在三个互成 60° 的倒格矢上找能量最大处 → 等边三角形格网的株距与方位。
 
-    返回 ``{pitch, row, skew, azimuth_deg, contrast}``；点太少返回 None。
+    返回 ``{pitch, row, skew, azimuth_deg, contrast, at_edge, pitch_range}``；点太少返回 None。
     ``contrast`` = 峰值能量 / 同半径环上的中位能量，衡量格网周期性有多强（随机点约 1~3）。
+
+    搜索范围（R9）：给了 ``prior_pitch_m`` 就以它为中心 ±15%；都没给时沿用历史范围
+    （行距 6.8~7.9 m）。``at_edge`` = 细化后的峰离搜索范围边缘不到一个粗步长 ——
+    真实株距多半在范围外，调用方应当退回而不是采用。
     """
     if tops is None or len(tops) < 200:
         return None
+    if kmag_range is None:
+        if prior_pitch_m:
+            row0 = float(prior_pitch_m) * _SIN60
+            kmag_range = (1.0 / (row0 * (1.0 + PITCH_SEARCH_FRAC)),
+                          1.0 / (row0 * (1.0 - PITCH_SEARCH_FRAC)))
+        else:
+            kmag_range = (1 / 7.9, 1 / 6.8)
     rng = np.random.default_rng(seed)
     P = tops[rng.choice(len(tops), min(len(tops), max_points), replace=False)]
     P = P - P.mean(axis=0)
@@ -1916,6 +1933,8 @@ def lattice_from_tops(tops: np.ndarray, kmag_range=(1 / 7.9, 1 / 6.8),
     ring = [energy(t, km) for t in np.radians(np.arange(0, 60, 2.5)) if abs(t - th) > np.radians(4)]
     row = 1.0 / km
     pitch = row / np.sin(np.radians(60))
+    k_lo, k_hi = kmag_range
+    coarse_step = (k_hi - k_lo) / 45.0
     return {
         "pitch": float(pitch),
         "row": float(row),
@@ -1923,7 +1942,101 @@ def lattice_from_tops(tops: np.ndarray, kmag_range=(1 / 7.9, 1 / 6.8),
         # 行方向 ⟂ 该倒格矢；等边三角形格网三个行方向等价，统一取 [0, 60)
         "azimuth_deg": float((np.degrees(th) + 90.0) % 60.0),
         "contrast": float(e_pk / max(np.median(ring), 1e-9)),
+        # R9：峰卡在搜索范围边缘 → 真实株距多半在范围外
+        "at_edge": bool(km - k_lo < coarse_step or k_hi - km < coarse_step),
+        "pitch_range": [float(1.0 / (k_hi * _SIN60)), float(1.0 / (k_lo * _SIN60))],
     }
+
+
+# R2 第 1 条 / R10（执行单 15.9 ④）：逐方向、窗口内相干 + 窗口间非相干的拟合。
+#
+# 为什么不用全局相干能量判断模型：园区分块种植、各块相位不同，三个方向的全局相干能量
+# 互相干涉（本园实测 [29, 1584, 0.45]），和正方形 / 矩形等错误模型只差一两个数量级，阈值脆。
+# 窗口内相干（一块种植区相位一致）、窗口间按能量相加（不同块相位不再互相抵消），三个方向的
+# 能量才稳定可比。判据：三个间距相差 ≤ 1%、方向两两成 60° ± 1°、最弱方向能量不低于最强的 25%。
+DIRFIT_WINDOW_M = 100.0
+DIRFIT_MIN_PTS = 12
+EQUILATERAL_SPACING_TOL = 0.01      # 三个方向的行距相对差
+EQUILATERAL_ANGLE_TOL_DEG = 1.0     # 方向夹角与 60° 的差
+EQUILATERAL_ENERGY_RATIO = 0.25     # 最弱方向能量 / 最强方向能量
+
+
+def lattice_direction_fit(tops: np.ndarray, row_m: float, azimuth_deg: float,
+                          window_m: float = DIRFIT_WINDOW_M, max_points: int = 8000,
+                          seed: int = 0) -> dict[str, Any] | None:
+    """以全局拟合为起点，在三个方向上分别拟合行距与方向（窗口内相干、窗口间非相干）。
+
+    返回 ``{spacings, angles_deg, energies, row, pitch, azimuth_deg, windows}``；
+    ``energies`` 已按点数归一化（完美格网 ≈ 每窗口平均点数，随机点 ≈ 1）。点或窗口太少返回 None。
+    """
+    if tops is None or len(tops) < 200:
+        return None
+    rng = np.random.default_rng(seed)
+    P = tops[rng.choice(len(tops), min(len(tops), max_points), replace=False)]
+    lo = P.min(axis=0)
+    wid = np.floor((P - lo) / window_m).astype(np.int64)
+    key = wid[:, 0] * 100_000 + wid[:, 1]
+    _uniq, inv, counts = np.unique(key, return_inverse=True, return_counts=True)
+    keep = counts[inv] >= DIRFIT_MIN_PTS
+    if keep.sum() < 200:
+        return None
+    P, inv = P[keep], inv[keep]
+    _u2, inv = np.unique(inv, return_inverse=True)
+    n_win = int(inv.max()) + 1
+    Pc = P - P.mean(axis=0)
+
+    def energy(th: float, km: float) -> float:
+        ph = 2 * np.pi * (Pc @ np.array([km * np.cos(th), km * np.sin(th)]))
+        re = np.bincount(inv, weights=np.cos(ph), minlength=n_win)
+        im = np.bincount(inv, weights=np.sin(ph), minlength=n_win)
+        return float((re * re + im * im).sum() / len(Pc))
+
+    th0 = np.radians(azimuth_deg - 90.0)
+    k0 = 1.0 / row_m
+    spacings, angles, energies = [], [], []
+    for i in range(3):
+        base = th0 + i * np.pi / 3
+        best = (-1.0, base, k0)
+        for th in base + np.radians(np.linspace(-3.0, 3.0, 25)):
+            for km in k0 * np.linspace(0.96, 1.04, 17):
+                e = energy(th, km)
+                if e > best[0]:
+                    best = (e, th, km)
+        _, tb, kb = best
+        for th in tb + np.radians(np.linspace(-0.25, 0.25, 26)):
+            for km in kb * np.linspace(0.996, 1.004, 17):
+                e = energy(th, km)
+                if e > best[0]:
+                    best = (e, th, km)
+        e, tb, kb = best
+        spacings.append(float(1.0 / kb))
+        angles.append(float(np.degrees(tb)))
+        energies.append(float(e))
+    row = float(np.mean(spacings))
+    # 方位：三个方向各减去 0 / 60 / 120° 后取圆平均（周期 60°）
+    az_c = np.angle(np.mean([np.exp(1j * np.radians(6.0 * (a - 60.0 * i))) for i, a in enumerate(angles)]))
+    az = float((np.degrees(az_c) / 6.0 + 90.0) % 60.0)
+    return {"spacings": spacings, "angles_deg": angles, "energies": energies,
+            "row": row, "pitch": row / _SIN60, "azimuth_deg": az, "windows": n_win}
+
+
+def check_equilateral(fit: dict[str, Any] | None) -> tuple[bool, str]:
+    """R2 第 1 条：逐方向拟合是否支持"等边三角种植"。返回 ``(是否通过, 原因)``。"""
+    if fit is None:
+        return False, "逐方向拟合失败（窗口内点数不足）"
+    s = np.asarray(fit["spacings"], dtype=float)
+    spread = float(s.max() / s.min() - 1.0)
+    a = np.asarray(fit["angles_deg"], dtype=float)
+    # 行方向是"直线"（θ 与 θ+180° 相同），两两夹角模 180° 后应为 60° 或 120°
+    diffs = [(a[j] - a[i]) % 180.0 for i, j in ((0, 1), (1, 2), (0, 2))]
+    ang_err = float(max(min(abs(d - 60.0), abs(d - 120.0)) for d in diffs))
+    e = np.asarray(fit["energies"], dtype=float)
+    ratio = float(e.min() / max(e.max(), 1e-9))
+    why = (f"三方向行距 {', '.join(f'{v:.3f}' for v in s)} m（相差 {spread * 100:.2f}%）、"
+           f"夹角偏差 {ang_err:.2f}°、能量比 {ratio:.2f}")
+    ok = (spread <= EQUILATERAL_SPACING_TOL and ang_err <= EQUILATERAL_ANGLE_TOL_DEG
+          and ratio >= EQUILATERAL_ENERGY_RATIO)
+    return ok, why
 
 
 def lattice_phase_origin(points: np.ndarray, pitch: float, row: float, skew: float,
