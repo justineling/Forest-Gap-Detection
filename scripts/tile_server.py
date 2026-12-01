@@ -49,6 +49,16 @@ from rasterio.warp import reproject, transform_bounds
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def data_root() -> Path:
+    """可写数据根：优先 FGD_DATA_ROOT，冻结态取 cwd（Rust 已切到数据根），开发态回退 ROOT。"""
+    env = os.environ.get("FGD_DATA_ROOT", "").strip()
+    if env:
+        return Path(env)
+    if getattr(sys, "frozen", False):
+        return Path.cwd()
+    return ROOT
+
 TILE_SIZE = 256
 # 每次服务启动生成随机标识，配合 (source_gen, mtime_ns, size) 构成瓦片内容指纹，
 # 防止开启浏览器缓存后跨进程重启“s1 撞 s1”显示成上一幅影像的旧瓦片。
@@ -151,7 +161,7 @@ def configure_auth(token: str | None = None, admin_token: str | None = None,
 def _default_roots() -> list:
     """应用自己的数据根（打包态是可写工作目录，开发态是仓库根）+ 外壳传来的额外根。"""
     extra = [s for s in os.environ.get(ALLOWED_ROOTS_ENV, "").split(os.pathsep) if s.strip()]
-    return [ROOT, Path.cwd(), *extra]
+    return [data_root(), ROOT, Path.cwd(), *extra]
 
 
 def path_allowed(p: object) -> bool:
@@ -227,6 +237,7 @@ def gaps_search_dirs(source: Path | None) -> list[Path]:
         src = Path(source)
         cands.append(src.parent)
         cands.append(src.parent / "output")
+    cands.append(data_root() / "output")
     cands.append(ROOT / "output")
     cands.append(Path.cwd() / "output")
 
@@ -446,7 +457,7 @@ def export_outdir(raw_out: object, job: str | None, root: Path | None = None) ->
 
     返回：绝对路径（不做 mkdir，由 `export_bundle` 负责）。
     """
-    base = ROOT if root is None else root
+    base = data_root() if root is None else root
     block = sanitize_job(job or "")
     if not isinstance(raw_out, str) or not raw_out.strip():
         # 没选目录 → 默认 `output/<区块>/export/`
@@ -1451,7 +1462,7 @@ def overview_plan(source: Path, mode: str = "auto") -> dict:
     # `_free_bytes` 会处理"缓存目录还不存在"（首次运行必然如此）——
     # 直接 disk_usage 会抛 FileNotFoundError，只能填 0，界面就会把
     # "要复制 4.7 GB 副本"误判成"磁盘不够"而拦住用户。
-    target_dir = ROOT / "output" / ".tile-cache" if action == "copy" else source.parent
+    target_dir = data_root() / "output" / ".tile-cache" if action == "copy" else source.parent
     free = _free_bytes(target_dir)
     # 比例本身已含余量（copy 的 1.5x 对 1.34x 的实际峰值留了 12%），不再额外乘系数
     need = int(size * factor)
@@ -1508,7 +1519,7 @@ def build_overviews_only(source: Path, mode: str, dry_run: bool = False) -> int:
         return 3
 
     try:
-        served, note = ensure_overviews(Path(source), ROOT / "output" / ".tile-cache", mode)
+        served, note = ensure_overviews(Path(source), data_root() / "output" / ".tile-cache", mode)
     except RuntimeError as e:
         emit({
             "event": "done", "ok": False, "error": str(e),
@@ -1937,7 +1948,7 @@ def main() -> int:
     if args.build_overviews:
         try:
             source, ovr_note = ensure_overviews(
-                source, ROOT / "output" / ".tile-cache", args.ovr_mode
+                source, data_root() / "output" / ".tile-cache", args.ovr_mode
             )
         except RuntimeError as e:
             print(f"❌ {e}", file=sys.stderr)

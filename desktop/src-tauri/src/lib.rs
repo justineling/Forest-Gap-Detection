@@ -248,6 +248,7 @@ pub(crate) fn build_command(backend: &Backend, args: &[String], bundled_cwd: &Pa
             // ⚠️ 打包态的工作目录必须是**可写**的数据根，不能是 exe 所在目录
             //    （装到 Program Files 时那目录只读，写 output/ 与瓦片缓存会失败）。
             c.current_dir(bundled_cwd);
+            c.env("FGD_DATA_ROOT", bundled_cwd);
             c
         }
         Backend::Dev { python, root } => {

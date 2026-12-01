@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -140,6 +141,28 @@ def main() -> int:
         finally:
             srv.shutdown()
             srv.server_close()
+
+        print("\n6. N6 数据根隔离（FGD_DATA_ROOT 生效，默认导出与 .tile-cache 不落进程序目录）")
+        data_tmp = root / "portable-data"
+        data_tmp.mkdir(parents=True, exist_ok=True)
+        old_data_root = os.environ.get("FGD_DATA_ROOT")
+        os.environ["FGD_DATA_ROOT"] = str(data_tmp)
+        try:
+            chk(T.data_root().resolve() == data_tmp.resolve(), "FGD_DATA_ROOT 正确覆盖 data_root()")
+            got_out = T.export_outdir(None, "wgr17-002").resolve()
+            want_out = (data_tmp / "output" / "wgr17-002" / "export").resolve()
+            chk(got_out == want_out, "N6 默认导出目录落到数据根而非程序目录", str(got_out))
+            plan_cp = T.overview_plan(tif, "copy")
+            want_tc = (data_tmp / "output" / ".tile-cache").resolve()
+            chk(Path(plan_cp["target_dir"]).resolve() == want_tc,
+                "N6 .tile-cache copy 目标落到数据根", str(plan_cp["target_dir"]))
+            T.configure_auth(TOKEN, ADMIN)
+            chk(T.path_allowed(got_out), "N6 数据根默认导出目录被 path_allowed() 放行")
+        finally:
+            if old_data_root is None:
+                os.environ.pop("FGD_DATA_ROOT", None)
+            else:
+                os.environ["FGD_DATA_ROOT"] = old_data_root
 
     print(f"\n{'✅' if fail_n == 0 else '❌'} 通过 {ok_n}，失败 {fail_n}")
     return 0 if fail_n == 0 else 1
