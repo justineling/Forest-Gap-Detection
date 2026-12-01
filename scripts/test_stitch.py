@@ -287,5 +287,64 @@ with tempfile.TemporaryDirectory() as td:
           and _kp.get("grid_cell") is None,
           "R8：保留全部 lattice_* 属性且局部相位不落回全局 grid_cell")
 
+# ---------------------------------------------------------------- K. R17：点接触多瓣焊成一块
+print("\nK. R17：只在一点相接的两瓣按一块空地处理（面积门槛按合计、输出单个 Polygon）")
+
+
+def _side_deg(area_m2: float) -> float:
+    """正方形边长（度）：本地 1° 纬度约 110,575 m，经度约 111,296 m，取均值即可（下面按 UTM 实测面积判）。"""
+    return (area_m2 ** 0.5) / 110_900.0
+
+
+def _petal_feature(gid: str, g_src, seam: bool = True) -> dict:
+    piece = utm(g_src)
+    a = float(piece.area)
+    lab = classify_gaps([gap_geometry(piece, gid, a)], GRID)[0]
+    return PI._gap_feature(gid, piece, a, lab, g_src, seam)
+
+
+def _bowtie(a1: float, a2: float, gap_deg: float = 0.0, x0: float = 111.2003, y0: float = 1.1802):
+    """两块正方形在一个角上相接（gap_deg > 0 时分开）。"""
+    s1, s2 = _side_deg(a1), _side_deg(a2)
+    p1 = box(x0 - s1, y0 - s1, x0, y0)
+    p2 = box(x0 + gap_deg, y0 + gap_deg, x0 + gap_deg + s2, y0 + gap_deg + s2)
+    return p1, p2
+
+
+# ① 两瓣各约 20 m²，只在一点相接：旧逻辑各自 < 30 m² 被丢，整块消失
+p1, p2 = _bowtie(20.0, 20.0)
+a_sum = float(utm(p1).area + utm(p2).area)
+out = run([_petal_feature("T-G0001", p1), _petal_feature("T-G0002", p2)])
+check(len(out) == 1 and shape(out[0]["geometry"]).geom_type == "Polygon"
+      and abs(area_of(out[0]) - a_sum) < 0.01,
+      "★ 两瓣各 ~20 m² 点接触 → 1 个单 Polygon 要素，面积 = 两瓣之和（±0.01 m²）",
+      f"{len(out)} 个 · {area_of(out[0]) if out else 0:.4f} vs {a_sum:.4f} m²")
+
+# ② 一大一小：旧逻辑小瓣被丢、或一块空地变两块
+p1, p2 = _bowtie(60.0, 8.0)
+a_sum = float(utm(p1).area + utm(p2).area)
+out = run([_petal_feature("T-G0003", p1), _petal_feature("T-G0004", p2)])
+check(len(out) == 1 and abs(area_of(out[0]) - a_sum) < 0.01,
+      "★ 一大一小点接触 → 1 个要素，面积 = 两瓣之和（±0.01 m²）",
+      f"{len(out)} 个 · {area_of(out[0]) if out else 0:.4f} vs {a_sum:.4f} m²")
+
+# ③ 对照：两瓣不相接（隔 ~0.5 m）→ 不焊，各自 < 30 m² 照常丢弃
+p1, p2 = _bowtie(20.0, 20.0, gap_deg=0.5 / 110_900.0)
+out = run([_petal_feature("T-G0005", p1), _petal_feature("T-G0006", p2)])
+check(len(out) == 0, "对照：不相接的两瓣不被焊在一起（各 ~20 m² 照常丢弃）", f"{len(out)} 个")
+
+# ④ 接触点压着道路：两瓣本来就被道路隔开，不焊；空地与道路不重叠
+p1, p2 = _bowtie(35.0, 35.0)
+x0, y0 = 111.2003, 1.1802
+road = box(x0 - 0.3 / 110_900.0, y0 - 0.3 / 110_900.0, x0 + 0.3 / 110_900.0, y0 + 0.3 / 110_900.0)
+road_utm = utm(road)
+road_feat = PI._unplantable_feature("T-R0001", road_utm, float(road_utm.area), "road", road, False)
+out = run([_petal_feature("T-G0007", p1.difference(road)), _petal_feature("T-G0008", p2.difference(road)),
+           road_feat])
+gaps_out = [f for f in out if f["properties"]["class"] != "road"]
+ov = sum(utm(shape(g["geometry"])).intersection(road_utm).area for g in gaps_out)
+check(len(gaps_out) == 2 and ov < 1e-6,
+      "接触点压着道路 → 不焊（保持两块），空地 ∩ 道路 = 0", f"{len(gaps_out)} 块 · 重叠 {ov:.2e} m²")
+
 print(f"\n{'✅ 全部通过' if failures == 0 else f'❌ {failures} 项失败'}")
 sys.exit(0 if failures == 0 else 1)

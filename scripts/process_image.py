@@ -939,6 +939,85 @@ def _polygon_parts(g) -> list:
     return out
 
 
+# R17（执行单 15.9 ③，2026-12-02）：点接触"多瓣"的焊接半径。1 mm 只在接触点放一个小圆，
+# 每处面积变化约 3×10⁻⁶ m²（远小于执行单要求的 0.01 m²/块）；不对整块外扩 ——
+# 整块外扩 1 mm 时周长 300 m 的空地会多出约 0.15 m²。
+WELD_RADIUS_M = 0.001
+
+
+def _weld_point_contacts(parts: list, eps: float, blockers: list | None = None) -> tuple[list, int]:
+    """把只在**点上**相接的多边形（"瓣"）焊成一块单个 Polygon。
+
+    为什么需要（R17）：反投影后自交的多边形被修复成几瓣，瓣与瓣只在一个点上相接；
+    ``unary_union`` 不会把点接触的部分并成一块，于是每瓣**单独**过面积门槛、单独分类：
+    小瓣被丢、一块空地变两块要素、两瓣各 < 30 m² 而合计 ≥ 30 m² 时整块消失，且结果随瓦片切法而变。
+
+    做法：按"相交"把瓣分组（``unary_union`` 之后仍相交的只可能是点 / 线接触），每组在接触点各放一个
+    半径 ``eps`` 的小圆再求并，得到单个 Polygon。``blockers``（不可种植地物）压在接触点上时扣掉；
+    扣掉后又断开，说明两瓣本来就被道路 / 水体隔开 —— 保持原样不焊。
+
+    返回 ``(新的多边形列表, 焊接成功的组数)``；没有接触的多边形原样返回，顺序不保证与输入一致。
+    """
+    import shapely
+    from shapely.geometry import Point
+    from shapely.strtree import STRtree
+
+    n = len(parts)
+    if n < 2:
+        return list(parts), 0
+    tree = STRtree(parts)
+    parent = list(range(n))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    contacts: dict[tuple[int, int], object] = {}
+    for i, p in enumerate(parts):
+        for j in tree.query(p, predicate="intersects"):
+            j = int(j)
+            if j <= i:
+                continue
+            inter = p.intersection(parts[j])
+            if inter.is_empty:
+                continue
+            contacts[(i, j)] = inter
+            parent[find(i)] = find(j)
+
+    groups: dict[int, list[int]] = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+
+    blocker_tree = STRtree(blockers) if blockers else None
+    out: list = []
+    welded = 0
+    for idxs in groups.values():
+        if len(idxs) == 1:
+            out.append(parts[idxs[0]])
+            continue
+        members = set(idxs)
+        pts: list = []
+        for (i, j), inter in contacts.items():
+            if i in members:
+                for g in getattr(inter, "geoms", [inter]):
+                    pts.append(g if g.geom_type == "Point" else g.representative_point())
+        disks = [Point(pt.x, pt.y).buffer(eps, quad_segs=4) for pt in pts]
+        joined = shapely.unary_union([parts[k] for k in idxs] + disks)
+        if blocker_tree is not None:
+            near = [blockers[int(b)] for d in disks for b in blocker_tree.query(d, predicate="intersects")]
+            if near:
+                joined = joined.difference(shapely.unary_union(near))
+        polys = _polygon_parts(joined)
+        if len(polys) == 1:
+            out.append(polys[0])
+            welded += 1
+        else:
+            out.extend(parts[k] for k in idxs)   # 焊不上（被不可种植地物隔开）→ 保持原样
+    return out, welded
+
+
 # R12：用了局部原点的相位值。这些空地的格号不是文件声明的"全局整数格号"。
 # R13 新增的 "cells" 每单元一个原点，口径与 "local" 一样，故一并处理。
 LOCAL_PHASE_VALUES = ("local", "cells")
@@ -2196,8 +2275,17 @@ def stitch_seams(features: list[dict], grid: GridModel, args, src_crs
         groups.setdefault(key, []).append(f)
 
     stitched: list[dict] = []
-    info = {"seam_pieces": 0, "merged": 0, "merged_from": 0, "dropped_small": 0}
+    info = {"seam_pieces": 0, "merged": 0, "merged_from": 0, "dropped_small": 0, "welded": 0}
     seq: dict[str, int] = {}
+    # R17：焊接半径换算到源坐标系（经纬度时 1 mm ≈ 9e-9°）；空地焊接点不能压到不可种植地物上
+    from pyproj import CRS as _CRS
+    try:
+        _geo = _CRS.from_user_input(src_crs).is_geographic
+    except Exception:  # noqa: BLE001
+        _geo = True
+    weld_eps = WELD_RADIUS_M / 111_320.0 if _geo else WELD_RADIUS_M
+    unplantable_geoms = [shape(f["geometry"]) for f in features
+                         if f["properties"].get("class") in UNPLANTABLE_CLASSES]
     for key in sorted(groups):
         fs = groups[key]
         info["seam_pieces"] += len(fs)
@@ -2205,6 +2293,10 @@ def stitch_seams(features: list[dict], grid: GridModel, args, src_crs
         tree = STRtree(pieces)
         merged = unary_union(pieces)
         parts = _polygon_parts(merged)     # 同 _own_core：修复后不丢 MultiPolygon 里的任何一块
+        # R17：点接触的"瓣"焊成一块，面积门槛与分类都按合并后的整体判
+        parts, n_weld = _weld_point_contacts(
+            parts, weld_eps, unplantable_geoms if key == "gap" else None)
+        info["welded"] += n_weld
         new_items: list[tuple[str, object, object, float, int]] = []
         for m in parts:
             m_utm = shp_transform(fwd, m)
