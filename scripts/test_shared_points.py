@@ -110,10 +110,11 @@ def feature(gap_id: str, cls: str, geom, local_origin: tuple[float, float] | Non
     return {"type": "Feature", "geometry": mapping(geom_wgs), "properties": props}
 
 
-def build_cells_feature() -> dict:
+def build_cells_feature(gap_id: str = "S6-cells-two-units",
+                        dx2: float = 2.5, dy2: float = 1.7) -> dict:
     """R13：一块横跨两个 80 m 单元的大空地，两端必须逐点一致。
 
-    两个单元给**不同的相位**（右边那个整体偏移 2.5 / 1.7 m），每半边各自
+    两个单元给**不同的相位**（右边那个整体偏移 dx2 / dy2），每半边各自
     对准本侧格点。Python 用 `cell` 索引算 UTM 方框，TS 用同一单元投影出的
     `rect_lonlat` 裁剪 —— 这个用例就是在卡这两种表示是否等价。
     """
@@ -125,7 +126,7 @@ def build_cells_feature() -> dict:
     cells = []
     for k, ci in enumerate((i0, i0 + 1)):
         cx0, cy0 = ci * cell, j0 * cell
-        base = (ORIGIN_X + (2.5 if k else 0.0), ORIGIN_Y + (1.7 if k else 0.0))
+        base = (ORIGIN_X + (dx2 if k else 0.0), ORIGIN_Y + (dy2 if k else 0.0))
         o = nearby_node((cx0 + cell / 2, cy0 + cell / 2), base=base)
         corners = [to_lonlat(px, py) for px, py in
                    ((cx0, cy0), (cx0 + cell, cy0),
@@ -144,7 +145,7 @@ def build_cells_feature() -> dict:
     return {
         "type": "Feature", "geometry": mapping(geom_wgs),
         "properties": {
-            "gap_id": "S6-cells-two-units", "class": "open_patch",
+            "gap_id": gap_id, "class": "open_patch",
             "area_sqm": round(float(big.area), 3),
             "lattice_phase": "cells", "lattice_cells": cells,
         },
@@ -200,6 +201,16 @@ def build_features() -> list[dict]:
     #    真实的手画空地可以在园区任何位置。grid.preview_frame 修好后必须 < 1 cm。
     feats.append(feature("S7-far-manual", "manual_add",
                          box(523900.0, 132300.0, 523912.0, 132312.0), None))
+
+    # ⑧ 执行单 15.3：弹性吸附用例 —— 理论格点落在多边形左边界外 0.9 m，
+    #    必须触发 24 向弹性吸附才进得去右半边宽阔空腔，保证两端吸附点位一致。
+    o8 = (523400.0, 132000.0)
+    feats.append(feature("S8-elastic-snap", "open_patch",
+                         box(o8[0] + 0.9, o8[1] - 4.0, o8[0] + 6.5, o8[1] + 4.0), o8))
+
+    # ⑨ 执行单 15.3：两单元边界近邻交界去重用例 —— 相邻单元相位只差 1.0 m，
+    #    专抓「逐块计算时前端漏做块内去重」导致的双点重影（间距 < 5.12 m）。
+    feats.append(build_cells_feature("S9-cells-seam-dedup", dx2=0.8, dy2=0.6))
 
     return feats
 

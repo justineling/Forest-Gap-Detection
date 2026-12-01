@@ -379,6 +379,134 @@
         "class": "manual_add",
         "area_sqm": 144.0
       }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              111.2103932226967,
+              1.1941993790437875
+            ],
+            [
+              111.21039322820009,
+              1.194271756746391
+            ],
+            [
+              111.21034289189409,
+              1.1942717606235271
+            ],
+            [
+              111.21034288639203,
+              1.194199382920689
+            ],
+            [
+              111.2103932226967,
+              1.1941993790437875
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "gap_id": "S8-elastic-snap",
+        "class": "open_patch",
+        "area_sqm": 44.8,
+        "lattice_origin_utm": [
+          523400.0,
+          132000.0
+        ],
+        "lattice_origin_lonlat": [
+          111.2103347994,
+          1.1942355724
+        ],
+        "lattice_phase": "local"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              111.20476148282022,
+              1.189260026955014
+            ],
+            [
+              111.20476152283251,
+              1.1898028599377604
+            ],
+            [
+              111.20368288902152,
+              1.1898029402903023
+            ],
+            [
+              111.20368284921997,
+              1.1892601072708864
+            ],
+            [
+              111.20476148282022,
+              1.189260026955014
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "gap_id": "S9-cells-seam-dedup",
+        "class": "open_patch",
+        "area_sqm": 7200.0,
+        "lattice_phase": "cells",
+        "lattice_cells": [
+          {
+            "cell": [
+              6533,
+              1643
+            ],
+            "origin_utm": [
+              522678.047299,
+              131478.873194
+            ],
+            "origin_lonlat": [
+              111.2038450886,
+              1.1895213173
+            ],
+            "rect_lonlat": [
+              111.2035030703,
+              1.189169595,
+              111.2042222126,
+              1.1898934258
+            ],
+            "coherence": 0.6,
+            "support": 53,
+            "source": "own"
+          },
+          {
+            "cell": [
+              6534,
+              1643
+            ],
+            "origin_utm": [
+              522759.349573,
+              131483.689164
+            ],
+            "origin_lonlat": [
+              111.2045758866,
+              1.189564834
+            ],
+            "rect_lonlat": [
+              111.2042221594,
+              1.1891695414,
+              111.2049413018,
+              1.1898933723
+            ],
+            "coherence": 0.6,
+            "support": 53,
+            "source": "own"
+          }
+        ]
+      }
     }
   ],
   "python_points": [
@@ -1305,6 +1433,797 @@
       "lat": 1.1970127,
       "utm_x": 523907.44,
       "utm_y": 132307.0
+    },
+    {
+      "gap_id": "S8-elastic-snap",
+      "lon": 111.21035457,
+      "lat": 1.19423557,
+      "utm_x": 523402.2,
+      "utm_y": 132000.0
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410823,
+      "lat": 1.18929187,
+      "utm_x": 522707.32,
+      "utm_y": 131453.51
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20417401,
+      "lat": 1.18933009,
+      "utm_x": 522714.64,
+      "utm_y": 131457.74
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397667,
+      "lat": 1.1892919,
+      "utm_x": 522692.69,
+      "utm_y": 131453.52
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404245,
+      "lat": 1.18933011,
+      "utm_x": 522700.01,
+      "utm_y": 131457.74
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410823,
+      "lat": 1.18936833,
+      "utm_x": 522707.32,
+      "utm_y": 131461.97
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20417401,
+      "lat": 1.18940655,
+      "utm_x": 522714.64,
+      "utm_y": 131466.19
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2038451,
+      "lat": 1.18929192,
+      "utm_x": 522678.05,
+      "utm_y": 131453.52
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391088,
+      "lat": 1.18933014,
+      "utm_x": 522685.37,
+      "utm_y": 131457.74
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397666,
+      "lat": 1.18936836,
+      "utm_x": 522692.69,
+      "utm_y": 131461.97
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404244,
+      "lat": 1.18940658,
+      "utm_x": 522700.0,
+      "utm_y": 131466.19
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410822,
+      "lat": 1.1894448,
+      "utm_x": 522707.32,
+      "utm_y": 131470.42
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.204174,
+      "lat": 1.18948302,
+      "utm_x": 522714.64,
+      "utm_y": 131474.64
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371353,
+      "lat": 1.18929195,
+      "utm_x": 522663.41,
+      "utm_y": 131453.52
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20377932,
+      "lat": 1.18933017,
+      "utm_x": 522670.73,
+      "utm_y": 131457.74
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2038451,
+      "lat": 1.18936839,
+      "utm_x": 522678.05,
+      "utm_y": 131461.97
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391088,
+      "lat": 1.18940661,
+      "utm_x": 522685.37,
+      "utm_y": 131466.19
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397666,
+      "lat": 1.18944483,
+      "utm_x": 522692.69,
+      "utm_y": 131470.42
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404244,
+      "lat": 1.18948305,
+      "utm_x": 522700.0,
+      "utm_y": 131474.64
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410822,
+      "lat": 1.18952127,
+      "utm_x": 522707.32,
+      "utm_y": 131478.87
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.204174,
+      "lat": 1.18955948,
+      "utm_x": 522714.64,
+      "utm_y": 131483.09
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371353,
+      "lat": 1.18936841,
+      "utm_x": 522663.41,
+      "utm_y": 131461.97
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20377931,
+      "lat": 1.18940663,
+      "utm_x": 522670.73,
+      "utm_y": 131466.2
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20384509,
+      "lat": 1.18944485,
+      "utm_x": 522678.05,
+      "utm_y": 131470.42
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391087,
+      "lat": 1.18948307,
+      "utm_x": 522685.37,
+      "utm_y": 131474.65
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397665,
+      "lat": 1.18952129,
+      "utm_x": 522692.68,
+      "utm_y": 131478.87
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404243,
+      "lat": 1.18955951,
+      "utm_x": 522700.0,
+      "utm_y": 131483.1
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410822,
+      "lat": 1.18959773,
+      "utm_x": 522707.32,
+      "utm_y": 131487.32
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.204174,
+      "lat": 1.18963595,
+      "utm_x": 522714.64,
+      "utm_y": 131491.55
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371353,
+      "lat": 1.18944488,
+      "utm_x": 522663.41,
+      "utm_y": 131470.42
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20377931,
+      "lat": 1.1894831,
+      "utm_x": 522670.73,
+      "utm_y": 131474.65
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20384509,
+      "lat": 1.18952132,
+      "utm_x": 522678.05,
+      "utm_y": 131478.87
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391087,
+      "lat": 1.18955954,
+      "utm_x": 522685.37,
+      "utm_y": 131483.1
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397665,
+      "lat": 1.18959776,
+      "utm_x": 522692.68,
+      "utm_y": 131487.32
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404243,
+      "lat": 1.18963598,
+      "utm_x": 522700.0,
+      "utm_y": 131491.55
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410821,
+      "lat": 1.1896742,
+      "utm_x": 522707.32,
+      "utm_y": 131495.77
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20417399,
+      "lat": 1.18971242,
+      "utm_x": 522714.64,
+      "utm_y": 131500.0
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371352,
+      "lat": 1.18952134,
+      "utm_x": 522663.41,
+      "utm_y": 131478.87
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2037793,
+      "lat": 1.18955956,
+      "utm_x": 522670.73,
+      "utm_y": 131483.1
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20384508,
+      "lat": 1.18959778,
+      "utm_x": 522678.05,
+      "utm_y": 131487.32
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391087,
+      "lat": 1.189636,
+      "utm_x": 522685.36,
+      "utm_y": 131491.55
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397665,
+      "lat": 1.18967422,
+      "utm_x": 522692.68,
+      "utm_y": 131495.77
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404243,
+      "lat": 1.18971244,
+      "utm_x": 522700.0,
+      "utm_y": 131500.0
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20410821,
+      "lat": 1.18975066,
+      "utm_x": 522707.32,
+      "utm_y": 131504.22
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20417399,
+      "lat": 1.18978888,
+      "utm_x": 522714.64,
+      "utm_y": 131508.45
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371352,
+      "lat": 1.18959781,
+      "utm_x": 522663.41,
+      "utm_y": 131487.33
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2037793,
+      "lat": 1.18963603,
+      "utm_x": 522670.73,
+      "utm_y": 131491.55
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20384508,
+      "lat": 1.18967425,
+      "utm_x": 522678.05,
+      "utm_y": 131495.78
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391086,
+      "lat": 1.18971247,
+      "utm_x": 522685.36,
+      "utm_y": 131500.0
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20397664,
+      "lat": 1.18975069,
+      "utm_x": 522692.68,
+      "utm_y": 131504.23
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20404242,
+      "lat": 1.18978891,
+      "utm_x": 522700.0,
+      "utm_y": 131508.45
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371352,
+      "lat": 1.18967427,
+      "utm_x": 522663.41,
+      "utm_y": 131495.78
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2037793,
+      "lat": 1.18971249,
+      "utm_x": 522670.73,
+      "utm_y": 131500.0
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20384508,
+      "lat": 1.18975071,
+      "utm_x": 522678.04,
+      "utm_y": 131504.23
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20391086,
+      "lat": 1.18978893,
+      "utm_x": 522685.36,
+      "utm_y": 131508.45
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20371351,
+      "lat": 1.18975074,
+      "utm_x": 522663.41,
+      "utm_y": 131504.23
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20377929,
+      "lat": 1.18978896,
+      "utm_x": 522670.73,
+      "utm_y": 131508.46
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464168,
+      "lat": 1.18929719,
+      "utm_x": 522766.67,
+      "utm_y": 131454.11
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470746,
+      "lat": 1.18933541,
+      "utm_x": 522773.99,
+      "utm_y": 131458.33
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20451012,
+      "lat": 1.18929722,
+      "utm_x": 522752.03,
+      "utm_y": 131454.11
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2045759,
+      "lat": 1.18933544,
+      "utm_x": 522759.35,
+      "utm_y": 131458.33
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464168,
+      "lat": 1.18937366,
+      "utm_x": 522766.67,
+      "utm_y": 131462.56
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470746,
+      "lat": 1.18941188,
+      "utm_x": 522773.99,
+      "utm_y": 131466.78
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437855,
+      "lat": 1.18929724,
+      "utm_x": 522737.4,
+      "utm_y": 131454.11
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444433,
+      "lat": 1.18933546,
+      "utm_x": 522744.72,
+      "utm_y": 131458.34
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20451011,
+      "lat": 1.18937368,
+      "utm_x": 522752.03,
+      "utm_y": 131462.56
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457589,
+      "lat": 1.1894119,
+      "utm_x": 522759.35,
+      "utm_y": 131466.79
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464167,
+      "lat": 1.18945012,
+      "utm_x": 522766.67,
+      "utm_y": 131471.01
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470746,
+      "lat": 1.18948834,
+      "utm_x": 522773.99,
+      "utm_y": 131475.24
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424699,
+      "lat": 1.18929727,
+      "utm_x": 522722.76,
+      "utm_y": 131454.11
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431277,
+      "lat": 1.18933549,
+      "utm_x": 522730.08,
+      "utm_y": 131458.34
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437855,
+      "lat": 1.18937371,
+      "utm_x": 522737.4,
+      "utm_y": 131462.56
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444433,
+      "lat": 1.18941193,
+      "utm_x": 522744.71,
+      "utm_y": 131466.79
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20451011,
+      "lat": 1.18945015,
+      "utm_x": 522752.03,
+      "utm_y": 131471.01
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457589,
+      "lat": 1.18948837,
+      "utm_x": 522759.35,
+      "utm_y": 131475.24
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464167,
+      "lat": 1.18952659,
+      "utm_x": 522766.67,
+      "utm_y": 131479.46
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470745,
+      "lat": 1.18956481,
+      "utm_x": 522773.99,
+      "utm_y": 131483.69
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424698,
+      "lat": 1.18937374,
+      "utm_x": 522722.76,
+      "utm_y": 131462.56
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431276,
+      "lat": 1.18941196,
+      "utm_x": 522730.08,
+      "utm_y": 131466.79
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437854,
+      "lat": 1.18945018,
+      "utm_x": 522737.4,
+      "utm_y": 131471.01
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444433,
+      "lat": 1.18948839,
+      "utm_x": 522744.71,
+      "utm_y": 131475.24
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20451011,
+      "lat": 1.18952661,
+      "utm_x": 522752.03,
+      "utm_y": 131479.46
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457589,
+      "lat": 1.18956483,
+      "utm_x": 522759.35,
+      "utm_y": 131483.69
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464167,
+      "lat": 1.18960305,
+      "utm_x": 522766.67,
+      "utm_y": 131487.91
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470745,
+      "lat": 1.18964127,
+      "utm_x": 522773.99,
+      "utm_y": 131492.14
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424698,
+      "lat": 1.1894502,
+      "utm_x": 522722.76,
+      "utm_y": 131471.02
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431276,
+      "lat": 1.18948842,
+      "utm_x": 522730.08,
+      "utm_y": 131475.24
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437854,
+      "lat": 1.18952664,
+      "utm_x": 522737.39,
+      "utm_y": 131479.47
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444432,
+      "lat": 1.18956486,
+      "utm_x": 522744.71,
+      "utm_y": 131483.69
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2045101,
+      "lat": 1.18960308,
+      "utm_x": 522752.03,
+      "utm_y": 131487.92
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457588,
+      "lat": 1.1896413,
+      "utm_x": 522759.35,
+      "utm_y": 131492.14
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464166,
+      "lat": 1.18967952,
+      "utm_x": 522766.67,
+      "utm_y": 131496.37
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470744,
+      "lat": 1.18971774,
+      "utm_x": 522773.98,
+      "utm_y": 131500.59
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424698,
+      "lat": 1.18952667,
+      "utm_x": 522722.76,
+      "utm_y": 131479.47
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431276,
+      "lat": 1.18956489,
+      "utm_x": 522730.08,
+      "utm_y": 131483.69
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437854,
+      "lat": 1.18960311,
+      "utm_x": 522737.39,
+      "utm_y": 131487.92
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444432,
+      "lat": 1.18964133,
+      "utm_x": 522744.71,
+      "utm_y": 131492.14
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.2045101,
+      "lat": 1.18967955,
+      "utm_x": 522752.03,
+      "utm_y": 131496.37
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457588,
+      "lat": 1.18971776,
+      "utm_x": 522759.35,
+      "utm_y": 131500.59
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20464166,
+      "lat": 1.18975598,
+      "utm_x": 522766.67,
+      "utm_y": 131504.82
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20470744,
+      "lat": 1.1897942,
+      "utm_x": 522773.98,
+      "utm_y": 131509.04
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424697,
+      "lat": 1.18960313,
+      "utm_x": 522722.76,
+      "utm_y": 131487.92
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431275,
+      "lat": 1.18964135,
+      "utm_x": 522730.07,
+      "utm_y": 131492.14
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437853,
+      "lat": 1.18967957,
+      "utm_x": 522737.39,
+      "utm_y": 131496.37
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444431,
+      "lat": 1.18971779,
+      "utm_x": 522744.71,
+      "utm_y": 131500.59
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20451009,
+      "lat": 1.18975601,
+      "utm_x": 522752.03,
+      "utm_y": 131504.82
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20457588,
+      "lat": 1.18979423,
+      "utm_x": 522759.35,
+      "utm_y": 131509.04
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424697,
+      "lat": 1.1896796,
+      "utm_x": 522722.76,
+      "utm_y": 131496.37
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431275,
+      "lat": 1.18971782,
+      "utm_x": 522730.07,
+      "utm_y": 131500.6
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20437853,
+      "lat": 1.18975604,
+      "utm_x": 522737.39,
+      "utm_y": 131504.82
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20444431,
+      "lat": 1.18979426,
+      "utm_x": 522744.71,
+      "utm_y": 131509.05
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20424696,
+      "lat": 1.18975606,
+      "utm_x": 522722.75,
+      "utm_y": 131504.82
+    },
+    {
+      "gap_id": "S9-cells-seam-dedup",
+      "lon": 111.20431274,
+      "lat": 1.18979428,
+      "utm_x": 522730.07,
+      "utm_y": 131509.05
     }
   ],
   "overlap": {

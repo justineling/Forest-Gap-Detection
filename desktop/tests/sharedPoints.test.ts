@@ -96,6 +96,29 @@ if (!FIXTURE_FILE) {
     const limit = 0.01
     check(worst < limit, `${gid}：逐点距离 < ${(limit * 100).toFixed(1)} cm`,
       `${want.length} 点 · 最大 ${(worst * 100).toFixed(3)} cm`)
+
+    // 块内去重校验：多单元交界或弹性吸附候选均不得在同一块内出现间距小于去重半径的重影点
+    if (got.length >= 2) {
+      const intraThr = dedupRadius(
+        fx.grid.plant_pitch_m,
+        fx.grid.row_pitch_m,
+        fx.grid.skew_offset_m ?? fx.grid.plant_pitch_m / 2,
+      )
+      let minIntra = Infinity
+      for (let i = 0; i < got.length; i++) {
+        for (let j = i + 1; j < got.length; j++) {
+          minIntra = Math.min(
+            minIntra,
+            Math.hypot((got[i].lon - got[j].lon) * mx, (got[i].lat - got[j].lat) * my),
+          )
+        }
+      }
+      check(
+        minIntra >= intraThr - 0.01,
+        `${gid}：块内任意两点间距 >= 1.05 × 覆盖半径`,
+        `最小 ${minIntra.toFixed(3)} m / 门槛 ${intraThr.toFixed(3)} m`,
+      )
+    }
   }
   console.log(`  · 全夹具最大偏差 ${(grandWorst * 100).toFixed(3)} cm`)
 

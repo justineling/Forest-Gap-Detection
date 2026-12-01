@@ -2566,11 +2566,15 @@ def demote_zero_point_patches(features: list[dict], grid: GridModel,
         )
     except Exception:
         return features
-    counts: dict[str, int] = {}
-    for pt in res.get("points") or []:
-        gid = str(pt.get("gap_id") or "")
-        if gid:
-            counts[gid] = counts.get(gid, 0) + 1
+    raw_counts = res.get("raw_poly_counts")
+    if isinstance(raw_counts, dict):
+        counts = raw_counts
+    else:
+        counts = {}
+        for pt in res.get("points") or []:
+            gid = str(pt.get("gap_id") or "")
+            if gid:
+                counts[gid] = counts.get(gid, 0) + 1
 
     say = say or log
     demoted = 0
@@ -2584,7 +2588,7 @@ def demote_zero_point_patches(features: list[dict], grid: GridModel,
             npr["class_label"] = CLASS_LABEL_CN[CLASS_ALLEY_GAP]
             npr["class_semantics"] = CLASS_SEMANTICS[CLASS_ALLEY_GAP]
             npr["class_confidence"] = round(min(float(npr.get("class_confidence") or 0.5), 0.5), 3)
-            npr["class_reason"] = "经净空与弹性排坑校验可补种 0 株（过窄或已被邻位覆盖），改判为林间空隙"
+            npr["class_reason"] = "经净空与弹性排坑校验本块可补种 0 株，改判为林间空隙"
             nf["properties"] = npr
             out.append(nf)
             demoted += 1

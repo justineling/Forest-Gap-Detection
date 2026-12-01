@@ -276,6 +276,24 @@ const SNAP_OFFSETS: Array<[number, number, number]> = (() => {
 interface LocalPoly {
   rings: Array<Array<[number, number]>>
   bbox: [number, number, number, number]
+  ringBboxes: Array<[number, number, number, number]>
+}
+
+function ringBboxOf(ring: Array<[number, number]>): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of ring) {
+    if (x < x0) x0 = x
+    if (y < y0) y0 = y
+    if (x > x1) x1 = x
+    if (y > y1) y1 = y
+  }
+  return [x0, y0, x1, y1]
+}
+
+function dist2PointToBbox(x: number, y: number, b: [number, number, number, number]): number {
+  const dx = x < b[0] ? b[0] - x : x > b[2] ? x - b[2] : 0
+  const dy = y < b[1] ? b[1] - y : y > b[3] ? y - b[3] : 0
+  return dx * dx + dy * dy
 }
 
 function pointInLocalRing(x: number, y: number, ring: Array<[number, number]>): boolean {
@@ -297,6 +315,8 @@ function pointInLocalPolys(x: number, y: number, polys: LocalPoly[]): boolean {
     if (!pointInLocalRing(x, y, p.rings[0])) continue
     let inHole = false
     for (let h = 1; h < p.rings.length; h++) {
+      const [hx0, hy0, hx1, hy1] = p.ringBboxes[h]
+      if (x < hx0 || x > hx1 || y < hy0 || y > hy1) continue
       if (pointInLocalRing(x, y, p.rings[h])) {
         inHole = true
         break
@@ -310,7 +330,10 @@ function pointInLocalPolys(x: number, y: number, polys: LocalPoly[]): boolean {
 function distToLocalPolys(x: number, y: number, polys: LocalPoly[]): number {
   let minD2 = Infinity
   for (const p of polys) {
-    for (const ring of p.rings) {
+    if (dist2PointToBbox(x, y, p.bbox) >= minD2) continue
+    for (let rIdx = 0; rIdx < p.rings.length; rIdx++) {
+      if (dist2PointToBbox(x, y, p.ringBboxes[rIdx]) >= minD2) continue
+      const ring = p.rings[rIdx]
       for (let i = 0, n = ring.length; i < n; i++) {
         const [ax, ay] = ring[i]
         const [bx, by] = ring[(i + 1) % n]
@@ -358,14 +381,8 @@ function gridPointsInFeature(
   const rawPolys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
   const localPolys: LocalPoly[] = rawPolys.map((rings) => {
     const lRings = rings.map((r) => r.map((pt) => toLocal([pt[0], pt[1]])))
-    let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity
-    for (const [x, y] of lRings[0] ?? []) {
-      if (x < rx0) rx0 = x
-      if (y < ry0) ry0 = y
-      if (x > rx1) rx1 = x
-      if (y > ry1) ry1 = y
-    }
-    return { rings: lRings, bbox: [rx0, ry0, rx1, ry1] }
+    const rBoxes = lRings.map(ringBboxOf)
+    return { rings: lRings, bbox: rBoxes[0] ?? [Infinity, Infinity, -Infinity, -Infinity], ringBboxes: rBoxes }
   })
 
   let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity
@@ -426,6 +443,7 @@ function gridPointsInFeature(
     return ll[0] >= cellRect[0] && ll[0] <= cellRect[2] && ll[1] >= cellRect[1] && ll[1] <= cellRect[3]
   }
 
+  const snapMax2 = SNAP_RADIUS_MAX * SNAP_RADIUS_MAX
   const exactPts: Array<[number, number, number]> = []
   const snapCands: Array<[number, number, number]> = []
   for (let j = jMin; j <= jMax; j++) {
@@ -438,10 +456,21 @@ function gridPointsInFeature(
       const y = alongU * uy + j * row * vy
       if (x < ex0 || x > ex1 || y < ey0 || y > ey1) continue
 
-      const dCenter = distToLocalPolys(x, y, localPolys)
+      let nearAnyBbox = false
+      for (const p of localPolys) {
+        if (dist2PointToBbox(x, y, p.bbox) <= snapMax2) {
+          nearAnyBbox = true
+          break
+        }
+      }
+      if (!nearAnyBbox) continue
+
       const inCenter = pointInLocalPolys(x, y, localPolys)
+      const dCenter = distToLocalPolys(x, y, localPolys)
       if (inCenter && dCenter >= clr && inCell(x, y)) {
-        if (opennessLocal(x, y, localPolys) >= 0.5) {
+        // 等价捷径：点在面内且距边界严格超过 OPEN_RADIUS_M 时，12 条射线端点全在面内
+        const op = dCenter > OPEN_RADIUS_M + 1e-6 ? 1 : opennessLocal(x, y, localPolys)
+        if (op >= 0.5) {
           exactPts.push([x, y, dCenter])
           continue
         }
@@ -459,7 +488,7 @@ function gridPointsInFeature(
         if (!pointInLocalPolys(cx, cy, localPolys)) continue
         const ed = distToLocalPolys(cx, cy, localPolys)
         if (ed < clr) continue
-        const op = opennessLocal(cx, cy, localPolys)
+        const op = ed > OPEN_RADIUS_M + 1e-6 ? 1 : opennessLocal(cx, cy, localPolys)
         if (op < 7 / 12 - 1e-9) continue
         const sc = Math.min(ed, 2.5) + op * 2.0 - 0.35 * sh
         if (sc > bestScore) {
@@ -678,11 +707,12 @@ export function estimate(
   const points: PlantingPoint[] = []
   // R3a：阈值按格网覆盖半径算（1.05 × R，上限 0.95 × 最短边），
   // 不再写死 0.5 × 株距 —— 后者挡不住落在三角形中心的另一套相位点。
-  const dedup = makePointDedup(
-    dedupRadius(grid.plant_pitch_m, grid.row_pitch_m,
-                grid.skew_m ?? grid.plant_pitch_m / 2),
-    origin,
+  const dedupMinDist = dedupRadius(
+    grid.plant_pitch_m,
+    grid.row_pitch_m,
+    grid.skew_m ?? grid.plant_pitch_m / 2,
   )
+  const dedup = makePointDedup(dedupMinDist, origin)
   const per_gap: EstimateResult['per_gap'] = []
   const rawCounts: Record<string, number> = {}
   const belowTreeIds: string[] = []
@@ -728,10 +758,14 @@ export function estimate(
       pts = gridPointsInFeature(f, grid, fOrigin)
     }
 
-    // 跨多边形去重（先暂存 keptHere 再决定是否提交到 dedup，避免不足门槛的小块误占邻块名额）
+    // 跨多边形与块内双重去重：
+    // 先暂存到 keptHere 再决定是否提交全局 dedup，避免不足 minPlantTrees 的块误占邻块名额；
+    // 同理在 R13 多单元交界及相邻吸附候选间做块内去重（与 Python `planting_points.py:659-666` 对齐）。
+    const localDedup = makePointDedup(dedupMinDist, origin)
     const keptHere: PlantingPoint[] = []
     for (const p of pts) {
-      if (dedup.tooClose(p)) continue
+      if (dedup.tooClose(p) || localDedup.tooClose(p)) continue
+      localDedup.add(p)
       keptHere.push(p)
     }
     rawCounts[f.properties.gap_id] = keptHere.length

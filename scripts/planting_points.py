@@ -456,7 +456,9 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
                 continue
             pt = Point(x, y)
             if _in_cell(x, y) and prepared.contains(pt):
-                if _openness_ratio(prep_outer, x, y) >= 0.50:
+                # 等价捷径：点在面内且到多边形边界距离严格超过 _OPEN_RADIUS_M，12 方向必全在面内
+                op_c = 1.0 if boundary.distance(pt) > _OPEN_RADIUS_M + 1e-6 else _openness_ratio(prep_outer, x, y)
+                if op_c >= 0.50:
                     exact_pts.append((x, y))
                     continue
 
@@ -476,10 +478,11 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
                 cpt = Point(cx, cy)
                 if not prepared.contains(cpt):
                     continue
-                op = _openness_ratio(prep_outer, cx, cy)
+                ed_raw = float(boundary.distance(cpt))
+                op = 1.0 if ed_raw > _OPEN_RADIUS_M + 1e-6 else _openness_ratio(prep_outer, cx, cy)
                 if op < 7.0 / 12.0 - 1e-9:
                     continue
-                ed = min(float(boundary.distance(cpt)), 2.5)
+                ed = min(ed_raw, 2.5)
                 sc = ed + op * 2.0 - 0.35 * sh
                 if sc > best_score:
                     best_score = sc
@@ -545,6 +548,7 @@ def generate_planting_points(
     by_source = {"grid": 0, "slot": 0}
     skipped_narrow: list[str] = []
     skipped_below_trees: list[str] = []
+    raw_poly_counts: dict[str, int] = {}
     min_trees_req = max(0, int(min_trees or 0))
     # R3/R3a：去重阈值 = 1.05 × 格网覆盖半径（不再写死 0.5 × 株距）；
     #     要素按 (相位可信度, 株位优先) 排序，重叠区优先保留局部相位 / 株位点。
@@ -651,17 +655,24 @@ def generate_planting_points(
             cand = _grid_points_in(poly_utm, g_here, clearance_m)
             source = "grid"
         if not cand:
+            raw_poly_counts[gap_id] = 0
             # 负缓冲后为空，或枚举后无点 → 记为"窄条排不下"
             if poly_utm.buffer(-clearance_m).is_empty if clearance_m > 0 else False:
                 skipped_narrow.append(gap_id)
             continue
 
-        kept_pts: list[tuple[float, float]] = []
+        # 先统计不受邻块去重影响的自身有效可排点数（供 N5 判定是否真放不下 1 株，避免被邻块覆盖误降级）
+        own_pts: list[tuple[float, float]] = []
         for x, y in cand:
-            if dedup.too_close(x, y):
+            if any((x - kx) ** 2 + (y - ky) ** 2 < dedup.d2 for kx, ky in own_pts):
                 continue
-            # 多单元或邻近吸附点可能在单元交界重复命中，块内自己先去重
-            if any((x - kx) ** 2 + (y - ky) ** 2 < dedup.d2 for kx, ky in kept_pts):
+            own_pts.append((x, y))
+        raw_poly_counts[gap_id] = len(own_pts)
+
+        # 跨多边形与块内双重去重（与前端 `desktop/src/lib/estimate.ts` `localDedup` 循环对齐）
+        kept_pts: list[tuple[float, float]] = []
+        for x, y in own_pts:
+            if dedup.too_close(x, y):
                 continue
             kept_pts.append((x, y))
 
@@ -698,6 +709,7 @@ def generate_planting_points(
         "by_source": by_source,
         "skipped_narrow": skipped_narrow,
         "skipped_below_trees": skipped_below_trees,
+        "raw_poly_counts": raw_poly_counts,
         "grid": {
             "plant_pitch_m": round(float(grid.plant_pitch_m), 4),
             "row_pitch_m": round(float(grid.row_pitch_m), 4),

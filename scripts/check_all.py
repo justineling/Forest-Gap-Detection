@@ -142,6 +142,11 @@ def main() -> int:
 
     # ---- 2. 前端断言 ----
     print("\n[2] 前端断言")
+    # 跑前端估算对账前先按当前 Python 权威逻辑刷新 planting-grid.json（不改交付 GeoJSON），避免基准滞后
+    if (ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson").exists() or (
+        ROOT / "output" / "wgr17-final-gaps.geojson"
+    ).exists():
+        run([str(PY), "scripts/planting_points.py"], ROOT, "刷新 planting-grid.json 基准")
     ok, dt = run(["npm", "test"], ROOT / "desktop", "npm test（前端断言）")
     rec("npm test", ok, dt)
 
