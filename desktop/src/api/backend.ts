@@ -273,6 +273,9 @@ export interface PlantingPointsResult {
     by_class: Record<string, number>
     by_source: Record<string, number>
     clearance_m: number
+    min_area_sqm?: number
+    min_trees?: number
+    allow_off_row?: boolean
     crs: string
     authority: string
   }
@@ -283,10 +286,12 @@ export async function fetchPlantingPoints(
   clearanceM: number,
   minAreaSqm = 0,
   minTrees = 0,
+  allowOffRow = false,
 ): Promise<PlantingPointsResult> {
   const qArea = minAreaSqm > 0 ? `&min_area_sqm=${encodeURIComponent(minAreaSqm.toFixed(2))}` : ''
   const qTrees = minTrees >= 2 ? `&min_trees=${Math.round(minTrees)}` : ''
-  return getJson<PlantingPointsResult>(`/planting-points?clearance=${clearanceM}${qArea}${qTrees}`, 180000)
+  const qOff = `&allow_off_row=${allowOffRow ? 1 : 0}`
+  return getJson<PlantingPointsResult>(`/planting-points?clearance=${clearanceM}${qArea}${qTrees}${qOff}`, 180000)
 }
 
 // ============================================================================
@@ -812,6 +817,8 @@ export interface ExportRequest {
   threshold_mode?: 'trees' | 'ha'
   /** U5：目标种植密度（株/公顷，默认 150），联动报告面积折算口径 */
   target_density?: number
+  /** N2：放样树行策略（false=严格对行 ≤1.0 m，true=允许脱离树行 ≤2.2 m） */
+  allow_off_row?: boolean
   /**
    * 算法种植网格。后端会优先用磁盘上结果文件里的完整网格
    * （含 UTM 原点 origin_x_m/origin_y_m）；这里只是兜底。

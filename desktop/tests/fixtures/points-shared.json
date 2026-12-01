@@ -1,6 +1,6 @@
 {
   "schema": "fgd-points-fixture/1",
-  "description": "R1 共用夹具：Python planting_points 与 TS estimate 逐点对账（< 1 cm）",
+  "description": "R1 / N2 共用夹具：Python planting_points 与 TS estimate 逐点与 source 对账（< 1 cm）",
   "grid": {
     "plant_pitch_m": 8.45,
     "row_pitch_m": 7.32,
@@ -387,50 +387,6 @@
         "coordinates": [
           [
             [
-              111.2103932226967,
-              1.1941993790437875
-            ],
-            [
-              111.21039322820009,
-              1.194271756746391
-            ],
-            [
-              111.21034289189409,
-              1.1942717606235271
-            ],
-            [
-              111.21034288639203,
-              1.194199382920689
-            ],
-            [
-              111.2103932226967,
-              1.1941993790437875
-            ]
-          ]
-        ]
-      },
-      "properties": {
-        "gap_id": "S8-elastic-snap",
-        "class": "open_patch",
-        "area_sqm": 44.8,
-        "lattice_origin_utm": [
-          523400.0,
-          132000.0
-        ],
-        "lattice_origin_lonlat": [
-          111.2103347994,
-          1.1942355724
-        ],
-        "lattice_phase": "local"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [
-          [
-            [
               111.20476148282022,
               1.189260026955014
             ],
@@ -512,6 +468,7 @@
   "python_points": [
     {
       "gap_id": "S1-convex-slot",
+      "source": "slot",
       "lon": 111.20391086,
       "lat": 1.18971247,
       "utm_x": 522685.36,
@@ -519,6 +476,7 @@
     },
     {
       "gap_id": "S2-concave-slot",
+      "source": "slot",
       "lon": 111.20502912,
       "lat": 1.19074453,
       "utm_x": 522809.76,
@@ -526,6 +484,7 @@
     },
     {
       "gap_id": "S3-relabeled-slot",
+      "source": "slot",
       "lon": 111.20595003,
       "lat": 1.19158546,
       "utm_x": 522912.21,
@@ -533,6 +492,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.2069574,
       "lat": 1.19244923,
       "utm_x": 523024.27,
@@ -540,6 +500,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20702318,
       "lat": 1.19248745,
       "utm_x": 523031.59,
@@ -547,6 +508,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20682584,
       "lat": 1.19244926,
       "utm_x": 523009.64,
@@ -554,6 +516,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20689162,
       "lat": 1.19248748,
       "utm_x": 523016.95,
@@ -561,6 +524,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.2069574,
       "lat": 1.1925257,
       "utm_x": 523024.27,
@@ -568,6 +532,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20702318,
       "lat": 1.19256392,
       "utm_x": 523031.59,
@@ -575,6 +540,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20682583,
       "lat": 1.19252573,
       "utm_x": 523009.64,
@@ -582,6 +548,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20695739,
       "lat": 1.19260216,
       "utm_x": 523024.27,
@@ -589,6 +556,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20702318,
       "lat": 1.19264038,
       "utm_x": 523031.59,
@@ -596,6 +564,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20682583,
       "lat": 1.19260219,
       "utm_x": 523009.63,
@@ -603,6 +572,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20689161,
       "lat": 1.19264041,
       "utm_x": 523016.95,
@@ -610,6 +580,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20695739,
       "lat": 1.19267863,
       "utm_x": 523024.27,
@@ -617,6 +588,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20702317,
       "lat": 1.19271685,
       "utm_x": 523031.59,
@@ -624,6 +596,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20682583,
       "lat": 1.19267866,
       "utm_x": 523009.63,
@@ -631,6 +604,7 @@
     },
     {
       "gap_id": "S4-open-with-hole",
+      "source": "grid",
       "lon": 111.20689161,
       "lat": 1.19271688,
       "utm_x": 523016.95,
@@ -638,6 +612,7 @@
     },
     {
       "gap_id": "S5-open-global",
+      "source": "grid",
       "lon": 111.20417399,
       "lat": 1.18978888,
       "utm_x": 522714.64,
@@ -645,6 +620,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410823,
       "lat": 1.18929187,
       "utm_x": 522707.32,
@@ -652,6 +628,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20417401,
       "lat": 1.18933009,
       "utm_x": 522714.64,
@@ -659,6 +636,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397667,
       "lat": 1.1892919,
       "utm_x": 522692.69,
@@ -666,6 +644,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404245,
       "lat": 1.18933011,
       "utm_x": 522700.01,
@@ -673,6 +652,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410823,
       "lat": 1.18936833,
       "utm_x": 522707.32,
@@ -680,6 +660,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20417401,
       "lat": 1.18940655,
       "utm_x": 522714.64,
@@ -687,6 +668,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2038451,
       "lat": 1.18929192,
       "utm_x": 522678.05,
@@ -694,6 +676,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391088,
       "lat": 1.18933014,
       "utm_x": 522685.37,
@@ -701,6 +684,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397666,
       "lat": 1.18936836,
       "utm_x": 522692.69,
@@ -708,6 +692,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404244,
       "lat": 1.18940658,
       "utm_x": 522700.0,
@@ -715,6 +700,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.1894448,
       "utm_x": 522707.32,
@@ -722,6 +708,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18948302,
       "utm_x": 522714.64,
@@ -729,6 +716,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18929195,
       "utm_x": 522663.41,
@@ -736,6 +724,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20377932,
       "lat": 1.18933017,
       "utm_x": 522670.73,
@@ -743,6 +732,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2038451,
       "lat": 1.18936839,
       "utm_x": 522678.05,
@@ -750,6 +740,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391088,
       "lat": 1.18940661,
       "utm_x": 522685.37,
@@ -757,6 +748,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397666,
       "lat": 1.18944483,
       "utm_x": 522692.69,
@@ -764,6 +756,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404244,
       "lat": 1.18948305,
       "utm_x": 522700.0,
@@ -771,6 +764,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.18952127,
       "utm_x": 522707.32,
@@ -778,6 +772,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18955948,
       "utm_x": 522714.64,
@@ -785,6 +780,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18936841,
       "utm_x": 522663.41,
@@ -792,6 +788,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20377931,
       "lat": 1.18940663,
       "utm_x": 522670.73,
@@ -799,6 +796,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20384509,
       "lat": 1.18944485,
       "utm_x": 522678.05,
@@ -806,6 +804,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.18948307,
       "utm_x": 522685.37,
@@ -813,6 +812,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18952129,
       "utm_x": 522692.68,
@@ -820,6 +820,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18955951,
       "utm_x": 522700.0,
@@ -827,6 +828,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.18959773,
       "utm_x": 522707.32,
@@ -834,6 +836,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18963595,
       "utm_x": 522714.64,
@@ -841,6 +844,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18944488,
       "utm_x": 522663.41,
@@ -848,6 +852,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20377931,
       "lat": 1.1894831,
       "utm_x": 522670.73,
@@ -855,6 +860,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20384509,
       "lat": 1.18952132,
       "utm_x": 522678.05,
@@ -862,6 +868,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.18955954,
       "utm_x": 522685.37,
@@ -869,6 +876,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18959776,
       "utm_x": 522692.68,
@@ -876,6 +884,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18963598,
       "utm_x": 522700.0,
@@ -883,6 +892,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410821,
       "lat": 1.1896742,
       "utm_x": 522707.32,
@@ -890,6 +900,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20417399,
       "lat": 1.18971242,
       "utm_x": 522714.64,
@@ -897,6 +908,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18952134,
       "utm_x": 522663.41,
@@ -904,6 +916,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18955956,
       "utm_x": 522670.73,
@@ -911,6 +924,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18959778,
       "utm_x": 522678.05,
@@ -918,6 +932,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.189636,
       "utm_x": 522685.36,
@@ -925,6 +940,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18967422,
       "utm_x": 522692.68,
@@ -932,6 +948,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18971244,
       "utm_x": 522700.0,
@@ -939,6 +956,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20410821,
       "lat": 1.18975066,
       "utm_x": 522707.32,
@@ -946,6 +964,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20417399,
       "lat": 1.18978888,
       "utm_x": 522714.64,
@@ -953,6 +972,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18959781,
       "utm_x": 522663.41,
@@ -960,6 +980,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18963603,
       "utm_x": 522670.73,
@@ -967,6 +988,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18967425,
       "utm_x": 522678.05,
@@ -974,6 +996,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391086,
       "lat": 1.18971247,
       "utm_x": 522685.36,
@@ -981,6 +1004,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20397664,
       "lat": 1.18975069,
       "utm_x": 522692.68,
@@ -988,6 +1012,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20404242,
       "lat": 1.18978891,
       "utm_x": 522700.0,
@@ -995,6 +1020,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18967427,
       "utm_x": 522663.41,
@@ -1002,6 +1028,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18971249,
       "utm_x": 522670.73,
@@ -1009,6 +1036,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18975071,
       "utm_x": 522678.04,
@@ -1016,6 +1044,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20391086,
       "lat": 1.18978893,
       "utm_x": 522685.36,
@@ -1023,6 +1052,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20371351,
       "lat": 1.18975074,
       "utm_x": 522663.41,
@@ -1030,6 +1060,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20377929,
       "lat": 1.18978896,
       "utm_x": 522670.73,
@@ -1037,6 +1068,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472275,
       "lat": 1.1892689,
       "utm_x": 522775.69,
@@ -1044,6 +1076,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459118,
       "lat": 1.18926892,
       "utm_x": 522761.05,
@@ -1051,6 +1084,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465696,
       "lat": 1.18930714,
       "utm_x": 522768.37,
@@ -1058,6 +1092,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472274,
       "lat": 1.18934536,
       "utm_x": 522775.69,
@@ -1065,6 +1100,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20445962,
       "lat": 1.18926895,
       "utm_x": 522746.42,
@@ -1072,6 +1108,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2045254,
       "lat": 1.18930717,
       "utm_x": 522753.73,
@@ -1079,6 +1116,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459118,
       "lat": 1.18934539,
       "utm_x": 522761.05,
@@ -1086,6 +1124,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465696,
       "lat": 1.18938361,
       "utm_x": 522768.37,
@@ -1093,6 +1132,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472274,
       "lat": 1.18942183,
       "utm_x": 522775.69,
@@ -1100,6 +1140,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432805,
       "lat": 1.18926898,
       "utm_x": 522731.78,
@@ -1107,6 +1148,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439383,
       "lat": 1.1893072,
       "utm_x": 522739.1,
@@ -1114,6 +1156,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20445961,
       "lat": 1.18934541,
       "utm_x": 522746.42,
@@ -1121,6 +1164,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452539,
       "lat": 1.18938363,
       "utm_x": 522753.73,
@@ -1128,6 +1172,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459118,
       "lat": 1.18942185,
       "utm_x": 522761.05,
@@ -1135,6 +1180,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465696,
       "lat": 1.18946007,
       "utm_x": 522768.37,
@@ -1142,6 +1188,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472274,
       "lat": 1.18949829,
       "utm_x": 522775.69,
@@ -1149,6 +1196,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426227,
       "lat": 1.18930722,
       "utm_x": 522724.46,
@@ -1156,6 +1204,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432805,
       "lat": 1.18934544,
       "utm_x": 522731.78,
@@ -1163,6 +1212,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439383,
       "lat": 1.18938366,
       "utm_x": 522739.1,
@@ -1170,6 +1220,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20445961,
       "lat": 1.18942188,
       "utm_x": 522746.41,
@@ -1177,6 +1228,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452539,
       "lat": 1.1894601,
       "utm_x": 522753.73,
@@ -1184,6 +1236,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459117,
       "lat": 1.18949832,
       "utm_x": 522761.05,
@@ -1191,6 +1244,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465695,
       "lat": 1.18953654,
       "utm_x": 522768.37,
@@ -1198,6 +1252,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472273,
       "lat": 1.18957476,
       "utm_x": 522775.69,
@@ -1205,6 +1260,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426226,
       "lat": 1.18938369,
       "utm_x": 522724.46,
@@ -1212,6 +1268,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432805,
       "lat": 1.18942191,
       "utm_x": 522731.78,
@@ -1219,6 +1276,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439383,
       "lat": 1.18946013,
       "utm_x": 522739.1,
@@ -1226,6 +1284,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20445961,
       "lat": 1.18949835,
       "utm_x": 522746.41,
@@ -1233,6 +1292,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452539,
       "lat": 1.18953657,
       "utm_x": 522753.73,
@@ -1240,6 +1300,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459117,
       "lat": 1.18957478,
       "utm_x": 522761.05,
@@ -1247,6 +1308,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465695,
       "lat": 1.189613,
       "utm_x": 522768.37,
@@ -1254,6 +1316,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472273,
       "lat": 1.18965122,
       "utm_x": 522775.69,
@@ -1261,6 +1324,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426226,
       "lat": 1.18946015,
       "utm_x": 522724.46,
@@ -1268,6 +1332,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432804,
       "lat": 1.18949837,
       "utm_x": 522731.78,
@@ -1275,6 +1340,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439382,
       "lat": 1.18953659,
       "utm_x": 522739.09,
@@ -1282,6 +1348,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2044596,
       "lat": 1.18957481,
       "utm_x": 522746.41,
@@ -1289,6 +1356,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452538,
       "lat": 1.18961303,
       "utm_x": 522753.73,
@@ -1296,6 +1364,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459116,
       "lat": 1.18965125,
       "utm_x": 522761.05,
@@ -1303,6 +1372,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465694,
       "lat": 1.18968947,
       "utm_x": 522768.37,
@@ -1310,6 +1380,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20472273,
       "lat": 1.18972769,
       "utm_x": 522775.68,
@@ -1317,6 +1388,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426226,
       "lat": 1.18953662,
       "utm_x": 522724.46,
@@ -1324,6 +1396,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432804,
       "lat": 1.18957484,
       "utm_x": 522731.78,
@@ -1331,6 +1404,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439382,
       "lat": 1.18961306,
       "utm_x": 522739.09,
@@ -1338,6 +1412,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2044596,
       "lat": 1.18965128,
       "utm_x": 522746.41,
@@ -1345,6 +1420,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452538,
       "lat": 1.1896895,
       "utm_x": 522753.73,
@@ -1352,6 +1428,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20459116,
       "lat": 1.18972772,
       "utm_x": 522761.05,
@@ -1359,6 +1436,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20465694,
       "lat": 1.18976593,
       "utm_x": 522768.37,
@@ -1366,6 +1444,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426225,
       "lat": 1.18961308,
       "utm_x": 522724.46,
@@ -1373,6 +1452,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432803,
       "lat": 1.1896513,
       "utm_x": 522731.77,
@@ -1380,6 +1460,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439381,
       "lat": 1.18968952,
       "utm_x": 522739.09,
@@ -1387,6 +1468,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.2044596,
       "lat": 1.18972774,
       "utm_x": 522746.41,
@@ -1394,6 +1476,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20452538,
       "lat": 1.18976596,
       "utm_x": 522753.73,
@@ -1401,6 +1484,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426225,
       "lat": 1.18968955,
       "utm_x": 522724.46,
@@ -1408,6 +1492,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20432803,
       "lat": 1.18972777,
       "utm_x": 522731.77,
@@ -1415,6 +1500,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20439381,
       "lat": 1.18976599,
       "utm_x": 522739.09,
@@ -1422,6 +1508,7 @@
     },
     {
       "gap_id": "S6-cells-two-units",
+      "source": "grid",
       "lon": 111.20426225,
       "lat": 1.18976601,
       "utm_x": 522724.45,
@@ -1429,20 +1516,15 @@
     },
     {
       "gap_id": "S7-far-manual",
+      "source": "grid",
       "lon": 111.21489622,
       "lat": 1.1970127,
       "utm_x": 523907.44,
       "utm_y": 132307.0
     },
     {
-      "gap_id": "S8-elastic-snap",
-      "lon": 111.21035457,
-      "lat": 1.19423557,
-      "utm_x": 523402.2,
-      "utm_y": 132000.0
-    },
-    {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410823,
       "lat": 1.18929187,
       "utm_x": 522707.32,
@@ -1450,6 +1532,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20417401,
       "lat": 1.18933009,
       "utm_x": 522714.64,
@@ -1457,6 +1540,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397667,
       "lat": 1.1892919,
       "utm_x": 522692.69,
@@ -1464,6 +1548,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404245,
       "lat": 1.18933011,
       "utm_x": 522700.01,
@@ -1471,6 +1556,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410823,
       "lat": 1.18936833,
       "utm_x": 522707.32,
@@ -1478,6 +1564,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20417401,
       "lat": 1.18940655,
       "utm_x": 522714.64,
@@ -1485,6 +1572,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2038451,
       "lat": 1.18929192,
       "utm_x": 522678.05,
@@ -1492,6 +1580,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391088,
       "lat": 1.18933014,
       "utm_x": 522685.37,
@@ -1499,6 +1588,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397666,
       "lat": 1.18936836,
       "utm_x": 522692.69,
@@ -1506,6 +1596,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404244,
       "lat": 1.18940658,
       "utm_x": 522700.0,
@@ -1513,6 +1604,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.1894448,
       "utm_x": 522707.32,
@@ -1520,6 +1612,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18948302,
       "utm_x": 522714.64,
@@ -1527,6 +1620,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18929195,
       "utm_x": 522663.41,
@@ -1534,6 +1628,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20377932,
       "lat": 1.18933017,
       "utm_x": 522670.73,
@@ -1541,6 +1636,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2038451,
       "lat": 1.18936839,
       "utm_x": 522678.05,
@@ -1548,6 +1644,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391088,
       "lat": 1.18940661,
       "utm_x": 522685.37,
@@ -1555,6 +1652,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397666,
       "lat": 1.18944483,
       "utm_x": 522692.69,
@@ -1562,6 +1660,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404244,
       "lat": 1.18948305,
       "utm_x": 522700.0,
@@ -1569,6 +1668,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.18952127,
       "utm_x": 522707.32,
@@ -1576,6 +1676,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18955948,
       "utm_x": 522714.64,
@@ -1583,6 +1684,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18936841,
       "utm_x": 522663.41,
@@ -1590,6 +1692,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20377931,
       "lat": 1.18940663,
       "utm_x": 522670.73,
@@ -1597,6 +1700,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20384509,
       "lat": 1.18944485,
       "utm_x": 522678.05,
@@ -1604,6 +1708,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.18948307,
       "utm_x": 522685.37,
@@ -1611,6 +1716,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18952129,
       "utm_x": 522692.68,
@@ -1618,6 +1724,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18955951,
       "utm_x": 522700.0,
@@ -1625,6 +1732,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410822,
       "lat": 1.18959773,
       "utm_x": 522707.32,
@@ -1632,6 +1740,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.204174,
       "lat": 1.18963595,
       "utm_x": 522714.64,
@@ -1639,6 +1748,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371353,
       "lat": 1.18944488,
       "utm_x": 522663.41,
@@ -1646,6 +1756,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20377931,
       "lat": 1.1894831,
       "utm_x": 522670.73,
@@ -1653,6 +1764,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20384509,
       "lat": 1.18952132,
       "utm_x": 522678.05,
@@ -1660,6 +1772,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.18955954,
       "utm_x": 522685.37,
@@ -1667,6 +1780,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18959776,
       "utm_x": 522692.68,
@@ -1674,6 +1788,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18963598,
       "utm_x": 522700.0,
@@ -1681,6 +1796,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410821,
       "lat": 1.1896742,
       "utm_x": 522707.32,
@@ -1688,6 +1804,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20417399,
       "lat": 1.18971242,
       "utm_x": 522714.64,
@@ -1695,6 +1812,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18952134,
       "utm_x": 522663.41,
@@ -1702,6 +1820,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18955956,
       "utm_x": 522670.73,
@@ -1709,6 +1828,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18959778,
       "utm_x": 522678.05,
@@ -1716,6 +1836,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391087,
       "lat": 1.189636,
       "utm_x": 522685.36,
@@ -1723,6 +1844,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397665,
       "lat": 1.18967422,
       "utm_x": 522692.68,
@@ -1730,6 +1852,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404243,
       "lat": 1.18971244,
       "utm_x": 522700.0,
@@ -1737,6 +1860,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20410821,
       "lat": 1.18975066,
       "utm_x": 522707.32,
@@ -1744,6 +1868,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20417399,
       "lat": 1.18978888,
       "utm_x": 522714.64,
@@ -1751,6 +1876,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18959781,
       "utm_x": 522663.41,
@@ -1758,6 +1884,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18963603,
       "utm_x": 522670.73,
@@ -1765,6 +1892,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18967425,
       "utm_x": 522678.05,
@@ -1772,6 +1900,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391086,
       "lat": 1.18971247,
       "utm_x": 522685.36,
@@ -1779,6 +1908,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20397664,
       "lat": 1.18975069,
       "utm_x": 522692.68,
@@ -1786,6 +1916,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20404242,
       "lat": 1.18978891,
       "utm_x": 522700.0,
@@ -1793,6 +1924,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371352,
       "lat": 1.18967427,
       "utm_x": 522663.41,
@@ -1800,6 +1932,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2037793,
       "lat": 1.18971249,
       "utm_x": 522670.73,
@@ -1807,6 +1940,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20384508,
       "lat": 1.18975071,
       "utm_x": 522678.04,
@@ -1814,6 +1948,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20391086,
       "lat": 1.18978893,
       "utm_x": 522685.36,
@@ -1821,6 +1956,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20371351,
       "lat": 1.18975074,
       "utm_x": 522663.41,
@@ -1828,6 +1964,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20377929,
       "lat": 1.18978896,
       "utm_x": 522670.73,
@@ -1835,6 +1972,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464168,
       "lat": 1.18929719,
       "utm_x": 522766.67,
@@ -1842,6 +1980,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470746,
       "lat": 1.18933541,
       "utm_x": 522773.99,
@@ -1849,6 +1988,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20451012,
       "lat": 1.18929722,
       "utm_x": 522752.03,
@@ -1856,6 +1996,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2045759,
       "lat": 1.18933544,
       "utm_x": 522759.35,
@@ -1863,6 +2004,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464168,
       "lat": 1.18937366,
       "utm_x": 522766.67,
@@ -1870,6 +2012,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470746,
       "lat": 1.18941188,
       "utm_x": 522773.99,
@@ -1877,6 +2020,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437855,
       "lat": 1.18929724,
       "utm_x": 522737.4,
@@ -1884,6 +2028,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444433,
       "lat": 1.18933546,
       "utm_x": 522744.72,
@@ -1891,6 +2036,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20451011,
       "lat": 1.18937368,
       "utm_x": 522752.03,
@@ -1898,6 +2044,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457589,
       "lat": 1.1894119,
       "utm_x": 522759.35,
@@ -1905,6 +2052,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464167,
       "lat": 1.18945012,
       "utm_x": 522766.67,
@@ -1912,6 +2060,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470746,
       "lat": 1.18948834,
       "utm_x": 522773.99,
@@ -1919,6 +2068,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424699,
       "lat": 1.18929727,
       "utm_x": 522722.76,
@@ -1926,6 +2076,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431277,
       "lat": 1.18933549,
       "utm_x": 522730.08,
@@ -1933,6 +2084,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437855,
       "lat": 1.18937371,
       "utm_x": 522737.4,
@@ -1940,6 +2092,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444433,
       "lat": 1.18941193,
       "utm_x": 522744.71,
@@ -1947,6 +2100,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20451011,
       "lat": 1.18945015,
       "utm_x": 522752.03,
@@ -1954,6 +2108,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457589,
       "lat": 1.18948837,
       "utm_x": 522759.35,
@@ -1961,6 +2116,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464167,
       "lat": 1.18952659,
       "utm_x": 522766.67,
@@ -1968,6 +2124,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470745,
       "lat": 1.18956481,
       "utm_x": 522773.99,
@@ -1975,6 +2132,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424698,
       "lat": 1.18937374,
       "utm_x": 522722.76,
@@ -1982,6 +2140,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431276,
       "lat": 1.18941196,
       "utm_x": 522730.08,
@@ -1989,6 +2148,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437854,
       "lat": 1.18945018,
       "utm_x": 522737.4,
@@ -1996,6 +2156,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444433,
       "lat": 1.18948839,
       "utm_x": 522744.71,
@@ -2003,6 +2164,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20451011,
       "lat": 1.18952661,
       "utm_x": 522752.03,
@@ -2010,6 +2172,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457589,
       "lat": 1.18956483,
       "utm_x": 522759.35,
@@ -2017,6 +2180,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464167,
       "lat": 1.18960305,
       "utm_x": 522766.67,
@@ -2024,6 +2188,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470745,
       "lat": 1.18964127,
       "utm_x": 522773.99,
@@ -2031,6 +2196,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424698,
       "lat": 1.1894502,
       "utm_x": 522722.76,
@@ -2038,6 +2204,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431276,
       "lat": 1.18948842,
       "utm_x": 522730.08,
@@ -2045,6 +2212,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437854,
       "lat": 1.18952664,
       "utm_x": 522737.39,
@@ -2052,6 +2220,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444432,
       "lat": 1.18956486,
       "utm_x": 522744.71,
@@ -2059,6 +2228,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2045101,
       "lat": 1.18960308,
       "utm_x": 522752.03,
@@ -2066,6 +2236,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457588,
       "lat": 1.1896413,
       "utm_x": 522759.35,
@@ -2073,6 +2244,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464166,
       "lat": 1.18967952,
       "utm_x": 522766.67,
@@ -2080,6 +2252,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470744,
       "lat": 1.18971774,
       "utm_x": 522773.98,
@@ -2087,6 +2260,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424698,
       "lat": 1.18952667,
       "utm_x": 522722.76,
@@ -2094,6 +2268,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431276,
       "lat": 1.18956489,
       "utm_x": 522730.08,
@@ -2101,6 +2276,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437854,
       "lat": 1.18960311,
       "utm_x": 522737.39,
@@ -2108,6 +2284,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444432,
       "lat": 1.18964133,
       "utm_x": 522744.71,
@@ -2115,6 +2292,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.2045101,
       "lat": 1.18967955,
       "utm_x": 522752.03,
@@ -2122,6 +2300,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457588,
       "lat": 1.18971776,
       "utm_x": 522759.35,
@@ -2129,6 +2308,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20464166,
       "lat": 1.18975598,
       "utm_x": 522766.67,
@@ -2136,6 +2316,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20470744,
       "lat": 1.1897942,
       "utm_x": 522773.98,
@@ -2143,6 +2324,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424697,
       "lat": 1.18960313,
       "utm_x": 522722.76,
@@ -2150,6 +2332,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431275,
       "lat": 1.18964135,
       "utm_x": 522730.07,
@@ -2157,6 +2340,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437853,
       "lat": 1.18967957,
       "utm_x": 522737.39,
@@ -2164,6 +2348,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444431,
       "lat": 1.18971779,
       "utm_x": 522744.71,
@@ -2171,6 +2356,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20451009,
       "lat": 1.18975601,
       "utm_x": 522752.03,
@@ -2178,6 +2364,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20457588,
       "lat": 1.18979423,
       "utm_x": 522759.35,
@@ -2185,6 +2372,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424697,
       "lat": 1.1896796,
       "utm_x": 522722.76,
@@ -2192,6 +2380,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431275,
       "lat": 1.18971782,
       "utm_x": 522730.07,
@@ -2199,6 +2388,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20437853,
       "lat": 1.18975604,
       "utm_x": 522737.39,
@@ -2206,6 +2396,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20444431,
       "lat": 1.18979426,
       "utm_x": 522744.71,
@@ -2213,6 +2404,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20424696,
       "lat": 1.18975606,
       "utm_x": 522722.75,
@@ -2220,6 +2412,7 @@
     },
     {
       "gap_id": "S9-cells-seam-dedup",
+      "source": "grid",
       "lon": 111.20431274,
       "lat": 1.18979428,
       "utm_x": 522730.07,
@@ -2373,6 +2566,63 @@
         "lat": 1.1897507,
         "utm_x": 522687.8,
         "utm_y": 131504.23
+      }
+    ]
+  },
+  "off_row": {
+    "feature": {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              111.2103932226967,
+              1.1941993790437875
+            ],
+            [
+              111.21039322820009,
+              1.194271756746391
+            ],
+            [
+              111.21034289189409,
+              1.1942717606235271
+            ],
+            [
+              111.21034288639203,
+              1.194199382920689
+            ],
+            [
+              111.2103932226967,
+              1.1941993790437875
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "gap_id": "S8-elastic-snap",
+        "class": "open_patch",
+        "area_sqm": 44.8,
+        "lattice_origin_utm": [
+          523400.0,
+          132000.0
+        ],
+        "lattice_origin_lonlat": [
+          111.2103347994,
+          1.1942355724
+        ],
+        "lattice_phase": "local"
+      }
+    },
+    "strict_total": 0,
+    "flex_points": [
+      {
+        "gap_id": "S8-elastic-snap",
+        "source": "snap",
+        "lon": 111.21035457,
+        "lat": 1.19423557,
+        "utm_x": 523402.2,
+        "utm_y": 132000.0
       }
     ]
   }

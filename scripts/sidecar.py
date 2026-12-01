@@ -135,6 +135,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "elongate_ratio":   (float, 2.2),
     "min_coverage_for_slot": (float, 0.15),
     "survey_samples":   (int,   7),
+    "allow_off_row":    (bool,  False),
     # 不可种植地物（2026-10-13 新增）
     "landcover_unplantable": (bool, True),
     # 水体第三条证据：并入 DJI 语义分割的水体类别（2026-10-17 新增）。

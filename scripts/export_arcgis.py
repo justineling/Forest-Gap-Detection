@@ -624,7 +624,8 @@ def export_planting_points(src_obj: dict, outdir: Path,
                            *,
                            lang: str = "zh",
                            utm_spec: dict | None = None,
-                           min_trees: int = 0) -> dict:
+                           min_trees: int = 0,
+                           allow_off_row: bool = False) -> dict:
     """生成补种点位交付物：GeoJSON(×2) / Shapefile(×2) / KML / CSV。
 
     返回 `planting_points.generate_planting_points` 的结果字典。
@@ -660,6 +661,7 @@ def export_planting_points(src_obj: dict, outdir: Path,
     res = PP.generate_planting_points(
         feats, grid, clearance_m=clearance_m, min_area_sqm=min_area_sqm,
         target_crs=spec["epsg"], min_trees=min_trees,
+        allow_off_row=allow_off_row,
     )
     pts = res["points"]
     if not pts:
@@ -711,9 +713,10 @@ def export_planting_points(src_obj: dict, outdir: Path,
                '<Folder><name>Planting Points</name>',
                '<open>1</open>']
         for p in pts:
+            src_code = p.get("source") or "grid"
             kml.append(
                 f'<Placemark><name>{p["point_id"]}</name>'
-                f'<description>Gap {p["gap_id"]} · {p["class"]} · '
+                f'<description>Gap {p["gap_id"]} · {p["class"]} · source={src_code} · '
                 f'Clearance {p["clearance_m"]:g} m</description>'
                 f'<Point><coordinates>{p["lon"]:.8f},{p["lat"]:.8f},0'
                 f'</coordinates></Point></Placemark>')
@@ -724,10 +727,12 @@ def export_planting_points(src_obj: dict, outdir: Path,
                '<description>现场确认提醒：附近可能有小树，现场确认。</description>',
                '<Folder><name>补种放样点位</name>',
                '<open>1</open>']
+        src_cn = {"grid": "正格点", "snap": "吸附微调", "slot": "株位"}
         for p in pts:
+            src_code = p.get("source") or "grid"
             kml.append(
                 f'<Placemark><name>{p["point_id"]}</name>'
-                f'<description>缺口 {p["gap_id"]} · {p["class"]} · '
+                f'<description>缺口 {p["gap_id"]} · {p["class"]} · {src_cn.get(src_code, src_code)} · '
                 f'退让 {p["clearance_m"]:g} m</description>'
                 f'<Point><coordinates>{p["lon"]:.8f},{p["lat"]:.8f},0'
                 f'</coordinates></Point></Placemark>')
@@ -875,6 +880,8 @@ def write_export_readme(
     below_threshold_sqm: float = 0.0,
     lang: str = "zh",
     utm_spec: dict | None = None,
+    points_by_source: dict | None = None,
+    allow_off_row: bool = False,
 ) -> Path:
     """在交付包根目录生成说明文件（中文 `00-文件用途说明.md` / 英文 `00-README.md`）。"""
     spec = utm_spec or utm_spec_for_epsg(32649)
@@ -931,9 +938,20 @@ def write_export_readme(
                 f"- **Below Min. Threshold (excluded from planting)**: {below_threshold_count:,} gaps / "
                 f"{_fmt_ha(below_threshold_sqm)} ({below_threshold_sqm:,.1f} m²; still preserved in `04-All-Features-*`)"
             )
+        by_src_txt = ""
+        if points_by_source:
+            by_src_txt = (
+                f"; grid {points_by_source.get('grid', 0):,} + "
+                f"snap {points_by_source.get('snap', 0):,} + "
+                f"slot {points_by_source.get('slot', 0):,}"
+            )
+        row_mode_en = (
+            "Allow off-row snap (≤2.2 m)" if allow_off_row
+            else "Strict row-aligned (0 m off-row)"
+        )
         lines += [
             f"- **All Features (Full Archive)**: {len(all_features):,} polygons / {_fmt_ha(all_area)} ({all_area:,.1f} m²)",
-            f"- **Planting Points**: {points_total:,} points (edge clearance {clearance_m:g} m; verify on site for young palms)",
+            f"- **Planting Points**: {points_total:,} points (edge clearance {clearance_m:g} m · {row_mode_en}{by_src_txt}; verify on site for young palms)",
             "",
             "---",
             "",
@@ -1026,9 +1044,20 @@ def write_export_readme(
             f"- **低于起种规模（未计入本次补种）**：{below_threshold_count:,} 块 / "
             f"{_fmt_ha(below_threshold_sqm)}（{below_threshold_sqm:,.1f} m²；仍完整保留在 `04-全部地物-*` 中）"
         )
+    by_src_txt = ""
+    if points_by_source:
+        by_src_txt = (
+            f"；正格点 {points_by_source.get('grid', 0):,} + "
+            f"边缘吸附 {points_by_source.get('snap', 0):,} + "
+            f"单株空缺 {points_by_source.get('slot', 0):,}"
+        )
+    row_mode_zh = (
+        "允许脱离树行（吸附 ≤2.2 m）" if allow_off_row
+        else "严格对行（0 m 偏离，仅正格点）"
+    )
     lines += [
         f"- **全部地物（完整存档）**：{len(all_features):,} 块 / {_fmt_ha(all_area)}（{all_area:,.1f} m²）",
-        f"- **补种放样点**：{points_total:,} 个（排坑退让距离 {clearance_m:g} m；现场施工前请确认附近无已种小树）",
+        f"- **补种放样点**：{points_total:,} 个（退让 {clearance_m:g} m · {row_mode_zh}{by_src_txt}；现场施工前请确认附近无已种小树）",
         "",
         "---",
         "",

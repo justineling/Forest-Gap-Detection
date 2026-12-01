@@ -245,7 +245,8 @@ export default function DetectSettings({
       <div className="ds-current" title="参数即时持久化；此栏展示当前生效的配置">
         <span className="ds-current-k">当前配置</span>
         <span className="mono">
-          {p.workers} 进程 · {p.targetDensity} 株/ha · 门槛{' '}
+          {p.workers} 进程 · {p.targetDensity} 株/ha ·{' '}
+          {p.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'} · 门槛{' '}
           {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'} · CHM{' '}
           {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}
         </span>
@@ -499,6 +500,40 @@ export default function DetectSettings({
         </div>
         <div className="ds-hint mono">
           单株占地 = {perTreeSqm.toFixed(2)} m²（{perTreeHa.toFixed(4)} ha）
+        </div>
+      </div>
+
+      {/* ---------- 放样树行策略（N2：2 选 1）---------- */}
+      <div className="ds-row">
+        <div className="ds-label-row">
+          <span className="ds-label">
+            放样树行策略（2 选 1）
+            <span className="ds-sub">决定能否偏离种植行找空档</span>
+          </span>
+          <HelpTip text="油棕按种植行机械管护。选「严格对行」仅按原始种植格点排坑（0 m 偏离树行，推荐）；选「允许脱离树行」则在 2.2 m 内向空腔弹性吸附补点，增加株数但会偏离种植行。导出时正格点与吸附点分开标注。" />
+        </div>
+        <div className="seg">
+          <button
+            type="button"
+            className={!p.allowOffRow ? 'seg-btn active' : 'seg-btn'}
+            onClick={() => setParam({ allowOffRow: false })}
+            title="严格对齐原始种植格网，不做偏离树行的弹性吸附（推荐）"
+          >
+            严格对行（推荐 · 不离行）
+          </button>
+          <button
+            type="button"
+            className={p.allowOffRow ? 'seg-btn active' : 'seg-btn'}
+            onClick={() => setParam({ allowOffRow: true })}
+            title="允许在 2.2 m 内往空腔挪位补种，提高总数但会偏离原有种植行"
+          >
+            允许脱离树行（≤2.2 m）
+          </button>
+        </div>
+        <div className="ds-hint">
+          {p.allowOffRow
+            ? '允许脱离树行（≤2.2 m）：边缘空腔也能补点，总数更多；交付清单会标 source=snap 供人工区分。'
+            : '严格对行（0 m 偏离）：全部落点都在理论种植行上，方便拉线机械管护与精确采购。'}
         </div>
       </div>
 

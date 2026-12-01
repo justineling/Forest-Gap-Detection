@@ -88,11 +88,13 @@ export function exportStaleReason(
       clearance: number
       minPlantAreaSqm?: number
       targetDensity?: number
+      allowOffRow?: boolean
     } | null
     editRev: number
     clearanceM: number
     minPlantAreaSqm?: number
     targetDensity?: number
+    allowOffRow?: boolean
   },
   locale: 'zh' | 'en' = 'zh',
 ): string | null {
@@ -136,6 +138,17 @@ export function exportStaleReason(
       isEn
         ? `target density changed from ${snap.targetDensity} to ${p.targetDensity} trees/ha`
         : `目标密度从 ${snap.targetDensity} 改成了 ${p.targetDensity} 株/ha`,
+    )
+  }
+  if (
+    snap.allowOffRow !== undefined &&
+    p.allowOffRow !== undefined &&
+    snap.allowOffRow !== p.allowOffRow
+  ) {
+    reasons.push(
+      isEn
+        ? `row alignment switched to ${p.allowOffRow ? 'allow off-row' : 'strict row-aligned'}`
+        : `树行策略改成了${p.allowOffRow ? '允许脱离树行' : '严格对行'}`,
     )
   }
   if (reasons.length === 0) return null

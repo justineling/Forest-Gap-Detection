@@ -1478,6 +1478,9 @@ def build_argparser() -> argparse.ArgumentParser:
                     "与 --forest-mask 方向相反：ROI 是「只算这里」，掩膜是「这里不算」，"
                     "两者可同时使用。留空则不启用")
     ap.add_argument("--quiet", action="store_true", help="精简日志")
+    ap.add_argument("--allow-off-row", action="store_true",
+                    help="放样树行策略 2 选 1：默认 False（严格对行，仅落正格点，0 m 偏离）；"
+                         "开启后允许脱离树行（≤2.2 m 弹性吸附），提高总株数但会偏离原有种植行")
     return ap
 
 
@@ -2552,7 +2555,7 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
 
 
 def demote_zero_point_patches(features: list[dict], grid: GridModel,
-                              say=None) -> list[dict]:
+                              say=None, allow_off_row: bool = False) -> list[dict]:
     """对分类仍为 `open_patch` 的地块做排坑校验：若 0 株可种则降级为 `alley_gap`。"""
     if not features or not getattr(grid, "is_usable", False):
         return features
@@ -2562,7 +2565,8 @@ def demote_zero_point_patches(features: list[dict], grid: GridModel,
     try:
         from planting_points import generate_planting_points
         res = generate_planting_points(
-            features, grid, clearance_m=0.5, target_crs=work_crs()
+            features, grid, clearance_m=0.5, target_crs=work_crs(),
+            allow_off_row=allow_off_row,
         )
     except Exception:
         return features
@@ -2622,7 +2626,10 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
             src_crs=src_crs)
     # 最后一步：每块空地按自己周围的树定格网相位并重新分类（没有 CHM 格网时原样返回）
     features = relabel_with_local_lattice(features, grid, args, src_crs, say=say)
-    features = demote_zero_point_patches(features, grid, say=say)
+    features = demote_zero_point_patches(
+        features, grid, say=say,
+        allow_off_row=bool(getattr(args, "allow_off_row", False)),
+    )
     class_totals = {c: 0 for c in CLASS_LABEL_CN}
     for f in features:
         k = f["properties"]["class"]
@@ -2850,7 +2857,11 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "image_area_ha": round(area_ha, 3),
             "mem_note": "分块处理，常驻内存常量（单块 ~12 MiB RGB）",
         },
-        "planting_grid": {**grid.to_dict(), "crs": work_crs()},
+        "planting_grid": {
+            **grid.to_dict(),
+            "crs": work_crs(),
+            "allow_off_row": bool(getattr(args, "allow_off_row", False)),
+        },
         "grid_survey": {
             "method": "median_of_samples",
             "samples_used": report.get("used", 0),
@@ -2885,6 +2896,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "forest_mask_path": args.forest_mask or None,
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
+            "allow_off_row": bool(getattr(args, "allow_off_row", False)),
         },
         # 「本次结果是用哪些输入文件算的」—— 每个文件的 mtime 与大小。
         #

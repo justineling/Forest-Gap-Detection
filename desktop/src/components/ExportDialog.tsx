@@ -43,6 +43,7 @@ export default function ExportDialog({
   const thresholdMode = useAppStore((s) => s.thresholdMode)
   const plantTreeCounts = useAppStore((s) => s.plantTreeCounts)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
+  const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
   const plantingGrid = useAppStore((s) => s.plantingGrid)
   const manualAdded = useAppStore((s) => s.manualAdded)
   const manualEdited = useAppStore((s) => s.manualEdited)
@@ -129,6 +130,7 @@ export default function ExportDialog({
           min_plant_trees: thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0,
           threshold_mode: thresholdMode,
           target_density: targetDensity,
+          allow_off_row: allowOffRow,
           planting_grid: plantingGrid ?? undefined,
           audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },
           image: meta
@@ -156,6 +158,7 @@ export default function ExportDialog({
         clearance: clearanceM,
         minPlantAreaSqm,
         targetDensity,
+        allowOffRow,
       })
       pushLog(`导出完成 → ${out.outdir}（${out.files.length} 个文件）`)
       for (const f of out.files) pushLog(`  · ${baseName(f)}`)
@@ -224,9 +227,16 @@ export default function ExportDialog({
             </b>
           </div>
           <div>
-            <span className="k">{isEn ? 'Density / Clearance' : '密度 / 退让'}</span>
+            <span className="k">{isEn ? 'Density / Clearance' : '密度 / 退让 / 树行'}</span>
             <b>
-              {targetDensity} {isEn ? 'trees/ha' : '株/ha'} · {clearanceM.toFixed(1)} m
+              {targetDensity} {isEn ? 'trees/ha' : '株/ha'} · {clearanceM.toFixed(1)} m ·{' '}
+              {allowOffRow
+                ? isEn
+                  ? 'Off-row ≤2.2m'
+                  : '可离行≤2.2m'
+                : isEn
+                  ? 'Row-aligned'
+                  : '严格对行'}
             </b>
           </div>
           <div>

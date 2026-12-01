@@ -32,6 +32,7 @@ function check(ok: boolean, label: string, detail = ''): void {
 
 interface FixturePoint {
   gap_id: string
+  source?: 'grid' | 'snap' | 'slot'
   lon: number
   lat: number
   utm_x: number
@@ -48,6 +49,12 @@ interface SharedFixture {
   overlap: {
     features: GapFeature[]
     python_points: FixturePoint[]
+  }
+  /** N2：2 选 1 树行策略对照（严格对行 ≤1.0 m vs 允许脱离树行 ≤2.2 m） */
+  off_row?: {
+    feature: GapFeature
+    strict_total: number
+    flex_points: FixturePoint[]
   }
 }
 
@@ -78,12 +85,17 @@ if (!FIXTURE_FILE) {
     // 两端都按 (j, i) 升序枚举格点，顺序本身也应该一致；
     // 仍用逐位配对（比"最近的邻居"更严：多一个点、少一个点都会露馅）
     let worst = 0
+    let srcMismatch = 0
     for (let k = 0; k < want.length; k++) {
       const d = Math.hypot(
         (got[k].lon - want[k].lon) * mx,
         (got[k].lat - want[k].lat) * my,
       )
       worst = Math.max(worst, d)
+      if (want[k].source && got[k].source !== want[k].source) srcMismatch++
+    }
+    if (want.some((p) => !!p.source)) {
+      check(srcMismatch === 0, `${gid}：点位 source 标签与 Python 一致`, `mismatch=${srcMismatch}`)
     }
     grandWorst = Math.max(grandWorst, worst)
     // R13 的单元是 80 m，点离该单元相位原点最远约 60 m；TS 用局部等距近似、
@@ -164,6 +176,37 @@ if (!FIXTURE_FILE) {
   }
   check(minD >= thr - 0.01, 'R3a 任意两点间距 >= 1.05 × 覆盖半径',
     `最小 ${minD.toFixed(3)} m / 门槛 ${thr.toFixed(3)} m`)
+
+  // ---- C. N2 树行策略 2 选 1 对账 ----
+  console.log('\nC. N2 树行策略 2 选 1（严格对行 0 m vs 允许脱离树行 ≤2.2 m）')
+  if (!fx.off_row) {
+    check(false, '夹具含 N2 树行策略对照用例')
+  } else {
+    const f10 = fx.off_row.feature
+    const rStrict = estimate([f10], { planting_grid: fx.grid as never, clearance_m: fx.clearance_m, allow_off_row: false })
+    const rFlex = estimate([f10], { planting_grid: fx.grid as never, clearance_m: fx.clearance_m, allow_off_row: true })
+    check(
+      rStrict.points.length === fx.off_row.strict_total && rStrict.points.length === 0,
+      '严格对行（0 m）不偏离树行、不吸附偏位空腔',
+      `TS=${rStrict.points.length} / Python=${fx.off_row.strict_total}`,
+    )
+    const wantFlex = fx.off_row.flex_points
+    let worstFlex = 0
+    for (let k = 0; k < Math.min(rFlex.points.length, wantFlex.length); k++) {
+      worstFlex = Math.max(
+        worstFlex,
+        Math.hypot((rFlex.points[k].lon - wantFlex[k].lon) * mx, (rFlex.points[k].lat - wantFlex[k].lat) * my),
+      )
+    }
+    check(
+      rFlex.points.length === wantFlex.length &&
+        wantFlex.length >= 1 &&
+        worstFlex < 0.01 &&
+        rFlex.points.every((p) => p.source === 'snap'),
+      '允许脱离树行（≤2.2 m）TS/Python < 1 cm 且标为 source=snap',
+      `${rFlex.points.length} 点 · 最大 ${(worstFlex * 100).toFixed(3)} cm`,
+    )
+  }
   check(group.points.every((p) => ovFeatures.some((f) => f.properties.gap_id === p.gap_id)),
     'R3 保留下来的点仍归属夹具里的要素')
 

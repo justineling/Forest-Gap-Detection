@@ -171,6 +171,7 @@ export default function HomePage({
     target_density_per_ha: detectParams.targetDensity,
     elevation_core_chm: detectParams.chmCore,
     elevation_veto_chm: detectParams.chmVeto,
+    allow_off_row: detectParams.allowOffRow,
   })
 
   const runBatch = async (ids: string[]) => {
@@ -553,7 +554,8 @@ export default function HomePage({
               <>
                 <span className="dim mono home-batch-params">
                   {detectParams.workers}W · {detectParams.targetDensity} /ha · CHM{' '}
-                  {detectParams.chmCore.toFixed(1)}/{detectParams.chmVeto.toFixed(1)}
+                  {detectParams.chmCore.toFixed(1)}/{detectParams.chmVeto.toFixed(1)} ·{' '}
+                  {detectParams.allowOffRow ? '可离行≤2.2m' : '严格对行'}
                 </span>
                 <button
                   type="button"

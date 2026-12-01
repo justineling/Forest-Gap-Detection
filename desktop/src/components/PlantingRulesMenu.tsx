@@ -32,6 +32,8 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
   const setMinPlantTrees = useAppStore((s) => s.setMinPlantTrees)
   const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
+  const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
+  const setDetectParam = useAppStore((s) => s.setDetectParam)
   const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t } = useI18n()
 
@@ -194,6 +196,46 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
               )}
             </div>
             <div className="kpi-hint">{t('lp.thresholdFoot')}</div>
+
+            <div className="est-params-head" style={{ marginTop: 12 }}>
+              <b>{locale === 'en' ? 'Row Alignment' : '树行策略（2 选 1）'}</b>
+              <span className="mono accent">
+                {allowOffRow
+                  ? locale === 'en'
+                    ? 'Off-row ≤2.2 m'
+                    : '允许离行 ≤2.2m'
+                  : locale === 'en'
+                    ? 'Row-aligned'
+                    : '严格对行'}
+              </span>
+            </div>
+            <div className="seg">
+              <button
+                type="button"
+                className={!allowOffRow ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setDetectParam({ allowOffRow: false })}
+                title="严格对行：仅按理论种植格点落位（0 m 偏离，推荐）"
+              >
+                {locale === 'en' ? 'Row-aligned' : '严格对行(推荐)'}
+              </button>
+              <button
+                type="button"
+                className={allowOffRow ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setDetectParam({ allowOffRow: true })}
+                title="允许脱离树行：吸附最远 2.2 m 找空档，增多但偏离树行"
+              >
+                {locale === 'en' ? 'Off-row ≤2.2m' : '允许离行 ≤2.2m'}
+              </button>
+            </div>
+            <div className="kpi-hint">
+              {allowOffRow
+                ? locale === 'en'
+                  ? 'Snaps up to 2.2 m into cavities (tagged source=snap).'
+                  : '最远可挪 2.2 m 找空档，CSV/报告单独标出 source=snap。'
+                : locale === 'en'
+                  ? 'Keeps points strictly on planting rows (0 m snap).'
+                  : '严格对齐原有种植行（不做离行吸附），保住行距与采购口径。'}
+            </div>
           </div>
 
           <div className="rules-foot">

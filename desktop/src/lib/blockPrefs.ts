@@ -16,6 +16,7 @@ export interface BlockPrefs {
   minPlantAreaSqm: number
   thresholdMode: 'trees' | 'ha'
   targetDensity: number
+  allowOffRow?: boolean
   updatedAt?: number
 }
 
@@ -73,6 +74,7 @@ export function loadBlockPrefs(job: string | null | undefined): BlockPrefs | nul
     minPlantAreaSqm: Math.max(0, rec.minPlantAreaSqm),
     thresholdMode: rec.thresholdMode === 'ha' ? 'ha' : 'trees',
     targetDensity: Math.max(50, Math.min(300, Math.round(rec.targetDensity))),
+    ...(typeof rec.allowOffRow === 'boolean' ? { allowOffRow: rec.allowOffRow } : {}),
     updatedAt: rec.updatedAt,
   }
 }
@@ -87,6 +89,7 @@ export function saveBlockPrefs(job: string | null | undefined, prefs: BlockPrefs
     minPlantAreaSqm: Math.max(0, prefs.minPlantAreaSqm),
     thresholdMode: prefs.thresholdMode === 'ha' ? 'ha' : 'trees',
     targetDensity: Math.max(50, Math.min(300, Math.round(prefs.targetDensity))),
+    ...(typeof prefs.allowOffRow === 'boolean' ? { allowOffRow: prefs.allowOffRow } : {}),
     updatedAt: Date.now(),
   }
   writeMap(map)

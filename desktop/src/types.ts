@@ -158,6 +158,8 @@ export interface PlantingGrid {
     row_pitch_m: number
     skew_offset_m: number
   }
+  /** N2 放样树行策略：false=严格对行(≤1.0 m)，true=允许脱离树行(≤2.2 m) */
+  allow_off_row?: boolean
 }
 
 /** `/meta` 返回的影像元数据 */
@@ -202,6 +204,8 @@ export interface PlantingPoint {
   gap_id: string
   /** 该点距所属多边形边界的距离（m），用于复核 */
   edge_dist_m: number
+  /** 点位来源：grid=正格点 / snap=边缘弹性吸附 / slot=单株空缺 */
+  source?: 'grid' | 'snap' | 'slot'
 }
 
 /** 估算结果（双口径） */
@@ -222,6 +226,8 @@ export interface EstimateResult {
     divergence_pct: number
   }>
   points: PlantingPoint[]
+  /** 按来源统计的点位构成 */
+  by_source?: { grid: number; snap: number; slot: number }
   /** 本次估算用的种植规格（来自 planting_grid） */
   grid: {
     plant_pitch_m: number
@@ -229,6 +235,7 @@ export interface EstimateResult {
     azimuth_deg: number
     clearance_m: number
     skew_m?: number
+    allow_off_row?: boolean
   }
   /** 本次实际使用的网格原点（经纬度） */
   origin?: [number, number]
@@ -278,6 +285,8 @@ export interface DetectParams {
   minAreaSqm: number
   /** 缺少 CHM / 林地边界且旁有 dsm.tif 时自动前置生成（默认 true；仅用户显式关闭才跳过） */
   autoBuildDerived: boolean
+  /** N2 放样树行策略 2 选 1：false（默认）=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m) */
+  allowOffRow: boolean
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */

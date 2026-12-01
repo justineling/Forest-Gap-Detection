@@ -369,12 +369,15 @@ _OPEN_DIRS = tuple(
     (math.cos(2.0 * math.pi * k / 12.0), math.sin(2.0 * math.pi * k / 12.0))
     for k in range(12)
 )
-_SNAP_RADIUS_MAX = 2.2
-_SNAP_OFFSETS = tuple(
+# N2 两档树行策略：默认严格对行（0 m 偏离，仅保留正格点）；
+# 当用户开启 allow_off_row 时启用 ≤2.2 m 弹性吸附（往空腔补点，均标为 `source="snap"`）
+_SNAP_RADIUS_FLEX = 2.2
+_SNAP_OFFSETS_FLEX = tuple(
     (r, r * math.cos(2.0 * math.pi * k / 8.0), r * math.sin(2.0 * math.pi * k / 8.0))
     for r in (0.8, 1.5, 2.2)
     for k in range(8)
 )
+_SNAP_RADIUS_MAX = _SNAP_RADIUS_FLEX
 
 
 def _openness_ratio(prep_outer, x: float, y: float) -> float:
@@ -386,7 +389,7 @@ def _openness_ratio(prep_outer, x: float, y: float) -> float:
 
 
 def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
-                    point_filter=None) -> list[tuple[float, float]]:
+                    point_filter=None, allow_off_row: bool = False) -> list[tuple[float, float, str]]:
     """在一个多边形内枚举落在「退让后且足够开阔」区域里的格点，并对边缘错位空腔做有限弹性吸附。
 
     R13：`clip_box` 把**枚举范围**限制到某个 80 m 单元（省掉 N 个单元各扫全图），
@@ -400,6 +403,9 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
     if sub.is_empty or sub.area <= 0:
         return []
 
+    snap_radius = _SNAP_RADIUS_FLEX if allow_off_row else 0.0
+    snap_offsets = _SNAP_OFFSETS_FLEX if allow_off_row else ()
+
     # 预取网格基矢（避免每次 node_at 重算三角函数）
     a = math.radians(grid.row_azimuth_deg)
     ux, uy = math.cos(a), math.sin(a)          # 行方向单位向量
@@ -409,10 +415,10 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
     row = float(grid.row_pitch_m)
     skew = float(grid.skew_offset_m)
 
-    # 枚举范围外扩 _SNAP_RADIUS_MAX，确保边缘附近落在树冠边外的理论格点有机会吸附进宽阔空腔
+    # 枚举范围外扩 snap_radius，确保边缘附近落在树冠边外的理论格点有机会吸附进宽阔空腔
     minx, miny, maxx, maxy = sub.bounds
-    bx0, by0 = minx - _SNAP_RADIUS_MAX, miny - _SNAP_RADIUS_MAX
-    bx1, by1 = maxx + _SNAP_RADIUS_MAX, maxy + _SNAP_RADIUS_MAX
+    bx0, by0 = minx - snap_radius, miny - snap_radius
+    bx1, by1 = maxx + snap_radius, maxy + snap_radius
     dus, dvs = [], []
     for px, py in ((bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)):
         dx, dy = px - ox, py - oy
@@ -432,8 +438,8 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
     prepared = prep(inner)
     prep_outer = prep(poly_utm)
     boundary = poly_utm.boundary
-    exact_pts: list[tuple[float, float]] = []
-    snap_cands: list[tuple[float, float]] = []
+    exact_pts: list[tuple[float, float, str]] = []
+    snap_cands: list[tuple[float, float, str]] = []
 
     def _in_cell(cx: float, cy: float) -> bool:
         if clip_box is not None and not clip_box.covers(Point(cx, cy)):
@@ -459,19 +465,21 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
                 # 等价捷径：点在面内且到多边形边界距离严格超过 _OPEN_RADIUS_M，12 方向必全在面内
                 op_c = 1.0 if boundary.distance(pt) > _OPEN_RADIUS_M + 1e-6 else _openness_ratio(prep_outer, x, y)
                 if op_c >= 0.50:
-                    exact_pts.append((x, y))
+                    exact_pts.append((x, y, "grid"))
                     continue
 
-            # 仅当 _SNAP_RADIUS_MAX 搜索盒与安全区相交时才做 24 向吸附，兼顾速度与精度
+            if not snap_offsets:
+                continue
+            # 仅当 snap_radius 搜索盒与安全区相交时才做 24 向吸附，兼顾速度与精度
             if not prepared.intersects(
-                shp_box(x - _SNAP_RADIUS_MAX, y - _SNAP_RADIUS_MAX,
-                        x + _SNAP_RADIUS_MAX, y + _SNAP_RADIUS_MAX)
+                shp_box(x - snap_radius, y - snap_radius,
+                        x + snap_radius, y + snap_radius)
             ):
                 continue
 
             best_xy: tuple[float, float] | None = None
             best_score = -1e9
-            for sh, dx, dy in _SNAP_OFFSETS:
+            for sh, dx, dy in snap_offsets:
                 cx, cy = x + dx, y + dy
                 if not _in_cell(cx, cy):
                     continue
@@ -488,18 +496,18 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
                     best_score = sc
                     best_xy = (cx, cy)
             if best_xy is not None:
-                snap_cands.append(best_xy)
+                snap_cands.append((best_xy[0], best_xy[1], "snap"))
 
     # Pass 2：吸附点位必须满足真实三角邻株间距（0.88 × 最近邻边 ≈ 7.44 m），严防在窄带内塞入双排
     tri_edge = min(pitch, math.hypot(skew, row), math.hypot(pitch - skew, row))
     local_dedup = _PointDedup(max(0.88 * tri_edge, 1e-3))
-    for px, py in exact_pts:
+    for px, py, _ in exact_pts:
         local_dedup.add(px, py)
     out = list(exact_pts)
-    for cx, cy in snap_cands:
+    for cx, cy, src in snap_cands:
         if not local_dedup.too_close(cx, cy):
             local_dedup.add(cx, cy)
-            out.append((cx, cy))
+            out.append((cx, cy, src))
     return out
 
 
@@ -510,6 +518,7 @@ def generate_planting_points(
     min_area_sqm: float = 0.0,
     target_crs: str | None = None,
     min_trees: int = 0,
+    allow_off_row: bool = False,
 ) -> dict[str, Any]:
     """生成补种点位。
 
@@ -522,6 +531,8 @@ def generate_planting_points(
     min_area_sqm : 最小起种门槛面积（m²，默认 0.0 不筛小块；U5 新增）。
                    人工新增（manual_add / source=manual）默认豁免，与前端口径一致。
     target_crs : 目标 UTM CRS（如 `EPSG:32649`）。缺省时按 `grid.crs` 或要素中心自动推导。
+    allow_off_row : N2 两档树行策略。False（默认）= 严格对行（0 m 偏离，仅正格点）；
+                    True = 允许脱离树行，启用 ≤2.2 m 弹性吸附（均标为 `source="snap"`）。
 
     返回
     ----
@@ -529,7 +540,7 @@ def generate_planting_points(
       "points": [ {point_id, gap_id, class, source, lon, lat, utm_x, utm_y,
                    clearance_m, edge_dist_m}, ... ],
       "by_class": {class: count},
-      "by_source": {"grid": n, "slot": n},
+      "by_source": {"grid": n, "snap": n, "slot": n},
       "total": n,
       "skipped_narrow": [gap_id, ...],   # 负缓冲后为空（窄条排不下点）
       "grid": {...},                     # 本次使用的网格参数（便于复现）
@@ -545,7 +556,7 @@ def generate_planting_points(
 
     points: list[dict] = []
     by_class: dict[str, int] = {}
-    by_source = {"grid": 0, "slot": 0}
+    by_source = {"grid": 0, "snap": 0, "slot": 0}
     skipped_narrow: list[str] = []
     skipped_below_trees: list[str] = []
     raw_poly_counts: dict[str, int] = {}
@@ -641,19 +652,18 @@ def generate_planting_points(
                 nx, ny = snap_grid.nearest_node(pt.x, pt.y)
                 if poly_utm.contains(Point(nx, ny)):
                     pt = Point(nx, ny)
-            cand = [(pt.x, pt.y)]
-            source = "slot"
+            cand = [(pt.x, pt.y, "slot")]
         elif cell_grids:
             # 逐单元排坑：每个单元用自己的相位、只枚举落在本单元的格点。
             # 单元交界处两套相位的点都会生成，交给下面统一的空间邻近去重（R3a）。
             cand = []
             for cb, g_cell, filt in cell_grids:
                 cand.extend(_grid_points_in(poly_utm, g_cell, clearance_m,
-                                            clip_box=cb, point_filter=filt))
-            source = "grid"
+                                            clip_box=cb, point_filter=filt,
+                                            allow_off_row=allow_off_row))
         else:
-            cand = _grid_points_in(poly_utm, g_here, clearance_m)
-            source = "grid"
+            cand = _grid_points_in(poly_utm, g_here, clearance_m,
+                                   allow_off_row=allow_off_row)
         if not cand:
             raw_poly_counts[gap_id] = 0
             # 负缓冲后为空，或枚举后无点 → 记为"窄条排不下"
@@ -662,26 +672,26 @@ def generate_planting_points(
             continue
 
         # 先统计不受邻块去重影响的自身有效可排点数（供 N5 判定是否真放不下 1 株，避免被邻块覆盖误降级）
-        own_pts: list[tuple[float, float]] = []
-        for x, y in cand:
-            if any((x - kx) ** 2 + (y - ky) ** 2 < dedup.d2 for kx, ky in own_pts):
+        own_pts: list[tuple[float, float, str]] = []
+        for x, y, pt_src in cand:
+            if any((x - kx) ** 2 + (y - ky) ** 2 < dedup.d2 for kx, ky, _ in own_pts):
                 continue
-            own_pts.append((x, y))
+            own_pts.append((x, y, pt_src))
         raw_poly_counts[gap_id] = len(own_pts)
 
         # 跨多边形与块内双重去重（与前端 `desktop/src/lib/estimate.ts` `localDedup` 循环对齐）
-        kept_pts: list[tuple[float, float]] = []
-        for x, y in own_pts:
+        kept_pts: list[tuple[float, float, str]] = []
+        for x, y, pt_src in own_pts:
             if dedup.too_close(x, y):
                 continue
-            kept_pts.append((x, y))
+            kept_pts.append((x, y, pt_src))
 
         if min_trees_req >= 2 and not is_manual and len(kept_pts) < min_trees_req:
             skipped_below_trees.append(gap_id)
             continue
 
         n_here = 0
-        for x, y in kept_pts:
+        for x, y, pt_src in kept_pts:
             dedup.add(x, y)
             lon, lat = tr_to_wgs.transform(x, y)
             seq += 1
@@ -689,18 +699,18 @@ def generate_planting_points(
                 "point_id": f"P{seq:06d}",
                 "gap_id": gap_id,
                 "class": cls,
-                "source": source,
+                "source": pt_src,
                 "lon": round(float(lon), 8),
                 "lat": round(float(lat), 8),
                 "utm_x": round(float(x), 2),
                 "utm_y": round(float(y), 2),
                 "clearance_m": float(clearance_m),
             })
+            by_source[pt_src] = by_source.get(pt_src, 0) + 1
             n_here += 1
 
         if n_here:
             by_class[cls] = by_class.get(cls, 0) + n_here
-            by_source[source] += n_here
 
     return {
         "points": points,
@@ -721,22 +731,24 @@ def generate_planting_points(
             "method": str(getattr(grid, "method", "")),
             "clearance_m": float(clearance_m),
             "crs": crs,
+            "allow_off_row": bool(allow_off_row),
+            "snap_radius_m": 2.2 if allow_off_row else 0.0,
         },
     }
 
 
 # 8.4 第 2 项 / 9.3 U0：放样点现场提示统一写在导出报告与 KML 文档说明中（只写一次），
-# CSV 恢复纯粹的 8 列坐标格式，避免每行重复无信息量的相同提示。
+# N2：保留 source 列区分 grid（正格点）/ snap（弹性吸附）/ slot（单株空缺），与界面 CSV 对齐。
 FIELD_NOTE_HINT = "附近可能有小树，现场确认"
 
 
 def points_to_csv_rows(points: list[dict]) -> list[list[str]]:
-    """转成 CSV 行（含表头）。字段顺序为现场 GPS 导入常用顺序。"""
-    rows = [["point_id", "gap_id", "class", "lon", "lat",
+    """转成 CSV 行（含表头）。字段顺序为现场 GPS 导入常用顺序（含 source 分列）。"""
+    rows = [["point_id", "gap_id", "class", "source", "lon", "lat",
              "utm_x", "utm_y", "clearance_m"]]
     for p in points:
         rows.append([
-            p["point_id"], p["gap_id"], p["class"],
+            p["point_id"], p["gap_id"], p["class"], p["source"],
             f"{p['lon']:.8f}", f"{p['lat']:.8f}",
             f"{p['utm_x']:.2f}", f"{p['utm_y']:.2f}",
             f"{p['clearance_m']:g}",
@@ -933,12 +945,29 @@ def _selftest() -> None:
     chk(min_d >= thr - 0.01,
         f"任意两点间距 >= 去重阈值（实测最小 {min_d:.3f} m / 门槛 {thr:.3f} m）")
 
-    # CSV 行（9.3 U0：恢复 8 列，不每行堆冗余提示）
+    # CSV 行（含 source 分列，方便采购与放样按 grid / snap / slot 筛选）
     rows = points_to_csv_rows(r["points"][:2])
     chk(len(rows) == 3 and rows[0][0] == "point_id", "CSV 表头正确")
-    chk(len(rows[0]) == 8 and rows[0][-1] == "clearance_m",
-        "U0：CSV 恢复标准 8 列坐标格式（无每行重复的 field_note 列）")
+    chk(len(rows[0]) == 9 and rows[0][3] == "source" and rows[0][-1] == "clearance_m",
+        "CSV 含 9 列与 source 分列（无每行重复 field_note）")
     chk(all(len(row) == len(rows[0]) for row in rows), "CSV 每行列数一致")
+
+    # N2 两档树行策略对照：选正格点旁，使安全边界（+clearance 0.5 m）距正格点 1.4 m，
+    # 严格对行（0 m）不偏离树行不落点；开启 allow_off_row（≤2.2 m）时吸附入腔且标 source='snap'
+    n2_gx, n2_gy = g.nearest_node(522025.0, 131020.0)
+    n2_utm = _box(n2_gx + 0.9, n2_gy - 4.0, n2_gx + 6.5, n2_gy + 4.0)
+    f_n2 = {
+        "type": "Feature",
+        "geometry": shp_transform(tr_back.transform, n2_utm).__geo_interface__,
+        "properties": {"gap_id": "N2_SNAP", "class": "open_patch"},
+    }
+    r_strict = generate_planting_points([f_n2], g, clearance_m=0.5, allow_off_row=False)
+    r_flex = generate_planting_points([f_n2], g, clearance_m=0.5, allow_off_row=True)
+    chk(r_strict["total"] == 0,
+        f"N2 严格对行（0 m）拒收偏位空腔（total={r_strict['total']}）")
+    chk(r_flex["total"] == 1 and r_flex["by_source"].get("snap") == 1
+        and r_flex["points"][0]["source"] == "snap",
+        f"N2 允许离行（≤2.2 m）吸附入腔并标 source='snap'（{r_flex['by_source']}）")
 
     # U5：min_area_sqm 最小起种门槛（过滤小块，保留大块与 manual_add）
     f_u5_small = {

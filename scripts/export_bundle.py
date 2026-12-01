@@ -114,6 +114,10 @@ def export_bundle(
     raw_density = float((payload or {}).get("target_density") or 150.0)
     target_density = max(50.0, min(300.0, raw_density))
     single_tree_sqm = 10000.0 / target_density
+    if (payload or {}).get("allow_off_row") is not None:
+        allow_off_row = bool((payload or {})["allow_off_row"])
+    else:
+        allow_off_row = bool((base.get("params") or {}).get("allow_off_row", False))
 
     # 组装：顶层 features 给 export_arcgis，blocks 给 planting_points
     obj = {
@@ -146,6 +150,7 @@ def export_bundle(
             chk_res = PP.generate_planting_points(
                 feats, gm_chk, clearance_m=clearance, min_area_sqm=min_plant_area,
                 target_crs=PP.grid_crs(grid), min_trees=min_plant_trees,
+                allow_off_row=allow_off_row,
             )
             excluded_below_trees = set(chk_res.get("skipped_below_trees") or [])
             if excluded_below_trees:
@@ -264,6 +269,7 @@ def export_bundle(
             points_res = EA.export_planting_points(
                 obj, outdir, clearance_m=clearance, min_area_sqm=min_plant_area,
                 lang=lang, utm_spec=utm_spec, min_trees=min_plant_trees,
+                allow_off_row=allow_off_row,
             )
             for key in (
                 "points_geojson_wgs",
@@ -482,6 +488,7 @@ def export_bundle(
                 "density_per_ha": grid.get("density_per_ha"),
             },
             "clearance_m": clearance,
+            "allow_off_row": allow_off_row,
             "target_density": target_density,
             "min_plant_area_sqm": min_plant_area,
             "below_threshold": {
@@ -499,6 +506,7 @@ def export_bundle(
                 ),
                 "points_total": len(pts),
                 "points_grid": by_src.get("grid", 0),
+                "points_snap": by_src.get("snap", 0),
                 "points_slot": by_src.get("slot", 0),
             },
             "chm": {
@@ -544,6 +552,8 @@ def export_bundle(
             below_threshold_sqm=below_sqm,
             lang=lang,
             utm_spec=utm_spec,
+            points_by_source=by_src,
+            allow_off_row=allow_off_row,
         )
         add(readme_path)
     except Exception as e:  # noqa: BLE001

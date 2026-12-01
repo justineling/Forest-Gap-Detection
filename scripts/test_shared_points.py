@@ -202,12 +202,6 @@ def build_features() -> list[dict]:
     feats.append(feature("S7-far-manual", "manual_add",
                          box(523900.0, 132300.0, 523912.0, 132312.0), None))
 
-    # ⑧ 执行单 15.3：弹性吸附用例 —— 理论格点落在多边形左边界外 0.9 m，
-    #    必须触发 24 向弹性吸附才进得去右半边宽阔空腔，保证两端吸附点位一致。
-    o8 = (523400.0, 132000.0)
-    feats.append(feature("S8-elastic-snap", "open_patch",
-                         box(o8[0] + 0.9, o8[1] - 4.0, o8[0] + 6.5, o8[1] + 4.0), o8))
-
     # ⑨ 执行单 15.3：两单元边界近邻交界去重用例 —— 相邻单元相位只差 1.0 m，
     #    专抓「逐块计算时前端漏做块内去重」导致的双点重影（间距 < 5.12 m）。
     feats.append(build_cells_feature("S9-cells-seam-dedup", dx2=0.8, dy2=0.6))
@@ -263,16 +257,33 @@ def build_overlap_case() -> tuple[list[dict], list[dict]]:
     return feats, pts
 
 
-def python_points(feats: list[dict]) -> list[dict]:
+def build_off_row_case() -> tuple[dict, int, list[dict]]:
+    """N2：放样树行策略 2 选 1 专用夹具（严格对行 0 m 拒收 vs 允许脱离树行 ≤2.2 m 吸附）。"""
+    o10 = (523400.0, 132000.0)
+    f10 = feature("S8-elastic-snap", "open_patch",
+                  box(o10[0] + 0.9, o10[1] - 4.0, o10[0] + 6.5, o10[1] + 4.0), o10)
+    g = grid_model()
+    r_strict = generate_planting_points([f10], g, clearance_m=CLEARANCE_M, allow_off_row=False)
+    r_flex = generate_planting_points([f10], g, clearance_m=CLEARANCE_M, allow_off_row=True)
+    flex_pts = [
+        {"gap_id": p["gap_id"], "source": p["source"], "lon": float(p["lon"]), "lat": float(p["lat"]),
+         "utm_x": float(p["utm_x"]), "utm_y": float(p["utm_y"])}
+        for p in r_flex["points"]
+    ]
+    return f10, int(r_strict["total"]), flex_pts
+
+
+def python_points(feats: list[dict], allow_off_row: bool = False) -> list[dict]:
     g = grid_model()
     out: list[dict] = []
     # 逐块跑：跨要素去重是 R3 的范围，这里要卡的是"同一块空地两端逐点一致"，
     # 逐块比较比整组比较更严格（整组时两块互相去重可能掩盖各自多算/少算）。
     for f in feats:
-        r = generate_planting_points([f], g, clearance_m=CLEARANCE_M)
+        r = generate_planting_points([f], g, clearance_m=CLEARANCE_M, allow_off_row=allow_off_row)
         for p in r["points"]:
             out.append({
                 "gap_id": p["gap_id"],
+                "source": p["source"],
                 "lon": float(p["lon"]),
                 "lat": float(p["lat"]),
                 "utm_x": float(p["utm_x"]),
@@ -283,12 +294,13 @@ def python_points(feats: list[dict]) -> list[dict]:
 
 def build_fixture() -> dict:
     feats = build_features()
-    pts = python_points(feats)
+    pts = python_points(feats, allow_off_row=False)
     ov_feats, ov_pts = build_overlap_case()
+    off_feat, off_strict, off_flex = build_off_row_case()
     anchor = to_lonlat(ORIGIN_X, ORIGIN_Y)
     return {
         "schema": "fgd-points-fixture/1",
-        "description": "R1 共用夹具：Python planting_points 与 TS estimate 逐点对账（< 1 cm）",
+        "description": "R1 / N2 共用夹具：Python planting_points 与 TS estimate 逐点与 source 对账（< 1 cm）",
         "grid": {
             "plant_pitch_m": PITCH,
             "row_pitch_m": ROW,
@@ -307,6 +319,12 @@ def build_fixture() -> dict:
         "python_points": pts,
         # R3：重叠 + 两套相位的一组（整组一起跑，才会走跨要素去重）
         "overlap": {"features": ov_feats, "python_points": ov_pts},
+        # N2：2 选 1 树行策略对照（严格对行=0 vs 允许离行=1 且 source=snap）
+        "off_row": {
+            "feature": off_feat,
+            "strict_total": off_strict,
+            "flex_points": off_flex,
+        },
     }
 
 
@@ -372,6 +390,23 @@ def verify(data: dict) -> int:
         thr = dedup_radius(PITCH, ROW, SKEW)
         chk(min_d >= thr - 0.01, "R3a 任意两点间距 >= 1.05 × 覆盖半径",
             f"最小 {min_d:.3f} m / 门槛 {thr:.3f} m")
+
+    # ---- N2 树行策略 2 选 1 用例 ----
+    off = data.get("off_row")
+    if not off:
+        chk(False, "夹具有 N2 树行策略对照用例")
+    else:
+        g = grid_model()
+        f10 = off["feature"]
+        rs = generate_planting_points([f10], g, clearance_m=CLEARANCE_M, allow_off_row=False)
+        rf = generate_planting_points([f10], g, clearance_m=CLEARANCE_M, allow_off_row=True)
+        chk(rs["total"] == 0 and off.get("strict_total") == 0,
+            "N2 严格对行（0 m）拒收偏位空腔", f"strict={rs['total']}")
+        want_f = off.get("flex_points") or []
+        chk(rf["total"] == len(want_f) and rf["total"] >= 1
+            and all(p["source"] == "snap" for p in rf["points"]),
+            "N2 允许脱离树行（≤2.2 m）吸附入腔且 source='snap'",
+            f"flex={rf['total']}")
 
     print(f"\n{'✅ 全部通过' if failures == 0 else f'❌ {failures} 项失败'}")
     return 0 if failures == 0 else 1

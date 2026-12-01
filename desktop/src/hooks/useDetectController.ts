@@ -89,6 +89,7 @@ export function useDetectController(job: string | null) {
       min_gap_width_m: detectParams.minGapWidthM,
       min_area: detectParams.minAreaSqm,
       auto_build_derived: detectParams.autoBuildDerived,
+      allow_off_row: detectParams.allowOffRow,
     }),
     [meta, detectParams, job],
   )
@@ -101,6 +102,7 @@ export function useDetectController(job: string | null) {
         const launchParams = {
           ...params,
           auto_build_derived: detectParams.autoBuildDerived,
+          allow_off_row: detectParams.allowOffRow,
         }
         const r = await runDetect({ params: launchParams, roi: withRoi && roi ? roi : undefined })
         if (!r.ok) {
@@ -120,9 +122,11 @@ export function useDetectController(job: string | null) {
           Math.abs(detectParams.minAreaSqm - 30) > 1e-6
             ? ` · 断颈 ${detectParams.minGapWidthM.toFixed(1)}m / 底层去噪 ${detectParams.minAreaSqm}m²`
             : ''
+        const rowModeLabel = detectParams.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'
         pushLog(
           `检测已启动（${detectParams.workers} 进程 · 目标密度 ${detectParams.targetDensity}` +
             ` · CHM ${presetLabel} ${detectParams.chmCore.toFixed(1)}/${detectParams.chmVeto.toFixed(1)} m` +
+            ` · ${rowModeLabel}` +
             `${geomSuffix}` +
             ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}）`,
         )

@@ -181,6 +181,8 @@ export const DEFAULT_DETECT_PARAMS: DetectParams = {
   minAreaSqm: DEFAULT_MIN_AREA_SQM,
   // 高度图与林地掩膜优先自动前置生成，仅用户明确关闭时跳过
   autoBuildDerived: true,
+  // N2 放样树行策略 2 选 1：false=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m)
+  allowOffRow: false,
 }
 
 function loadDetectParams(): DetectParams {
@@ -195,6 +197,7 @@ function loadDetectParams(): DetectParams {
       ...o,
       workers: clampWorkers(o.workers),
       autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
+      allowOffRow: typeof o.allowOffRow === 'boolean' ? o.allowOffRow : false,
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
     }
@@ -479,6 +482,7 @@ export interface AppState {
     clearance: number
     minPlantAreaSqm?: number
     targetDensity?: number
+    allowOffRow?: boolean
   } | null
 
   // —— ROI（需求 2）——
@@ -574,6 +578,7 @@ export interface AppState {
     clearance: number
     minPlantAreaSqm?: number
     targetDensity?: number
+    allowOffRow?: boolean
   }) => void
   /** 收起"已恢复上次修改"的说明条 */
   dismissDraftNotice: () => void
@@ -729,6 +734,7 @@ function resolvePlantTreeCounts(
     minPlantAreaSqm?: number
     clearanceM?: number
     targetDensity?: number
+    allowOffRow?: boolean
     plantingGrid?: PlantingGrid | null
     nextEstimate?: EstimateResult | null
   } = {},
@@ -742,6 +748,7 @@ function resolvePlantTreeCounts(
     planting_grid: (overrides.plantingGrid !== undefined ? overrides.plantingGrid : s.plantingGrid) ?? undefined,
     target_density: overrides.targetDensity ?? s.detectParams.targetDensity,
     min_plant_area_sqm: overrides.minPlantAreaSqm ?? s.minPlantAreaSqm,
+    allow_off_row: overrides.allowOffRow ?? s.detectParams.allowOffRow,
   })
 }
 
@@ -758,6 +765,7 @@ function syncEstimateAfterGapChange(
     target_density: s.detectParams.targetDensity,
     min_plant_area_sqm: s.minPlantAreaSqm,
     min_plant_trees: activeMinTrees(s),
+    allow_off_row: s.detectParams.allowOffRow,
   }
   if (changedIds !== undefined) {
     return patchEstimateForChanges(s.estimateResult, nextGaps, new Set(changedIds), opts)
@@ -773,6 +781,7 @@ function refreshEstimateWithParams(
     minPlantAreaSqm?: number
     minPlantTrees?: number
     thresholdMode?: ThresholdMode
+    allowOffRow?: boolean
   } = {},
 ): EstimateResult | null {
   if (!s.estimateResult) return null
@@ -784,6 +793,7 @@ function refreshEstimateWithParams(
     target_density: overrides.targetDensity ?? s.detectParams.targetDensity,
     min_plant_area_sqm: overrides.minPlantAreaSqm ?? s.minPlantAreaSqm,
     min_plant_trees: mode === 'trees' && minTrees >= 2 ? minTrees : 0,
+    allow_off_row: overrides.allowOffRow ?? s.detectParams.allowOffRow,
   })
 }
 
@@ -1624,6 +1634,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       target_density: detectParams.targetDensity,
       min_plant_area_sqm: minPlantAreaSqm,
       min_plant_trees: thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0,
+      allow_off_row: detectParams.allowOffRow,
     })
     const ms = Math.round(performance.now() - t0)
     set((s) => ({
@@ -1711,12 +1722,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const densityChanged =
         normalizedPatch.targetDensity !== undefined &&
         Math.abs(next.targetDensity - s.detectParams.targetDensity) > 1e-9
-      if (!densityChanged) return { detectParams: next }
+      const snapChanged =
+        normalizedPatch.allowOffRow !== undefined &&
+        next.allowOffRow !== s.detectParams.allowOffRow
+      if (!densityChanged && !snapChanged) return { detectParams: next }
 
-      // 密度变了：按当前锚定模式联动起种门槛，并失效旧估算
+      // 密度或树行策略变了：联动起种门槛，并刷新估算与单块株数
       let nextTrees = s.minPlantTrees
       let nextArea = s.minPlantAreaSqm
-      if (s.minPlantAreaSqm > 0) {
+      if (densityChanged && s.minPlantAreaSqm > 0) {
         if (s.thresholdMode === 'ha') {
           nextTrees = treesFromMinAreaSqm(s.minPlantAreaSqm, next.targetDensity)
         } else {
@@ -1731,11 +1745,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
           minPlantAreaSqm: nextArea,
           thresholdMode: s.thresholdMode,
           targetDensity: next.targetDensity,
+          allowOffRow: next.allowOffRow,
         })
       }
       const nextEst = refreshEstimateWithParams(s, {
         targetDensity: next.targetDensity,
         minPlantAreaSqm: nextArea,
+        allowOffRow: next.allowOffRow,
       })
       return {
         detectParams: next,
@@ -1745,6 +1761,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
           targetDensity: next.targetDensity,
           minPlantAreaSqm: nextArea,
+          allowOffRow: next.allowOffRow,
           nextEstimate: nextEst,
         }),
       }
@@ -1779,6 +1796,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       const nextDetect: DetectParams = {
         ...s.detectParams,
         targetDensity: clampDensity(saved.targetDensity),
+        ...(typeof saved.allowOffRow === 'boolean' ? { allowOffRow: saved.allowOffRow } : {}),
       }
       saveDetectParams(nextDetect)
       savePlantingThreshold({

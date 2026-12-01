@@ -515,7 +515,7 @@ def build_report_html(d: dict) -> str:
   <div class="card"><div class="k">Scope</div><div class="v" style="font-size:12.5px">{_e(scope)}</div></div>
   <div class="card"><div class="k">Plant × Row Pitch</div><div class="v">{_n(grid.get("plant_pitch_m"), 2)} × {_n(grid.get("row_pitch_m"), 2)} m</div></div>
   <div class="card"><div class="k">Row Azimuth</div><div class="v">{_n(grid.get("azimuth_deg"), 2)}°</div></div>
-  <div class="card"><div class="k">Edge Clearance</div><div class="v">{_n(d.get("clearance_m"), 1)} m</div></div>
+  <div class="card"><div class="k">Edge Clearance</div><div class="v">{_n(d.get("clearance_m"), 1)} m<span class="s">{'Off-row ≤2.2 m' if d.get('allow_off_row') else 'Row-aligned (0 m)'}</span></div></div>
   <div class="card"><div class="k">Target Density</div><div class="v">1 ha = {target_density:g} trees<span class="s">{single_tree_sqm:.2f} m²/tree</span></div></div>
   <div class="card"><div class="k">Min. Threshold</div><div class="v" style="font-size:12.5px">{_e(threshold_label)}</div></div>
   <div class="card{' warn-card' if not chm_default else ''}">
@@ -543,7 +543,7 @@ def build_report_html(d: dict) -> str:
   <div><div class="n">{_n(est.get("points_total"))}</div><div class="l">Generated Stakeout Points</div></div>
 </div>
 <p class="sub" style="margin:2px 0 0">
-  Point breakdown: Open-patch grid <b>{_n(est.get("points_grid"))}</b> + Vacant slots <b>{_n(est.get("points_slot"))}</b> ·
+  Point breakdown: Open-patch grid <b>{_n(est.get("points_grid"))}</b> + Edge snap <b>{_n(est.get("points_snap", 0))}</b> + Vacant slots <b>{_n(est.get("points_slot"))}</b> ·
   {div_note}
 </p>
 
@@ -712,7 +712,7 @@ def build_report_html(d: dict) -> str:
   <div class="card"><div class="k">检测范围</div><div class="v" style="font-size:12.5px">{_e(scope)}</div></div>
   <div class="card"><div class="k">株距 × 行距</div><div class="v">{_n(grid.get("plant_pitch_m"), 2)} × {_n(grid.get("row_pitch_m"), 2)} m</div></div>
   <div class="card"><div class="k">行向方位角</div><div class="v">{_n(grid.get("azimuth_deg"), 2)}°</div></div>
-  <div class="card"><div class="k">排坑退让</div><div class="v">{_n(d.get("clearance_m"), 1)} m</div></div>
+  <div class="card"><div class="k">排坑退让与策略</div><div class="v">{_n(d.get("clearance_m"), 1)} m<span class="s">{'允许离行 ≤2.2 m' if d.get('allow_off_row') else '严格对行 0 m'}</span></div></div>
   <div class="card"><div class="k">设计密度</div><div class="v">1 ha = {target_density:g} 株<span class="s">{single_tree_sqm:.2f} m²/株</span></div></div>
   <div class="card"><div class="k">最小起种门槛</div><div class="v" style="font-size:12.5px">{_e(threshold_label)}</div></div>
   <div class="card{' warn-card' if not chm_default else ''}">
@@ -741,7 +741,7 @@ def build_report_html(d: dict) -> str:
   <div><div class="n">{_n(est.get("points_total"))}</div><div class="l">实际生成放样点</div></div>
 </div>
 <p class="sub" style="margin:2px 0 0">
-  放样点构成：连片空地排坑 <b>{_n(est.get("points_grid"))}</b> 个 + 单株空缺 <b>{_n(est.get("points_slot"))}</b> 个 ·
+  放样点构成：连片正格点 <b>{_n(est.get("points_grid"))}</b> 个 + 边缘吸附 <b>{_n(est.get("points_snap", 0))}</b> 个 + 单株空缺 <b>{_n(est.get("points_slot"))}</b> 个 ·
   {div_note}
 </p>
 
@@ -815,7 +815,7 @@ def _selftest() -> int:
              "area_sqm": 71715, "hint": "道路/水体/建筑/未开发"},
         ],
         "estimate": {"by_grid": 3691, "by_area": 4637, "divergence_pct": 25.7,
-                     "points_total": 3691, "points_grid": 3400, "points_slot": 291},
+                     "points_total": 3691, "points_grid": 3320, "points_snap": 80, "points_slot": 291},
         "chm": {"core": 5.2, "veto": 1.2, "label": "成熟林", "is_default": True},
         "audit": {"added": 12, "edited": 37, "deleted": 64, "manual_exclude_count": 5, "manual_exclude_sqm": 320.5},
         "top": [

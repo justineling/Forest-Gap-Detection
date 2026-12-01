@@ -261,8 +261,10 @@ const OPEN_DIRS: Array<[number, number]> = Array.from({ length: 12 }, (_, k) => 
   const th = (2 * Math.PI * k) / 12
   return [Math.cos(th), Math.sin(th)]
 })
-const SNAP_RADIUS_MAX = 2.2
-const SNAP_OFFSETS: Array<[number, number, number]> = (() => {
+// N2 两档树行策略（与 scripts/planting_points.py 完全对齐）：
+// false（默认）= 严格对行（0 m 偏离，仅正格点）；true = 允许脱离树行（启用 ≤2.2 m 弹性吸附）
+const SNAP_RADIUS_FLEX = 2.2
+const SNAP_OFFSETS_FLEX: Array<[number, number, number]> = (() => {
   const out: Array<[number, number, number]> = []
   for (const r of [0.8, 1.5, 2.2]) {
     for (let k = 0; k < 8; k++) {
@@ -359,11 +361,14 @@ function opennessLocal(x: number, y: number, polys: LocalPoly[]): number {
   return hits / 12
 }
 
-/** 单个多边形的网格排坑（局部开阔度过滤 + 有限弹性吸附，与 Python `planting_points` 逐点对齐） */
+/** 单个多边形的网格排坑（局部开阔度过滤 + 两档弹性吸附，与 Python `planting_points` 逐点对齐） */
 function gridPointsInFeature(
   f: GapFeature, grid: GridSpec, origin: [number, number],
   cellRect?: [number, number, number, number],
+  allowOffRow = false,
 ): PlantingPoint[] {
+  const snapRadius = allowOffRow ? SNAP_RADIUS_FLEX : 0
+  const snapOffsets = allowOffRow ? SNAP_OFFSETS_FLEX : []
   const { plant_pitch_m: pitch, row_pitch_m: row, clearance_m: clr } = grid
   // 三角形错行：偶数行偏移半个株距（实测 planting_grid.skew_offset_m = pitch/2）
   const skew = grid.skew_m ?? pitch / 2
@@ -405,10 +410,10 @@ function gridPointsInFeature(
     if (bx1 < bx0 || by1 < by0) return []
   }
 
-  const ex0 = bx0 - SNAP_RADIUS_MAX
-  const ex1 = bx1 + SNAP_RADIUS_MAX
-  const ey0 = by0 - SNAP_RADIUS_MAX
-  const ey1 = by1 + SNAP_RADIUS_MAX
+  const ex0 = bx0 - snapRadius
+  const ex1 = bx1 + snapRadius
+  const ey0 = by0 - snapRadius
+  const ey1 = by1 + snapRadius
 
   const corners: Array<[number, number]> = [
     [ex0, ey0],
@@ -443,9 +448,9 @@ function gridPointsInFeature(
     return ll[0] >= cellRect[0] && ll[0] <= cellRect[2] && ll[1] >= cellRect[1] && ll[1] <= cellRect[3]
   }
 
-  const snapMax2 = SNAP_RADIUS_MAX * SNAP_RADIUS_MAX
-  const exactPts: Array<[number, number, number]> = []
-  const snapCands: Array<[number, number, number]> = []
+  const snapMax2 = snapRadius * snapRadius
+  const exactPts: Array<[number, number, number, 'grid' | 'snap']> = []
+  const snapCands: Array<[number, number, number, 'grid' | 'snap']> = []
   for (let j = jMin; j <= jMax; j++) {
     const shift = j * skew
     const iLo = Math.floor((uMin - shift) / pitch) - 1
@@ -471,17 +476,18 @@ function gridPointsInFeature(
         // 等价捷径：点在面内且距边界严格超过 OPEN_RADIUS_M 时，12 条射线端点全在面内
         const op = dCenter > OPEN_RADIUS_M + 1e-6 ? 1 : opennessLocal(x, y, localPolys)
         if (op >= 0.5) {
-          exactPts.push([x, y, dCenter])
+          exactPts.push([x, y, dCenter, 'grid'])
           continue
         }
       }
 
-      // 快速拒止：若圆心离多边形边界在外部且距离 > SNAP_RADIUS_MAX，24 向吸附必落空
-      if (!inCenter && dCenter > SNAP_RADIUS_MAX) continue
+      if (snapOffsets.length === 0) continue
+      // 快速拒止：若圆心离多边形边界在外部且距离 > snapRadius，24 向吸附必落空
+      if (!inCenter && dCenter > snapRadius) continue
 
-      let best: [number, number, number] | null = null
+      let best: [number, number, number, 'grid' | 'snap'] | null = null
       let bestScore = -Infinity
-      for (const [sh, dx, dy] of SNAP_OFFSETS) {
+      for (const [sh, dx, dy] of snapOffsets) {
         const cx = x + dx
         const cy = y + dy
         if (!inCell(cx, cy)) continue
@@ -493,7 +499,7 @@ function gridPointsInFeature(
         const sc = Math.min(ed, 2.5) + op * 2.0 - 0.35 * sh
         if (sc > bestScore) {
           bestScore = sc
-          best = [cx, cy, ed]
+          best = [cx, cy, ed, 'snap']
         }
       }
       if (best) snapCands.push(best)
@@ -502,7 +508,7 @@ function gridPointsInFeature(
 
   const triEdge = Math.min(pitch, Math.hypot(skew, row), Math.hypot(pitch - skew, row))
   const minSnapDist2 = (0.88 * triEdge) ** 2
-  const accepted: Array<[number, number, number]> = [...exactPts]
+  const accepted: Array<[number, number, number, 'grid' | 'snap']> = [...exactPts]
   for (const cand of snapCands) {
     let ok = true
     for (const prev of accepted) {
@@ -514,13 +520,14 @@ function gridPointsInFeature(
     if (ok) accepted.push(cand)
   }
 
-  return accepted.map(([x, y, ed]) => {
+  return accepted.map(([x, y, ed, src]) => {
     const ll = toLonLat(x, y)
     return {
       lon: ll[0],
       lat: ll[1],
       gap_id: f.properties.gap_id,
       edge_dist_m: Math.round(ed * 100) / 100,
+      source: src,
     }
   })
 }
@@ -646,6 +653,8 @@ export interface EstimateOptions extends GridSpec {
   min_plant_area_sqm?: number
   /** 按株数起种门槛（≥2 时剔除实排株数不足该阈值的非人工地块） */
   min_plant_trees?: number
+  /** N2 放样树行策略：false（默认）=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m) */
+  allow_off_row?: boolean
 }
 
 export function estimate(
@@ -658,6 +667,7 @@ export function estimate(
   const targetDensity = clampDensity(opts.target_density ?? DEFAULT_TARGET_DENSITY)
   const minPlantAreaSqm = Math.max(0, Number(opts.min_plant_area_sqm ?? 0) || 0)
   const minPlantTrees = Math.max(0, Math.round(opts.min_plant_trees ?? 0))
+  const allowOffRow = Boolean(opts.allow_off_row ?? pg?.allow_off_row ?? false)
   const grid: GridSpec = {
     plant_pitch_m:
       opts.plant_pitch_m ?? pf?.plant_pitch_m ?? pg?.plant_pitch_m ?? DEFAULT_GRID.plant_pitch_m,
@@ -749,13 +759,14 @@ export function estimate(
           lat: c[1],
           gap_id: f.properties.gap_id,
           edge_dist_m: Math.round(distToBoundaryM(c, f.geometry) * 100) / 100,
+          source: 'slot',
         },
       ]
     } else if (cells?.length) {
       // R13：逐单元排坑，每个单元用自己的相位；交界处的重复点交给下面的 R3a 去重
-      pts = cells.flatMap((c) => gridPointsInFeature(f, grid, c.origin_lonlat, c.rect_lonlat))
+      pts = cells.flatMap((c) => gridPointsInFeature(f, grid, c.origin_lonlat, c.rect_lonlat, allowOffRow))
     } else {
-      pts = gridPointsInFeature(f, grid, fOrigin)
+      pts = gridPointsInFeature(f, grid, fOrigin, undefined, allowOffRow)
     }
 
     // 跨多边形与块内双重去重：
@@ -794,6 +805,11 @@ export function estimate(
   const totalArea = per_gap.reduce((a, r) => a + r.area_sqm, 0)
   const byAreaTotal = per_gap.reduce((a, r) => a + r.by_area, 0)
   const byGridTotal = points.length
+  const bySource = { grid: 0, snap: 0, slot: 0 }
+  for (const p of points) {
+    const s = p.source ?? 'grid'
+    bySource[s] = (bySource[s] ?? 0) + 1
+  }
 
   return {
     by_area: byAreaTotal,
@@ -802,7 +818,8 @@ export function estimate(
     area_sqm: Math.round(totalArea * 10) / 10,
     per_gap: per_gap.sort((a, b) => b.area_sqm - a.area_sqm),
     points,
-    grid,
+    by_source: bySource,
+    grid: { ...grid, allow_off_row: allowOffRow },
     origin,
     origin_source: originSource,
     raw_tree_counts: rawCounts,

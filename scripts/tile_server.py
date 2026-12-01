@@ -1096,31 +1096,34 @@ class TileServer:
 
     def planting_points_json(self, clearance_m: float = 0.5,
                              min_area_sqm: float = 0.0,
-                             min_trees: int = 0) -> bytes:
-        """按退让距离与最小起种门槛生成补种点位（GeoJSON FeatureCollection）。
+                             min_trees: int = 0,
+                             allow_off_row: bool | None = None) -> bytes:
+        """按退让距离、最小起种门槛与树行策略生成补种点位（GeoJSON FeatureCollection）。
 
         为什么放在服务端：前端 TS 用局部等距圆柱近似，与 Python 的 UTM 结算
-        在 0.5 m 档已实测**完全一致**（3,691 vs 3,691），但 1.0/2.0 m 档仍差
-        0.6~0.9%（GEOS buffer 与逐点距离的数值精度）。**对外报数与放样一律以
-        本端点为准**，前端自算只用于拖动时的即时反馈。
-
-        结果按 (退让距离, 最小起种面积) 缓存（同一档位重复请求不再重算）。
+        在 0.5 m 档已实测**完全一致**，但 1.0/2.0 m 档仍有数值边界微差。
+        **对外报数与放样一律以本端点为准**，前端自算只用于拖动时的即时反馈。
         """
         clr = round(float(clearance_m), 3)
         min_area = round(max(0.0, float(min_area_sqm or 0.0)), 2)
         min_tr = max(0, int(min_trees or 0))
-        cache_key = (clr, min_area, min_tr)
         # ⚠️ 先取数据再查缓存：`_gaps_data()` 会顺带做"结果文件是否已更新"的
-        #    校验，文件变了会把 _pp_cache 清空。反过来先查缓存的话，检测刚跑完
-        #    时会返回上一轮的点位（数字对不上，且没有任何报错）。
+        #    校验，文件变了会把 _pp_cache 清空。
         obj = self._gaps_data()
+        raw_grid = obj.get("planting_grid")
+        eff_off_row = (
+            bool(raw_grid.get("allow_off_row", False))
+            if (allow_off_row is None and isinstance(raw_grid, dict))
+            else bool(allow_off_row or False)
+        )
+        cache_key = (clr, min_area, min_tr, eff_off_row)
         if cache_key in self._pp_cache:
             return self._pp_cache[cache_key]
 
         import planting_points as PP
         from grid_prior import GridModel
 
-        grid = obj.get("planting_grid")
+        grid = raw_grid
         if not isinstance(grid, dict):
             payload = {"type": "FeatureCollection", "features": [],
                        "error": "结果里没有 planting_grid，无法生成点位"}
@@ -1144,6 +1147,7 @@ class TileServer:
         res = PP.generate_planting_points(
             feats, gm, clearance_m=clr, min_area_sqm=min_area,
             target_crs=PP.grid_crs(grid), min_trees=min_tr,
+            allow_off_row=eff_off_row,
         )
         used_crs = (res.get("grid") or {}).get("crs") or PP.TARGET_CRS
         out = {
@@ -1171,6 +1175,7 @@ class TileServer:
                 "clearance_m": clr,
                 "min_area_sqm": min_area,
                 "min_trees": min_tr,
+                "allow_off_row": eff_off_row,
                 "crs": "EPSG:4326",
                 "utm_crs": used_crs,
                 "authority": f"python/planting_points.py（{used_crs} 结算）",
@@ -1752,8 +1757,14 @@ class Handler(BaseHTTPRequestHandler):
             if not (0 <= min_trees <= 1000):
                 self._json({"ok": False, "error": "min_trees 应在 0~1000 株"}, 400)
                 return
+            raw_off = (qs.get("allow_off_row") or [None])[0]
+            allow_off: bool | None = None
+            if raw_off is not None and raw_off.strip() != "":
+                allow_off = raw_off.strip().lower() in ("1", "true", "yes")
             try:
-                body = self.tile_server.planting_points_json(clr, min_area, min_trees)
+                body = self.tile_server.planting_points_json(
+                    clr, min_area, min_trees, allow_off_row=allow_off,
+                )
             except Exception as e:  # noqa: BLE001
                 self._json({"ok": False, "error": f"点位生成失败：{e}"}, 500)
                 return

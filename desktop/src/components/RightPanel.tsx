@@ -375,7 +375,16 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
             规格：株距 {estimateResult.grid.plant_pitch_m.toFixed(2)} m / 行距{' '}
             {estimateResult.grid.row_pitch_m.toFixed(2)} m / 方位{' '}
             {estimateResult.grid.azimuth_deg.toFixed(1)}° / 退让 {estimateResult.grid.clearance_m} m
+            {' · '}
+            {estimateResult.grid.allow_off_row ? '允许离行≤2.2m' : '严格对行'}
           </div>
+          {estimateResult.by_source && (
+            <div className="dim">
+              点位构成：正格点 {estimateResult.by_source.grid.toLocaleString()} + 吸附{' '}
+              {estimateResult.by_source.snap.toLocaleString()} + 株位{' '}
+              {estimateResult.by_source.slot.toLocaleString()}
+            </div>
+          )}
           <div className="dim">
             已在地图上标出 {estimateResult.points.length} 个补种点位
             {estimateResult.origin_source === 'planting_grid'
@@ -403,6 +412,7 @@ function PointExport({ clearance }: { clearance: number }) {
   const minPlantAreaSqm = useAppStore((s) => s.minPlantAreaSqm)
   const minPlantTrees = useAppStore((s) => s.minPlantTrees)
   const thresholdMode = useAppStore((s) => s.thresholdMode)
+  const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
   const [busy, setBusy] = useState(false)
   const [total, setTotal] = useState<number | null>(null)
 
@@ -419,7 +429,7 @@ function PointExport({ clearance }: { clearance: number }) {
     setBusy(true)
     try {
       const reqTrees = thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0
-      const res = await fetchPlantingPoints(clearance, minPlantAreaSqm, reqTrees)
+      const res = await fetchPlantingPoints(clearance, minPlantAreaSqm, reqTrees, allowOffRow)
       if (res.error) throw new Error(res.error)
       setTotal(res.meta?.total ?? res.features.length)
       if (fmt === 'geojson') {
