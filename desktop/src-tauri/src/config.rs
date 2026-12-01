@@ -52,11 +52,42 @@ impl Backend {
     }
 }
 
-/// 找后端执行器。**生产优先、开发兜底**：
-/// 1. `FGD_BACKEND` 环境变量（排障时可强制指定 exe 或 python）
-/// 2. Tauri `resources/py-runtime/desktop_entry.exe`（安装包）
-/// 3. 应用同级 `py-runtime/desktop_entry.exe`（免安装 zip 场景）
-/// 4. 仓库 `.venv`（开发态）
+/// 开发构建是否优先用仓库源码（`.venv` + `scripts/*.py`）。
+///
+/// 2026-12-02 用户要求："不管是本地启动，还是构建安装包，都确保使用最新代码"。
+/// 以前开发态也是"打包运行时优先"：`tauri dev` 会把 `desktop/runtime/desktop_entry`
+/// 复制进 `target/debug/py-runtime/`，于是开发模式**悄悄跑上一次打包时的旧算法**
+/// （实测：源码 12-02 已改，开发模式用的复制件还是 12-01 19:47 的），而且不报错。
+///
+/// 用编译期开关而不是启动脚本里设环境变量：直接 `npm run tauri dev` 也一样生效。
+/// 发布构建（安装包）`debug_assertions` 为假 → 仍是打包运行时优先；
+/// 安装包里的运行时是否最新，由 `build_desktop_runtime.ps1 -CheckStale` 的内容指纹把关。
+pub(crate) const PREFER_DEV_SOURCE: bool = cfg!(debug_assertions);
+
+/// 后端的两种来源（`FGD_BACKEND` 之外）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BackendSource {
+    /// 仓库 `.venv` 解释器直接跑 `scripts/*.py`：改了就生效
+    DevSource,
+    /// PyInstaller 打包的 `desktop_entry.exe`：打包那一刻的代码快照
+    Bundled,
+}
+
+/// 两种来源的查找顺序。抽成纯函数，便于单测锁住"开发优先源码、发布优先打包"。
+pub(crate) fn backend_search_order(prefer_dev_source: bool) -> [BackendSource; 2] {
+    if prefer_dev_source {
+        [BackendSource::DevSource, BackendSource::Bundled]
+    } else {
+        [BackendSource::Bundled, BackendSource::DevSource]
+    }
+}
+
+/// 找后端执行器：
+/// 1. `FGD_BACKEND` 环境变量（永远最高；开发态想专门测打包运行时就设它）
+/// 2. 之后按 [`backend_search_order`]：
+///    - 开发构建：仓库 `.venv` 源码 → 打包运行时（`.venv` 不存在时兜底）
+///    - 发布构建：`resources/py-runtime/desktop_entry.exe`（安装包）→ 应用同级
+///      `py-runtime/`（免安装 zip）→ 仓库 `.venv`
 pub(crate) fn resolve_backend(app: &tauri::AppHandle) -> Option<Backend> {
     if let Ok(p) = std::env::var("FGD_BACKEND") {
         let pb = PathBuf::from(p);
@@ -75,6 +106,20 @@ pub(crate) fn resolve_backend(app: &tauri::AppHandle) -> Option<Backend> {
         }
     }
 
+    for src in backend_search_order(PREFER_DEV_SOURCE) {
+        let found = match src {
+            BackendSource::DevSource => dev_source_backend(app),
+            BackendSource::Bundled => bundled_backend(app),
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// 打包运行时：资源目录 / 应用同级的 `py-runtime`。
+fn bundled_backend(app: &tauri::AppHandle) -> Option<Backend> {
     let mut search_dirs: Vec<PathBuf> = Vec::new();
     if let Ok(res) = app.path().resource_dir() {
         search_dirs.push(res.clone());
@@ -104,7 +149,11 @@ pub(crate) fn resolve_backend(app: &tauri::AppHandle) -> Option<Backend> {
             }
         }
     }
+    None
+}
 
+/// 仓库源码：`<仓库>/.venv` 的解释器（后端按需拼 `scripts/*.py`）。
+fn dev_source_backend(app: &tauri::AppHandle) -> Option<Backend> {
     let root = project_root(app)?;
     for cand in [".venv/Scripts/python.exe", ".venv/bin/python"] {
         let pb = root.join(cand);

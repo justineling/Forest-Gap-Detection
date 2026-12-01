@@ -1969,3 +1969,22 @@ fn queue_result_reads_contract_gap_count() {
     assert_eq!(result_gap_count(&serde_json::json!({"event": "result", "gaps": 3})), Some(3));
     assert_eq!(result_gap_count(&serde_json::json!({"event": "result"})), None);
 }
+
+#[test]
+fn dev_build_prefers_latest_python_source() {
+    // 2026-12-02：开发构建（tauri dev / cargo test 都是 debug）必须优先跑仓库源码，
+    // 否则开发模式会悄悄用 target/debug/py-runtime 里上一次打包的旧算法。
+    assert!(PREFER_DEV_SOURCE, "cargo test 是 debug 构建，应当优先源码");
+    assert_eq!(PREFER_DEV_SOURCE, cfg!(debug_assertions), "开关必须跟着构建类型走，不能写死");
+    assert_eq!(
+        backend_search_order(true),
+        [BackendSource::DevSource, BackendSource::Bundled],
+        "开发构建：.venv 源码优先，打包运行时只作兜底"
+    );
+    // 发布构建（安装包）：打包运行时优先 —— 用户机器上没有仓库和 .venv
+    assert_eq!(
+        backend_search_order(false),
+        [BackendSource::Bundled, BackendSource::DevSource],
+        "发布构建：打包运行时优先"
+    );
+}

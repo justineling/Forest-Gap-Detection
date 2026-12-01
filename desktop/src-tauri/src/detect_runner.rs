@@ -56,7 +56,10 @@ pub(crate) fn run_build_derived(
 
     let backend = resolve_backend(&app).ok_or("找不到后端（打包运行时与 .venv 都不存在）")?;
 
-    let base = bundled_data_root(&app);
+    // 相对路径按**实际数据根**补全：打包后端 = bundled_data_root，源码后端 = 仓库根。
+    // 以前写死 bundled_data_root，开发模式改走源码后端（2026-12-02）后会把
+    // `output/...` 补到 target/debug/data 下，与任务列表（data_base）不在一处。
+    let base = data_base(&app);
     let abs = |k: &str| -> String {
         let raw = params.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
         if raw.is_empty() {

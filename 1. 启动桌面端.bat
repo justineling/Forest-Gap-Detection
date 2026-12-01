@@ -79,6 +79,18 @@ if exist "%~dp0drone data\WGR17-002.tif" (
     echo            只是地图上没有影像底图。把影像放到 drone data\ 后重启即可。
 )
 
+rem ---- 算法后端：开发模式默认直接跑仓库源码（2026-12-02 起）----
+rem  以前开发模式优先用打包好的 desktop_entry.exe（上一次打包时的代码快照），
+rem  改了 scripts\*.py 却看不到效果，而且不报错。现在 debug 构建一律优先
+rem  .venv + scripts\*.py（desktop\src-tauri\src\config.rs 的 PREFER_DEV_SOURCE）。
+if defined FGD_BACKEND (
+    echo   [提示]   已设置 FGD_BACKEND=%FGD_BACKEND%
+    echo            算法后端将强制使用它（不是仓库最新源码）；不需要时关掉窗口、取消该环境变量再启动。
+) else (
+    echo   [已就绪] 算法后端：.venv\Scripts\python.exe + scripts\*.py（仓库最新源码，改了就生效）
+    echo            数据根：本仓库（drone data\ 与 output\）
+)
+
 rem ---- 瓦片服务端口 8765：被占则说明有残留进程，提示但不阻断 ----
 call "%~dp0_环境准备.bat" port_free 8765
 if errorlevel 1 (

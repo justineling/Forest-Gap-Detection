@@ -565,10 +565,15 @@ pub(crate) fn start_tile_server(app: &tauri::AppHandle, svc: &Services) -> Resul
     // ⚠️ 这里**不要**再 log_line：两个调用方（setup / restart_tile_server）都会记一行，
     //    内部再记就重复了 —— 实测 app.log 里同一行出现两次，
     //    会让人误以为起了两个瓦片服务。
+    // 显示**实际生效**的数据根：源码后端以仓库根为工作目录，`data_root`（bundled_data_root）
+    // 只对打包后端生效 —— 以前一律打印它，开发模式日志里写着 target\debug\data，会查错方向。
     Ok(format!(
         "已用 {} 启动瓦片服务（端口 {port}，数据根 {}）",
         backend.describe(),
-        data_root.display()
+        match &backend {
+            Backend::Dev { root, .. } => root.display().to_string(),
+            Backend::Bundled(_) => data_root.display().to_string(),
+        }
     ))
 }
 
