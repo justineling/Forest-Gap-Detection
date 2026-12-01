@@ -128,6 +128,11 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
   <div><b>验证</b><p><code>-Smoke -SkipInstall</code> 三项全过；<code>-CheckStale</code> 退出码 0</p></div>
 </div>
 </section>
+<section>
+<h2>📝 更正</h2>
+<div class="callout warn"><b>更正（同日，提交 <code>7c23069</code>）</b><p>本页的修复（<code>7cd4fd3</code>）只把 <code>FGD_DATA_ROOT</code> 指到临时目录，<b>还不够</b>：sidecar 的相对路径（<code>output/&lt;job&gt;/</code>、缓存）按<b>当前目录</b>解析，构建脚本在仓库根运行，于是仍在仓库 <code>output/</code> 写出了 <code>smoke-frozen/</code>（已删除）。<code>7c23069</code> 改为 ②③ 都以临时目录作当前目录运行（<code>Start-Process -WorkingDirectory</code> / <code>Push-Location</code>），并把过期判定改成内容指纹，详见 <a href="../2026-12-02-always-latest-code/pro.html">开发和打包都用最新代码</a>。</p></div>
+</section>
+
 
 <section>
 <h2>🔍 背景与根因</h2>
