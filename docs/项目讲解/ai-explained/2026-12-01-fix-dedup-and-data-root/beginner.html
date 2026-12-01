@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修复前端块内去重与性能瓶颈，并解耦安装版默认导出数据根（N1 + N6） · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>修复前端块内去重与性能瓶颈，并解耦安装版默认导出数据根（N1 + N6）</h1>
+    <p class="meta">2026-12-01 · desktop + tile_server · ✅ 已验证：check_all --fast 全通过</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>之前电脑界面为了“先试算凑不凑得够 5 棵树再上报”，把自家院子里的重复检查漏掉了，害得同一块地跨格子处重叠长出两棵紧挨的树、全图算一遍还拖到 11 秒；同时安装版导出时错把结果写进了只读的程序软件盒里——现在把自家去重、近海快判和门牌分家全部修好，1.3 秒出图、误差仅 0.05%。</p>
+</section>
+
+<section>
+<h2>🎭 打个比方：摆桌时的“邻桌规矩”与搬错家的“仓库门牌”</h2>
+<div class="callout analogy"><b>两个生活里一下就能听懂的小故障</b>
+  <p><b>故障一（同一桌边挤了两把椅子）：</b>之前做 5 棵门槛时，就像餐厅规定“小包厢不够 5 个座位就不先占大厅走廊名额”。服务员先把所有椅子端进门外草稿清单里，等端出门时记得跟<b>隔壁包厢</b>量 5 米间距，却忘了检查<b>同一个包厢左右两张草稿纸交界处</b>的椅子是不是快贴在一起了（实测挤到只剩 0.56 米！），而且每把椅子都要拿尺子绕整个园墙量 12 圈，累得算完一整幅地要 11 秒。<br>
+  <b>故障二（把新货放进了员工更衣室）：</b>以前小工干活默认把货物放回“工具箱所在目录（<code>ROOT</code>）”。在自己书房开发时工具箱和仓库是同一间房，没毛病；装到别人电脑后，工具箱被锁在只读的“程序安装柜”里，不手动换地址直接点导出，包裹就往程序柜里塞，既和提示对不上还可能没权限报错。</p>
+</div>
+<div class="table-wrap"><table>
+  <tr><th>生活里的情形</th><th>代码里对应什么</th><th>这次修复后变成什么样</th></tr>
+  <tr><td>进同一个房间也要先互量一下间距再登记</td><td><code>estimate.ts</code> 新增 <code>localDedup</code></td><td>交界重影与相邻吸附不再互叠，全图任意两点最小间距 <b>5.242 m</b>（修前 0.559 m）</td></tr>
+  <tr><td>离院墙老远超过 1.8 米，四周一定全透亮不用拿尺子再转一圈</td><td>边界距离 <code>&gt; 1.8 m</code> 等价捷径 + 方框剪枝</td><td>单次全园算点时间从 <b>10.4–11.6 秒降到 1.29 秒</b>，结果一个像素都不变</td></tr>
+  <tr><td>程序柜（工具目录）与客户仓库（可写数据目录）分成两个门牌</td><td><code>tile_server.py</code> 的 <code>data_root()</code> + <code>FGD_DATA_ROOT</code></td><td>安装版默认导出和 <code>.tile-cache</code> 全落到用户自己的 <code>data\output\</code></td></tr>
+  <tr><td>被隔壁大块占满才种不下的空地，别错打成“过道废地”</td><td><code>raw_poly_counts</code> 优先记录自己真实容量</td><td>只凭自身排坑结果判 0 株降级，不让邻块覆盖误导复核员</td></tr>
+</table></div>
+<p><i>这个比喻不准确的地方是：</i>“离墙超过 1.8 米就跳过 12 次测量”不是偷工减料，而是初中几何必然成立的定理（点在多边形内且离最近一堵墙 &gt; 1.8 m，那么半径 1.8 m 的整张圆桌绝对碰不到墙）；所以快了近 9 倍的同时点数完全不变。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>先在包厢里自己查一遍重影。</b> 前端 <code>estimate()</code> 拿到候选点后，一边避开“邻块已放的点”，一边拿 <span class="term" tabindex="0" data-tip="按格网最小覆盖半径在同一块空地内部过滤重影点的哈希网格过滤器">localDedup 块内去重</span> 过滤自己交界处的重合点。</li>
+  <li><b>离墙足够远就免检，离盒子太远提前绕走。</b> 算点到每个环的距离前先看包住环的大方框（BBox），不可能更近就跳过；确认离所有边都有 <code>1.8 m</code> 以上时直接判定开阔度满分。</li>
+  <li><b>给跨语言“标准考卷”添上两个必考新题。</b> 在 <code>test_shared_points.py</code> 加了会触发挪步的 <code>S8</code> 和最容易踩交界重影的 <code>S9</code>，并在跑测试前让 <code>check_all.py</code> 自动更新权威参照答案，避免拿旧答案比新代码。</li>
+  <li><b>把写入门牌全部切向可写数据根。</b> Rust 外壳拉起打包运行时时把真正的可写目录挂进 <code>FGD_DATA_ROOT</code>；瓦片服务查工具仍认 <code>ROOT</code>，查结果/写导出/存瓦片副本统统走 <code>data_root()</code>。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["修复前 · 只查邻块不管自家重叠且总往程序柜写入"] --> B["修复后 · 先查自家 localDedup 再提交全局"]
+  B --> C["距离大于 1.8 m 免检 · 11秒变1.29秒"]
+  B --> D["程序目录与 data_root 分家 · 安装版导出不再写错"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+  <tr><th>文件</th><th>它在团队里的角色</th></tr>
+  <tr><td><code>desktop/src/lib/estimate.ts</code></td><td>前端算点小能手：补自家去重，加方框剪枝和 1.8 m 捷径把耗时降近 9 倍</td></tr>
+  <tr><td><code>scripts/planting_points.py</code> &amp; <code>process_image.py</code></td><td>后端权威算点官：记住自身没被邻居抢之前的真实容量，不误降级</td></tr>
+  <tr><td><code>desktop/src-tauri/src/lib.rs</code> &amp; <code>tile_server.py</code></td><td>宿主大总管和瓦片服务员：把默认导出与缓存副本都指回真正的可写数据仓库</td></tr>
+  <tr><td><code>test_shared_points.py</code> &amp; <code>check_all.py</code></td><td>考官和监考机：新增吸附+交界两道必考题，开考前自动把参考答案翻新</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<p class="code-cap"><code>desktop/src/lib/estimate.ts:727-734</code></p>
+<div class="line-explain">
+  <div><code>const localDedup = makePointDedup(dedupMinDist, origin)</code><span>先给当前这一块空地发一把专门查重影的“小尺子”</span></div>
+  <div><code>const keptHere: PlantingPoint[] = []</code><span>准备一个草稿篮子，先不急着去占大仓库的名额</span></div>
+  <div><code>for (const p of pts) {</code><span>逐个检查这块地初步排出来的候选点</span></div>
+  <div><code>  if (dedup.tooClose(p) || localDedup.tooClose(p)) continue</code><span>跟邻居太近不行，跟自家前面留下的点太近也不行，直接筛掉</span></div>
+  <div><code>  localDedup.add(p)</code><span>没毛病就先登记进自家小尺子，免得后面相邻点撞车</span></div>
+  <div><code>  keptHere.push(p)</code><span>放进草稿篮子；如果等会总数达标，再正式写进全局大账本</span></div>
+  <div><code>}</code><span></span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>块内去重 <small>Intra-polygon Deduplication</small></dt><dd>哪怕还没正式上交到全园总图，同一块地内部跨格子或微调吸附的点也要先互相保持安全株距。<br>🍱 自己桌上先把挨得太近的重复椅子撤掉，再去大厅报总座位数。<br>📌 本项目里：<code>estimate.ts</code> 的 <code>localDedup</code> 对应后端 <code>own_pts</code>。</dd></div>
+  <div><dt>下界剪枝 <small>Bounding-Box Pruning</small></dt><dd>用一个粗糙但算得飞快的最小边界，提前否定掉绝对不可能获胜的选项。<br>🍱 买菜先看菜市场大门标牌“全场最便宜 10 块起”，预算只有 5 块就不用进去一家家问了。<br>📌 本项目里：<code>dist2PointToBbox &gt;= minD2</code> 直接跳过整圈边界线段扫描。</dd></div>
+  <div><dt>数据根与程序根分离 <small>DATA_ROOT vs App ROOT</small></dt><dd>安装软件的文件夹可能只读且随版本覆盖，用户生成的数据、缓存、导出必须落在独立的数据文件夹。<br>🍱 菜刀铲子留在学校公用厨房（程序根），你自己买的菜和炒完打包的饭盒必须放自己储物柜（数据根）。<br>📌 本项目里：<code>tile_server.py::data_root()</code>。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>安全验证实验（跑一遍对账与数据根安全测试）：</b></p>
+<ol>
+  <li>在 <code>desktop/</code> 下运行：<code>npx.cmd esbuild tests/estimate.test.ts tests/sharedPoints.test.ts --bundle --platform=node --format=esm --outdir=tests/dist --out-extension:.js=.mjs; node tests/dist/sharedPoints.test.mjs; node tests/dist/estimate.test.mjs</code>。查看新增 <code>S8</code> / <code>S9</code> 是否通过，以及耗时是否在 1.3 秒左右、三档误差是否在 <code>0.05%</code> 以内。</li>
+  <li>在根目录运行：<code>.\.venv\Scripts\python.exe scripts\test_tile_security.py</code>，看第 6 节是否确认 <code>FGD_DATA_ROOT</code> 把默认导出与 <code>.tile-cache</code> 全引回临时数据目录。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 修复 N1 时，为什么不干脆把 keptHere 暂存删掉、所有点一上来就写进全局 dedup？</summary><p>那样会把另一个刚修好的功能改坏：万一有块大但歪斜的地实排只有 2 株，当前门槛设为“≥ 5 株”，要是它一上来就把这 2 株写进全局 <code>dedup</code>，它自己等会被滤掉不算了，还顺手把邻居本来能种的边缘点挤没了。</p></details>
+<details class="quiz"><summary>2. “点在面内且距边界大于 1.8 米时跳过 12 条射线”会丢掉带洞多边形里的“洞”吗？</summary><p>不会，因为距离计算扫描了多边形的所有环——既包括外边界，也包括中间包住老树冠的每一个内洞边界；只有离外边和所有内洞全都超过 1.8 米时，12 条半径 1.8 m 的射线才绝对全都落在空地里。</p></details>
+<details class="quiz"><summary>3. 为什么不把 tile_server.py 里的全局 ROOT 直接全改成 Path.cwd()？</summary><p>因为有些步骤需要根据程序/仓库本身去找自带工具或默认路径（例如开发态寻找 <code>.venv/Scripts/gdaladdo.exe</code>）；只有用户数据、临时副本和默认导出目录需要跟随可写数据根 <code>data_root()</code>。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+  <li><b>记住“单一真值”和“跨语言对账”的威力</b>：见下方「动手课 2 · 反复出现的设计模式」。</li>
+  <li><b>了解怎样自己动手补一个像 <code>S8/S9</code> 这样的回归防线</b>：见下方「动手课 6 · 动手加一个功能」。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/5_动手实现空地检测/2_反复出现的设计模式.html">动手课 2 · 反复出现的设计模式</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/4_宿主与通信.html">动手课 4 · 宿主与通信</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/6_动手加一个功能.html">动手课 6 · 动手加一个功能</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
