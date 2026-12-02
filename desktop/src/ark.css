@@ -2811,3 +2811,170 @@ summary:focus-visible {
 .rv-item {
   padding: 0 10px 0 0;
 }
+
+/* ============================================================================
+   2026-12-02 · MD3 Tonal 增强：验证集豁免条 / 待复核 Space 确认弹窗 / 参数摘要卡片
+   ============================================================================ */
+
+/* 验证集模式下自动豁免门槛与左栏隐藏的 Tonal 状态条 */
+.rv-val-override-note {
+  margin: 0 10px 8px;
+  padding: 7px 10px;
+  background: rgba(24, 209, 255, 0.08);
+  border-left: 2px solid var(--ark-signal);
+  color: var(--ark-paper-dim);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* MD3 Alert Dialog：对着「待复核」样本按 Space 时居中弹出，且允许直接按 1/2/3/4 标定 */
+.val-alert-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 12, 0.64);
+  backdrop-filter: blur(2px);
+}
+.val-alert-dialog {
+  width: min(460px, 100%);
+  background: var(--ark-panel);
+  border: 1px solid var(--ark-line-strong);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.56);
+  padding: 18px 20px 16px;
+  position: relative;
+}
+.val-alert-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #ffd166, var(--ark-signal));
+}
+.val-alert-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.val-alert-eyebrow {
+  display: block;
+  font-family: var(--ark-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #ffd166;
+  margin-bottom: 3px;
+}
+.val-alert-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.35;
+  color: var(--ark-paper);
+}
+.val-alert-body {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ark-paper-dim);
+}
+.val-alert-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.val-alert-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  text-align: left;
+  background: rgba(244, 246, 246, 0.04);
+  border: 1px solid var(--ark-line);
+  color: var(--ark-paper);
+  cursor: pointer;
+  transition: background var(--ark-t-fast) var(--ark-ease),
+    border-color var(--ark-t-fast) var(--ark-ease);
+}
+.val-alert-choice:hover {
+  background: rgba(24, 209, 255, 0.1);
+  border-color: var(--ark-signal);
+}
+.val-alert-choice kbd {
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--ark-font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  background: var(--ark-ink);
+  border: 1px solid var(--ark-line-strong);
+  color: var(--ark-signal);
+}
+.val-choice-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.val-choice-text b {
+  font-size: 12.5px;
+  color: var(--ark-paper);
+}
+.val-choice-text span {
+  font-size: 10.5px;
+  color: var(--ark-muted);
+  line-height: 1.3;
+}
+.val-alert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--ark-line);
+  font-size: 11.5px;
+}
+
+/* DetectSettings 顶部 MD3 Tonal 4 格摘要卡片与上下文范围条 */
+.ds-summary-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ds-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(244, 246, 246, 0.04);
+  border-left: 2px solid var(--ark-signal);
+  font-size: 11.5px;
+}
+.ds-chip-k {
+  color: var(--ark-muted);
+  white-space: nowrap;
+}
+.ds-chip b {
+  color: var(--ark-paper);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: right;
+}
+.ds-context-note {
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  background: rgba(24, 209, 255, 0.09);
+  border: 1px solid rgba(24, 209, 255, 0.35);
+  color: var(--ark-paper);
+  font-size: 12px;
+}

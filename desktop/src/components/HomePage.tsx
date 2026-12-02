@@ -24,6 +24,7 @@ import { formatArea } from '../lib/estimate'
 import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
 import { useAppStore } from '../store/useAppStore'
+import DetectSettings from './DetectSettings'
 import FieldCheckinDialog from './FieldCheckinDialog'
 import ChangeCompareDialog from './ChangeCompareDialog'
 
@@ -89,6 +90,8 @@ export default function HomePage({
   // 外业回传验收弹窗 & 多期航拍变化对比弹窗
   const [checkinTaskId, setCheckinTaskId] = useState<string | null | undefined>(undefined)
   const [showCompare, setShowCompare] = useState(false)
+  /** 待确认参数后入队检测的任务 ID 列表（防误触：任务中心运行/批量检测前先弹参数确认窗） */
+  const [pendingQueueIds, setPendingQueueIds] = useState<string[] | null>(null)
 
   const openTaskConfig = (t: TaskView) => {
     const dp = t.detect_params
@@ -560,7 +563,7 @@ export default function HomePage({
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => void runBatch(activeSelectedIds)}
+                  onClick={() => setPendingQueueIds(activeSelectedIds)}
                 >
                   {isEn
                     ? `▶ Run Batch Detect (${activeSelectedIds.length})`
@@ -817,15 +820,15 @@ export default function HomePage({
                         type="button"
                         className="btn tiny"
                         disabled={!t.image_exists}
-                        onClick={() => void runBatch([t.id])}
+                        onClick={() => setPendingQueueIds([t.id])}
                         title={
                           t.gaps_exists
                             ? isEn
-                              ? 'Queue re-detection for this task'
-                              : '加入检测队列重新检测'
+                              ? 'Review parameters and queue re-detection'
+                              : '确认参数并加入检测队列重新检测'
                             : isEn
-                              ? 'Queue detection for this task'
-                              : '加入检测队列运行检测'
+                              ? 'Review parameters and queue detection'
+                              : '确认参数并加入检测队列运行检测'
                         }
                       >
                         {t.gaps_exists ? (isEn ? 'Re-run' : '重跑') : isEn ? 'Detect' : '运行检测'}
@@ -1128,6 +1131,29 @@ export default function HomePage({
 
       {showCompare && (
         <ChangeCompareDialog tasks={tasks} onClose={() => setShowCompare(false)} />
+      )}
+
+      {pendingQueueIds && pendingQueueIds.length > 0 && (
+        <DetectSettings
+          onClose={() => setPendingQueueIds(null)}
+          onStart={() => {
+            const ids = pendingQueueIds
+            setPendingQueueIds(null)
+            void runBatch(ids)
+          }}
+          startLabel={
+            isEn
+              ? `Queue ${pendingQueueIds.length} Task(s)`
+              : pendingQueueIds.length === 1
+                ? '按此参数加入队列'
+                : `按此参数批量加入（${pendingQueueIds.length} 个）`
+          }
+          contextNote={
+            pendingQueueIds.length === 1
+              ? `即将加入队列：${tasks.find((x) => x.id === pendingQueueIds[0])?.name ?? pendingQueueIds[0]}`
+              : `即将批量加入 ${pendingQueueIds.length} 个任务到后台串行检测队列`
+          }
+        />
       )}
     </div>
   )

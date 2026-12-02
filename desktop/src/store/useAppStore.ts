@@ -395,6 +395,9 @@ function initialVisibility(): Record<GapClass, boolean> {
  */
 export type TilesState = 'unknown' | 'ok' | 'failed'
 
+/** 右面板三档平级视图：清单（改结果）/ 验证集（标真值）/ 属性（看单块） */
+export type RightTab = 'review' | 'validation' | 'props'
+
 export interface AppState {
   // —— 后端 ——
   backendOnline: boolean
@@ -547,6 +550,10 @@ export interface AppState {
   areaUnit: AreaUnit
   setAreaUnit: (unit: AreaUnit) => void
   toggleAreaUnit: () => void
+
+  // —— 右面板当前页签（由 store 统一托管，地图图层据此豁免验证集过滤）——
+  rightTab: RightTab
+  setRightTab: (tab: RightTab | ((prev: RightTab) => RightTab)) => void
 
   // —— 复核清单是否跟随左侧图层勾选（默认 true，左右面板口径一致）——
   reviewFollowLayers: boolean
@@ -965,6 +972,17 @@ export const useAppStore = create<AppState>()((set, get) => ({
       saveAreaUnit(next)
       return { areaUnit: next }
     }),
+
+  rightTab:
+    typeof window !== 'undefined' &&
+    !('__TAURI_INTERNALS__' in window) &&
+    new URLSearchParams(window.location.search).has('val')
+      ? 'validation'
+      : 'review',
+  setRightTab: (tab) =>
+    set((s) => ({
+      rightTab: typeof tab === 'function' ? tab(s.rightTab) : tab,
+    })),
 
   reviewFollowLayers: true,
   setReviewFollowLayers: (reviewFollowLayers) => set({ reviewFollowLayers }),
@@ -1931,8 +1949,11 @@ export function selectVisibleGaps(
     thresholdMode?: ThresholdMode
     plantTreeCounts?: Record<string, number> | null
     showBelowThreshold?: boolean
+    validationMode?: boolean
   },
 ): GapFeature[] {
+  // 验证集模式下全量显示所有空地（豁免最小起种门槛与左栏类别隐藏，避免"右侧有块、地图上隐身"）
+  if (s.validationMode) return s.gaps
   const minArea = s.minPlantAreaSqm ?? 0
   const showBelow = s.showBelowThreshold ?? false
   const treeFilter =

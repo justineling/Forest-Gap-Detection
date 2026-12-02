@@ -730,6 +730,36 @@ console.log('\nU6 空心描边模式与带撤销 Snackbar')
   S.getState().setGaps([], null)
 }
 
+// ---------- 验证集模式地图豁免 ----------
+console.log('\n验证集模式地图可见性豁免')
+{
+  const S = useAppStore
+  const smallOpen: GapFeature = {
+    type: 'Feature',
+    geometry: squareAt(111.2, 1.18, 8),
+    properties: {
+      gap_id: 'SMALL_1',
+      class: 'open_patch',
+      class_label: '连片空地',
+      area_sqm: 64,
+      centroid_utm: [111.2, 1.18],
+    },
+  }
+  const hiddenRoad = feat('ROAD_1', 'road', 111.204, 1.182)
+  S.getState().setGaps([smallOpen, hiddenRoad], null)
+  S.getState().setGroupVisible('unplantable', false)
+  S.getState().setMinPlantTrees(5)
+
+  const normalVis = selectVisibleGaps(S.getState())
+  check(normalVis.length === 0, '常规模式下低于门槛且未勾选的要素均被隐藏', `实际 ${normalVis.length}`)
+
+  const valVis = selectVisibleGaps({ ...S.getState(), validationMode: true })
+  check(valVis.length === 2, '验证集模式下豁免门槛与左栏类别过滤，全部可见', `实际 ${valVis.length}`)
+
+  S.getState().setMinPlantTrees(1)
+  S.getState().setGaps([], null)
+}
+
 // ---------- 汇总 ----------
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
 process.exit(failures === 0 ? 0 : 1)

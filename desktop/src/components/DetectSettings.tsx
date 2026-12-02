@@ -72,16 +72,22 @@ function HelpTip({ text }: { text: string }) {
 export default function DetectSettings({
   onClose,
   onStart,
+  startLabel,
+  contextNote,
 }: {
   onClose: () => void
   /**
-   * 从「开始检测」/ 步进器第 ③ 步进入时传入：底部出现「开始检测」按钮。
+   * 从「开始检测」/ 步进器第 ③ 步 / 任务中心入队进入时传入：底部出现「开始检测」按钮。
    * 不传就是纯编辑模式（从「⋯ 更多 → 检测参数」进来），点 ✕ / 「关闭」即可关掉。
    *
    * 由谁决定传不传：App 的 `settingsIntent`（见 `openSettings` / `closeSettings`）。
    * 关窗时 App 会把它复位成 `'edit'`，所以"这次带不带主按钮"不会漏到下一次。
    */
   onStart?: () => void
+  /** 主确认按钮文案（例如任务中心的「按此参数加入队列」） */
+  startLabel?: string
+  /** 顶部运行上下文说明条（例如「本次将跑整幅影像」或「即将加入队列：3 个任务」） */
+  contextNote?: string
 }) {
   const p = useAppStore((s) => s.detectParams)
   const setParam = useAppStore((s) => s.setDetectParam)
@@ -241,16 +247,32 @@ export default function DetectSettings({
         </div>
       )}
 
-      {/* 顶部轻量只读状态条：无硬边框，左沿信号线区隔交互表单 */}
-      <div className="ds-current" title="参数即时持久化；此栏展示当前生效的配置">
-        <span className="ds-current-k">当前配置</span>
-        <span className="mono">
-          {p.workers} 进程 · {p.targetDensity} 株/ha ·{' '}
-          {p.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'} · 门槛{' '}
-          {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'} · CHM{' '}
-          {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}
-        </span>
+      {/* 顶部 MD3 Tonal 摘要卡片：一眼确认 4 项核心生效参数（密度 / 排坑模式 / CHM / 起种门槛） */}
+      <div className="ds-summary-chips" title="参数即时持久化；此栏展示当前生效的配置">
+        <div className="ds-chip">
+          <span className="ds-chip-k">目标密度</span>
+          <b className="mono">{p.targetDensity} 株/ha</b>
+        </div>
+        <div className="ds-chip">
+          <span className="ds-chip-k">排坑模式</span>
+          <b>{p.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'}</b>
+        </div>
+        <div className="ds-chip">
+          <span className="ds-chip-k">林龄 CHM</span>
+          <b className="mono">{p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m</b>
+        </div>
+        <div className="ds-chip">
+          <span className="ds-chip-k">起种门槛</span>
+          <b className="mono">
+            {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'}
+          </b>
+        </div>
       </div>
+      {contextNote && (
+        <div className="ds-context-note" role="status">
+          <span className="mono">{p.workers} 进程</span> · {contextNote}
+        </div>
+      )}
 
       {/* ==================== 分组 01：检测判定参数 ==================== */}
       <div className="ds-section-head">
@@ -626,7 +648,7 @@ export default function DetectSettings({
                 {t('ds.close')}
               </button>
               <button type="button" className="btn primary cta-highlight" onClick={onStart}>
-                {t('ds.start')}
+                {startLabel ?? t('ds.start')}
               </button>
             </>
           ) : (

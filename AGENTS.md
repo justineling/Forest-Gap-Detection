@@ -25,7 +25,7 @@
 
 ## 环境要点
 
-- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、`planting-grid.json`），程序与重新检测都不改它；
+- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、150 块人工真值 `validation-gt-150.json`【受 git 跟踪】、`planting-grid.json`），程序与重新检测都不改它；
   `output/<job>/` 是任务工作目录（结果、高度图、掩膜、`caches/`）；`output/_archive/` 是归档的旧产物（有 README）；以 `_` 或 `.` 开头的目录程序不读。
 
 - Rust 编译产物在**项目根的 `src-tauri\target`**（`desktop/src-tauri/.cargo/config.toml` 指定，`_环境准备.bat` 的 `FG_TARGET` 与之同步）。

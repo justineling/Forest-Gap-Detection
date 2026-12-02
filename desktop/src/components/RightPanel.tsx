@@ -7,7 +7,7 @@ import { getHelpDoc } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
 import { formatArea, formatAreaWithAlt } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
-import { labeledCount } from '../lib/validation'
+import { labeledCount, buildValidationSample, DEFAULT_SEED } from '../lib/validation'
 import type { GapClass } from '../types'
 
 interface Props {
@@ -23,18 +23,19 @@ interface Props {
   onToggle?: () => void
 }
 
-/** 右面板的三档视图（平级，不是"外层 tab + 内层模式"） */
-type Tab = 'review' | 'validation' | 'props'
-
 export default function RightPanel({ peekReview = 0, collapsed = false, onToggle }: Props) {
   const gaps = useAppStore((s) => s.gaps)
+  const meta = useAppStore((s) => s.meta)
   const selectedId = useAppStore((s) => s.selectedId)
   const deleteGap = useAppStore((s) => s.deleteGap)
   const setGapClass = useAppStore((s) => s.setGapClass)
   const estimateResult = useAppStore((s) => s.estimateResult)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const validation = useAppStore((s) => s.validation)
+  const initValidation = useAppStore((s) => s.initValidation)
   const areaUnit = useAppStore((s) => s.areaUnit)
+  const tab = useAppStore((s) => s.rightTab)
+  const setTab = useAppStore((s) => s.setRightTab)
   const { locale, t, clsLabel } = useI18n()
   const [help, setHelp] = useState(false)
   /**
@@ -46,20 +47,20 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
    */
   const focusNonce = useAppStore((s) => s.focus?.nonce ?? 0)
   const lastFocusNonce = useRef(focusNonce)
-  /**
-   * 右面板的三档视图（2026-10-25 从"两层选择器"收敛成一层）。
-   *
-   * 改之前是：外层 tab「复核 | 属性」，里层再来一组「复核 | 验证集」——
-   * 「复核」这个词在同一列里出现两次，而它们不是同一个层级的东西。
-   * 现在三者是平级视图：**清单（改结果）/ 验证集（标真相）/ 属性（看单块）**。
-   * 差别只在数据归属：复核改 `gaps`，验证集只写 `validation.records`。
-   */
-  const [tab, setTab] = useState<Tab>(() => {
-    if (typeof window === 'undefined') return 'review'
-    if ('__TAURI_INTERNALS__' in window) return 'review'
-    // 浏览器模式下 `?val=1` 直接进验证集（截图 / 回归用，不进打包逻辑）
-    return new URLSearchParams(window.location.search).has('val') ? 'validation' : 'review'
-  })
+
+  // 一旦载入检测结果，就自动抽样/恢复 150 块验证集进度 —— 不等用户点进「验证集」页签，
+  // 避免页签徽标一直误显示「未抽样」。
+  const valScope = useMemo(() => {
+    const src = meta?.source ?? ''
+    return src.split(/[\\/]/).pop() || 'default'
+  }, [meta?.source])
+  useEffect(() => {
+    if (gaps.length === 0) return
+    if (validation.scope === valScope && validation.samples.length > 0) return
+    const samples = buildValidationSample(gaps, DEFAULT_SEED)
+    if (samples.length === 0) return
+    initValidation(valScope, samples, DEFAULT_SEED)
+  }, [valScope, gaps, validation.scope, validation.samples.length, initValidation])
   /** 有选中项才显示「属性」标签 —— 没选中时它是一块空面板，不如不出现 */
   const hasSelection = selectedIds.length > 0
 
@@ -77,7 +78,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
       return
     }
     setTab('props')
-  }, [hasSelection, focusNonce])
+  }, [hasSelection, focusNonce, setTab])
 
   // 选中被清空（点空白 / 删除 / Esc）→ 属性标签已经不存在了，必须切走，
   // 否则会停在一个渲染不出来的空标签上（白面板）。
@@ -85,12 +86,12 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   //    就被踢回清单，打标节奏直接断掉。
   useEffect(() => {
     if (!hasSelection) setTab((t) => (t === 'props' ? 'review' : t))
-  }, [hasSelection])
+  }, [hasSelection, setTab])
 
   // 步进器点「复核」→ 切到复核清单（跳过 hasSelection 的自动切属性）
   useEffect(() => {
     if (peekReview > 0) setTab('review')
-  }, [peekReview])
+  }, [peekReview, setTab])
 
   /**
    * 多选聚合（2026-10-25）。

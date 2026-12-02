@@ -299,6 +299,13 @@ export default function App() {
           <ErrorBoundary area="检测参数">
             <DetectSettings
               onClose={det.closeSettings}
+              contextNote={
+                det.settingsIntent === 'detect'
+                  ? detectParams.useRoi && roi
+                    ? '范围：只检测当前圈选范围（ROI）'
+                    : '范围：整幅影像全量检测'
+                  : undefined
+              }
               onStart={
                 det.settingsIntent === 'detect'
                   ? () => {

@@ -108,9 +108,15 @@ export default function ReviewList({ mode }: Props) {
   const usingCustom = customArea.trim() !== ''
   /** 键盘操作的提示条（标完一块闪一下） */
   const [flash, setFlash] = useState<string>('')
+  /** 验证集里对着「待复核(uncertain)」按 Space 时弹出的醒目提示弹窗 */
+  const [uncertainAlert, setUncertainAlert] = useState<{ gapId: string; areaSqm: number } | null>(null)
   /** 排序 / 面积聚焦 / 专业模式折叠态：默认收起，把右栏主要高度还给空地清单 */
   const [controlsOpen, setControlsOpen] = useState<boolean>(false)
   const flashTimer = useRef<number | null>(null)
+  const hasHiddenClasses = useMemo(
+    () => Object.values(visibleClasses).some((v) => !v),
+    [visibleClasses],
+  )
 
   /**
    * 自定义最小面积。
@@ -498,21 +504,38 @@ export default function ReviewList({ mode }: Props) {
    *
    * 另外 `Space` 必须 `preventDefault()`：否则会滚动页面。
    */
+  // 退出验证集或切走选中块时关闭「待复核禁止 Space」提示弹窗
+  useEffect(() => {
+    if (mode !== 'validation') setUncertainAlert(null)
+  }, [mode])
+  useEffect(() => {
+    if (uncertainAlert && selectedId !== uncertainAlert.gapId) setUncertainAlert(null)
+  }, [selectedId, uncertainAlert])
+
   useEffect(() => {
     if (mode !== 'validation') return
 
     const onKey = (e: KeyboardEvent) => {
-      // 四道护栏统一由 `lib/hotkeys.ts` 判断（纯函数，可单测）：
-      //   输入控件 / 弹窗 / 修饰键 / 长按重复
-      // 写在事件回调里就测不到了 —— 而这类防护漏一条就会**静默污染验证集**。
+      // 四道护栏统一由 `lib/hotkeys.ts` 判断（纯函数，可单测）；
+      //   输入控件 / 其他业务弹窗 / 修饰键 / 长按重复。
+      // 但本组件自带的「待复核禁止 Space」确认弹窗（data-val-uncertain-alert）允许直接按 1/2/3/4 完成标定。
+      const hasOtherDialog = Array.from(document.querySelectorAll('[role="dialog"]')).some(
+        (el) => !el.hasAttribute('data-val-uncertain-alert'),
+      )
       if (
         shouldIgnoreHotkey({
           target: e.target as HTMLElement | null,
-          hasDialog: !!document.querySelector('[role="dialog"]'),
+          hasDialog: hasOtherDialog,
           hasModifier: e.ctrlKey || e.metaKey || e.altKey,
           repeat: e.repeat,
         })
       ) {
+        return
+      }
+
+      if (e.key === 'Escape' && uncertainAlert) {
+        e.preventDefault()
+        setUncertainAlert(null)
         return
       }
 
@@ -526,6 +549,7 @@ export default function ReviewList({ mode }: Props) {
         case 'ArrowDown':
         case 'ArrowUp': {
           e.preventDefault()
+          if (uncertainAlert) setUncertainAlert(null)
           if (order.length === 0) return
           const i = cur ? order.indexOf(cur) : -1
           const n = order.length
@@ -548,11 +572,12 @@ export default function ReviewList({ mode }: Props) {
           const sample = st.validation.samples.find((s) => s.gap_id === cur)
           if (!sample) return
           // 「待复核」的块不能"认同算法" —— 算法自己都没定论，
-          // 认同它等于标了个存疑，那块就白标了（评估时会被剔除）
+          // 认同它等于标了个存疑，那块就白标了（评估时会被剔除），弹窗提醒直接按 1/2/3/4
           if (!canConfirm(sample.algo_class)) {
-            showFlash('这块算法自己不确定，请按 1 / 2 / 3 选一个真值')
+            setUncertainAlert({ gapId: cur, areaSqm: sample.area_sqm })
             return
           }
+          if (uncertainAlert) setUncertainAlert(null)
           st.confirmGt(cur)
           showFlash(`✓ 认同算法（${CLASS_STYLES[sample.algo_class].label}）`)
           window.setTimeout(() => advance(cur), 0)
@@ -563,12 +588,14 @@ export default function ReviewList({ mode }: Props) {
         case '2':
         case '3':
         case '4': {
-          if (!cur) return
+          const targetId = uncertainAlert?.gapId ?? cur
+          if (!targetId) return
           e.preventDefault()
+          if (uncertainAlert) setUncertainAlert(null)
           const gt = Number(e.key) as GtLabel
-          st.setGt(cur, gt)
+          st.setGt(targetId, gt)
           showFlash(`已标：${GT_LABEL_META[gt].short}`)
-          window.setTimeout(() => advance(cur), 0)
+          window.setTimeout(() => advance(targetId), 0)
           return
         }
 
@@ -579,7 +606,7 @@ export default function ReviewList({ mode }: Props) {
 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode, goTo, showFlash, advance])
+  }, [mode, goTo, showFlash, advance, uncertainAlert])
 
   /** 导出验证集为可保存的 JSON（Tauri 走原生保存框，浏览器回退下载） */
   const exportValidation = useCallback(async () => {
@@ -691,6 +718,12 @@ export default function ReviewList({ mode }: Props) {
             </button>
             {flash && <span className="rv-flash">{flash}</span>}
           </div>
+
+          {(minPlantAreaSqm > 0 || hasHiddenClasses) && (
+            <div className="rv-val-override-note" role="status">
+              验证集模式已自动豁免左侧类别隐藏与最小起种门槛，地图保持 150 块样本全量可见。
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1063,6 +1096,72 @@ export default function ReviewList({ mode }: Props) {
             </div>
           )}
         </>
+      )}
+
+      {uncertainAlert && (
+        <div
+          className="val-alert-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setUncertainAlert(null)
+          }}
+        >
+          <div
+            className="val-alert-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="val-uncertain-title"
+            data-val-uncertain-alert="true"
+          >
+            <div className="val-alert-accent" aria-hidden />
+            <div className="val-alert-head">
+              <div>
+                <span className="val-alert-eyebrow">VALIDATION · L2 待复核样本</span>
+                <h3 id="val-uncertain-title">这块地算法没有定论，不能按 Space 认同</h3>
+              </div>
+              <button
+                type="button"
+                className="btn tiny"
+                onClick={() => setUncertainAlert(null)}
+                aria-label="关闭提示"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="val-alert-body">
+              地块 <span className="mono">{uncertainAlert.gapId.split('-').pop()}</span>（
+              <span className="mono">{formatArea(uncertainAlert.areaSqm, areaUnit)}</span>）由算法标为「待复核」。
+              请直接按下键盘数字键或点击下方真值完成标注（标完自动关窗并跳到下一块）：
+            </p>
+            <div className="val-alert-choices">
+              {([1, 2, 3, 4] as GtLabel[]).map((gt) => (
+                <button
+                  key={gt}
+                  type="button"
+                  className={`val-alert-choice choice-${gt}`}
+                  onClick={() => {
+                    const targetId = uncertainAlert.gapId
+                    setUncertainAlert(null)
+                    useAppStore.getState().setGt(targetId, gt)
+                    showFlash(`已标：${GT_LABEL_META[gt].short}`)
+                    window.setTimeout(() => advance(targetId), 0)
+                  }}
+                >
+                  <kbd>{gt}</kbd>
+                  <span className="val-choice-text">
+                    <b>{GT_LABEL_META[gt].label}</b>
+                    <span>{GT_LABEL_META[gt].hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="val-alert-foot">
+              <span className="dim">可直接按 1 / 2 / 3 / 4，或按 Esc 关闭</span>
+              <button type="button" className="btn tiny" onClick={() => setUncertainAlert(null)}>
+                知道了（Esc）
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

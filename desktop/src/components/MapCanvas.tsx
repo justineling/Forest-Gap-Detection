@@ -7,6 +7,7 @@ import { useAppStore, selectVisibleGaps } from '../store/useAppStore'
 import { useI18n } from '../lib/useI18n'
 import { classColorExpr } from '../lib/classes'
 import { clampContextMenuPos } from '../lib/layout'
+import { interiorPoint } from '../lib/geometry'
 import { mapTransformRequest, tileUrlTemplate } from '../api/backend'
 import {
   featureBBox,
@@ -57,6 +58,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; gapId: string } | null>(null)
   const ctxMenuRef = useRef<HTMLDivElement>(null)
   const selectedIds = useAppStore((s) => s.selectedIds)
+  const rightTab = useAppStore((s) => s.rightTab)
   const focus = useAppStore((s) => s.focus)
   /**
    * 只有**恰好选中一块**时才允许 Terra Draw 载入几何做拖拽编辑。
@@ -232,13 +234,43 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         },
       })
 
-      // 选中高亮
+      // 选中高亮（MD3 高对比双层描边 + 半透填充：深黑底框防浅色地物融化 + 明亮琥珀内框锁定目标）
+      map.addLayer({
+        id: 'gaps-selected-fill',
+        type: 'fill',
+        source: 'gaps',
+        filter: ['==', ['get', 'gap_id'], '__none__'],
+        paint: { 'fill-color': '#ffd166', 'fill-opacity': 0.2 },
+      })
+      map.addLayer({
+        id: 'gaps-selected-casing',
+        type: 'line',
+        source: 'gaps',
+        filter: ['==', ['get', 'gap_id'], '__none__'],
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#060a0e',
+          'line-width': 7.5,
+          'line-opacity': 0.92,
+        },
+      })
       map.addLayer({
         id: 'gaps-selected',
         type: 'line',
         source: 'gaps',
         filter: ['==', ['get', 'gap_id'], '__none__'],
-        paint: { 'line-color': '#ffffff', 'line-width': 3 },
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#ffd166',
+          'line-width': 3.2,
+          'line-opacity': 1,
+        },
       })
 
       // ROI（Target Block）
@@ -274,6 +306,35 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
           'circle-stroke-color': '#080a0b',
           'circle-stroke-width': 0.6,
           'circle-opacity': 0.9,
+        },
+      })
+
+      // 单选目标定位准星（小斑块/细长斑块一眼定位中心，不影响多边形内部细节查看）
+      map.addSource('selected-target', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      })
+      map.addLayer({
+        id: 'selected-target-ring',
+        type: 'circle',
+        source: 'selected-target',
+        paint: {
+          'circle-radius': 15,
+          'circle-color': 'rgba(255, 209, 102, 0.08)',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffd166',
+          'circle-stroke-opacity': 0.95,
+        },
+      })
+      map.addLayer({
+        id: 'selected-target-dot',
+        type: 'circle',
+        source: 'selected-target',
+        paint: {
+          'circle-radius': 4.5,
+          'circle-color': '#ffd166',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#060a0e',
         },
       })
       // U6：左下角公制动态比例尺，辅助判断空地实际米数与株距
@@ -413,9 +474,10 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         thresholdMode,
         plantTreeCounts,
         showBelowThreshold,
+        validationMode: rightTab === 'validation',
       }),
     } as never)
-  }, [gaps, visibleClasses, minPlantAreaSqm, minPlantTrees, thresholdMode, plantTreeCounts, showBelowThreshold, mapReady])
+  }, [gaps, visibleClasses, minPlantAreaSqm, minPlantTrees, thresholdMode, plantTreeCounts, showBelowThreshold, rightTab, mapReady])
 
   // ---------- 3b. 透视底图（U1：按住 H 键临时隐藏所有矢量图层） ----------
   useEffect(() => {
@@ -424,7 +486,11 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     const VECTOR_LAYER_IDS = [
       'gaps-fill',
       'gaps-line',
+      'gaps-selected-fill',
+      'gaps-selected-casing',
       'gaps-selected',
+      'selected-target-ring',
+      'selected-target-dot',
       'roi-fill',
       'roi-line',
       'planting-points',
@@ -527,18 +593,33 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     }
   }, [ctxMenu])
 
-  // ---------- 4. 选中高亮（支持多选） ----------
+  // ---------- 4. 选中高亮（双层高对比框 + 单选目标中心定位准星） ----------
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    if (!map.getLayer('gaps-selected')) return
-    map.setFilter(
-      'gaps-selected',
+    const filterExpr = (
       selectedIds.length === 0
         ? ['==', ['get', 'gap_id'], '__none__']
-        : (['in', ['get', 'gap_id'], ['literal', selectedIds]] as never),
-    )
-  }, [selectedIds, mapReady])
+        : ['in', ['get', 'gap_id'], ['literal', selectedIds]]
+    ) as never
+    for (const lid of ['gaps-selected-fill', 'gaps-selected-casing', 'gaps-selected']) {
+      if (map.getLayer(lid)) map.setFilter(lid, filterExpr)
+    }
+    const targetSrc = map.getSource('selected-target') as maplibregl.GeoJSONSource | undefined
+    if (targetSrc) {
+      let ptFeatures: { type: 'Feature'; geometry: { type: 'Point'; coordinates: Position }; properties: Record<string, never> }[] = []
+      if (selectedIds.length === 1) {
+        const hit = gaps.find((g) => g.properties.gap_id === selectedIds[0])
+        if (hit?.geometry) {
+          const pt = interiorPoint(hit.geometry)
+          if (Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+            ptFeatures = [{ type: 'Feature', geometry: { type: 'Point', coordinates: pt }, properties: {} }]
+          }
+        }
+      }
+      targetSrc.setData({ type: 'FeatureCollection', features: ptFeatures })
+    }
+  }, [selectedIds, gaps, mapReady])
 
   // ---------- 5. ROI 同步 ----------
   useEffect(() => {
@@ -727,6 +808,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         thresholdMode: st.thresholdMode,
         plantTreeCounts: st.plantTreeCounts,
         showBelowThreshold: st.showBelowThreshold,
+        validationMode: st.rightTab === 'validation',
       })
       const ids = selectGapsInBox(visible, bbox, st.visibleClasses)
       st.selectMany(ids)
