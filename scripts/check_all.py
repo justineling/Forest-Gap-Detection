@@ -91,6 +91,8 @@ CLI_SCRIPTS = [
     "scripts/change_detect.py",
     "scripts/diag_bundle.py",
     "scripts/eval_validation.py",
+    "scripts/audit_alley_vacancy.py",
+    "scripts/build_exam_sample.py",
     "scripts/check_all.py",
 ]
 
@@ -208,6 +210,12 @@ def main() -> int:
         ROOT, "eval_validation --selftest",
     )
     rec("eval_validation", ok, dt)
+    # C1 考试集抽样（合成数据：排除、配额、权重、可复现）
+    ok, dt = run(
+        [str(PY), "scripts/build_exam_sample.py", "--selftest"],
+        ROOT, "build_exam_sample --selftest（考试集抽样）",
+    )
+    rec("build_exam_sample", ok, dt)
 
     # ---- 8. 导入期金字塔体检（迷你 tif 真跑一遍 --overviews-only 转发链路）----
     # 为什么放在这里而不是并进契约测试：它验的是**进程边界上的参数转发**

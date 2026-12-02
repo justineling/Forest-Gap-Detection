@@ -23,6 +23,7 @@ import {
   canConfirm,
   evaluate,
   nextUnlabeled,
+  parseExamSample,
   type GtLabel,
   type GtSample,
 } from '../lib/validation'
@@ -83,7 +84,11 @@ export default function ReviewList({ mode }: Props) {
   const setReviewFilter = useAppStore((s) => s.setReviewFilter)
   const validation = useAppStore((s) => s.validation)
   const initValidation = useAppStore((s) => s.initValidation)
+  const initExamValidation = useAppStore((s) => s.initExamValidation)
+  const restoreExamValidation = useAppStore((s) => s.restoreExamValidation)
   const resetValidation = useAppStore((s) => s.resetValidation)
+  /** 考试集样本文件的隐藏选择框（WebView2 与浏览器都支持，不需要新增 Rust 命令） */
+  const examFileRef = useRef<HTMLInputElement | null>(null)
   const pushLog = useAppStore((s) => s.pushLog)
   const draftRestored = useAppStore((s) => s.draftRestored)
   const dismissDraftNotice = useAppStore((s) => s.dismissDraftNotice)
@@ -610,11 +615,15 @@ export default function ReviewList({ mode }: Props) {
 
   /** 导出验证集为可保存的 JSON（Tauri 走原生保存框，浏览器回退下载） */
   const exportValidation = useCallback(async () => {
+    const isExam = validation.set === 'exam'
     const blob = {
       version: 1,
       scope,
       seed: validation.seed,
       generated_at: new Date().toISOString(),
+      // 哪一套题：练习集与考试集的真值要分开存、分开报告（eval_validation.py --combine）
+      set: validation.set,
+      ...(isExam ? { exam_name: validation.examName } : {}),
       // 样本里带权重与分层，评估脚本据此算无偏准确率
       samples: validation.samples,
       records: validation.records,
@@ -622,17 +631,59 @@ export default function ReviewList({ mode }: Props) {
     const text = JSON.stringify(blob, null, 2)
     try {
       const saved = await saveTextFile(
-        `validation-gt-${validation.samples.length}.json`,
+        isExam
+          ? `validation-gt-exam-${validation.samples.length}.json`
+          : `validation-gt-${validation.samples.length}.json`,
         text,
         'JSON',
         'json',
       )
       if (!saved) return
-      pushLog(`已导出验证集标注（${Object.keys(validation.records).length} 条记录）→ ${saved}`)
+      pushLog(
+        `已导出${isExam ? '考试集' : '验证集'}标注（${Object.keys(validation.records).length} 条记录）→ ${saved}`,
+      )
     } catch (e) {
       pushLog(`导出验证集失败：${e instanceof Error ? e.message : String(e)}`)
     }
   }, [scope, validation, pushLog])
+
+  /** 切回练习集：按同一种子重抽 150 块（确定性，与原来那套完全相同），本地进度自动接上 */
+  const switchToPractice = useCallback(() => {
+    if (validation.set === 'practice') return
+    const samples = buildValidationSample(gaps, DEFAULT_SEED)
+    if (samples.length === 0) return
+    initValidation(scope, samples, DEFAULT_SEED)
+    showFlash('已切回练习集')
+  }, [validation.set, gaps, scope, initValidation, showFlash])
+
+  /** 切到考试集：本地有上次载入的就直接恢复，没有就让用户选样本文件 */
+  const switchToExam = useCallback(() => {
+    if (validation.set === 'exam') return
+    if (restoreExamValidation(scope)) {
+      showFlash('已切到考试集')
+      return
+    }
+    examFileRef.current?.click()
+  }, [validation.set, scope, restoreExamValidation, showFlash])
+
+  const onExamFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = '' // 同一个文件再选一次也要触发
+      if (!file) return
+      const r = parseExamSample(await file.text(), gaps)
+      if (!r.ok) {
+        pushLog(`载入考试集失败：${r.error}`)
+        showFlash('载入失败，详见日志')
+        return
+      }
+      initExamValidation(scope, r.file.samples, r.file.seed, r.file.name)
+      pushLog(`已载入考试集 ${r.file.name}：${r.file.samples.length} 块（${file.name}）`)
+      for (const w of r.warnings) pushLog(`考试集提示：${w}`)
+      showFlash(`已载入考试集 ${r.file.samples.length} 块`)
+    },
+    [gaps, scope, initExamValidation, pushLog, showFlash],
+  )
 
   if (gaps.length === 0) {
     return (
@@ -653,10 +704,52 @@ export default function ReviewList({ mode }: Props) {
 
       {mode === 'validation' ? (
         <>
+          {/* 练习集（150 块，调过阈值）/ 考试集（没标过的块，只评估不调参）—— 2026-12-02 C1 */}
+          <div className="rv-set" role="group" aria-label="题目集">
+            <div className="seg rv-set-seg">
+              <button
+                type="button"
+                className={validation.set === 'practice' ? 'seg-btn active' : 'seg-btn'}
+                onClick={switchToPractice}
+                title="旧 150 块（已用来调过阈值）"
+              >
+                练习集
+              </button>
+              <button
+                type="button"
+                className={validation.set === 'exam' ? 'seg-btn active' : 'seg-btn'}
+                onClick={switchToExam}
+                title="没标过的块，只评估不调参；第一次会让你选样本文件"
+              >
+                考试集
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => examFileRef.current?.click()}
+              title="选 build_exam_sample.py 生成的 validation-sample-exam-*.json"
+            >
+              载入考试集样本…
+            </button>
+            <input
+              ref={examFileRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={onExamFile}
+              data-testid="exam-file"
+            />
+          </div>
+
           {/* 抽检进度与当前估计准确率（U3） */}
           <div className="rv-val-header">
             <div className="rv-val-progress">
-              <span className="rv-val-title">{t('rv.valProgress')}</span>
+              <span className="rv-val-title">
+                {validation.set === 'exam'
+                  ? `考试集进度${validation.examName ? ' · ' + validation.examName : ''}`
+                  : t('rv.valProgress')}
+              </span>
               <b className="rv-val-ratio">
                 {valLabeledCount} / {validation.samples.length}
               </b>
@@ -708,9 +801,10 @@ export default function ReviewList({ mode }: Props) {
             <button
               className="btn tiny"
               onClick={() => {
-                if (window.confirm('清空本园区的标注进度？这一步不可撤销。')) {
+                const which = validation.set === 'exam' ? '考试集' : '练习集'
+                if (window.confirm(`清空本园区${which}的标注进度？这一步不可撤销（另一套题不受影响）。`)) {
                   resetValidation()
-                  pushLog('已清空验证集标注进度')
+                  pushLog(`已清空${which}标注进度`)
                 }
               }}
             >
@@ -721,7 +815,7 @@ export default function ReviewList({ mode }: Props) {
 
           {(minPlantAreaSqm > 0 || hasHiddenClasses) && (
             <div className="rv-val-override-note" role="status">
-              验证集模式已自动豁免左侧类别隐藏与最小起种门槛，地图保持 150 块样本全量可见。
+              验证集模式已自动豁免左侧类别隐藏与最小起种门槛，地图保持 {validation.samples.length} 块样本全量可见。
             </div>
           )}
         </>

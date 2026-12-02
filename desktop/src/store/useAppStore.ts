@@ -36,7 +36,7 @@ import {
   type ReviewOrder,
   type SimplifiedAction,
 } from '../lib/selection'
-import type { GtLabel, GtRecord, GtSample } from '../lib/validation'
+import type { GtLabel, GtRecord, GtSample, ValidationSet } from '../lib/validation'
 import { applyDraft, baselineSig, loadDraft, maxManualSeq, type DraftStats } from '../lib/reviewDraft'
 import { loadBlockPrefs, saveBlockPrefs } from '../lib/blockPrefs'
 import { loadLocale, saveLocale, type Locale } from '../lib/i18n'
@@ -232,10 +232,19 @@ function saveOutputDir(p: string): void {
 // 按 scope（影像名）隔离：换园区就是另一套题，不能混。
 const VALIDATION_KEY = (scope: string) => `fgd.validation.${scope || 'default'}`
 
+/**
+ * 存储键：练习集沿用旧键（已有的 150 块进度不受影响）；考试集另起一个键。
+ * 两套题的标注**绝不能混**：混了以后考试集里会出现练习集的记录，"只评估不调参"就失去意义。
+ */
+const validationStoreKey = (scope: string, set: ValidationSet) =>
+  set === 'exam' ? `${scope || 'default'}::exam` : scope
+
 interface ValidationBlob {
   samples: GtSample[]
   records: Record<string, GtRecord>
   seed: number
+  /** 考试集名（如 exam-90）；练习集不写 */
+  name?: string
 }
 
 function loadValidation(scope: string): ValidationBlob | null {
@@ -249,6 +258,7 @@ function loadValidation(scope: string): ValidationBlob | null {
       samples: o.samples as GtSample[],
       records: o.records as Record<string, GtRecord>,
       seed: typeof o.seed === 'number' ? o.seed : 42,
+      ...(typeof o.name === 'string' ? { name: o.name } : {}),
     }
   } catch {
     // 存的东西坏了：当成没有（重下一套题总比白屏好）
@@ -428,6 +438,13 @@ export interface AppState {
     samples: GtSample[]
     records: Record<string, GtRecord>
     seed: number
+    /**
+     * 当前在标哪一套题（2026-12-02 C1）。`scope` 两套共用（同一园区），
+     * 这样"自动抽 150 块"的 effect 只看 scope 就不会把考试集当成"还没抽样"而覆盖掉。
+     */
+    set: ValidationSet
+    /** 考试集名（如 exam-90），练习集为空 */
+    examName?: string
   }
 
   // —— 数据 ——
@@ -591,8 +608,12 @@ export interface AppState {
   dismissDraftNotice: () => void
   /** 改复核筛选条件（一次传齐，避免中间态出现"预设和自定义同时生效"） */
   setReviewFilter: (patch: Partial<ReviewFilter>) => void
-  /** 载入/生成验证集（已有本地进度则复用，不重抽） */
+  /** 载入/生成验证集（练习集；已有本地进度则复用，不重抽） */
   initValidation: (scope: string, samples: GtSample[], seed: number) => void
+  /** 载入考试集（文件里抽好的样本；同一套题的本地进度则复用） */
+  initExamValidation: (scope: string, samples: GtSample[], seed: number, name: string) => void
+  /** 从本地恢复上次载入过的考试集；没有则返回 false（界面再让用户选文件） */
+  restoreExamValidation: (scope: string) => boolean
   /** 标一块的真值（1/2/3/4） */
   setGt: (gapId: string, gt: GtLabel) => void
   /** 认同算法当前判定（Space） */
@@ -883,7 +904,7 @@ function setGapsFresh(
     // 用户会以为检测没出东西
     reviewFilter: { ...REVIEW_FILTER_INIT },
     // 验证集也要清空内存里的（磁盘进度按 scope 保留，回到同一园区还能续标）
-    validation: { scope: '', samples: [], records: {}, seed: 42 },
+    validation: { scope: '', samples: [], records: {}, seed: 42, set: 'practice' },
     logs: appendLog(
       s.logs,
       `载入 ${features.length} 个多边形` +
@@ -992,7 +1013,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   outputDir: loadOutputDir(),
   workflow: { ...WORKFLOW_INIT },
   reviewFilter: { ...REVIEW_FILTER_INIT },
-  validation: { scope: '', samples: [], records: {}, seed: 42 },
+  validation: { scope: '', samples: [], records: {}, seed: 42, set: 'practice' },
 
   markWorkflow: (patch) =>
     set((s) => ({ workflow: { ...s.workflow, ...patch } })),
@@ -1034,13 +1055,47 @@ export const useAppStore = create<AppState>()((set, get) => ({
             return x
           })
           if (filled) saveValidation(scope, { samples: merged, records: saved.records, seed: saved.seed })
-          return { validation: { scope, samples: merged, records: saved.records, seed: saved.seed } }
+          return {
+            validation: { scope, samples: merged, records: saved.records, seed: saved.seed, set: 'practice' },
+          }
         }
       }
       const blob: ValidationBlob = { samples, records: {}, seed }
       saveValidation(scope, blob)
-      return { validation: { scope, samples, records: {}, seed } }
+      return { validation: { scope, samples, records: {}, seed, set: 'practice' } }
     }),
+
+  initExamValidation: (scope, samples, seed, name) =>
+    set(() => {
+      const key = validationStoreKey(scope, 'exam')
+      const saved = loadValidation(key)
+      // 同一套考题（编号集合相同）→ 接着标；换了一套 → 旧进度作废（记录挂在别的块上比没有更糟）
+      if (saved && saved.samples.length === samples.length) {
+        const a = new Set(saved.samples.map((x) => x.gap_id))
+        if (samples.every((x) => a.has(x.gap_id))) {
+          saveValidation(key, { samples, records: saved.records, seed, name })
+          return { validation: { scope, samples, records: saved.records, seed, set: 'exam', examName: name } }
+        }
+      }
+      saveValidation(key, { samples, records: {}, seed, name })
+      return { validation: { scope, samples, records: {}, seed, set: 'exam', examName: name } }
+    }),
+
+  restoreExamValidation: (scope) => {
+    const saved = loadValidation(validationStoreKey(scope, 'exam'))
+    if (!saved || saved.samples.length === 0) return false
+    set(() => ({
+      validation: {
+        scope,
+        samples: saved.samples,
+        records: saved.records,
+        seed: saved.seed,
+        set: 'exam',
+        examName: saved.name ?? `exam-${saved.samples.length}`,
+      },
+    }))
+    return true
+  },
 
   setGt: (gapId, gt) =>
     set((s) => {
@@ -1050,7 +1105,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
         ...v.records,
         [gapId]: { gap_id: gapId, gt, confirmed: false, updated_at: Date.now() },
       }
-      saveValidation(v.scope, { samples: v.samples, records, seed: v.seed })
+      saveValidation(validationStoreKey(v.scope, v.set), {
+        samples: v.samples,
+        records,
+        seed: v.seed,
+        ...(v.examName ? { name: v.examName } : {}),
+      })
       return { validation: { ...v, records } }
     }),
 
@@ -1062,14 +1122,31 @@ export const useAppStore = create<AppState>()((set, get) => ({
         ...v.records,
         [gapId]: { gap_id: gapId, gt: null, confirmed: true, updated_at: Date.now() },
       }
-      saveValidation(v.scope, { samples: v.samples, records, seed: v.seed })
+      saveValidation(validationStoreKey(v.scope, v.set), {
+        samples: v.samples,
+        records,
+        seed: v.seed,
+        ...(v.examName ? { name: v.examName } : {}),
+      })
       return { validation: { ...v, records } }
     }),
 
   resetValidation: () =>
     set((s) => {
-      if (s.validation.scope) clearValidation(s.validation.scope)
-      return { validation: { ...s.validation, records: {} } }
+      const v = s.validation
+      if (!v.scope) return { validation: { ...v, records: {} } }
+      if (v.set === 'exam') {
+        // 考试集：只清标注，保留抽好的样本（样本来自文件，清掉就得重新选文件）
+        saveValidation(validationStoreKey(v.scope, 'exam'), {
+          samples: v.samples,
+          records: {},
+          seed: v.seed,
+          ...(v.examName ? { name: v.examName } : {}),
+        })
+      } else {
+        clearValidation(v.scope)
+      }
+      return { validation: { ...v, records: {} } }
     }),
 
   /**

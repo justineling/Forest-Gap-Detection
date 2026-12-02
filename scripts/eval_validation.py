@@ -82,7 +82,42 @@ STRATUM_LABEL = {
     "L3_plantable": "L3 其余可补种",
     "L3_alley": "L3 林间空隙",
     "L3_unplantable": "L3 不可种植",
+    # 考试集（build_exam_sample.py，2026-12-02 C1）
+    "X_open_vacancy": "X 开阔真空位",
+    "X_alley": "X 其余林间空隙",
+    "X_vacant": "X 株位空缺",
+    "X_open": "X 连片空地",
+    "X_uncertain": "X 不确定",
+    "X_unplantable": "X 不可种植",
 }
+PRACTICE_PREFIX = "P·"   # 合并估计里练习集样本的层名前缀（见 combine_blobs）
+
+
+def stratum_label(k: str) -> str:
+    if k.startswith(PRACTICE_PREFIX):
+        base = k[len(PRACTICE_PREFIX):]
+        return "练习·" + STRATUM_LABEL.get(base, base)
+    return STRATUM_LABEL.get(k, k)
+
+
+def combine_blobs(practice: dict, exam: dict) -> dict:
+    """练习集 + 考试集 → 一份可以直接交给 evaluate() 的真值（合并估计全园）。
+
+    考试集是从"去掉练习集之后剩下的块"里分层抽的，它的权重加起来正好等于剩下的块数；
+    练习集那些块本身已经全部标过，等于"已知"，所以每块权重按 1 计。
+    两部分合起来，权重之和 = 全园块数，Horvitz-Thompson 估计仍然无偏。
+    练习集的层名加 `P·` 前缀，避免和考试集同名的层混在一起统计。
+    两份样本有同一块 → 抛 ValueError（考试集没排除干净，合并会重复计数）。
+    """
+    p_samples = practice.get("samples") or []
+    e_samples = exam.get("samples") or []
+    dup = {s["gap_id"] for s in p_samples} & {s["gap_id"] for s in e_samples}
+    if dup:
+        raise ValueError(f"练习集与考试集有 {len(dup)} 块重复（如 {min(dup)}），不能合并")
+    samples = [{**s, "weight": 1.0, "stratum": PRACTICE_PREFIX + str(s.get("stratum", "?"))}
+               for s in p_samples] + [dict(s) for s in e_samples]
+    records = {**(practice.get("records") or {}), **(exam.get("records") or {})}
+    return {"samples": samples, "records": records}
 
 # ---- 合并口径（--merge-not-plant）用的标签 ----
 # 只有两个真类别 + 一个"不参与计分"的桶。用中文串而不是 int，
@@ -457,7 +492,7 @@ def print_report(r: dict, merged: dict | None = None) -> None:
         s = r["by_stratum"][k]
         acc = s["correct"] / s["labeled"] if s["labeled"] else 0.0
         print(
-            f"    {STRATUM_LABEL.get(k, k):<16} 抽 {s['sampled']:>3} · "
+            f"    {stratum_label(k):<16} 抽 {s['sampled']:>3} · "
             f"标 {s['labeled']:>3} · 对 {s['correct']:>3} · {pct(acc)}"
         )
 
@@ -665,6 +700,34 @@ def selftest() -> int:
     ck(r_old["sample_acc"] < 1.0, "反例：只按编号时 S1 被记到道路上、准确率被拉低",
        f"{r_old['sample_acc'] * 100:.0f}%")
 
+    # ⑤ C1：练习集 + 考试集合并估计（练习集按已知、权重 1；考试集按自己的权重推到其余块）
+    prac = {"samples": [{"gap_id": "p1", "stratum": "L2_uncertain", "weight": 7, "algo_class": "uncertain",
+                         "area_sqm": 10},
+                        {"gap_id": "p2", "stratum": "L3_alley", "weight": 16, "algo_class": "alley_gap",
+                         "area_sqm": 10}],
+            "records": {"p1": {"gt": 4}, "p2": {"gt": 2}}}
+    exam = {"samples": [{"gap_id": "e1", "stratum": "X_alley", "weight": 10, "algo_class": "alley_gap",
+                         "area_sqm": 10},
+                        {"gap_id": "e2", "stratum": "X_vacant", "weight": 5, "algo_class": "vacant_slot",
+                         "area_sqm": 10}],
+            "records": {"e1": {"gt": 1}, "e2": {"gt": 1}}}
+    feats_c = {"p1": {"class": "uncertain"}, "p2": {"class": "alley_gap"},
+               "e1": {"class": "alley_gap"}, "e2": {"class": "vacant_slot"}}
+    comb = combine_blobs(prac, exam)
+    ck([s["weight"] for s in comb["samples"]] == [1.0, 1.0, 10, 5],
+       "合并：练习集权重一律按 1，考试集保留自己的权重")
+    ck({s["stratum"] for s in comb["samples"]} == {"P·L2_uncertain", "P·L3_alley", "X_alley", "X_vacant"},
+       "合并：练习集层名加 P· 前缀，不与考试集混层")
+    rc = evaluate(comb, feats_c, "comb")
+    # 计分：p1 存疑不计；p2 对（w1）；e1 错（w10）；e2 对（w5）→ (1 + 5) / (1 + 10 + 5)
+    ck(abs(rc["weighted_acc"] - 6 / 16) < 1e-12, "合并估计 = Σ 权重·正确 / Σ 权重（手算 6/16）",
+       f"{rc['weighted_acc'] * 100:.2f}%")
+    try:
+        combine_blobs(prac, {"samples": [dict(prac["samples"][0])], "records": {}})
+        ck(False, "两份样本有重复块 → 必须报错")
+    except ValueError:
+        ck(True, "两份样本有重复块 → 报错（考试集没排除干净，合并会重复计数）")
+
     print()
     if bad == 0:
         print("  ✅ 全部通过")
@@ -684,6 +747,13 @@ def main() -> int:
         action="store_true",
         help="把真值 2/3 与预测 not_needed/unplantable 合并成「不补」，"
         "uncertain 预测不计分（标注分不清 2 与 3 时用）",
+    )
+    ap.add_argument(
+        "--combine",
+        default=None,
+        metavar="PRACTICE_GT",
+        help="gt 是考试集时，再把练习集（如 validation-gt-150.json）当作已知部分（每块权重 1）"
+        "合并估计全园；考试集必须是从同一份结果里排除练习集后抽的（build_exam_sample.py）",
     )
     args = ap.parse_args()
 
@@ -705,8 +775,21 @@ def main() -> int:
     if not blob.get("records"):
         print("⚠️ 标注文件里没有 records —— 一块都还没标", file=sys.stderr)
 
+    combined_blob = None
+    if args.combine:
+        cp = Path(args.combine)
+        if not cp.exists():
+            print(f"❌ 找不到练习集标注文件：{cp}", file=sys.stderr)
+            return 2
+        try:
+            combined_blob = combine_blobs(json.loads(cp.read_text(encoding="utf-8")), blob)
+        except ValueError as e:
+            print(f"❌ {e}", file=sys.stderr)
+            return 2
+
     reports = []
     merged_reports = []
+    combined_reports = []
     for rp in args.results:
         p = Path(rp)
         if not p.exists():
@@ -716,6 +799,8 @@ def main() -> int:
         reports.append(evaluate(blob, feats, p.name))
         if args.merge_not_plant:
             merged_reports.append(evaluate_merged(blob, feats, p.name))
+        if combined_blob is not None:
+            combined_reports.append(evaluate(combined_blob, feats, f"{p.name}（练习集 + 考试集 合并估计全园）"))
 
     if args.json:
         out = []
@@ -743,12 +828,22 @@ def main() -> int:
                         for k, v in m["confusion"].items()
                     ]
                 }
+            if combined_reports:
+                c = combined_reports[i]
+                d["combined"] = {k: v for k, v in c.items() if k != "confusion"} | {
+                    "confusion": [
+                        {"pred": k[0], "actual": k[1], "count": v}
+                        for k, v in c["confusion"].items()
+                    ]
+                }
             out.append(d)
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
 
     for i, r in enumerate(reports):
         print_report(r, merged_reports[i] if args.merge_not_plant else None)
+        if combined_reports:
+            print_report(combined_reports[i])
 
     # 多份结果时给一句结论，省得用户自己比
     if len(reports) > 1:

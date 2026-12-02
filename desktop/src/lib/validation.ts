@@ -1,6 +1,6 @@
 import type { GapFeature, GapClass } from '../types'
 import { CLASS_STYLES } from './classes'
-import { interiorPoint } from './geometry'
+import { interiorPoint, pointInGeometry } from './geometry'
 
 /**
  * 验证集抽样：三层不等概率 + 逆概率权重。
@@ -97,14 +97,43 @@ export interface GtSample {
   lat?: number
 }
 
-export type StratumKey =
+/** 练习集（150 块，前端按种子 42 现场抽）的分层 */
+export type PracticeStratum =
   | 'L1_top_area'
   | 'L2_uncertain'
   | 'L3_plantable'
   | 'L3_alley'
   | 'L3_unplantable'
 
+/**
+ * 考试集（`scripts/build_exam_sample.py` 抽、桌面端载入）的分层。
+ *
+ * 2026-12-02（执行单 15.13 C1）：旧 150 块调过阈值，是练习题；考试集从**没标过**的块里抽，只评估不调参。
+ * 「开阔真空位」要用大疆树心才算得出来（B3），前端算不了，所以考试集由 Python 抽好、这里只负责载入和标注。
+ */
+export type ExamStratum =
+  | 'X_open_vacancy'
+  | 'X_alley'
+  | 'X_vacant'
+  | 'X_open'
+  | 'X_uncertain'
+  | 'X_unplantable'
+
+export type StratumKey = PracticeStratum | ExamStratum
+
+/** 当前在标哪一套题 */
+export type ValidationSet = 'practice' | 'exam'
+
 export const STRATUM_META: Record<StratumKey, { label: string; why: string }> = {
+  X_open_vacancy: {
+    label: 'X 开阔真空位',
+    why: '一圈树中间缺一棵、裸地 6~8 m —— 练习集里口径不一致，考试集过采样来定',
+  },
+  X_alley: { label: 'X 其余林间空隙', why: '漏报率（算法说不补，实际可能要补）' },
+  X_vacant: { label: 'X 株位空缺', why: '误报率（算法说补一棵，实际可能不用）' },
+  X_open: { label: 'X 连片空地', why: '误报率（大块已在练习集 L1 全抽）' },
+  X_uncertain: { label: 'X 不确定', why: '待复核残留到底是什么' },
+  X_unplantable: { label: 'X 不可种植', why: '路 / 水 / 建筑 / 未开发林是否串类' },
   L1_top_area: {
     label: 'L1 最大连片空地',
     why: '面积最大的 40 块，必抽 —— 它们覆盖全园近一半需补种面积',
@@ -128,7 +157,7 @@ export const STRATUM_META: Record<StratumKey, { label: string; why: string }> = 
 }
 
 /** 抽样配额（合计 150） */
-export const SAMPLE_QUOTA: Record<StratumKey, number> = {
+export const SAMPLE_QUOTA: Record<PracticeStratum, number> = {
   L1_top_area: 40,
   L2_uncertain: 60,
   L3_plantable: 25,
@@ -270,6 +299,86 @@ export function buildValidationSample(
 
   // 输出顺序：按面积降序 —— 用户标注时先看大的，收益最高
   return valid.sort((a, b) => b.area_sqm - a.area_sqm)
+}
+
+/** `scripts/build_exam_sample.py` 写出的考试集样本文件（只列前端用到的字段） */
+export interface ExamSampleFile {
+  kind: 'exam'
+  version: number
+  name: string
+  seed: number
+  source?: { file?: string; gap_count?: number; sha256?: string }
+  samples: GtSample[]
+}
+
+export type ExamParseResult =
+  | { ok: true; file: ExamSampleFile; warnings: string[] }
+  | { ok: false; error: string }
+
+/**
+ * 解析并核对考试集样本文件。
+ *
+ * 考试集是在**某一份**检测结果上抽的。换了结果再载入，编号可能指向别的地块（编号由瓦片位置 + 瓦片内序号组成），
+ * 标注就会挂到错的块上，而且不报错。所以载入前逐块核对：
+ * · 编号在当前结果里找不到 → **拒绝**（这套题不属于当前结果）；
+ * · 代表点不在同编号的地块里 → **拒绝**（编号被复用了）；
+ * · 类别和抽样时不同 → 只提示（可能是复核时人工改过类；评估用的是样本里记录的算法类别，不受影响）。
+ */
+export function parseExamSample(text: string, features: GapFeature[]): ExamParseResult {
+  let o: unknown
+  try {
+    o = JSON.parse(text)
+  } catch {
+    return { ok: false, error: '不是有效的 JSON 文件' }
+  }
+  const f = o as Partial<ExamSampleFile> | null
+  if (!f || f.kind !== 'exam' || !Array.isArray(f.samples) || f.samples.length === 0) {
+    return { ok: false, error: '不是考试集样本文件（应为 build_exam_sample.py 生成、kind = "exam"）' }
+  }
+  const bad = f.samples.find(
+    (s) =>
+      !s ||
+      typeof s.gap_id !== 'string' ||
+      typeof s.stratum !== 'string' ||
+      !(typeof s.weight === 'number' && s.weight > 0) ||
+      typeof s.algo_class !== 'string',
+  )
+  if (bad) return { ok: false, error: '样本字段不完整（缺编号 / 分层 / 权重 / 算法类别）' }
+
+  const byId = new Map(features.map((g) => [g.properties.gap_id, g]))
+  let missing = 0
+  let moved = 0
+  let reclassed = 0
+  for (const s of f.samples) {
+    const g = byId.get(s.gap_id)
+    if (!g) {
+      missing++
+      continue
+    }
+    if (s.lon != null && s.lat != null && g.geometry && !pointInGeometry([s.lon, s.lat], g.geometry)) moved++
+    if (g.properties.class !== s.algo_class) reclassed++
+  }
+  const src = f.source?.file ? `（考试集抽自 ${f.source.file}${f.source.sha256 ? ' · ' + f.source.sha256 : ''}）` : ''
+  if (missing > 0 || moved > 0) {
+    return {
+      ok: false,
+      error: `样本与当前检测结果对不上：找不到 ${missing} 块、位置不符 ${moved} 块${src}。请先打开抽样时用的那份结果`,
+    }
+  }
+  const warnings: string[] = []
+  if (reclassed > 0) warnings.push(`${reclassed} 块的当前类别与抽样时不同（复核时改过？评估仍按抽样时的算法类别算）`)
+  return {
+    ok: true,
+    file: {
+      kind: 'exam',
+      version: typeof f.version === 'number' ? f.version : 1,
+      name: typeof f.name === 'string' && f.name ? f.name : `exam-${f.samples.length}`,
+      seed: typeof f.seed === 'number' ? f.seed : 0,
+      source: f.source,
+      samples: f.samples.map((s) => ({ ...s })),
+    },
+    warnings,
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -16,10 +16,13 @@ import {
   evaluate,
   labeledCount,
   nextUnlabeled,
+  parseExamSample,
+  samplePoint,
   type GtRecord,
   type GtSample,
 } from '../src/lib/validation'
 import { pointInGeometry } from '../src/lib/geometry'
+import { useAppStore } from '../src/store/useAppStore'
 import type { GapFeature, GapClass } from '../src/types'
 
 let failures = 0
@@ -415,6 +418,98 @@ console.log('\nJ. 15.9 ①：样本带地块内代表点（标注才能跨版本
   check(inside.length === withPt.length, '★ 代表点都落在自己的地块内（凹形 / 带洞也不例外）', `${inside.length} / ${withPt.length}`)
   const again = buildValidationSample(feats)
   check(JSON.stringify(again) === JSON.stringify(s), '加了代表点后抽样仍然可复现（同输入同输出）')
+}
+
+/** 按 build_exam_sample.py 的格式造一份考试集文件（取前 n 块，层 X_alley，权重 3） */
+function examFileFor(feats: GapFeature[], n: number, patch: (s: GtSample[]) => void = () => {}): string {
+  const samples: GtSample[] = feats.slice(0, n).map((f) => ({
+    gap_id: f.properties.gap_id,
+    stratum: 'X_alley',
+    weight: 3,
+    algo_class: f.properties.class,
+    area_sqm: f.properties.area_sqm ?? 0,
+    stratum_total: n * 3,
+    stratum_sampled: n,
+    ...samplePoint(f),
+  }))
+  patch(samples)
+  return JSON.stringify({ kind: 'exam', version: 1, name: `exam-${n}`, seed: 7, source: { file: 'x-gaps.geojson' }, samples })
+}
+
+console.log('\nK. C1：考试集样本文件的解析与核对（载错结果时必须拒绝）')
+{
+  const feats = realisticSet()
+  const ok = parseExamSample(examFileFor(feats, 10), feats)
+  check(ok.ok && ok.file.samples.length === 10 && ok.file.name === 'exam-10' && ok.warnings.length === 0,
+    '与当前结果一致的考试集 → 载入成功、无提示')
+  check(!parseExamSample('{ not json', feats).ok, '不是 JSON → 拒绝')
+  check(!parseExamSample(JSON.stringify({ kind: 'practice', samples: [] }), feats).ok, 'kind 不是 exam → 拒绝')
+  check(!parseExamSample(examFileFor(feats, 5, (s) => { s[0].weight = 0 }), feats).ok, '权重 ≤ 0 → 拒绝（会让加权估计失真）')
+  const miss = parseExamSample(examFileFor(feats, 5, (s) => { s[1].gap_id = 'nope-404' }), feats)
+  check(!miss.ok && /找不到 1 块/.test(miss.error), '★ 编号在当前结果里找不到 → 拒绝并说明块数', miss.ok ? '' : miss.error)
+  // realisticSet() 的地块都是同一个方块，所以把代表点挪到方块外面，模拟"同编号已是另一块地"
+  const moved = parseExamSample(
+    examFileFor(feats, 5, (s) => { s[2].lon = 111.3; s[2].lat = 1.3 }),
+    feats,
+  )
+  check(!moved.ok && /位置不符 1 块/.test(moved.error), '★ 代表点不在同编号地块里（编号被复用）→ 拒绝', moved.ok ? '' : moved.error)
+  const changed = feats.map((f, i) =>
+    i === 0 ? { ...f, properties: { ...f.properties, class: (f.properties.class === 'alley_gap' ? 'open_patch' : 'alley_gap') as GapClass } } : f,
+  )
+  const warn = parseExamSample(examFileFor(feats, 5), changed)
+  check(warn.ok && warn.warnings.length === 1, '类别与抽样时不同 → 照常载入，只给一条提示')
+}
+
+console.log('\nL. C1：练习集与考试集的标注分开存，切来切去不串')
+{
+  const mem = new Map<string, string>()
+  ;(globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => (mem.has(k) ? mem.get(k)! : null),
+    setItem: (k: string, v: string) => void mem.set(k, String(v)),
+    removeItem: (k: string) => void mem.delete(k),
+  }
+  const S = useAppStore
+  const feats = realisticSet()
+  const practice = buildValidationSample(feats)
+  const examParsed = parseExamSample(examFileFor(feats.slice(-30), 10), feats)
+  if (!examParsed.ok) throw new Error('fixture 坏了')
+  const exam = examParsed.file.samples
+
+  S.getState().initValidation('L.tif', practice, 42)
+  S.getState().setGt(practice[0].gap_id, 1)
+  check(S.getState().validation.set === 'practice', '默认是练习集')
+
+  S.getState().initExamValidation('L.tif', exam, 7, 'exam-10')
+  let v = S.getState().validation
+  check(v.set === 'exam' && v.scope === 'L.tif' && v.samples.length === 10 && v.examName === 'exam-10',
+    '载入考试集：scope 不变（自动抽 150 块的 effect 不会把它覆盖）')
+  check(Object.keys(v.records).length === 0, '★ 考试集里没有练习集的标注（不串题）')
+  S.getState().setGt(exam[0].gap_id, 2)
+  check(mem.has('fgd.validation.L.tif') && mem.has('fgd.validation.L.tif::exam'), '两套题各存一个 localStorage 键')
+
+  S.getState().initValidation('L.tif', practice, 42)
+  v = S.getState().validation
+  check(v.set === 'practice' && v.records[practice[0].gap_id]?.gt === 1 && !v.records[exam[0].gap_id],
+    '切回练习集：练习集进度还在，考试集的标注没有混进来')
+
+  check(S.getState().restoreExamValidation('L.tif'), '切回考试集：本地有就直接恢复，不用再选文件')
+  v = S.getState().validation
+  check(v.set === 'exam' && v.records[exam[0].gap_id]?.gt === 2 && v.examName === 'exam-10', '考试集进度与名字都恢复了')
+
+  S.getState().resetValidation()
+  check(S.getState().restoreExamValidation('L.tif') && S.getState().validation.samples.length === 10
+    && Object.keys(S.getState().validation.records).length === 0,
+    '清空考试集：只清标注、保留样本')
+  S.getState().initValidation('L.tif', practice, 42)
+  check(S.getState().validation.records[practice[0].gap_id]?.gt === 1, '清空考试集不影响练习集')
+
+  S.getState().initExamValidation('L.tif', exam, 7, 'exam-10')
+  S.getState().setGt(exam[1].gap_id, 3)
+  const other = parseExamSample(examFileFor(feats.slice(0, 30), 10), feats)
+  if (other.ok) S.getState().initExamValidation('L.tif', other.file.samples, 8, 'exam-10b')
+  check(Object.keys(S.getState().validation.records).length === 0, '换了一套考题 → 旧标注作废（不挂到别的块上）')
+  check(!S.getState().restoreExamValidation('nope.tif'), '别的园区没载入过考试集 → 返回 false（界面改为让用户选文件）')
+  delete (globalThis as { localStorage?: unknown }).localStorage
 }
 
 // ---------- 汇总 ----------

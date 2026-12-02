@@ -4360,3 +4360,16 @@ kbd {
 .kpi-rules-link:hover {
   text-decoration: underline;
 }
+
+/* 验证集：练习集 / 考试集切换（2026-12-02 C1） */
+.rv-set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.rv-set-seg {
+  display: inline-flex;
+}
