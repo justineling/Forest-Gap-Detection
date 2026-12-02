@@ -760,6 +760,25 @@ console.log('\n验证集模式地图可见性豁免')
   S.getState().setGaps([], null)
 }
 
+console.log('\n专业模式：按与当前类别相同的数字 = 复核确认（2026-12-02 用户反馈 1.1）')
+{
+  const a = feat('PRO_A', 'open_patch', 111.2, 1.18)
+  const b = feat('PRO_B', 'alley_gap', 111.21, 1.18)
+  S.getState().setGaps([a, b], null)
+  const reviewedOf = (id: string) => S.getState().gaps.find((f) => f.properties.gap_id === id)?.properties
+  S.getState().confirmGapClass('PRO_A')
+  check(reviewedOf('PRO_A')?.reviewed === true && reviewedOf('PRO_A')?.class === 'open_patch' && !reviewedOf('PRO_A')?.edited,
+    '★ 同类别确认：记 reviewed，类别不变、不算改判')
+  const pastLen = S.getState().past.length
+  S.getState().confirmGapClass('PRO_A')
+  check(S.getState().past.length === pastLen, '已复核过的再确认不重复进撤销栈')
+  S.getState().undo()
+  check(!reviewedOf('PRO_A')?.reviewed, '确认可以撤销（按错了能撤回）')
+  S.getState().setGapClass('PRO_B', 'vacant_slot')
+  check(reviewedOf('PRO_B')?.reviewed === true && reviewedOf('PRO_B')?.edited === true, '不同类别仍按改判处理（edited + reviewed）')
+  S.getState().setGaps([], null)
+}
+
 // ---------- 汇总 ----------
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
 process.exit(failures === 0 ? 0 : 1)

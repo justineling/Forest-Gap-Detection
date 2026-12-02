@@ -15,6 +15,7 @@ import { centroid } from '../lib/geometry'
 import { formatArea, formatAreaWithAlt, formatHa, formatM2 } from '../lib/estimate'
 import { baselineDirOf, getStatus, isTauri, pickFile, readTextFile, saveTextFile } from '../api/backend'
 import { basenameOf } from '../lib/tasks'
+import type { GapClass } from '../types'
 import { useI18n } from '../lib/useI18n'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
@@ -29,7 +30,7 @@ import {
   type GtSample,
 } from '../lib/validation'
 
-const KINDS: ReviewKind[] = ['all', 'uncertain', 'edited', 'manual']
+const KINDS: ReviewKind[] = ['all', 'pending', 'edited', 'manual']
 const AREAS_M2 = [
   { v: 0, label: '不限' },
   { v: 100, label: '≥100' },
@@ -42,6 +43,23 @@ const AREAS_HA = [
   { v: 500, label: '≥0.05' },
   { v: 1000, label: '≥0.10' },
 ]
+/**
+ * 专业模式类别按钮上的短名（全名在悬停提示里）。
+ * 右栏窄的时候（约 230 px）3 列按钮每格只有 ~65 px，"办公生活区"这类全名会被截成"办…"，
+ * 2 列 / 1 列又会把清单挤出屏幕 —— 所以固定 3×3、用 2~3 字的短名。
+ */
+const PRO_SHORT_LABEL: Partial<Record<GapClass, string>> = {
+  vacant_slot: '株位',
+  open_patch: '连片',
+  manual_add: '新增',
+  uncertain: '不确定',
+  alley_gap: '林隙',
+  road: '道路',
+  water: '水体',
+  office: '办公',
+  undeveloped: '非种植',
+}
+
 /** 一次最多渲染多少行 —— 1,726 行全渲染会让面板滚动明显卡顿 */
 const MAX_ROWS = 200
 
@@ -80,6 +98,11 @@ export default function ReviewList({ mode }: Props) {
   const ensureVisible = useAppStore((s) => s.ensureVisible)
   const selectedIds = useAppStore((s) => s.selectedIds)
   const selectedId = useAppStore((s) => s.selectedId)
+  /** 当前选中的那一块（专业模式类别选择器高亮它的类别） */
+  const selectedFeat = useMemo(
+    () => (selectedId ? gaps.find((f) => f.properties.gap_id === selectedId) ?? null : null),
+    [gaps, selectedId],
+  )
   // 筛选条件放 store：切到「属性」标签时本组件会被卸载，组件内 state 会丢
   const { kind, minArea, customArea, order } = useAppStore((s) => s.reviewFilter)
   const setReviewFilter = useAppStore((s) => s.setReviewFilter)
@@ -295,12 +318,24 @@ export default function ReviewList({ mode }: Props) {
       if (!f) return
       ensureVisible(f.properties.class)
       focusGap(gapId)
+      // 焦点跟着选中走（2026-12-02 用户反馈）：鼠标点过的那一行会一直保留浏览器焦点，
+      // 一按键盘就显示焦点框（button:focus-visible），而选中样式已经到了下一行 —— 出现两处高亮。
+      // 只在焦点本来就在另一行清单上时才挪，不抢地图 / 输入框的焦点。
+      // ⚠️ 先**立即**挪（目标行通常已在 DOM 里）：放进 requestAnimationFrame 的话，窗口在后台 / 被遮挡时
+      //    动画帧会暂停，焦点就留在旧行上（实测踩到）。重排后才出现的行由下面的 rAF 再补一次。
+      const moveFocus = () => {
+        const el = document.querySelector<HTMLElement>(`.rv-item[data-gap="${gapId}"]`)
+        const active = document.activeElement as HTMLElement | null
+        if (el && active && active !== el && active.classList.contains('rv-item')) {
+          el.focus({ preventScroll: true })
+        }
+        return el
+      }
+      moveFocus()
       // 键盘连按时列表必须跟着走，否则光标在屏幕外，用户不知道自己在第几行。
       // `block:'nearest'` 是关键：已在视野内就不动，避免每次按键整列跳动。
       requestAnimationFrame(() => {
-        document
-          .querySelector(`.rv-item[data-gap="${gapId}"]`)
-          ?.scrollIntoView({ block: 'nearest' })
+        moveFocus()?.scrollIntoView({ block: 'nearest' })
       })
     },
     [gaps, ensureVisible, focusGap],
@@ -364,6 +399,46 @@ export default function ReviewList({ mode }: Props) {
    * 它被 `setTimeout(…, 0)` 调用，那一刻 store 已经更新过，
    * 而闭包里的还是上一帧的 records（会用旧数据算出"这块还没标"并原地打转）。
    */
+  /**
+   * 专业模式动作：第 n 个类别（CLASS_KEY_ORDER，1 = 株位空缺 …）。键盘 1–9 与下方类别按钮共用。
+   *
+   * - 与当前类别不同 → 改判（edited + reviewed）；
+   * - 与当前类别相同 → **复核确认**（只记 reviewed）。2026-12-02 以前这种情况什么都不做，
+   *   用户确认了算法判定，「已复核」却不加 1。
+   * 之后自动走下一块**未复核**的：复核的节奏是"看一块、定一块、走下一块"。
+   */
+  const handleProAction = useCallback(
+    (n: number) => {
+      const st = useAppStore.getState()
+      const cur = st.selectedId
+      if (!cur) {
+        showFlash('先按 ↑ / ↓ 或点一块，再按数字 / 点类别')
+        return
+      }
+      const cls = CLASS_KEY_ORDER[n - 1]
+      if (!cls) return
+      const before = st.gaps.find((f) => f.properties.gap_id === cur)
+      if (before?.properties.class === cls) {
+        st.confirmGapClass(cur)
+        showFlash(`✓ 确认「${CLASS_STYLES[cls].label}」`)
+      } else {
+        st.setGapClass(cur, cls)
+        showFlash(`改判为「${CLASS_STYLES[cls].label}」`)
+      }
+      // 用 setTimeout 0 让这次 store 更新先落地，再取下一行。
+      // ⚠️ 「全部」与「待复核」下都要**跳过已处理的行**（2026-10-25 审核发现）：改判后当前行会沉到列表底部，
+      //    `rows[idx+1]` 可能已是"已处理"的行 —— 光标跳进已处理区，而上面那批还没做完。
+      const rows = shownRef.current
+      const idx = rows.findIndex((r) => r.properties.gap_id === cur)
+      window.setTimeout(() => {
+        const rest = rows.slice(idx + 1)
+        const nx = kind === 'all' || kind === 'pending' ? rest.find((f) => isUnreviewed(f)) : rest[0]
+        if (nx && nx.properties.gap_id !== cur) goTo(nx.properties.gap_id)
+      }, 0)
+    },
+    [goTo, kind, showFlash],
+  )
+
   const advance = useCallback(
     (fromId: string | null) => {
       const st = useAppStore.getState()
@@ -467,32 +542,14 @@ export default function ReviewList({ mode }: Props) {
         // ⚠️ 不要用 ALL_CLASSES：那是声明顺序，3 和 5 会指错类别（见 classes.ts 的注释）。
         const n = Number(e.key)
         if (!Number.isInteger(n) || n < 1 || n > CLASS_KEY_ORDER.length) return
-        if (!cur) {
-          showFlash('先按 ↑ / ↓ 选一块，再按数字改类别')
-          return
-        }
         e.preventDefault()
-        const cls = CLASS_KEY_ORDER[n - 1]
-        st.setGapClass(cur, cls)
-        showFlash(`改判为「${CLASS_STYLES[cls].label}」`)
-        // 改完自动走下一块：复核的节奏是"看一块、定一块、走下一块"。
-        // 用 setTimeout 0 是为了让这次 store 更新先落地，再取下一行（否则 idx 还是旧的）。
-        //
-        // ⚠️ 「全部」筛选下要**跳过已处理的行**（2026-10-25 审核发现）：
-        //    改判后当前行会因 `edited/reviewed` 沉到列表底部，此时 `rows[idx+1]` 可能已经是
-        //    一条"已处理"的行 —— 光标跳进已处理区，而用户其实还没做完上面对未处理的那批。
-        //    其他筛选（待复核 / 已改过 / 人工新增）本来就是单一子集，按线性推进即可。
-        window.setTimeout(() => {
-          const rest = rows.slice(idx + 1)
-          const nx = kind === 'all' ? rest.find((f) => isUnreviewed(f)) : rest[0]
-          if (nx && nx.properties.gap_id !== cur) goTo(nx.properties.gap_id)
-        }, 0)
+        handleProAction(n)
       }
     }
 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode, goTo, showFlash, list, gaps, kind, reviewStyle, handleSimpleAction])
+  }, [mode, goTo, showFlash, list, gaps, kind, reviewStyle, handleSimpleAction, handleProAction])
 
   /**
    * 键盘流。
@@ -600,7 +657,9 @@ export default function ReviewList({ mode }: Props) {
           if (uncertainAlert) setUncertainAlert(null)
           const gt = Number(e.key) as GtLabel
           st.setGt(targetId, gt)
-          showFlash(`已标：${GT_LABEL_META[gt].short}`)
+          // 与算法判定一致时 store 会记成"认同"，提示也说认同，和列表显示对得上
+          const agreed = useAppStore.getState().validation.records[targetId]?.confirmed
+          showFlash(agreed ? `✓ 认同算法（${GT_LABEL_META[gt].short}）` : `已标：${GT_LABEL_META[gt].short}`)
           window.setTimeout(() => advance(targetId), 0)
           return
         }
@@ -920,17 +979,12 @@ export default function ReviewList({ mode }: Props) {
               <button
                 key={k}
                 className={kind === k ? 'chip active' : 'chip'}
-                onClick={() => {
-                  if (k === 'uncertain' && reviewFollowLayers && !visibleClasses.uncertain) {
-                    ensureVisible('uncertain')
-                  }
-                  setReviewFilter({ kind: k })
-                }}
+                onClick={() => setReviewFilter({ kind: k })}
                 title={
-                  k === 'uncertain'
-                    ? '证据不足、需要人工确认的块 —— 优先清这些'
+                  k === 'pending'
+                    ? '还没复核过的块 —— 每确认或改判一块，这里减 1、「已复核」加 1'
                     : k === 'edited'
-                      ? '你已按 1/2/3 确认或手工改判过的块'
+                      ? '你已确认（类别不变）或改判过的块：简化模式按 1/2/3，专业模式按 1–9 或点下方类别'
                       : k === 'manual'
                         ? '你手工补画的块'
                         : '当前筛选范围内的全部多边形'
@@ -975,6 +1029,34 @@ export default function ReviewList({ mode }: Props) {
             </div>
           )}
 
+          {/* 专业模式类别选择器（2026-12-02 用户反馈补回）：1–9 各代表哪一类要一眼看得到，
+              当前选中块的类别高亮；点按钮与按数字键完全等价（同类别 = 确认，不同 = 改判）。 */}
+          {reviewStyle === 'pro' && (
+            <div className="rv-pro-actions" role="group" aria-label="专业模式：按类别复核">
+              {CLASS_KEY_ORDER.map((cls, i) => {
+                const isCur = selectedFeat?.properties.class === cls
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    className={`btn-pro${isCur ? ' is-current' : ''}`}
+                    // 类别色画在左边框上：比单独的色点省宽度，窄面板里类别名不会被截断
+                    style={{ borderLeftColor: CLASS_STYLES[cls].color }}
+                    onClick={() => handleProAction(i + 1)}
+                    title={
+                      isCur
+                        ? `${i + 1}：确认「${CLASS_STYLES[cls].label}」（类别不变，记为已复核）`
+                        : `${i + 1}：改判为「${CLASS_STYLES[cls].label}」`
+                    }
+                  >
+                    <kbd>{i + 1}</kbd>
+                    <span className="btn-pro-label">{PRO_SHORT_LABEL[cls] ?? CLASS_STYLES[cls].label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
           {/* 键盘槽位（常驻 20px）：按钮上已有 1/2/3，这里只留导航与删除快捷键，减少重复文字 */}
           <div className={flash ? 'rv-flash-bar is-on' : 'rv-flash-bar'} aria-live="polite">
             {flash ||
@@ -983,8 +1065,8 @@ export default function ReviewList({ mode }: Props) {
                   ? 'N 跳最近未核 · ↑↓ 切换 · Del 删除'
                   : '↑↓ 切换 · Del 删除选中'
                 : order === 'nearest'
-                  ? '↑↓ 切换 · N 就近 · 1–9 改判 · Del 删'
-                  : '↑↓ 切换 · 1–9 改判 · Del 删')}
+                  ? '↑↓ 切换 · N 就近 · 1–9 确认/改判 · Del 删'
+                  : '↑↓ 切换 · 1–9 确认/改判 · Del 删')}
           </div>
 
           {/* 排序 / 聚焦 / 模式 收纳为 1 行可展开条，避免 6 层控制条把清单挤到角落 */}

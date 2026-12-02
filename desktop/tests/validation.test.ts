@@ -509,6 +509,17 @@ console.log('\nL. C1：练习集与考试集的标注分开存，切来切去不
   if (other.ok) S.getState().initExamValidation('L.tif', other.file.samples, 8, 'exam-10b')
   check(Object.keys(S.getState().validation.records).length === 0, '换了一套考题 → 旧标注作废（不挂到别的块上）')
   check(!S.getState().restoreExamValidation('nope.tif'), '别的园区没载入过考试集 → 返回 false（界面改为让用户选文件）')
+
+  // 2026-12-02 用户反馈 6：按 1–3 与算法判定一致 = 认同
+  S.getState().initValidation('L.tif', practice, 42)
+  const plant = practice.find((x) => x.algo_class === 'open_patch')!
+  const unc = practice.find((x) => x.algo_class === 'uncertain')!
+  S.getState().setGt(plant.gap_id, 1)
+  check(S.getState().validation.records[plant.gap_id]?.confirmed === true, '★ 连片空地按 1（真需补种）= 与算法一致 → 记为认同')
+  S.getState().setGt(plant.gap_id, 2)
+  check(S.getState().validation.records[plant.gap_id]?.confirmed === false, '改按 2（无需补种）→ 不再是认同')
+  S.getState().setGt(unc.gap_id, 4)
+  check(S.getState().validation.records[unc.gap_id]?.confirmed === false, '「不确定」按 4（存疑）不算认同（不确定类本就不能认同）')
   delete (globalThis as { localStorage?: unknown }).localStorage
 }
 

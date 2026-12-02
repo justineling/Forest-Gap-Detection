@@ -36,6 +36,7 @@ import {
   type ReviewOrder,
   type SimplifiedAction,
 } from '../lib/selection'
+import { canConfirm, classToGt } from '../lib/validation'
 import type { GtLabel, GtRecord, GtSample, ValidationSet } from '../lib/validation'
 import { applyDraft, baselineSig, loadDraft, maxManualSeq, type DraftStats } from '../lib/reviewDraft'
 import { loadBlockPrefs, saveBlockPrefs } from '../lib/blockPrefs'
@@ -643,6 +644,12 @@ export interface AppState {
   deleteGap: (id: string) => void
   updateGapGeometry: (id: string, geom: PolygonGeometry) => void
   setGapClass: (id: string, cls: GapClass) => void
+  /**
+   * 复核确认：类别不变，只记「已复核」（reviewed: true）。
+   * 专业模式按下与当前类别相同的数字键时用（2026-12-02：以前 setGapClass 遇到同类别直接 return，
+   * 用户确认了算法判定，「已复核」却不加 1）。进撤销栈，按错了可以撤回。
+   */
+  confirmGapClass: (id: string) => void
   setRoi: (geom: PolygonGeometry | null) => void
   setClearance: (m: number) => void
   /** U5：按最小株数设置起种门槛（<=1 视为不限、门槛面积 0） */
@@ -1101,9 +1108,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set((s) => {
       const v = s.validation
       if (!v.scope) return {}
+      // 2026-12-02：按 1–3 与算法判定的等价类相同，就等于"认同算法"——直接记 confirmed，
+      // 列表显示「✓ 认同」（以前只有按 Space 才显示认同，按数字哪怕一样也显示具体类别）。
+      // 「不确定」类不能认同（canConfirm），按 4（存疑）也不算认同。
+      const sample = v.samples.find((x) => x.gap_id === gapId)
+      const agrees = !!sample && canConfirm(sample.algo_class) && classToGt(sample.algo_class) === gt
       const records = {
         ...v.records,
-        [gapId]: { gap_id: gapId, gt, confirmed: false, updated_at: Date.now() },
+        [gapId]: { gap_id: gapId, gt, confirmed: agrees, updated_at: Date.now() },
       }
       saveValidation(validationStoreKey(v.scope, v.set), {
         samples: v.samples,
@@ -1550,6 +1562,25 @@ export const useAppStore = create<AppState>()((set, get) => ({
           logs: appendLog(s.logs, `改判 ${id} 类别为 ${CLASS_STYLES[cls].label}`),
         },
         [id],
+      )
+    }),
+
+  confirmGapClass: (id) =>
+    set((s) => {
+      const cur = s.gaps.find((f) => f.properties.gap_id === id)
+      if (!cur || cur.properties.reviewed === true) return {}
+      const label = `复核确认 ${id}：保持「${CLASS_STYLES[cur.properties.class].label}」`
+      return commit(
+        s,
+        label,
+        {
+          gaps: s.gaps.map((f) =>
+            f.properties.gap_id === id ? { ...f, properties: { ...f.properties, reviewed: true } } : f,
+          ),
+          logs: appendLog(s.logs, label),
+        },
+        // 类别与几何都没变：不需要重算估算与放样点
+        [],
       )
     }),
 

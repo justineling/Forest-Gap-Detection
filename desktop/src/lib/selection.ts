@@ -109,7 +109,15 @@ export function selectGapsInBox(
 //  复核筛选
 // ============================================================================
 
-export type ReviewKind = 'all' | 'uncertain' | 'edited' | 'manual'
+/**
+ * 复核清单的四个筛选片。
+ *
+ * 2026-12-02 用户反馈改语义：「待复核」以前指"算法判为不确定（uncertain）的块"，
+ * 一开始就只有几十块、确认后也不减少，和"复核进度"对不上。现在改成**还没复核过的块**（`isUnreviewed`）：
+ * 没有人工新增时，一开始「待复核」= 「全部」；每确认 / 改判一块，「待复核」−1、「已复核」+1。
+ * 想只看算法"不确定"的块，用左侧图层只勾选「不确定」并选清单范围「随左侧勾选」。
+ */
+export type ReviewKind = 'all' | 'pending' | 'edited' | 'manual'
 export type ReviewOrder = 'area' | 'nearest'
 
 export interface ReviewFilter {
@@ -124,7 +132,7 @@ export interface ReviewFilter {
 
 export const REVIEW_KIND_LABEL: Record<ReviewKind, string> = {
   all: '全部',
-  uncertain: '待复核',
+  pending: '待复核',
   edited: '已复核',
   manual: '人工新增',
 }
@@ -387,7 +395,7 @@ export function filterReviewGaps(
   const out = features.filter((f) => {
     const p = f.properties
     if ((p.area_sqm ?? 0) < filter.minArea) return false
-    if (filter.kind === 'uncertain') return p.class === 'uncertain'
+    if (filter.kind === 'pending') return isUnreviewed(f)
     if (filter.kind === 'edited') return p.edited === true || p.reviewed === true
     if (filter.kind === 'manual') return p.source === 'manual'
     return true
@@ -413,13 +421,13 @@ export function filterReviewGaps(
 
 /** 复核清单上方的计数（不受当前筛选影响，用于显示"有多少待办"） */
 export function reviewCounts(features: GapFeature[]): Record<ReviewKind, number> {
-  let uncertain = 0
+  let pending = 0
   let edited = 0
   let manual = 0
   for (const f of features) {
-    if (f.properties.class === 'uncertain') uncertain++
+    if (isUnreviewed(f)) pending++
     if (f.properties.edited === true || f.properties.reviewed === true) edited++
     if (f.properties.source === 'manual') manual++
   }
-  return { all: features.length, uncertain, edited, manual }
+  return { all: features.length, pending, edited, manual }
 }

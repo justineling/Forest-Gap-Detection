@@ -166,8 +166,8 @@ console.log('\nG. 复核清单（按面积降序 + 条件过滤）')
   const all = filterReviewGaps(list, { kind: 'all', minArea: 0 })
   check(all.map((f) => f.properties.gap_id).join(',') === 'B,U,M,S', '按面积降序', all.map((f) => f.properties.area_sqm).join(','))
 
-  const unc = filterReviewGaps(list, { kind: 'uncertain', minArea: 0 })
-  check(unc.length === 2 && unc[0].properties.gap_id === 'B', '仅看待复核，且大的在前')
+  const unc = filterReviewGaps(list, { kind: 'pending', minArea: 0 })
+  check(unc.length === 2 && unc[0].properties.gap_id === 'B', '仅看待复核（还没复核过的），且大的在前')
 
   const ed = filterReviewGaps(list, { kind: 'edited', minArea: 0 })
   check(ed.length === 1 && ed[0].properties.gap_id === 'M', '仅看已改过')
@@ -180,7 +180,21 @@ console.log('\nG. 复核清单（按面积降序 + 条件过滤）')
   check(!bigOnly.some((f) => f.properties.area_sqm! < 500), '过滤后没有小块')
 
   const c = reviewCounts(list)
-  check(c.all === 4 && c.uncertain === 2 && c.edited === 1 && c.manual === 1, '计数正确', JSON.stringify(c))
+  check(c.all === 4 && c.pending === 2 && c.edited === 1 && c.manual === 1, '计数正确', JSON.stringify(c))
+
+  // 2026-12-02：「待复核」= 还没复核过的块，不是"算法判为不确定"
+  const fresh = [
+    feat('P1', 'open_patch', 111.2, 1.19, { area_sqm: 300 }),
+    feat('P2', 'vacant_slot', 111.2, 1.19, { area_sqm: 80 }),
+    feat('P3', 'alley_gap', 111.2, 1.19, { area_sqm: 50 }),
+  ]
+  const c0 = reviewCounts(fresh)
+  check(c0.pending === c0.all && c0.edited === 0, '★ 一开始「待复核」=「全部」（与类别无关）', JSON.stringify(c0))
+  const afterOne = fresh.map((f) =>
+    f.properties.gap_id === 'P2' ? { ...f, properties: { ...f.properties, reviewed: true } } : f,
+  )
+  const c1 = reviewCounts(afterOne)
+  check(c1.pending === c0.pending - 1 && c1.edited === 1, '★ 确认一块：待复核 −1、已复核 +1（类别没变也算）', JSON.stringify(c1))
 }
 
 // ---------- H. U2: 就近下一块与未复核判定 ----------
