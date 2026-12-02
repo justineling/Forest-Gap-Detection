@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>起种门槛统一按检测格网换算 · 检测参数改动提醒 · 小白版</title>
+<title>起种门槛统一按检测格网换算 · 任务内检测参数按结果锁定 · 小白版</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
 <style>
@@ -111,8 +111,8 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <header class="hero">
   <div class="hero-inner">
     <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
-    <h1>起种门槛统一按检测格网换算 · 检测参数改动提醒</h1>
-    <p class="meta">2026-12-03 · Forest-Gap-Detection · ✅ 已验证：tsc / npm test / report_summary --selftest / test_p2_export.py 全过，浏览器实测（MSI，wgr17-gaps 1,253 块）</p>
+    <h1>起种门槛统一按检测格网换算 · 任务内检测参数按结果锁定</h1>
+    <p class="meta">2026-12-03 · Forest-Gap-Detection · ✅ 已验证：tsc / npm test / check_all / report_summary --selftest / test_p2_export.py 全过，浏览器实测（MSI，wgr17-gaps 1,253 块）</p>
   </div>
 </header>
 
@@ -121,47 +121,48 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
   <main>
 <section>
 <h2>⚡ 一句话版本</h2>
-<p>之前，"至少能种 5 棵"这条规矩用了两把尺子量，改了"生成地图的设置"后界面也不提醒你地图还是旧的；现在两把尺子统一成"实地量出来的那把"，改了设置会在四个地方提醒你，并且能一键改回去。</p>
+<p>之前，"至少能种 5 棵"这条规矩用两把尺子量，而且地图生成好以后还能随手改"生成地图的设置"，结果规划和地图对不上；现在两把尺子统一成"实地量出来的那把"，地图生成后它的设置就变灰锁住，想改只能重新生成。</p>
 </section>
 
 <section>
 <h2>🎮 打个比方：建造游戏的"世界生成设置"和"规划面板"</h2>
 <div class="callout analogy"><b>故事</b><p>
-你在玩一款种田建造游戏。开局时，游戏按"世界生成设置"（种子、地形高低）生成一张地图——这一步要读条好几分钟。
+你在玩一款种田建造游戏。每个存档开局时，游戏按"世界生成设置"（种子、地形高低、苗位怎么排）生成一张地图——这一步要读条好几分钟。
 地图生成后，你打开"规划面板"，规定"一块空地至少要能放下 5 个苗位，才标成要补种"。
-游戏说明书上写着"每格 67.6 m²"，可这张地图实际的格子是 63.3 m²。
-以前，规划面板量面积用说明书的格子，数苗位却用地图上真实的格子——同一句"5 个苗位"，两处的意思不一样。
-另外，你在设置里改了"世界生成参数"，游戏既不提醒你"当前地图还是旧参数生成的"，也不给你"改回去"的按钮。
+游戏说明书写着"每格 67.6 m²"，可这张地图实际的格子是 63.3 m²。以前规划面板量面积用说明书的格子，数苗位用地图上真实的格子——同一句"5 个苗位"，两处意思不一样。
+更麻烦的是，存档里还能随手改"世界生成设置"：比如把"苗位必须对齐田垄"改成"可以歪一点"。规划面板立刻按新规则摆苗位，可地图上哪些地块被判成"废地"，是当初按旧规则判的——同一个存档里混了两套规则。
+现在：存档里的世界生成设置<b>变灰锁住</b>，想改就得点"改设置并重新生成世界"；新建存档的界面（任务中心）不锁，每个存档可以用不同的设置。
 </p></div>
 <div class="table-wrap"><table>
 <tr><th>游戏里</th><th>代码里</th><th>在这次改动中的作用</th></tr>
-<tr><td>世界生成设置（种子、地形高低）</td><td>检测参数：高度阈值 5.2 / 1.2 m、最窄 1.6 m、最小 30 m²</td><td>改了要"重新生成世界"＝重新检测</td></tr>
-<tr><td>当前存档里的地图</td><td>结果文件 <code>wgr17-gaps.geojson</code>，里面记着生成时用的参数 <code>params</code></td><td>拿它和现在的设置比，看出"地图是旧的"</td></tr>
-<tr><td>说明书上的格子大小</td><td>目标密度（设计密度）148 株/ha → 每株 67.6 m²</td><td>现在只在"还没量出真实格子"时当备用尺子</td></tr>
+<tr><td>一个存档</td><td>一个任务（任务中心里的一张卡片）</td><td>每个任务有自己的检测参数</td></tr>
+<tr><td>世界生成设置</td><td>检测参数：高度阈值、最窄宽度、最小面积，以及两边都用的目标密度、放样策略</td><td>任务里有结果时按结果锁定</td></tr>
+<tr><td>存档里的地图</td><td>结果文件 <code>wgr17-gaps.geojson</code>，里面记着生成时用的参数 <code>params</code></td><td>载入时把界面参数改成它记的值</td></tr>
+<tr><td>"改设置并重新生成世界"按钮</td><td>参数窗里的「改参数并重新检测…」</td><td>解锁后只能重新检测，或撤回</td></tr>
+<tr><td>说明书上的格子大小</td><td>目标密度 148 株/ha → 每株 67.6 m²</td><td>只在还没量出真实格子时当备用尺子</td></tr>
 <tr><td>地图上真实的格子</td><td>检测格网 157.9 株/ha → 每株 63.3 m²</td><td>默认的尺子：数苗位和量面积都用它</td></tr>
-<tr><td>规划面板"至少 5 个苗位"</td><td>最小起种门槛 ≥ 5 株</td><td>两条判据统一后：5 株 ≈ 317 m²（以前 338 m²）</td></tr>
-<tr><td>"设置已改，当前地图仍是旧的"提示条</td><td>状态栏、参数窗、关窗确认条、导出窗里的提醒</td><td>让你看见结果和设置对不上</td></tr>
+<tr><td>规划面板"至少 5 个苗位"</td><td>最小起种门槛 ≥ 5 株</td><td>不锁，改了立刻生效；5 株 ≈ 317 m²（以前 338 m²）</td></tr>
 </table></div>
-<div class="callout warn"><b>这个比喻不准确的地方</b><p>游戏里"重新生成世界"会把建好的东西清掉；本软件重新检测时，会尽量把你手工复核过的修改合并到新结果里（"保留人工"模式），不是全部清零。另外，"目标密度"在真实软件里并没有退休：检测时它还负责告诉算法"树大概隔多远"，让算法在这个距离的 ±15% 里去找真实格子。</p></div>
+<div class="callout warn"><b>这个比喻不准确的地方</b><p>游戏里"重新生成世界"会把建好的东西清掉；本软件重新检测时，会尽量把你手工复核过的修改合并到新结果里（"保留人工"模式），不是全部清零。另外，"目标密度"并没有退休：检测时它还负责告诉算法"树大概隔多远"，让算法在这个距离的 ±15% 里去找真实格子。</p></div>
 </section>
 
 <section>
 <h2>👣 一步步看发生了什么</h2>
 <ol class="steps">
-  <li><b>载入地图时，顺便把"生成时的设置"读出来。</b>以前这份记录在路上被丢掉了，现在一起带进界面。</li>
-  <li><b>拿到真实格子后，规划面板自动换尺子。</b>"≥ 5 株"从 338 m² 变成 317 m²，日志里记一行"改按检测格网 157.9 株/ha 换算"。</li>
-  <li><b>你在设置里改了生成参数。</b>参数旁边立刻显示"本次结果 5.2 / 1.2 m · 待重新检测"。</li>
-  <li><b>你点"完成"想关窗。</b>底部弹出确认条：现在重新检测 / 先保留，稍后再检测 / 撤回改动。</li>
-  <li><b>选了"先保留"。</b>屏幕底部状态栏一直挂着一条蓝色提示，直到你重新检测或撤回。</li>
-  <li><b>去导出交付包。</b>导出窗再提醒一次；交付包里的说明文件写的是"按检测格网 157.9 株/ha 换算，≥ 5 株"。</li>
+  <li><b>打开任务、载入结果。</b>软件读出结果生成时用的设置，把参数窗里的值改成一样的，然后锁住（日志写一行"已按当前结果锁定"）。</li>
+  <li><b>规划面板换成真实格子的尺子。</b>"≥ 5 株"从 338 m² 变成 317 m²，左栏底部写"起种门槛按检测格网实测 157.9 株/ha 换算"。</li>
+  <li><b>你想换设置。</b>参数窗里检测参数是灰的；点「改参数并重新检测…」才能改。顶栏「口径」里的放样策略也是灰的。</li>
+  <li><b>改完只有两条路。</b>「按新参数重新检测」，或「撤回改动」。直接关窗会弹确认条：撤回改动并关闭 / 返回修改 / 按新参数重新检测。</li>
+  <li><b>任务中心不受影响。</b>每张任务卡片的 ⚙ 可以单独设林龄、目标密度、放样策略、ROI，排队检测时各用各的。</li>
 </ol>
 <pre class="mermaid">flowchart TD
-  A["载入结果文件"] --> B["读出真实格子 + 生成时的设置"]
-  B --> C["门槛换成真实格子的尺子"]
-  B --> D{"现在的设置和生成时一样吗"}
-  D -- "一样" --> E["什么都不提示"]
-  D -- "不一样" --> F["参数窗标橙 / 关窗确认 / 状态栏 / 导出窗提醒"]
-  F --> G["重新检测 或 撤回改动"]</pre>
+  A["打开任务，载入结果"] --> B["界面参数 = 结果用的参数"]
+  B --> C["参数窗 01、02 组变灰锁住"]
+  C --> D{"想换参数吗"}
+  D -- "不换" --> E["只调 03 组门槛，立刻生效"]
+  D -- "换" --> F["点 改参数并重新检测"]
+  F --> G["按新参数重新检测"]
+  F --> H["撤回改动，重新锁住"]</pre>
 </section>
 
 <section>
@@ -169,32 +170,32 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <div class="table-wrap"><table>
 <tr><th>文件</th><th>在游戏比喻里是</th><th>负责什么</th></tr>
 <tr><td><code>desktop/src/lib/estimate.ts</code></td><td>"用哪把尺子"的规则书</td><td>有真实格子就用真实格子，没有才用说明书</td></tr>
-<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>游戏的存档管理器</td><td>记住"门槛是用哪把尺子算的"；尺子一换就自动重算</td></tr>
-<tr><td><code>desktop/src/lib/paramDrift.ts</code></td><td>"设置对比器"（新文件）</td><td>把生成时的设置和现在的设置逐项比，列出哪几项不一样</td></tr>
-<tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>设置菜单</td><td>分三组、每项贴"需重跑 / 两边都用 / 即时"小标签，关窗时问一句</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>存档管理器</td><td>载入结果时把设置改成和存档一致；尺子一换就重算门槛</td></tr>
+<tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>设置菜单</td><td>有结果时把世界生成设置变灰；解锁后只给"重新生成"和"撤回"两个出口</td></tr>
+<tr><td><code>desktop/src/components/HomePage.tsx</code></td><td>新建存档界面</td><td>每个任务的专属参数里加了放样策略</td></tr>
 </table></div>
 </section>
 
 <section>
 <h2>👀 看一小段真代码</h2>
-<p>"用哪把尺子"的规则只有几行（<code>desktop/src/lib/estimate.ts:125-135</code>）：</p>
+<p>"载入结果就锁定"只有两行（<code>desktop/src/store/useAppStore.ts:1889-1892</code>）：</p>
 <div class="line-explain">
-  <div><code>const gridDensity = gridDensityOf(grid)</code><span>先看地图上有没有量出来的真实格子（量得离谱也算没有）</span></div>
-  <div><code>if (basis === 'grid' &amp;&amp; gridDensity !== null) {</code><span>如果你选的是"用真实格子"，而且真的量到了……</span></div>
-  <div><code>  return { density: gridDensity, basis: 'grid', gridDensity }</code><span>……就用真实格子，并如实写上"依据：格网"</span></div>
-  <div><code>}</code><span></span></div>
-  <div><code>return { density: clampDensity(designDensity), basis: 'design', gridDensity }</code><span>否则用说明书（目标密度），依据写"目标密度"——就算你选了格网，没量到也会老实说"这次用的是目标密度"</span></div>
+  <div><code>setResultParams: (p) =&gt; {</code><span>载入结果时会调用这个函数，<code>p</code> 是结果文件里记的检测参数</span></div>
+  <div><code>  set({ resultParams: p })</code><span>先把"存档用的设置"记下来</span></div>
+  <div><code>  if (p) get().revertDetectParamsToResult('load')</code><span>如果确实有记录，就把界面上的设置改成和存档一样；<code>'load'</code> 只是告诉它日志写"已锁定"而不是"已撤回"</span></div>
+  <div><code>},</code><span>旧结果没记设置时 <code>p</code> 是空的，什么都不改，和以前一样</span></div>
 </div>
+<p>真正"变灰"发生在参数窗里：<code>const editable = !locked || unlocked</code>——有结果就锁，除非你点了解锁；这个 <code>editable</code> 被接到每个检测参数控件的 <code>disabled</code> 上。</p>
 </section>
 
 <section>
 <h2>📖 新词小词典</h2>
 <dl class="glossary">
-  <div><dt>检测参数 <small>detection parameters</small></dt><dd>决定"结果文件里有哪些空地、长什么样"的设置，改了要重新检测。<br>🎮 世界生成设置。<br>📌 本项目里：高度阈值 5.2 / 1.2 m、最窄 1.6 m、最小 30 m²。</dd></div>
+  <div><dt>检测参数 <small>detection parameters</small></dt><dd>决定"结果文件里有哪些空地、长什么样、分成什么类"的设置，改了要重新检测。<br>🎮 世界生成设置。<br>📌 本项目里：高度阈值 5.2 / 1.2 m、最窄 1.6 m、最小 30 m²，以及目标密度、放样策略。</dd></div>
   <div><dt>交付口径 <small>delivery rules</small></dt><dd>决定"这些空地里哪些算这次要补"的规则，改了立刻生效，结果文件不动。<br>🎮 规划面板。<br>📌 本项目里：最小起种门槛、排坑退让距离。</dd></div>
-  <div><dt>检测格网 <small>planting grid</small></dt><dd>算法从现有树的位置里量出来的种植格子：行的方向、株距、行距。<br>🎮 地图上真实的格子。<br>📌 本项目里：WGR17 株距 8.55 m、行距 7.41 m，157.9 株/ha。</dd></div>
-  <div><dt>参数漂移 <small>parameter drift</small></dt><dd>现在界面上的设置，和生成当前结果时用的设置不一样了。<br>🎮 改了世界设置，但存档地图还是旧种子生成的。<br>📌 本项目里：<code>paramDrift.ts</code> 逐项比较，列出不一样的项。</dd></div>
-  <div><dt>订阅 <small>subscribe</small></dt><dd>让一段代码"盯着"数据，数据一变就自动执行。<br>🎮 成就系统：你一满足条件，它自动弹出，不需要你去点。<br>📌 本项目里：格网一换，自动重算门槛面积。</dd></div>
+  <div><dt>检测格网 <small>planting grid</small></dt><dd>算法从现有树的位置量出来的种植格子：行的方向、株距、行距。<br>🎮 地图上真实的格子。<br>📌 本项目里：WGR17 株距 8.55 m、行距 7.41 m，157.9 株/ha。</dd></div>
+  <div><dt>锁定 <small>lock</small></dt><dd>控件变灰、不能直接改，要先做一个明确的动作才能改。<br>🎮 存档里世界设置变灰，只有"重新生成世界"能改。<br>📌 本项目里：任务有结果时，参数窗 01、02 组和顶栏的放样策略。</dd></div>
+  <div><dt>单一事实来源 <small>single source of truth</small></dt><dd>同一件事只认一个地方说了算，别处都照抄它。<br>🎮 存档文件说了算，菜单只是显示存档里写的东西。<br>📌 本项目里：任务里的检测参数以结果文件的 <code>params</code> 为准。</dd></div>
   <div><dt>锚 <small>anchor</small></dt><dd>两个互相换算的数里，保持不动的那一个。<br>🎮 调分辨率时锁定宽高比，改了宽，高自动跟着变。<br>📌 本项目里：你输入的是"5 株"，换尺子时株数不动、面积重算；输入的是"0.03 ha"，就面积不动、株数重算。</dd></div>
 </dl>
 </section>
@@ -202,24 +203,24 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <section>
 <h2>🧪 动手试试</h2>
 <ol class="steps">
-  <li><b>看两把尺子的差别。</b>打开软件载入 WGR17 结果，顶栏「口径」点"≥5"。再打开「⋯ 更多 → 检测参数」，在第 03 组"株 ↔ 面积换算按"里来回点"检测格网"和"目标密度"，看提示里的面积在 317 m² 和 338 m² 之间切换，右侧清单的块数也跟着变（WGR17：103 ↔ 100）。最后点回"检测格网"，门槛点回"不限"。</li>
-  <li><b>触发一次"参数改了"提醒。</b>在检测参数里把林龄档位点成"中龄林"，点"完成"，看底部的确认条；点"撤回改动"，参数回到成熟林，状态栏提示消失。这一步不会启动检测，也不会改结果文件。</li>
-  <li><b>看一下结果文件里记着的设置。</b>用记事本打开 <code>output/wgr17/wgr17-gaps.geojson</code>（文件很大，只看开头），搜索 <code>"params"</code>，能找到 <code>"elevation_core_chm": 5.2</code> 这样的记录——界面就是拿它来比的。只看不改。</li>
+  <li><b>看锁定。</b>打开 WGR17 任务，打开「⋯ 更多 → 检测参数」，看顶部的 🔒 提示和变灰的林龄、目标密度、放样策略。再打开顶栏「口径」，放样策略两个按钮也是灰的。</li>
+  <li><b>解锁再撤回。</b>参数窗里点「改参数并重新检测…」，把林龄点成"中龄林"，按 Esc：会弹确认条。点「返回修改」，再点底栏「撤回改动」——参数回到成熟林，重新锁住。这一步不会启动检测，也不改结果文件。</li>
+  <li><b>换尺子。</b>顶栏「口径」点"≥5"，参数窗第 03 组"株 ↔ 面积换算按"里来回点"检测格网"和"目标密度"，面积在 317 m² 和 338 m² 之间切换，右侧清单的块数跟着变（WGR17：103 ↔ 100）。最后点回"检测格网"，门槛点回"不限"。</li>
 </ol>
 </section>
 
 <section>
 <h2>❓ 小测验</h2>
-<details class="quiz"><summary>1. 如果把"株数判据"也改成用目标密度（说明书的格子）算，会出什么问题？</summary><p>株数判据要回答"补种点具体落在哪、能落几个"，点必须落在真实的树行上。说明书只给"每株多大面积"，不给行的方向和起点，算不出点的位置；而且真实株距和设计值常有几个百分点的差（WGR17 密了约 7%），点会越排越偏。所以株数只能用量出来的格网。</p></details>
-<details class="quiz"><summary>2. 用户问："我填了目标密度就用我填的，没填就用格网，行不行？"为什么不行？</summary><p>目标密度永远有值（不填也有默认 150），"没填"这种情况根本不会发生，这条规则等于永远用设计值。所以改成看"有没有量出真实格网"：有就用格网，没有才用目标密度，并保留一个开关让你主动选目标密度。</p></details>
-<details class="quiz"><summary>3. 为什么不在检测完后直接把检测参数锁住，不让改？</summary><p>同一个参数窗还用来给任务中心排队的下一个任务准备参数，锁住就没法准备了；目标密度、放样策略改了，有一半是立刻生效的口径，也不该被锁；而且有些结果（冻结基线、验证集）不能随便重跑。所以选择"能改，但到处提醒，一键撤回"。</p></details>
+<details class="quiz"><summary>1. 如果不锁"放样策略"，在任务里把它从"严格对行"切到"允许离行"，会出什么问题？</summary><p>放样点会立刻按"允许离行"重算；但检测时有一步"连片空地一个点都放不下就降为林间空隙"，是按"严格对行"做的。那些被降级的块在离行策略下其实能放点，却仍算林间空隙、不进补种清单。同一份交付里，点按新规则、分类按旧规则，对不上。</p></details>
+<details class="quiz"><summary>2. 为什么任务中心不锁，任务里面却要锁？</summary><p>任务中心是"新建存档"的地方：给每个任务准备它下一次检测要用的参数，这时还没有结果，谈不上对不上。任务里面已经有一份结果，参数必须和这份结果一致，否则口径和检测会混用两套参数。</p></details>
+<details class="quiz"><summary>3. 用户问："我填了目标密度就用我填的，没填就用格网，行不行？"为什么不行？</summary><p>目标密度永远有值（不填也有默认 150），"没填"这种情况不会发生，这条规则等于永远用设计值。所以改成看"有没有量出真实格网"：有就用格网，没有才用目标密度，并保留一个开关让你主动选目标密度。</p></details>
 </section>
 
 <section>
 <h2>🚀 下一步学什么</h2>
 <ol class="steps">
-  <li><b>前端状态管理（zustand）。</b>本项目的界面数据都放在一个 store 里，这次的"自动换尺子"就是靠它的订阅功能。读懂 <code>useAppStore.ts</code> 里一个 action（比如 <code>setMinPlantTrees</code>）是怎么改数据的，就能看懂大部分界面逻辑。</li>
-  <li><b>派生数据和存储数据。</b>"能算出来的数要不要存起来"是界面开发里最常见的取舍；这次门槛面积选择了"存起来 + 记住按什么算的"，可以对照专业版的"设计取舍"表看为什么。</li>
+  <li><b>前端状态管理（zustand）。</b>本项目的界面数据都放在一个 store 里，"载入即锁定"和"自动换尺子"都写在 <code>useAppStore.ts</code>。读懂一个 action（比如 <code>setResultParams</code>）怎么改数据，就能看懂大部分界面逻辑。</li>
+  <li><b>单一事实来源。</b>这次的核心思路是"任务里的参数以结果文件为准"。很多"界面和数据对不上"的 bug，都是同一个事实存了两份、各改各的。</li>
   <li><b>检测格网是怎么量出来的。</b>想知道 157.9 株/ha 从哪来，可以看项目教程里讲种植格网的课，以及 <code>scripts/</code> 里的格网估计代码。</li>
 </ol>
 </section>

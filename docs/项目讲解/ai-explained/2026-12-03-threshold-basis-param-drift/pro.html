@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>起种门槛统一按检测格网换算 · 检测参数改动提醒 · 专业版</title>
+<title>起种门槛统一按检测格网换算 · 任务内检测参数按结果锁定 · 专业版</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
 <style>
@@ -111,8 +111,8 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <header class="hero">
   <div class="hero-inner">
     <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
-    <h1>起种门槛统一按检测格网换算 · 检测参数改动提醒</h1>
-    <p class="meta">2026-12-03 · Forest-Gap-Detection · ✅ 已验证：tsc / npm test / report_summary --selftest / test_p2_export.py 全过，浏览器实测（MSI，wgr17-gaps 1,253 块）</p>
+    <h1>起种门槛统一按检测格网换算 · 任务内检测参数按结果锁定</h1>
+    <p class="meta">2026-12-03 · Forest-Gap-Detection · ✅ 已验证：tsc / npm test / check_all / report_summary --selftest / test_p2_export.py 全过，浏览器实测（MSI，wgr17-gaps 1,253 块）</p>
   </div>
 </header>
 
@@ -122,10 +122,10 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <section>
 <h2>📋 概览</h2>
 <div class="tldr">
-  <div><b>问题</b><p>起种门槛的两条判据用两套密度（面积按设计 148、株数按检测格网 157.9）；检测后改了检测参数，界面看不出结果还是旧参数算的。</p></div>
-  <div><b>方案</b><p>面积换算默认改按检测格网（可切回目标密度）；读结果文件的 <code>params</code> 与当前参数逐项比较，在参数窗、关窗、状态栏、导出窗四处提醒，可一键撤回或重跑。</p></div>
-  <div><b>改动规模</b><p>22 个文件，+1323 −82 行（含 2 篇文档、2 个新测试文件、166 行 CSS）。</p></div>
-  <div><b>验证</b><p><code>tsc</code> 通过；<code>npm test</code> 全过（新增 26 项）；<code>report_summary --selftest</code>、<code>test_p2_export.py</code> 全过；浏览器用 v2 结果实测四处提醒与撤回。</p></div>
+  <div><b>问题</b><p>起种门槛的两条判据用两套密度（面积按设计 148、株数按检测格网 157.9）；检测后还能随手改检测参数，口径立刻变、结果却是旧的。</p></div>
+  <div><b>方案</b><p>面积换算默认改按检测格网（可切回目标密度）；任务里载入结果时把检测参数同步成结果用的值并锁定，要改只能"改参数并重新检测"或撤回；任务中心不锁，每个任务有自己的参数。</p></div>
+  <div><b>改动规模</b><p>代码与测试 22 个文件，+1446 −67 行（两轮迭代合计，取自 <code>git diff --stat c59e49f</code>）；另改手册 3.1 与执行单 15.13。</p></div>
+  <div><b>验证</b><p><code>tsc</code>、<code>npm test</code>、<code>check_all.py</code>、<code>report_summary --selftest</code>、<code>test_p2_export.py</code> 全过；浏览器用 v2 结果实测锁定、解锁、确认条、撤回与顶栏锁定。</p></div>
 </div>
 </section>
 
@@ -135,19 +135,27 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <ol class="steps">
   <li><b>为什么不只用填的设计密度？</b>株数判据数的是"补种点能落几个"，点必须落在真实树行上，方向、相位、株距只能从现有树里量。</li>
   <li><b>能不能"填了就用填的，没填就用格网"？</b>不行：目标密度永远有值（默认 150），这条规则等于永远用设计值。</li>
-  <li><b>检测参数在检测后是不是该锁住、改了强制重跑？</b>本次的答案是不锁、不强制，但处处可见、一键撤回、一键重跑（理由见"设计取舍"）。</li>
+  <li><b>任务内部能不能把检测参数锁住？</b>能，而且应该。第一轮我答"不锁，只提醒"，理由之一是"目标密度、放样策略改了，口径那一半是你此刻想要的"——这条不成立，见根因链 2。</li>
 </ol>
 
 <h3>根因链 1：门槛的两条判据用了两把尺子</h3>
-<p>"≥ N 株"门槛由 <code>isBelowPlantThreshold</code>（<code>desktop/src/lib/estimate.ts:212</code>）判定，两条都满足才算达标：</p>
+<p>"≥ N 株"由 <code>isBelowPlantThreshold</code>（<code>desktop/src/lib/estimate.ts:212</code>）判定，两条都满足才算达标：</p>
 <ol class="steps">
-  <li><b>面积 ≥ N × 单株占地。</b>单株占地 = 10,000 ÷ 密度。改动前这里的密度取 <code>detectParams.targetDensity</code>（设计密度）。</li>
+  <li><b>面积 ≥ N × 单株占地。</b>单株占地 = 10,000 ÷ 密度。改动前这里取 <code>detectParams.targetDensity</code>（设计密度）。</li>
   <li><b>格网上实排 ≥ N 个点。</b>由 <code>computePlantTreeCounts</code> 在检测格网上数点（WGR17：株距 8.55 m、行距 7.41 m，157.9 株/ha）。</li>
-  <li><b>两把尺子不一致。</b>设计 148 → 5 株 = 338 m²；格网 157.9 → 5 株 = 317 m²。317~338 m² 之间、格网上放得下 5 株的块，会先被面积判据挡掉；README / 报告还用设计密度从门槛面积反推"≥ N 株"，按公顷输入门槛时与界面的株数可能对不上。</li>
+  <li><b>两把尺子不一致。</b>设计 148 → 5 株 = 338 m²；格网 157.9 → 5 株 = 317 m²。317~338 m² 之间、格网上放得下 5 株的块会先被面积判据挡掉；README / 报告还用设计密度从门槛面积反推"≥ N 株"。</li>
 </ol>
 
-<h3>根因链 2：参数与结果脱钩，却没有任何提示</h3>
-<p>参数窗的参数改了立即存进 <code>localStorage</code>；结果文件（<code>*-gaps.geojson</code>）顶层 <code>params</code> 记着这份结果实际用的参数。前端 <code>normalizeCollection</code>（<code>desktop/src/api/backend.ts:211</code>）只取 <code>blocks</code>、<code>planting_grid</code>、<code>error</code>、<code>stale_warnings</code>，<b>把 <code>params</code> 丢了</b>，所以界面无从比较。导出侧早就有一句"CHM 阈值以磁盘上的结果为准（用户可能在检测后改过滑块）"（<code>scripts/export_bundle.py</code> 报告部分）——后端知道这个问题，前端不知道。</p>
+<h3>根因链 2："两边都用"的参数只改一半，口径和检测对不上</h3>
+<ol class="steps">
+  <li><b>放样策略在检测时就用过一次。</b><code>demote_zero_point_patches</code>：一块连片空地按当前策略连 1 个点都放不下，就降为"林间空隙"（不计入补种）。</li>
+  <li><b>检测后切到"允许离行"，放样点立刻按离行重算。</b>但被降级的那些块在离行策略下其实能放点，却仍是林间空隙，不进补种清单。</li>
+  <li><b>结果</b>：交付包里的放样点按离行，分类按对行——同一份交付用了两套策略。目标密度同理：它决定检测时在哪个株距范围（±15%）找格网，换了它重跑，格网与放样点都可能变。</li>
+</ol>
+<p>另一个前提也要更正：第一轮说"锁住就没法给下一个任务备参数"，这只对<b>任务中心</b>成立。而任务中心本来就支持每个任务自己的参数：卡片上的 ⚙ 写入 <code>tasks.json</code> 的 <code>detect_params</code>，Rust 的 <code>merge_task_detect_params</code>（<code>desktop/src-tauri/src/tasks.rs:309</code>）让它优先于全局参数。所以"任务中心不锁、任务内锁"两者不冲突。</p>
+
+<h3>根因链 3：前端看不见结果用的参数</h3>
+<p>结果文件顶层 <code>params</code> 记着检测实际用的参数，但 <code>normalizeCollection</code>（<code>desktop/src/api/backend.ts:211</code>）原来只取 <code>blocks</code>、<code>planting_grid</code>、<code>error</code>、<code>stale_warnings</code>，<b>把 <code>params</code> 丢了</b>。没有它，既没法锁定，也没法比较。</p>
 </section>
 
 <section>
@@ -155,17 +163,17 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <pre class="mermaid">flowchart LR
   G["/gaps 结果文件<br/>planting_grid + params"] --> N["normalizeCollection<br/>透传 result_params"]
   N --> S1["store.plantingGrid"]
-  N --> S2["store.resultParams"]
+  N --> S2["setResultParams"]
+  S2 --> L["同步并锁定<br/>detectParams = 结果参数"]
   S1 --> B["thresholdDensityOf<br/>格网 or 目标密度"]
-  P["thresholdBasis 偏好"] --> B
-  D["detectParams.targetDensity"] --> B
+  L --> B
   B --> R["rebaseThreshold<br/>按锚重算 N 株 ↔ m²"]
-  R --> UI1["地图 / 清单 / 统计"]
-  R --> EX["ExportDialog → README / 报告"]
-  S2 --> DR["detectParamDrift"]
-  D --> DR
-  DR --> W["参数窗 / 关窗确认 / 状态栏 / 导出窗"]</pre>
-<p>两条线互相独立：上半是"门槛按什么密度换算"（store 内派生 + 订阅重算），下半是"界面参数和结果参数是否一致"（纯函数比较，组件各自渲染）。</p>
+  R --> UI1["地图 / 清单 / 统计 / 导出"]
+  L --> W["参数窗 01、02 组置灰<br/>顶栏放样策略置灰"]
+  W -- "改参数并重新检测" --> U["解锁编辑"]
+  U -- "重新检测" --> G
+  U -- "撤回改动" --> L</pre>
+<p>上半是"门槛按什么密度换算"（store 内派生 + 订阅重算）；下半是"任务内参数 = 结果参数"的锁：载入时同步，编辑必须经过显式解锁，出口只有重新检测或撤回。漂移比较（<code>paramDrift.ts</code>）保留为兜底，只在锁被绕过时出现（例如重新检测中途取消）。</p>
 </section>
 
 <section>
@@ -173,19 +181,17 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
 <div class="table-wrap"><table>
 <tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
 <tr><td><code>desktop/src/lib/estimate.ts</code></td><td>修改</td><td><code>gridDensityOf</code> / <code>thresholdDensityOf</code>：换算依据的唯一规则</td><td>★★★</td></tr>
-<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td><code>thresholdBasis</code> / <code>thresholdDensity</code> / <code>resultParams</code> 状态；<code>rebaseThreshold</code>、<code>setThresholdBasis</code>、<code>revertDetectParamsToResult</code>；文件末尾的订阅</td><td>★★★</td></tr>
-<tr><td><code>desktop/src/lib/paramDrift.ts</code></td><td>新增</td><td>结果参数解析、逐项比较、签名、撤回补丁（纯函数）</td><td>★★★</td></tr>
-<tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>修改</td><td>三组 + 生效标签、本次结果标记、漂移汇总、换算依据切换、关窗确认条</td><td>★★★</td></tr>
-<tr><td><code>desktop/src/api/backend.ts</code> / <code>types.ts</code></td><td>修改</td><td><code>params</code> → <code>result_params</code> 透传；导出 payload 新增 <code>threshold_density</code> / <code>threshold_basis</code></td><td>★★</td></tr>
-<tr><td><code>desktop/src/hooks/useWorkspaceData.ts</code></td><td>修改</td><td>载入结果时 <code>setResultParams</code>；换任务时清空</td><td>★★</td></tr>
-<tr><td><code>desktop/src/components/StatusBar.tsx</code> / <code>App.tsx</code></td><td>修改</td><td>状态栏常驻漂移提示（重新检测… / 撤回改动）</td><td>★★</td></tr>
-<tr><td><code>desktop/src/components/ExportDialog.tsx</code></td><td>修改</td><td>漂移警示、换算依据显示、payload 带换算密度</td><td>★★</td></tr>
-<tr><td><code>desktop/src/components/PlantingRulesMenu.tsx</code> / <code>lib/i18n.ts</code></td><td>修改</td><td>顶栏「口径」底部写换算依据</td><td>★</td></tr>
-<tr><td><code>scripts/export_bundle.py</code></td><td>修改</td><td><code>_threshold_basis</code> 解析 payload，传给 README 与报告</td><td>★★</td></tr>
-<tr><td><code>scripts/export_arcgis.py</code> / <code>report_summary.py</code></td><td>修改</td><td>按换算密度反推"≥ N 株"，写明依据；README 加"检测格网实测密度"行</td><td>★★</td></tr>
-<tr><td><code>desktop/tests/paramDrift.test.ts</code> / <code>store.test.ts</code> / <code>scripts/test_p2_export.py</code></td><td>新增 / 修改</td><td>纯函数 17 项、store 9 项、导出 G 段 1 项 + G2 段 4 项</td><td>★★</td></tr>
-<tr><td><code>desktop/src/styles.css</code></td><td>修改</td><td>标签、标记、确认条、状态栏蓝条样式</td><td>★</td></tr>
-<tr><td><code>docs/桌面端/桌面端使用手册.md</code> / 执行单 15.13</td><td>修改</td><td>3.1 改为三组、门槛口径、漂移提醒；落地记录</td><td>★</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td><code>thresholdBasis</code> / <code>thresholdDensity</code> / <code>resultParams</code>；<code>rebaseThreshold</code>、<code>setThresholdBasis</code>；<code>setResultParams</code> 载入即锁定；<code>revertDetectParamsToResult(reason)</code>；文件末尾的订阅</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>修改</td><td>三组 + 生效标签；有结果时 01、02 组置灰、锁定提示、"改参数并重新检测…"解锁、底栏与确认条只剩重跑 / 撤回</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/lib/paramDrift.ts</code></td><td>新增</td><td>结果参数解析、逐项比较、签名、撤回补丁（纯函数）</td><td>★★</td></tr>
+<tr><td><code>desktop/src/api/backend.ts</code> / <code>types.ts</code> / <code>hooks/useWorkspaceData.ts</code></td><td>修改</td><td><code>params</code> → <code>result_params</code> 透传，载入时 <code>setResultParams</code>；导出 payload 带 <code>threshold_density</code> / <code>threshold_basis</code></td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/PlantingRulesMenu.tsx</code></td><td>修改</td><td>顶栏「口径」：换算依据说明；有结果时放样策略置灰</td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/HomePage.tsx</code></td><td>修改</td><td>任务专属参数窗新增放样策略；卡片摘要显示"· 离行"</td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/StatusBar.tsx</code> / <code>ExportDialog.tsx</code> / <code>App.tsx</code></td><td>修改</td><td>兜底漂移提示；导出窗换算依据与警示；工作区参数窗传 <code>resultAware</code> / <code>onRerun</code></td><td>★</td></tr>
+<tr><td><code>desktop/src/components/LeftPanel.tsx</code> / <code>lib/i18n.ts</code></td><td>修改</td><td>左栏底部由"1 ha = 148 株"改为"起种门槛按检测格网实测 157.9 株/ha 换算"</td><td>★</td></tr>
+<tr><td><code>scripts/export_bundle.py</code> / <code>export_arcgis.py</code> / <code>report_summary.py</code></td><td>修改</td><td>按换算密度反推"≥ N 株"并写明依据；README 加"检测格网实测密度"</td><td>★★</td></tr>
+<tr><td><code>desktop/tests/paramDrift.test.ts</code> / <code>store.test.ts</code> / <code>scripts/test_p2_export.py</code></td><td>新增 / 修改</td><td>纯函数 17 项、store 12 项、导出 G 段 1 项 + G2 段 4 项</td><td>★★</td></tr>
+<tr><td><code>desktop/src/styles.css</code></td><td>修改</td><td>标签、锁定条、确认条、置灰样式</td><td>★</td></tr>
 </table></div>
 </section>
 
@@ -206,9 +212,8 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
   return { density: clampDensity(designDensity), basis: 'design', gridDensity }
 }</code></pre>
 <ul>
-  <li>返回的 <code>basis</code> 是<b>实际生效</b>的依据，不是用户偏好：选了"格网"但还没载入结果时返回 <code>'design'</code>，界面、日志、README 据此如实写"按目标密度换算"。</li>
-  <li><code>gridDensityOf</code> 把超出 50~300 株/ha 的格网密度当作不可用（格网拟合失败的迹象），退回设计密度——不拿一个明显不合理的数去换算门槛。</li>
-  <li><code>gridDensity</code> 总是一起返回，参数窗用它显示"检测格网实测 157.9"，即使当前按目标密度换算。</li>
+  <li>返回的 <code>basis</code> 是<b>实际生效</b>的依据：选了"格网"但还没载入结果时返回 <code>'design'</code>，界面、日志、README 如实写"按目标密度换算"。</li>
+  <li><code>gridDensityOf</code> 把 50~300 株/ha 之外的格网密度当作不可用（格网拟合失败的迹象）。</li>
 </ul>
 <p class="code-cap"><code>desktop/src/store/useAppStore.ts:139-147</code></p>
 <pre><code class="language-typescript">function rebasedThreshold(
@@ -220,109 +225,109 @@ footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text
     ? { trees: treesFromMinAreaSqm(s.minPlantAreaSqm, density), areaSqm: s.minPlantAreaSqm }
     : { trees: s.minPlantTrees, areaSqm: minAreaSqmFromTrees(s.minPlantTrees, density) }
 }</code></pre>
-<p>门槛同时存了"株数"和"面积"两个值，换算密度一变，必须决定哪一侧不动。<code>thresholdMode</code> 记着用户最后从哪一侧输入：输入的是"≥ 5 株"，就保住 5 株、重算面积（338 → 317 m²）；输入的是"0.03 ha"，就保住 300 m²、重算株数（157.9 → 5 株，148 → 4 株）。这条规则以前散落在 <code>setDetectParam</code> 里，现在抽出来给 4 个调用点共用。</p>
+<p>门槛同时存了"株数"和"面积"，换算密度一变就要决定哪一侧不动。<code>thresholdMode</code> 记着用户最后从哪一侧输入：输入"≥ 5 株"就保住 5 株、重算面积（338 → 317 m²）；输入"0.03 ha"就保住 300 m²、重算株数（157.9 → 5 株，148 → 4 株）。</p>
+<p>格网会从载入、重跑合并、撤销跨过重跑等多条路径换掉，所以文件末尾（<code>useAppStore.ts:2218</code>）用一个 <code>useAppStore.subscribe((s, prev) =&gt; …)</code> 统一检查：格网 / 依据 / 目标密度任一变了、且应有密度和 <code>thresholdDensity</code> 对不上，就调 <code>rebaseThreshold</code>。<code>rebaseThreshold</code> 写回 <code>thresholdDensity</code>，第二次进来就相等，不会循环。</p>
 
-<h3>2. 用一个 store 订阅兜住所有"换格网"的路径</h3>
-<p class="code-cap"><code>desktop/src/store/useAppStore.ts:2200-2210</code></p>
-<pre><code class="language-typescript">useAppStore.subscribe((s, prev) =&gt; {
-  if (
-    s.plantingGrid === prev.plantingGrid &amp;&amp;
-    s.thresholdBasis === prev.thresholdBasis &amp;&amp;
-    s.detectParams.targetDensity === prev.detectParams.targetDensity
-  ) {
-    return
+<h3>2. 载入结果即锁定：参数 = 结果用的参数</h3>
+<p class="code-cap"><code>desktop/src/store/useAppStore.ts:1889-1910</code></p>
+<pre><code class="language-typescript">setResultParams: (p) =&gt; {
+  set({ resultParams: p })
+  if (p) get().revertDetectParamsToResult('load')
+},
+
+revertDetectParamsToResult: (reason = 'user') =&gt; {
+  const s = get()
+  const drift = detectParamDrift(s.resultParams, s.detectParams)
+  if (drift.length === 0) return
+  const patch: Partial&lt;DetectParams&gt; = { ...revertPatch(s.resultParams) }
+  if (patch.chmCore !== undefined &amp;&amp; patch.chmVeto !== undefined) {
+    patch.chmPreset = matchPreset(patch.chmCore, patch.chmVeto)
   }
-  const want = selectThresholdBasis(s).density
-  if (Math.abs(want - s.thresholdDensity) &gt; 1e-9) s.rebaseThreshold()
-})</code></pre>
+  s.setDetectParam(patch)
+  // ... 日志：'load' 写「已按当前结果锁定（…）」，'user' 写「已撤回为当前结果所用的值（…）」
+},</code></pre>
 <ul>
-  <li><b>为什么要订阅</b>：格网会从 <code>setGaps</code>（载入）、<code>applyRerun</code>（重跑合并）、<code>undo</code> / <code>redo</code>（撤销跨过重跑）等路径换掉。逐个 action 补重算，漏一个就会出现"格网换了、门槛还是旧面积"。订阅只看结果状态，与是哪条路径改的无关。</li>
-  <li><b>为什么不会死循环</b>：<code>thresholdDensity</code> 记着"当前门槛按哪个密度算的"。<code>rebaseThreshold</code> 把它写成 <code>want</code>，订阅第二次进来时两者相等，直接返回。</li>
-  <li><b>前置比较</b>：zustand v4 的 <code>subscribe(listener)</code> 在每次 <code>set</code> 后同步调用 <code>listener(state, prevState)</code>。复核时每按一次键都会 <code>set</code>，所以先用三个引用 / 数值比较把绝大多数调用挡在外面，不做任何计算。</li>
-  <li><b>代价</b>：<code>setGaps</code> 时株数先按旧面积算一次，订阅再按新面积算一次（只在换格网时发生）。<code>setMinPlantTrees</code> / <code>setDetectParam</code> 等常用 action 自己直接写对 <code>thresholdDensity</code>，订阅不会再触发。</li>
+  <li><b>锁定 = 同步 + 置灰</b>。同步在 store 里做（任何读 <code>detectParams</code> 的地方——放样点、导出、顶栏——立刻和结果一致）；置灰在组件里做。</li>
+  <li>走 <code>setDetectParam</code> 而不是直接 <code>set</code>：目标密度或放样策略变化时，它会刷新估算、株数并持久化，和用户手动改走同一条路。</li>
+  <li>旧结果没记 <code>params</code> → <code>setResultParams(null)</code> → 不锁也不改，行为和以前一样。</li>
+  <li>工作区打开任务时，<code>useTaskCenter</code> 先把任务的 <code>detect_params</code> 套进来，随后载入结果再同步成结果的值；这次同步发生在 <code>hydratedTaskJob</code> 置位之前，所以<b>不会</b>立刻写回 <code>tasks.json</code>。</li>
 </ul>
 
-<h3>3. 关窗确认：只在"这次又改了"时问</h3>
-<p class="code-cap"><code>desktop/src/components/DetectSettings.tsx:165-178</code></p>
-<pre><code class="language-typescript">const rp = resultAware &amp;&amp; gapCount &gt; 0 ? resultParams : null
-const drift = detectParamDrift(rp, p)
-const changed = (k: DriftKey): boolean =&gt; drift.some((d) =&gt; d.key === k)
+<h3>3. 参数窗：锁定、解锁、只有两个出口</h3>
+<p class="code-cap"><code>desktop/src/components/DetectSettings.tsx:173-193</code></p>
+<pre><code class="language-typescript">const locked = rp !== null
+const [unlocked, setUnlocked] = useState(!!onStart)
+const editable = !locked || unlocked
 // 打开窗口那一刻的漂移签名：关窗时只有「这次又改了」才问，旧漂移不反复打扰
 const openSig = useRef(driftSignature(drift))
 const [ask, setAsk] = useState(false)
 const requestClose = (): void =&gt; {
-  if (!onStart &amp;&amp; rp &amp;&amp; drift.length &gt; 0 &amp;&amp; driftSignature(drift) !== openSig.current) {
+  if (locked &amp;&amp; drift.length &gt; 0 &amp;&amp; driftSignature(drift) !== openSig.current) {
     setAsk(true)
     return
   }
   onClose()
-}</code></pre>
+}
+/** 撤回改动并重新上锁（从「开始检测」进来的窗口保持可改） */
+const revertAndLock = (): void =&gt; {
+  revertToResult('user')
+  openSig.current = ''
+  if (!onStart) setUnlocked(false)
+}
+/** 确认条 / 底栏上的「重新检测」：从「开始检测」进来用 onStart，从「更多」进来用 onRerun */
+const rerunNow = onStart ?? onRerun</code></pre>
 <ul>
-  <li><code>resultAware</code> 只由工作区里的实例传入（<code>App.tsx</code>）；任务中心里给队列备参数的实例不传，那里没有"当前结果"可比。</li>
-  <li><code>useRef</code> 存打开时的签名：已经存在的旧漂移（例如上次就保留了）不会每次关窗都问；只有本次打开后又动了检测参数才弹确认条。</li>
-  <li><code>!onStart</code>：从「开始检测」进来的窗口本来就要跑检测，不再多问。</li>
-  <li>✕、遮罩、Esc、「完成」四个出口都改走 <code>requestClose</code>；确认条打开时 Esc 先收起确认条。</li>
+  <li><code>rp</code> 只在工作区实例（<code>resultAware</code>）且有结果时非空。任务中心的参数窗不传 <code>resultAware</code>，永远 <code>locked = false</code>。</li>
+  <li><code>useState(!!onStart)</code>：从「开始检测 / 重跑」进来的窗口本来就要跑检测，默认已解锁。</li>
+  <li><code>editable</code> 接到这些控件的 <code>disabled</code> 上（林龄 3 个、CHM 两条、形状两条、目标密度预设与输入框、放样策略 2 个、恢复推荐值）。不锁：只检测圈选范围、并行进程数、自动前置生成——它们只影响下一次检测怎么跑，不改变当前结果的含义。</li>
+  <li>确认条的按钮是「撤回改动并关闭 / 返回修改 / 按新参数重新检测」，第一轮的"先保留，稍后再检测"删掉了——保留它就等于允许参数与结果长期不一致。</li>
 </ul>
-<p>比较本身在 <code>desktop/src/lib/paramDrift.ts:82</code> 的 <code>detectParamDrift</code>：容差取界面步进的一半（CHM / 宽度 0.05 m、面积 0.5 m²、密度 0.05），旧结果缺字段的项不比较；目标密度、放样策略标为 <code>partial</code>（口径那一半已即时生效）。</p>
 </section>
 
 <section>
 <h2>⚖️ 设计取舍</h2>
-<h3>检测后改检测参数：锁、强制、还是提醒</h3>
+<h3>任务内检测参数：锁、强制、还是只提醒</h3>
 <div class="table-wrap"><table>
 <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
-<tr><td>检测后锁死检测参数</td><td>结果与参数永远一致</td><td>参数窗也是任务中心"按此参数加入队列"的入口，锁了没法给下一个任务备参数；目标密度、放样策略的口径那一半也被锁住</td><td>不采用</td></tr>
-<tr><td>改了就强制立即重跑</td><td>不会遗忘</td><td>整幅检测数分钟，常要连改几项再跑一次；冻结基线 / 验证集所在结果不能随便重跑（AGENTS.md 第 2 条）</td><td>不采用</td></tr>
-<tr><td><b>不锁、不强制，四处提醒 + 一键撤回 / 重跑</b></td><td>保留灵活性；"撤回"让试错没有成本；导出前还有最后一道提醒</td><td>用户可以无视提醒照常导出（交付包如实记录结果文件里的参数）</td><td><b>采用</b></td></tr>
+<tr><td>只提醒（第一轮做法）</td><td>灵活</td><td>目标密度 / 放样策略改一半，口径与检测分类用两套参数，交付对不上；提醒可以被无视</td><td>被替换</td></tr>
+<tr><td>改了就强制立即重跑</td><td>不会遗忘</td><td>每动一下就跑几分钟；冻结基线 / 验证集所在结果不能重跑（AGENTS.md 第 2 条）</td><td>不采用</td></tr>
+<tr><td><b>载入即同步 + 锁定；显式解锁后只能重跑或撤回</b></td><td>任务里"参数 = 结果参数"恒成立；连改几项再跑一次仍然可以；撤回没有成本</td><td>任务中心里预设、还没运行的参数，进过工作区并改动 ROI 等之后会被写回成结果的值</td><td><b>采用</b></td></tr>
 </table></div>
 
 <h3>换算密度：派生值 vs 存储值</h3>
 <div class="table-wrap"><table>
 <tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
-<tr><td>不存面积，每次用到时由"株数 × 换算密度"现算</td><td>天然一致，不需要订阅</td><td>面积被地图、清单、导出、草稿、区块偏好等十几处直接读取；"按公顷输入"模式下面积才是锚，现算会把用户输入的面积改掉</td><td>不采用</td></tr>
-<tr><td><b>继续存两侧 + <code>thresholdDensity</code> 标记 + 订阅重算</b></td><td>读取方一处不用改；锚规则保留</td><td>多一个状态字段和一个模块级订阅（测试里也会生效）</td><td><b>采用</b></td></tr>
+<tr><td>不存面积，每次用到时由"株数 × 换算密度"现算</td><td>天然一致</td><td>面积被地图、清单、导出、草稿、区块偏好等十几处直接读；"按公顷输入"时面积才是锚，现算会改掉用户输入</td><td>不采用</td></tr>
+<tr><td><b>存两侧 + <code>thresholdDensity</code> 标记 + 订阅重算</b></td><td>读取方一处不用改；锚规则保留</td><td>多一个状态字段和一个模块级订阅（测试里也生效）</td><td><b>采用</b></td></tr>
 </table></div>
-
-<h3>默认依据：格网还是设计密度</h3>
-<p>默认格网：与株数判据同一张格网，门槛"≥ 5 株"在两条判据里是同一个意思。保留切回"目标密度"的开关，是因为外部口径（合同、采购单）可能按设计密度写；切换会记住（<code>fgd.thresholdBasis</code>）。</p>
 </section>
 
 <section>
 <h2>✅ 验证、边界与风险</h2>
-<h3>怎么验证的</h3>
 <div class="table-wrap"><table>
 <tr><th>命令 / 操作</th><th>结果</th></tr>
-<tr><td><code>npx tsc --noEmit</code></td><td>无错误</td></tr>
-<tr><td><code>npm test</code>（含新文件 <code>paramDrift.test.ts</code>）</td><td>全过；store 新增 9 项（无格网 333.33 → 载入格网自动 316.66 → 改设计密度不动 → 切设计 337.84 → 公顷锚 300 m² 5 ↔ 4 株 → 格网密度 20 退回 → 撤回 2 项）</td></tr>
-<tr><td><code>python scripts/report_summary.py --selftest</code></td><td>全过；新增 4 项（300 m²：格网 → ≥ 5 株，旧前端不传 → ≥ 4 株）</td></tr>
-<tr><td><code>python scripts/test_p2_export.py</code></td><td>全过；新增 G2 段 4 项 + G 段 1 项</td></tr>
-<tr><td>浏览器（Vite + tile_server，MSI，<code>output/wgr17/wgr17-gaps.geojson</code> 1,253 块，sha256 <code>1b256d30e504</code>）</td><td>状态栏立即显示"目标密度 148 → 150"；切中龄林后点完成弹确认条，撤回后提示消失；≥ 5 株按格网 317 m²、复核清单 103 块，按目标密度 338 m²、100 块；"确定需补种"两种口径都是 67 块 / 19.31 ha；导出窗显示漂移警示与"按检测格网 157.9 株/ha"；控制台无报错</td></tr>
+<tr><td><code>npx tsc --noEmit</code>、<code>npm test</code></td><td>全过。store 12 项：门槛换算 7 项、撤回 2 项、载入即锁定 3 项（150→148、离行→对行、中龄→成熟；日志；无结果参数不动）；paramDrift 17 项</td></tr>
+<tr><td><code>report_summary.py --selftest</code>、<code>test_p2_export.py</code></td><td>全过（300 m²：格网 → ≥ 5 株，旧前端不传 → ≥ 4 株）</td></tr>
+<tr><td><code>check_all.py</code></td><td>全部通过（结果见提交说明）</td></tr>
+<tr><td>浏览器（MSI，Vite + tile_server，<code>output/wgr17/wgr17-gaps.geojson</code> 1,253 块，sha256 <code>1b256d30e504</code>）</td><td>进入任务后日志"检测参数已按当前结果锁定（目标密度 150 株/ha → 148 株/ha）"，状态栏无漂移提示；参数窗 17 个控件置灰；解锁 → 切中龄林 → 底栏「撤回改动 / 按新参数重新检测」，Esc 弹确认条；撤回后重新上锁；顶栏放样策略置灰；左栏底部写"起种门槛按检测格网实测 157.9 株/ha 换算"；≥ 5 株按格网 317 m²、复核清单 103 块，按目标密度 338 m²、100 块；控制台无报错</td></tr>
 </table></div>
 
-<h3>边界</h3>
-<ul>
-  <li>没有格网 / 格网密度不合理 → 按目标密度，界面写明"暂按目标密度换算"。</li>
-  <li>旧结果文件没有某个参数 → 该项不比较，不误报；CHM 只记了一半 → 不比较。</li>
-  <li>门槛"不限"（0 m²）→ 换算密度变化只更新标记，不改值。</li>
-  <li>旧前端调导出接口不带 <code>threshold_density</code> → 后端按设计密度，与以前一致。</li>
-</ul>
-
 <div class="callout warn"><b>已知限制</b><p>
-1. <b>撤销跨过重跑</b>：<code>resultParams</code> 只在读盘时更新，撤回到上一轮的结果后，它仍是新一轮文件的参数，漂移提示可能不准（撤销跨重跑本来就有"只在本次会话有效"的日志警告）。<br>
-2. <b>未实测</b>：Tauri 打包窗口里的同一流程（共用同一套前端）；确认条上"现在重新检测"实际启动整幅检测（复用已有 <code>doDetect</code>）。<br>
-3. 左栏 KPI 脚注仍写"1 ha = 148 株"（目标密度），没有改成换算依据；门槛附近的人只看左栏时，可能仍以为门槛按 148 算。<br>
-4. 模块级订阅在单元测试里同样生效：写 store 测试时，载入带 <code>density_per_ha</code> 的格网会改变门槛面积，断言要按换算后的值写。
+1. <b>任务中心预设被覆盖</b>：在任务中心给某任务改了参数、没运行就进了工作区，工作区按现有结果锁定；之后只要改了 ROI 等，<code>useTaskCenter</code> 的自动回写会把锁定后的值写进 <code>tasks.json</code>，那次没运行的改动随之失效。<br>
+2. <b>撤销跨过重跑</b>：<code>resultParams</code> 只在读盘时更新，撤回到上一轮结果后，锁定的仍是新一轮文件的参数。<br>
+3. <b>未实测</b>：Tauri 打包窗口里的同一流程；"按新参数重新检测"真正启动整幅检测（复用已有 <code>doDetect</code>）。<br>
+4. 模块级订阅和"载入即锁定"在单元测试里同样生效：写 store 测试时，<code>setResultParams</code> 会改 <code>detectParams</code>，断言要按同步后的值写。
 </p></div>
 </section>
 
 <section>
 <h2>🛠️ 掌控指南</h2>
 <ul class="howto">
-  <li><b>想改默认依据（例如默认按目标密度）</b> → <code>desktop/src/store/useAppStore.ts</code> 的 <code>loadThresholdBasis</code>，把缺省返回值从 <code>'grid'</code> 改为 <code>'design'</code></li>
-  <li><b>想调"格网密度不合理"的判断</b> → <code>desktop/src/lib/estimate.ts</code> 的 <code>gridDensityOf</code>（现在是 50~300 株/ha 之外判为不可用）</li>
-  <li><b>想让更多参数参与漂移比较（例如 ROI）</b> → 在 <code>desktop/src/lib/paramDrift.ts</code> 的 <code>ResultParams</code> / <code>parseResultParams</code> / <code>detectParamDrift</code> / <code>revertPatch</code> 各加一项，并在 <code>paramDrift.test.ts</code> 的 A、B 段补测试；结果文件里对应的键要先确认存在</li>
-  <li><b>想改关窗确认的触发条件</b> → <code>desktop/src/components/DetectSettings.tsx</code> 的 <code>requestClose</code></li>
-  <li><b>门槛数字和 README 对不上时排查</b> → 看日志里"起种门槛改按……换算"那一行；再看导出请求里的 <code>threshold_density</code> / <code>threshold_basis</code>，以及 <code>scripts/export_arcgis.py</code> 的 <code>thr_density</code></li>
+  <li><b>想让某个参数不跟着锁</b> → 在 <code>desktop/src/components/DetectSettings.tsx</code> 去掉对应控件的 <code>disabled={!editable}</code>；若它也在结果的 <code>params</code> 里，还要从 <code>desktop/src/lib/paramDrift.ts</code> 的 <code>revertPatch</code> 去掉，否则载入时仍会被改回</li>
+  <li><b>想关掉"载入即锁定"</b> → <code>desktop/src/store/useAppStore.ts</code> 的 <code>setResultParams</code>，去掉 <code>revertDetectParamsToResult('load')</code> 这一行（漂移提示仍在）</li>
+  <li><b>想改默认换算依据</b> → <code>useAppStore.ts</code> 的 <code>loadThresholdBasis</code>，缺省值 <code>'grid'</code> 改成 <code>'design'</code></li>
+  <li><b>想让任务专属参数多一项</b> → <code>desktop/src/components/HomePage.tsx</code> 的 <code>openTaskConfig</code> / <code>saveTaskConfig</code> 与弹窗；Rust 端 <code>merge_task_detect_params</code> 已认 <code>minGapWidthM</code>、<code>minAreaSqm</code>、<code>allowOffRow</code> 等键</li>
+  <li><b>门槛数字和 README 对不上时</b> → 看日志"起种门槛改按……换算"；再看导出请求里的 <code>threshold_density</code> / <code>threshold_basis</code> 和 <code>scripts/export_arcgis.py</code> 的 <code>thr_density</code></li>
 </ul>
 </section>
 
@@ -330,10 +335,10 @@ const requestClose = (): void =&gt; {
 <h2>📚 知识点与延伸</h2>
 <div class="table-wrap"><table>
 <tr><th>概念</th><th>一句话</th><th>这里为什么用到</th><th>延伸</th></tr>
-<tr><td>zustand <code>subscribe(listener)</code></td><td>store 每次变化后同步调用 <code>listener(state, prevState)</code></td><td>把"格网换了就重算门槛"集中到一处，不依赖哪个 action 改了格网</td><td>zustand 官方文档 "Reading/writing state and reacting to changes outside of components"</td></tr>
-<tr><td>派生状态 vs 存储状态（derived state）</td><td>能算出来的值尽量不存；必须存时要有"按什么算的"标记</td><td><code>thresholdDensity</code> 就是这个标记，订阅靠它判断"是否需要重算"</td><td>搜索关键词：React derived state anti-pattern</td></tr>
-<tr><td>锚定输入（anchored conversion）</td><td>双向联动的两个输入框，换算系数变化时保住用户最后输入的那一侧</td><td>株数 ↔ 面积，<code>thresholdMode</code> 决定锚</td><td>—</td></tr>
-<tr><td>软约束 UI（soft lock）</td><td>不禁止操作，而是显示后果 + 提供撤回</td><td>检测参数改动的处理方式</td><td>搜索关键词：undo instead of confirmation dialogs</td></tr>
+<tr><td>单一事实来源（single source of truth）</td><td>同一个事实只在一处定义，其余地方从它派生</td><td>任务里检测参数的事实来源是结果文件的 <code>params</code>；界面参数在任务内只是它的副本，所以要同步并锁定</td><td>搜索关键词：single source of truth state management</td></tr>
+<tr><td>zustand <code>subscribe(listener)</code></td><td>store 每次变化后同步调用 <code>listener(state, prevState)</code></td><td>把"格网换了就重算门槛"集中到一处</td><td>zustand 官方文档中关于在组件外读取 / 订阅状态的章节</td></tr>
+<tr><td>锚定输入（anchored conversion）</td><td>双向联动的两个输入，换算系数变化时保住用户最后输入的那一侧</td><td>株数 ↔ 面积，<code>thresholdMode</code> 决定锚</td><td>—</td></tr>
+<tr><td>显式解锁（edit mode / unlock to edit）</td><td>默认只读，进入编辑要一个明确动作，退出编辑要提交或取消</td><td>"改参数并重新检测…" → 重新检测 / 撤回</td><td>搜索关键词：explicit edit mode UI pattern</td></tr>
 </table></div>
 </section>
   </main>
