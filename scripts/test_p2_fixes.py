@@ -317,6 +317,59 @@ def main() -> int:
             f"got {seen_calls[0] if seen_calls else None}, expect min_blob_px={expected_blob}",
         )
 
+        print("\n[7] D2 真值规则：O2 nearest_node、1.8m 窄核剔除（细狗/环形）与大斑块提升")
+        from shapely.geometry import box as _sbox, Point as _SPoint
+        from grid_prior import gap_geometry as _gp, classify_gaps as _cg, GapGeometry as _GG
+
+        g_o2 = GridModel(
+            plant_pitch_m=8.5, row_pitch_m=8.5 * np.sqrt(3.0) / 2.0, skew_offset_m=4.25,
+            origin_x_m=524000.0, origin_y_m=132000.0, row_azimuth_deg=0.0,
+            quality=0.85, method="chm_periodogram", density_per_ha=150.0,
+        )
+        # 取正好压在行 1 (y = origin_y + row_pitch) 格点上的 8×8m 空地，但给中心偏移让 xy_to_grid+round 与 nearest_node 可一致验证
+        nx0, ny0 = g_o2.node_at(1, 1)
+        poly_slot = _SPoint(nx0, ny0).buffer(4.2)
+        lab_slot = _cg([_gp(poly_slot, "S_OK")], g_o2)[0]
+        check(lab_slot["class"] == "vacant_slot", "正格点大空地 (r=4.2m, core18>10m²) → vacant_slot",
+              f"got {lab_slot['class']}")
+
+        # O2 斜交格点反例：点紧贴 (0,1) 格点仅 0.8 m，但因斜交 gy 接近 0.51 时旧 xy_to_grid+round 会选错行
+        tx_wrong, ty_wrong = g_o2.node_at(0, 1)
+        # 在 (tx_wrong, ty_wrong) 下方 0.6 m 放点：nearest_node 必命中 (0,1)，d=0.6 m
+        gx_t, gy_t, d_xy = g_o2.xy_to_grid(tx_wrong - 1.9, ty_wrong - 3.55)
+        nx_t, ny_t = g_o2.nearest_node(tx_wrong - 1.9, ty_wrong - 3.55)
+        d_true = float(np.hypot((tx_wrong - 1.9) - nx_t, (ty_wrong - 3.55) - ny_t))
+        gg_o2 = _GG(
+            gap_id="S_O2", centroid_x=tx_wrong - 1.9, centroid_y=ty_wrong - 3.55,
+            area_sqm=64.0, bbox_w=8.0, bbox_h=8.0, perimeter_m=32.0,
+        )
+        lab_o2 = _cg([gg_o2], g_o2)[0]
+        check(
+            abs(lab_o2["grid"]["node_distance_m"] - round(d_true, 2)) <= 0.02 and d_true <= d_xy + 1e-9,
+            "O2 classify_gaps 采用 nearest_node 真最近格点距离（且缺省 core_18_sqm=-1 向后兼容）",
+            f"d_true={d_true:.2f} vs d_xy={d_xy:.2f}, got={lab_o2['grid']['node_distance_m']}",
+        )
+
+        # 环形 / 细狗空地：面积 ~68 m²（满足单株面积），但带内洞导致内缩 1.8 m 核心 = 0 → 判 alley_gap
+        ring_poly = _SPoint(nx0, ny0).buffer(5.8).difference(_SPoint(nx0, ny0).buffer(3.2))
+        lab_ring = _cg([_gp(ring_poly, "S_RING")], g_o2)[0]
+        check(
+            lab_ring["class"] == "alley_gap" and "1.8 m" in lab_ring["class_reason"],
+            "带内洞窄环 (area~75 m², core18<10 m²) → alley_gap",
+            f"got {lab_ring['class']}: {lab_ring['class_reason']}",
+        )
+
+        # 宽阔跨格 uncertain 提升：面积 ~1.8 格、内切半径 >= 3.2 m、质心不在格点上 → 提升为 open_patch
+        cx_mid = (g_o2.node_at(0, 0)[0] + g_o2.node_at(1, 0)[0]) * 0.5
+        cy_mid = (g_o2.node_at(0, 0)[1] + g_o2.node_at(0, 1)[1]) * 0.5
+        wide_poly = _sbox(cx_mid - 5.2, cy_mid - 5.2, cx_mid + 5.2, cy_mid + 5.2)  # 108 m², r=5.2 m
+        lab_wide = _cg([_gp(wide_poly, "S_WIDE")], g_o2)[0]
+        check(
+            lab_wide["class"] == "open_patch",
+            "宽阔跨格斑块 (cov≈1.7, max_r=5.2 m >= 3.2 m) → 提升为 open_patch",
+            f"got {lab_wide['class']}: {lab_wide['class_reason']}",
+        )
+
     print(f"\n{'✅ 全部通过' if failures == 0 else f'❌ {failures} 项失败'}")
     return 0 if failures == 0 else 1
 

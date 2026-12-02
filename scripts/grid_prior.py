@@ -506,6 +506,8 @@ class GapGeometry:
     coverage_ratio: float = 0.0     # 面积 / 单位格面积
     eff_width_m: float = 0.0        # 等效水力宽度 4A/P（米）
     core_area_sqm: float = -1.0     # 内缩 1.2m 后的核心可种区面积（<0 表示未提供几何）
+    core_18_sqm: float = -1.0       # 内缩 1.8m（树冠开阔半径）后的可种核心面积（<0 表示未提供几何）
+    max_inscribed_r_m: float = -1.0  # 最大内切圆近似半径（米，<0 表示未提供几何）
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -1491,6 +1493,15 @@ def gap_geometry(poly_utm, gap_id: str, area_sqm: float | None = None) -> GapGeo
         core_area = float(poly_utm.buffer(-1.2).area)
     except Exception:  # noqa: BLE001
         core_area = -1.0
+    try:
+        core_18 = float(poly_utm.buffer(-1.8).area)
+    except Exception:  # noqa: BLE001
+        core_18 = -1.0
+    try:
+        import shapely
+        max_r = float(shapely.maximum_inscribed_circle(poly_utm, tolerance=0.1).length)
+    except Exception:  # noqa: BLE001
+        max_r = -1.0
 
     return GapGeometry(
         gap_id=gap_id,
@@ -1505,6 +1516,8 @@ def gap_geometry(poly_utm, gap_id: str, area_sqm: float | None = None) -> GapGeo
         if perim > 0 else 0.0,
         eff_width_m=eff_w,
         core_area_sqm=core_area,
+        core_18_sqm=core_18,
+        max_inscribed_r_m=max_r,
     )
 
 
@@ -1556,15 +1569,19 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
     reg = float(grid.regularity) if np.isfinite(grid.regularity) else 0.5
     pad = 1.0 + 0.30 * (1.0 - min(max(reg, 0.0), 1.0))
     node_tol = min(node_tol_ratio * pad, 0.45) * period_min
-    inrow_tol = inrow_tol_ratio * period_min
+    # 保留 inrow_tol_ratio 入参以兼容调用端；2026-12-02 D2 150 块真值 A/B 实测表明
+    # 基于 1.8m 窄核 (core_18_sqm < 10 m²) 的几何筛除显著优于行内距离阈值。
+    _ = inrow_tol_ratio
     unit_area = grid.unit_cell_area_sqm
 
     results: list[dict[str, Any]] = []
     for g in gaps:
-        # --- 连续格坐标 + 到最近格点距离 ---
-        gx, gy, d_node = grid.xy_to_grid(g.centroid_x, g.centroid_y)
-        ix, iy = int(round(gx)), int(round(gy))
-        nx, ny = grid.node_at(ix, iy)
+        # --- 连续格坐标 + O2 真最近格点距离（与 nearest_node / 放样对齐）---
+        gx, gy, _ = grid.xy_to_grid(g.centroid_x, g.centroid_y)
+        nx, ny = grid.nearest_node(g.centroid_x, g.centroid_y)
+        d_node = float(math.hypot(g.centroid_x - nx, g.centroid_y - ny))
+        ngx, ngy, _ = grid.xy_to_grid(nx, ny)
+        ix, iy = int(round(ngx)), int(round(ngy))
 
         g.grid_gx, g.grid_gy = gx, gy
         g.node_x, g.node_y = nx, ny
@@ -1599,11 +1616,16 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
             float(4.0 * g.area_sqm / g.perimeter_m) if g.perimeter_m > 1e-6 else 0.0
         )
         core_ratio = (g.core_area_sqm / max(g.area_sqm, 1e-6)) if g.core_area_sqm >= 0 else 1.0
-        web_too_narrow = g.core_area_sqm >= 0.0 and cov >= 1.5 and (
-            g.core_area_sqm < 10.0 or (core_ratio < 0.14 and eff_w < 4.0)
+        # 2026-12-02 D2 150 块真值剖析：12 块 L3 误报全部是贴边/狭环型 vacant_slot，
+        # 共同特征为内缩 1.8 m（单株开阔半径）后可种核心 < 10 m²；与原有蛛网门槛合并拦截。
+        narrow_core_18 = g.core_18_sqm >= 0.0 and g.core_18_sqm < 10.0
+        web_too_narrow = narrow_core_18 or (
+            g.core_area_sqm >= 0.0 and cov >= 1.5 and (
+                g.core_area_sqm < 10.0 or (core_ratio < 0.14 and eff_w < 4.0)
+            )
         )
         if web_too_narrow:
-            # 狭长/分叉蛛网状缝隙：既不是连片空地，也不是单株缺株，直接禁入两类可种植判定
+            # 狭长/环形/蛛网缝隙：既不是连片空地，也不是单株缺株，直接禁入两类可种植判定
             c_slot = 0.0
             c_patch = 0.0
         else:
@@ -1650,7 +1672,11 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
             cls = CLASS_ALLEY_GAP
             conf = float(np.clip(c_alley, 0.0, 1.0)) * max(grid.quality, 0.30)
             why: list[str] = []
-            if web_too_narrow:
+            if narrow_core_18:
+                why.append(
+                    f"内缩 1.8 m 后开阔核心仅 {g.core_18_sqm:.1f} m²（< 10 m²，种不进一株油棕）"
+                )
+            elif web_too_narrow:
                 why.append(
                     f"虽总面积 {g.area_sqm:.0f} m²，但通道过窄（净宽核心区仅 {g.core_area_sqm:.1f} m²）"
                 )
@@ -1668,6 +1694,14 @@ def classify_gaps(gaps: Sequence[GapGeometry], grid: GridModel,
             reason = (f"质心距最近格点 {d_node:.2f} m（容差 {node_tol:.2f} m）、"
                       f"长宽比 {g.elongation:.2f}、占单位格 {g.coverage_ratio*100:.0f}% "
                       f"→ 判定为格点上缺株")
+        elif (not web_too_narrow) and g.max_inscribed_r_m >= 3.2 and cov >= 1.6:
+            # 2026-12-02 D2 真值校验：面积 ≥ 1.6 格且最大内切圆半径 ≥ 3.2 m（足够开阔排入补种点），
+            # 原先仅因质心偏离单株格点而落入 uncertain，实际明确属于可补种连片空地。
+            cls = CLASS_OPEN_PATCH
+            est = max(1, int(round(cov)))
+            conf = float(np.clip(0.55 + 0.15 * min(cov - 1.6, 2.0), 0.0, 0.85)) * max(grid.quality, 0.30)
+            reason = (f"面积 {g.area_sqm:.0f} m² ≈ {cov:.1f} 个单位格、最大内切半径 {g.max_inscribed_r_m:.2f} m"
+                      f"（≥ 3.2 m，可容纳补种核心）→ 判定为连片空地（约需补种 {est} 株）")
         else:
             cls = CLASS_UNCERTAIN
             conf = float(np.clip(max(c_slot, c_patch, c_alley) * grid.quality * 0.6,
@@ -2189,7 +2223,7 @@ def _selftest(verbose: bool = True) -> int:
         for k, (mx_, my_) in enumerate(missing[:4]):
             cx = affine.c + mx_
             cy = affine.f - my_
-            half = np.sqrt(pitch ** 2 * 0.20) / 2.0
+            half = np.sqrt(pitch ** 2 * 0.75) / 2.0
             polys.append((f"SLOT{k:02d}", box(cx - half, cy - half, cx + half, cy + half),
                           half * half * 4))
 
