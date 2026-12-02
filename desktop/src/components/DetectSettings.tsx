@@ -490,7 +490,7 @@ export default function DetectSettings({
             目标密度
             <span className="ds-sub">50~300 株/ha</span>
           </span>
-          <HelpTip text="每公顷设计种植株数（默认 150 株/ha）。决定单株净占地与补种点数推算，随时调整即刻更新，无需重跑。" />
+          <HelpTip text="每公顷设计种植株数（默认 150 株/ha）。它两边都用：① 口径——把起种株数换算成面积、按面积估算株数，改了即刻更新；② 检测——决定格网株距的搜索范围（约 ±15%）并做密度核对，这部分要重新检测才生效。与园区实际差得不多时不必重跑。" />
         </div>
         <div className="ds-inline-group">
           <div className="seg">
@@ -532,7 +532,7 @@ export default function DetectSettings({
             放样树行策略（2 选 1）
             <span className="ds-sub">决定能否偏离种植行找空档</span>
           </span>
-          <HelpTip text="油棕按种植行机械管护。选「严格对行」仅按原始种植格点排坑（0 m 偏离树行，推荐）；选「允许脱离树行」则在 2.2 m 内向空腔弹性吸附补点，增加株数但会偏离种植行。导出时正格点与吸附点分开标注。" />
+          <HelpTip text="油棕按种植行机械管护。选「严格对行」仅按原始种植格点排坑（0 m 偏离树行，推荐）；选「允许脱离树行」则在 2.2 m 内向空腔弹性吸附补点，增加株数但会偏离种植行。导出时正格点与吸附点分开标注。放样点即刻按新策略重算；检测时它还决定「连片空地一个点都放不下就降为林间空隙」，这部分要重新检测才生效。" />
         </div>
         <div className="seg">
           <button

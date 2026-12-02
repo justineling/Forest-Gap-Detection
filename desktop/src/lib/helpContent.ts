@@ -135,8 +135,9 @@ export const RIGHT_HELP: HelpDoc = {
         {
           term: '筛选（全部 / 待复核 / 已复核 / 人工新增）',
           desc:
-            '「待复核」是证据不足的那些，最该先看。「已复核」包含你确认无误（已确认）与改判类别（已改判）的地块，' +
-            '交付前复查一遍防止改错。',
+            '「待复核」是你还没看过的块：一开始等于「全部」，每确认或改判一块就减 1。' +
+            '「已复核」包含你确认无误（已确认）与改判类别（已改判）的地块，交付前复查一遍防止改错。' +
+            '清单默认列出全部类别；想只看左侧勾选的类别，在「筛选 ▾ → 范围」里选「随左侧勾选」。',
         },
         {
           term: '最小面积',
@@ -460,7 +461,10 @@ const RIGHT_HELP_EN: HelpDoc = {
         },
         {
           term: 'Filters',
-          desc: 'Filter by All, Needs Review, Edited, or Manual Added, plus a minimum area threshold.',
+          desc:
+            'Filter by All, Needs Review, Edited, or Manual Added, plus a minimum area threshold. ' +
+            '"Needs Review" means gaps you have not reviewed yet: it starts equal to All and drops by one for every confirm or reclassify. ' +
+            'The list shows all classes by default; choose "Follow left layers" under Filter ▾ → Scope to list only checked classes.',
         },
         {
           term: 'Click to Fly',

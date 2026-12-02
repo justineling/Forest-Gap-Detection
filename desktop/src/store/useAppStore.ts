@@ -1012,7 +1012,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       rightTab: typeof tab === 'function' ? tab(s.rightTab) : tab,
     })),
 
-  reviewFollowLayers: true,
+  // 2026-12-02 用户决定：默认「全部类别」。随左侧勾选时，左侧默认只显示确定需补种三类，
+  // 林间空隙 / 不确定进不了复核清单 —— 而 C3 考试集表明漏判正集中在这两类。
+  reviewFollowLayers: false,
   setReviewFollowLayers: (reviewFollowLayers) => set({ reviewFollowLayers }),
 
   detectParams: _initDetectParams,
