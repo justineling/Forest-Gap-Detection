@@ -5,14 +5,16 @@
 - **当前待办的唯一入口**：[`docs/项目评审/第四轮审查意见与执行单_20261105.md`](docs/项目评审/第四轮审查意见与执行单_20261105.md) 的**第 15 节**
   （15.6 是完整待办清单，**15.8 是截至 2026-12-01 的三阶段交接路线图与下一步指引**，
   **15.9 是 12-02 的执行记录**：样本带位置、基线指纹检查、R17、R2 / R9 合入，R10 经全幅 A/B 不采用；
-  **15.10 是按"需不需要标注 / 统一 geojson"分类的待办、已修 / 未修状态与建议顺序，接手先看这一节**）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
+  **15.10 是按"需不需要标注 / 统一 geojson"分类的待办、已修 / 未修状态与建议顺序，接手先看这一节**；
+  **15.11 是 12-02 54BJ862 统一基线升格（`1,253` 块 / `f994c20b65fa`）、N2 复测与基线正式改名约定**）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
 - 文档总索引：[`docs/文档索引.md`](docs/文档索引.md)。开发与运行说明：[`desktop/README.md`](desktop/README.md)。
 
 ## 必须遵守
 
 1. **不要推送**（`git push`），只在本地提交；提交信息里**不要**加 `Co-Authored-By` 之类的 AI 署名。
-2. **验证集标完之前，不要重新生成交付文件**：冻结测试基线是 `output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`（兼容未改名机器上的旧名 `wgr17-final-gaps.geojson`）。150 块样本（`output/_baseline/validation-sample-150.json`）
-   按这份文件的编号和类别抽取，重跑会让它失效（执行单 15.2）。
+2. **验证集标完之前，不要重新生成交付文件**：冻结测试基线已于 2026-12-02（`445d186`）**由旧名 `wgr17-final-gaps.geojson` 正式改名为 `output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`**。
+   - **代码取用唯一入口**：Python 测试/脚本必须调用 `scripts/check_baseline.py::resolve_baseline_gaps()`（前端单测走 `desktop/tests/estimate.test.ts` 的 `GAPS_CANDIDATES`），**禁止在新代码里硬编码 `wgr17-final-gaps.geojson`**；旧名在过渡期会自动兼容回退并打印提示，避免尚未拷新文件的机器（如 MSI）中断。
+   - 150 块样本（`output/_baseline/validation-sample-150.json`）按这份文件的编号和类别抽取，重跑会让它失效（执行单 15.2）。
 3. **改完跑 `.venv/Scripts/python.exe scripts/check_all.py`，全过才算完成**；提交说明里写的验证结果必须是实际跑出来的。
 4. **放样点有两份实现**：交付走 Python `scripts/planting_points.py`，地图预览走 `desktop/src/lib/estimate.ts`。改一边必须同步另一边，
    并用共用夹具 `scripts/test_shared_points.py`（`--verify`）和 `desktop/tests/sharedPoints.test.ts` 逐点对账。
@@ -23,7 +25,7 @@
 
 ## 环境要点
 
-- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线（交付版、验证集样本、`planting-grid.json`），程序与重新检测都不改它；
+- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、`planting-grid.json`），程序与重新检测都不改它；
   `output/<job>/` 是任务工作目录（结果、高度图、掩膜、`caches/`）；`output/_archive/` 是归档的旧产物（有 README）；以 `_` 或 `.` 开头的目录程序不读。
 
 - Rust 编译产物在**项目根的 `src-tauri\target`**（`desktop/src-tauri/.cargo/config.toml` 指定，`_环境准备.bat` 的 `FG_TARGET` 与之同步）。
