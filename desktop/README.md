@@ -165,6 +165,10 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
 新前端配旧运行时时，`/meta` 里没有 `"auth": "token-v1"`，外壳会认出来（`tile_diagnose` 的 `auth_ok=false`），
 启动日志直接提示"运行时版本过旧，请重建"，而不是只报 Failed to fetch。
 
+🧪 **验证集（练习集 / 考试集）只在开发构建出现**（2026-12-02）：右侧"验证集"页签、练习集自动抽样、"载入考试集样本…"
+只在 `npm run tauri dev` / `npm run dev`（Vite `DEV=true`）里显示；`2. 构建安装包.bat` 打出的安装包里隐藏。
+判据在 `src/lib/validation.ts::isValidationEnabled`。导出标注与载入考试集的对话框默认打开数据根下的 `output\_baseline\`。
+
 ### 打包分发：Python 运行时（`scripts/build_desktop_runtime.ps1`）
 
 桌面端要拉起**两个** Python 进程（tile_server 常驻 + sidecar 按需）。
