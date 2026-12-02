@@ -123,6 +123,22 @@
       </tbody>
     </table></div>
     <p class="muted" style="font-size:13px;margin-top:8px">结论：默认「严格对行」在两种退让口径下均将 1 m 对齐率稳定在 <b>72.3% ~ 73.4%</b>（P50 0.57 ~ 0.58 m）；而仅看「允许离行」多出来的 <code>snap</code> 点（353 / 325 株），虽不压树（1.98% ~ 2.15%），但离树行 P50 为 2.26 ~ 2.34 m（1 m 对齐仅 5.7% ~ 7.4%），证实「默认严格对行 + 可选脱离树行 + CSV 分列 <code>source</code>」完全符合实测依据。</p>
+
+    <h3>2026-12-02 · 统一新基线（54BJ862，<code>1,253</code> 块，<code>sha256: f994c20b65fa…</code>）复测</h3>
+    <p>正式将 12-02 全幅新结果（含 R2 / R9 / R17 与严格对行 0 m）升格至 <code>output/_baseline/wgr17-final-gaps.geojson</code> 后，在同一份大疆 <code>tree_info.json</code>（16,544 株）上复测如下：</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>口径 / 子集</th><th class="num">点数</th><th class="num">2 m 内有活树（压树）</th><th class="num">离大疆树行格网 P50</th><th class="num">P90</th><th class="num">1 m 内对齐率</th></tr></thead>
+      <tbody>
+        <tr><td><b>0.5 m · 严格对行（默认 · <code>0 m</code>）</b></td><td class="num"><b>3,203</b></td><td class="num">4.62%</td><td class="num"><b>0.60 m</b></td><td class="num">2.65 m</td><td class="num"><b>69.7%</b></td></tr>
+        <tr><td><b>0.5 m · 允许脱离树行（<code>≤ 2.2 m</code>）</b></td><td class="num"><b>3,566</b></td><td class="num">4.37%</td><td class="num">0.67 m</td><td class="num">2.84 m</td><td class="num">62.6%</td></tr>
+        <tr><td>0.5 m · <code>flex</code> 中的正行点（<code>grid+slot</code>）</td><td class="num">3,153</td><td class="num">4.66%</td><td class="num">0.60 m</td><td class="num">2.62 m</td><td class="num">69.8%</td></tr>
+        <tr><td><b>0.5 m · 仅 <code>snap</code> 吸附点（新增）</b></td><td class="num"><b>413</b></td><td class="num"><b>2.18%</b></td><td class="num"><b>2.36 m</b></td><td class="num">3.46 m</td><td class="num"><b>7.5%</b></td></tr>
+        <tr><td>1.0 m · 严格对行（<code>0 m</code>）</td><td class="num">2,998</td><td class="num">4.24%</td><td class="num">0.59 m</td><td class="num">2.57 m</td><td class="num">71.1%</td></tr>
+        <tr><td>1.0 m · 允许脱离树行（<code>≤ 2.2 m</code>）</td><td class="num">3,346</td><td class="num">4.15%</td><td class="num">0.66 m</td><td class="num">2.82 m</td><td class="num">63.8%</td></tr>
+        <tr><td>1.0 m · 仅 <code>snap</code> 吸附点</td><td class="num">394</td><td class="num">3.30%</td><td class="num">2.26 m</td><td class="num">3.53 m</td><td class="num">8.6%</td></tr>
+        <tr><td>随机点基线（可补种空地内均匀采样）</td><td class="num">3,300</td><td class="num">2.21%</td><td class="num">3.36 m</td><td class="num">4.30 m</td><td class="num">3.9%</td></tr>
+      </tbody>
+    </table></div>
   </section>
 
   <section>
