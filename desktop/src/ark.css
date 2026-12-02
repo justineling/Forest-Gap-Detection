@@ -3018,3 +3018,30 @@ summary:focus-visible {
   color: var(--ark-paper);
   font-size: 12px;
 }
+
+/* 任务卡：输出目录单独一行、可点开（2026-12-02，同一影像多任务时讲清楚各自的目录） */
+.tc-dir {
+  display: block;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ark-signal);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tc-dir:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.tc-dir:disabled {
+  cursor: default;
+  color: var(--ark-muted);
+}
+.tc-dir.warn {
+  color: var(--ark-warn);
+}

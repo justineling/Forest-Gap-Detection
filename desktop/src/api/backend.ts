@@ -360,17 +360,32 @@ export async function openOutputDir(preferred?: string): Promise<string | null> 
   return tauriInvoke<string>('open_output_dir', { preferred: preferred || null })
 }
 
+/**
+ * 数据根下的 `output/_baseline/`（冻结基线、验证集样本与真值都放这里）。
+ *
+ * 2026-12-02：导出考试集真值时保存框默认落在影像所在的 `drone data/`（Windows 记住的"上次目录"），
+ * 用户照着存了、再手动挪，容易放错。给保存 / 打开框一个起始目录就不会了。
+ * 数据根可能带 `\\?\` 长路径前缀（Rust canonicalize 的产物），资源管理器式对话框不认，先去掉。
+ */
+export function baselineDirOf(dataRoot: string | null | undefined): string | undefined {
+  const root = (dataRoot ?? '').trim().replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '')
+  if (!root || root.startsWith('（')) return undefined // 浏览器模式的占位文字
+  return `${root}\\output\\_baseline`
+}
+
 /** 将验证集标注 JSON 等文本保存到用户选定路径（Tauri 走原生保存框 + write_text_file） */
 export async function saveTextFile(
   defaultName: string,
   content: string,
   filterName = 'JSON',
   ext = 'json',
+  /** 保存框的起始目录（不给则由系统决定，通常是上次用过的目录） */
+  defaultDir?: string,
 ): Promise<string | null> {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog')
     const picked = await save({
-      defaultPath: defaultName,
+      defaultPath: defaultDir ? `${defaultDir}\\${defaultName}` : defaultName,
       filters: [{ name: filterName, extensions: [ext] }],
     })
     if (!picked) return null
@@ -689,7 +704,7 @@ export async function switchBlock(job: string): Promise<AppStatus> {
   return tauriInvoke<AppStatus>('switch_block', { job })
 }
 
-export type PickKind = 'image' | 'gaps' | 'checkin'
+export type PickKind = 'image' | 'gaps' | 'checkin' | 'validation'
 
 /**
  * 打开系统文件选择框。
@@ -715,7 +730,9 @@ export async function pickFile(
       ? [{ name: '正射影像 (GeoTIFF)', extensions: ['tif', 'tiff'] }]
       : kind === 'checkin'
         ? [{ name: '外业补种验收包 (JSON)', extensions: ['json'] }]
-        : [{ name: '检测结果 (GeoJSON)', extensions: ['geojson', 'json'] }]
+        : kind === 'validation'
+          ? [{ name: '考试集样本 (validation-sample-exam-*.json)', extensions: ['json'] }]
+          : [{ name: '检测结果 (GeoJSON)', extensions: ['geojson', 'json'] }]
   const picked = await open({
     multiple: false,
     directory: false,

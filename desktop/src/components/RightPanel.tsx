@@ -7,8 +7,11 @@ import { getHelpDoc } from '../lib/helpContent'
 import { ALL_CLASSES, CLASS_STYLES } from '../lib/classes'
 import { formatArea, formatAreaWithAlt } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
-import { labeledCount, buildValidationSample, DEFAULT_SEED } from '../lib/validation'
+import { labeledCount, buildValidationSample, DEFAULT_SEED, isValidationEnabled } from '../lib/validation'
 import type { GapClass } from '../types'
+
+/** 验证集只在开发端出现（生产安装包隐藏，见 isValidationEnabled） */
+const VALIDATION_ENABLED = isValidationEnabled()
 
 interface Props {
   /**
@@ -55,7 +58,7 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
     return src.split(/[\\/]/).pop() || 'default'
   }, [meta?.source])
   useEffect(() => {
-    if (gaps.length === 0) return
+    if (!VALIDATION_ENABLED || gaps.length === 0) return
     if (validation.scope === valScope && validation.samples.length > 0) return
     const samples = buildValidationSample(gaps, DEFAULT_SEED)
     if (samples.length === 0) return
@@ -161,18 +164,20 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           {t('rp.tabReview')}
           <span className="tab-n">{gaps.length}</span>
         </button>
-        <button
-          className={tab === 'validation' ? 'tab active' : 'tab'}
-          onClick={() => setTab('validation')}
-          title="给 150 块打地面真值，用来考核算法 —— 不会改动检测结果"
-        >
-          {t('rp.tabValidation')}
-          <span className="tab-n">
-            {validation.samples.length
-              ? `${labeledCount(validation.samples, validation.records)}/${validation.samples.length}`
-              : t('rp.unsampled')}
-          </span>
-        </button>
+        {VALIDATION_ENABLED && (
+          <button
+            className={tab === 'validation' ? 'tab active' : 'tab'}
+            onClick={() => setTab('validation')}
+            title="（开发端）给抽样块打地面真值，用来考核算法 —— 不会改动检测结果；生产安装包里不显示"
+          >
+            {t('rp.tabValidation')}
+            <span className="tab-n">
+              {validation.samples.length
+                ? `${labeledCount(validation.samples, validation.records)}/${validation.samples.length}`
+                : t('rp.unsampled')}
+            </span>
+          </button>
+        )}
         {hasSelection && (
           <button
             className={tab === 'props' ? 'tab active' : 'tab'}
@@ -207,7 +212,10 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
 
       {/* 清单与验证集共用同一个列表组件：两者只差"改的是结果还是真值"，
           列表/筛选/键盘操作完全一样 —— 拆成两个组件只会让两边慢慢长歪。 */}
-      {(tab === 'review' || tab === 'validation') && <ReviewList mode={tab} />}
+      {(tab === 'review' || tab === 'validation') && (
+        // 生产版里即使存下来的页签是「验证集」，也按「清单」显示（页签本身已隐藏）
+        <ReviewList mode={tab === 'validation' && !VALIDATION_ENABLED ? 'review' : tab} />
+      )}
 
       {tab === 'props' && multi && (
         <div className="multi">

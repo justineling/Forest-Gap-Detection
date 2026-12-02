@@ -13,7 +13,8 @@ import {
 } from '../lib/selection'
 import { centroid } from '../lib/geometry'
 import { formatArea, formatAreaWithAlt, formatHa, formatM2 } from '../lib/estimate'
-import { saveTextFile } from '../api/backend'
+import { baselineDirOf, getStatus, isTauri, pickFile, readTextFile, saveTextFile } from '../api/backend'
+import { basenameOf } from '../lib/tasks'
 import { useI18n } from '../lib/useI18n'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
@@ -630,6 +631,8 @@ export default function ReviewList({ mode }: Props) {
     }
     const text = JSON.stringify(blob, null, 2)
     try {
+      // 默认存到数据根的 output/_baseline/（验证集样本与真值约定放这里），
+      // 而不是系统记住的"上次目录"——那通常是影像所在的 drone data/（2026-12-02 实际发生过）
       const saved = await saveTextFile(
         isExam
           ? `validation-gt-exam-${validation.samples.length}.json`
@@ -637,6 +640,7 @@ export default function ReviewList({ mode }: Props) {
         text,
         'JSON',
         'json',
+        baselineDirOf((await getStatus()).data_root),
       )
       if (!saved) return
       pushLog(
@@ -656,6 +660,43 @@ export default function ReviewList({ mode }: Props) {
     showFlash('已切回练习集')
   }, [validation.set, gaps, scope, initValidation, showFlash])
 
+  /** 解析并载入考试集样本文本（文件来自原生打开框或浏览器的文件选择框，两条路共用） */
+  const applyExamText = useCallback(
+    (text: string, fileName: string) => {
+      const r = parseExamSample(text, gaps)
+      if (!r.ok) {
+        pushLog(`载入考试集失败：${r.error}`)
+        showFlash('载入失败，详见日志')
+        return
+      }
+      initExamValidation(scope, r.file.samples, r.file.seed, r.file.name)
+      pushLog(`已载入考试集 ${r.file.name}：${r.file.samples.length} 块（${fileName}）`)
+      for (const w of r.warnings) pushLog(`考试集提示：${w}`)
+      showFlash(`已载入考试集 ${r.file.samples.length} 块`)
+    },
+    [gaps, scope, initExamValidation, pushLog, showFlash],
+  )
+
+  /**
+   * 选考试集样本文件。
+   * 桌面端走原生打开框，起始目录 = output/_baseline/（样本就放在那里）；
+   * 浏览器开发模式没有原生对话框，退回隐藏的 <input type="file">。
+   */
+  const openExamPicker = useCallback(async () => {
+    if (!isTauri()) {
+      examFileRef.current?.click()
+      return
+    }
+    try {
+      const path = await pickFile('validation', { defaultPath: baselineDirOf((await getStatus()).data_root) })
+      if (!path) return
+      applyExamText(await readTextFile(path), basenameOf(path))
+    } catch (e) {
+      pushLog(`载入考试集失败：${e instanceof Error ? e.message : String(e)}`)
+      showFlash('载入失败，详见日志')
+    }
+  }, [applyExamText, pushLog, showFlash])
+
   /** 切到考试集：本地有上次载入的就直接恢复，没有就让用户选样本文件 */
   const switchToExam = useCallback(() => {
     if (validation.set === 'exam') return
@@ -663,26 +704,17 @@ export default function ReviewList({ mode }: Props) {
       showFlash('已切到考试集')
       return
     }
-    examFileRef.current?.click()
-  }, [validation.set, scope, restoreExamValidation, showFlash])
+    void openExamPicker()
+  }, [validation.set, scope, restoreExamValidation, showFlash, openExamPicker])
 
   const onExamFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
       e.target.value = '' // 同一个文件再选一次也要触发
       if (!file) return
-      const r = parseExamSample(await file.text(), gaps)
-      if (!r.ok) {
-        pushLog(`载入考试集失败：${r.error}`)
-        showFlash('载入失败，详见日志')
-        return
-      }
-      initExamValidation(scope, r.file.samples, r.file.seed, r.file.name)
-      pushLog(`已载入考试集 ${r.file.name}：${r.file.samples.length} 块（${file.name}）`)
-      for (const w of r.warnings) pushLog(`考试集提示：${w}`)
-      showFlash(`已载入考试集 ${r.file.samples.length} 块`)
+      applyExamText(await file.text(), file.name)
     },
-    [gaps, scope, initExamValidation, pushLog, showFlash],
+    [applyExamText],
   )
 
   if (gaps.length === 0) {
@@ -727,8 +759,8 @@ export default function ReviewList({ mode }: Props) {
             <button
               type="button"
               className="btn tiny"
-              onClick={() => examFileRef.current?.click()}
-              title="选 build_exam_sample.py 生成的 validation-sample-exam-*.json"
+              onClick={() => void openExamPicker()}
+              title="选 build_exam_sample.py 生成的 validation-sample-exam-*.json（默认打开 output\_baseline\）"
             >
               载入考试集样本…
             </button>

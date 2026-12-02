@@ -8,6 +8,9 @@ import {
   filterTasks,
   formatRelativeTime,
   jobDiffersFromName,
+  normImagePath,
+  parentDirName,
+  sameImageSiblings,
   sanitizeTaskJobName,
   summarizeTaskStats,
   taskPhase,
@@ -112,6 +115,25 @@ console.log('\nF. jobDiffersFromName（输出目录与任务名差异标记）')
   check(!jobDiffersFromName({ name: 'WGR17', job: 'wgr17' }), '同名不标黄')
   check(jobDiffersFromName({ name: 'WGR17', job: 'wgr17-2' }), '重名避让加 -2 时标记差异')
   check(!jobDiffersFromName({ name: 'WGR17', job: '' }), '空 job 不误标')
+}
+
+console.log('\nG. sameImageSiblings（同一影像多个任务时讲清楚各自的目录）')
+{
+  const a = makeTask({ id: 'wgr17', name: 'WGR17', job: 'wgr17', image: '\\\\?\\D:\\proj\\drone data\\WGR17.tif' })
+  const b = makeTask({ id: 'wgr17-2', name: 'WGR17', job: 'wgr17-2', image: 'D:/WGR/original/wgr17.TIF' })
+  const c = makeTask({ id: 'other', name: 'WGR18', job: 'wgr18', image: 'D:/WGR/original/WGR18.tif' })
+  const d = makeTask({ id: 'dup', name: 'WGR17 副本', job: 'wgr17', image: 'd:\\proj\\drone data\\wgr17.tif' })
+  check(normImagePath(a.image) === 'd:\\proj\\drone data\\wgr17.tif', '去掉 \\\\?\\ 前缀、统一分隔符与大小写')
+  check(parentDirName(a.image) === 'drone data' && parentDirName(b.image) === 'original', '取影像所在文件夹名（区分同名文件）')
+  const m2 = sameImageSiblings([a, b, c])
+  check(!m2.has('other'), '不同影像不算兄弟')
+  check(m2.get('wgr17')?.length === 1 && m2.get('wgr17')?.[0].job === 'wgr17-2', '同名（大小写不同、路径不同）互为兄弟，并带上对方的目录')
+  check(m2.get('wgr17')?.[0].samePath === false && m2.get('wgr17')?.[0].sameDir === false, '同名不同路径：不同目录（wgr17 / wgr17-2），互不覆盖')
+  const m3 = sameImageSiblings([a, b, d])
+  const fromA = m3.get('wgr17') ?? []
+  const toDup = fromA.find((s) => s.id === 'dup')
+  check(fromA.length === 2 && !!toDup?.samePath && !!toDup?.sameDir, '★ 同一文件、同一目录 → 标出"共用目录"（检测会互相覆盖）')
+  check(sameImageSiblings([a, c]).size === 0, '只有一个任务时不标')
 }
 
 if (failures > 0) {

@@ -8,6 +8,7 @@ import { useI18n } from '../lib/useI18n'
 import { classColorExpr } from '../lib/classes'
 import { clampContextMenuPos } from '../lib/layout'
 import { interiorPoint } from '../lib/geometry'
+import { isValidationEnabled } from '../lib/validation'
 import { mapTransformRequest, tileUrlTemplate } from '../api/backend'
 import {
   featureBBox,
@@ -474,7 +475,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         thresholdMode,
         plantTreeCounts,
         showBelowThreshold,
-        validationMode: rightTab === 'validation',
+        validationMode: rightTab === 'validation' && isValidationEnabled(),
       }),
     } as never)
   }, [gaps, visibleClasses, minPlantAreaSqm, minPlantTrees, thresholdMode, plantTreeCounts, showBelowThreshold, rightTab, mapReady])
@@ -808,7 +809,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         thresholdMode: st.thresholdMode,
         plantTreeCounts: st.plantTreeCounts,
         showBelowThreshold: st.showBelowThreshold,
-        validationMode: st.rightTab === 'validation',
+        validationMode: st.rightTab === 'validation' && isValidationEnabled(),
       })
       const ids = selectGapsInBox(visible, bbox, st.visibleClasses)
       st.selectMany(ids)

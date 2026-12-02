@@ -4,7 +4,9 @@ import {
   createTask,
   deleteTask,
   enqueueDetectTasks,
+  getStatus,
   isTauri,
+  openOutputDir,
   pickFile,
   pickImageFiles,
   updateTask,
@@ -17,8 +19,11 @@ import {
   filterTasks,
   formatRelativeTime,
   jobDiffersFromName,
+  parentDirName,
+  sameImageSiblings,
   summarizeTaskStats,
   taskPhaseMeta,
+  type ImageSibling,
   type TaskFilterTab,
 } from '../lib/tasks'
 import { formatArea } from '../lib/estimate'
@@ -153,6 +158,40 @@ export default function HomePage({
 
   const stats = useMemo(() => summarizeTaskStats(tasks), [tasks])
   const visible = useMemo(() => filterTasks(tasks, tab, query), [tasks, tab, query])
+  // 同一张影像的其他任务：按**全部**任务算（筛选后也要能看出"这张图还有别的任务"）
+  const siblings = useMemo(() => sameImageSiblings(tasks), [tasks])
+
+  // 数据根：用来拼"打开这个任务的输出目录"的绝对路径（浏览器模式为空，按钮不可用）
+  const [dataRoot, setDataRoot] = useState<string>('')
+  useEffect(() => {
+    if (!isTauri()) return
+    void getStatus().then((s) => setDataRoot((s.data_root ?? '').replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '')))
+  }, [])
+
+  /** 在资源管理器里打开 output/<job>/（目录还不存在时回落 output/） */
+  const openTaskDir = async (job: string) => {
+    if (!isTauri() || !dataRoot) return
+    try {
+      await openOutputDir(`${dataRoot}\\output\\${job}`)
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  /** 同影像任务的说明（悬停可见）：每个任务写哪个目录、影像在哪个文件夹、会不会互相覆盖 */
+  const siblingTitle = (t: TaskView, sibs: ImageSibling[]): string => {
+    const lines = [
+      isEn
+        ? `${sibs.length + 1} tasks use the image ${basenameOf(t.image)}:`
+        : `同一张影像 ${basenameOf(t.image)} 共有 ${sibs.length + 1} 个任务：`,
+      `· ${isEn ? 'this task' : '本任务'} → output/${t.job}/  (${t.image.replace(/^\\\\\?\\/, '')})`,
+      ...sibs.map((s) => `· 「${s.name}」 → output/${s.job}/  (${s.image.replace(/^\\\\\?\\/, '')})`),
+      isEn
+        ? 'Different folders = results never overwrite each other; same folder = the later run overwrites the earlier one.'
+        : '目录不同 = 结果互不覆盖；目录相同 = 后跑的检测会覆盖先跑的结果。',
+    ]
+    return lines.join('\n')
+  }
 
   const eligibleVisible = useMemo(() => visible.filter(canBatchDetect), [visible])
   const allVisibleSelected =
@@ -636,6 +675,7 @@ export default function HomePage({
               const reviewPct =
                 t.review_total > 0 ? Math.min(100, Math.round((t.reviewed_count / t.review_total) * 100)) : 0
               const isBusyOpen = openingId === t.id
+              const sibs = siblings.get(t.id)
 
               return (
                 <article
@@ -693,7 +733,27 @@ export default function HomePage({
                       )}
                       <div className="tc-path mono dim" title={t.image}>
                         {basenameOf(t.image)}
+                        {/* 同名影像放在不同文件夹时，靠文件夹名区分是哪一张 */}
+                        {sibs && parentDirName(t.image) ? ` · ${parentDirName(t.image)}` : ''}
                       </div>
+                      {/* 输出目录单独一行、可点开：多个任务做同一张图时，一眼看清"这张卡的结果在哪" */}
+                      {t.job && (
+                        <button
+                          type="button"
+                          className={`tc-dir mono${jobDiffersFromName(t) || sibs ? ' warn' : ''}`}
+                          onClick={() => void openTaskDir(t.job)}
+                          disabled={!isTauri() || !dataRoot}
+                          title={
+                            (jobDiffersFromName(t)
+                              ? isEn
+                                ? 'Output folder differs from the task name (same-name image elsewhere, auto-suffixed so results never overwrite). '
+                                : '输出目录与任务名不同（别处有同名影像，自动加后缀避让，结果互不覆盖）。'
+                              : '') + (isEn ? 'Click to open the folder.' : '点击在资源管理器里打开这个目录。')
+                          }
+                        >
+                          {isEn ? 'Folder' : '输出目录'} output/{t.job}/
+                        </button>
+                      )}
                     </div>
 
                     <span className={`tc-badge tone-${meta.tone}`}>
@@ -793,20 +853,18 @@ export default function HomePage({
                         {Math.round(((t.field_planted_count ?? 0) / Math.max(1, t.field_total_count ?? 1)) * 100)}%)
                       </button>
                     )}
-                    {t.job && (
+                    {sibs && (
                       <span
-                        className={`tc-tag mono ${jobDiffersFromName(t) ? 'warn' : 'dim'}`}
-                        title={
-                          jobDiffersFromName(t)
-                            ? isEn
-                              ? `Output folder differs from display name (auto-suffixed to avoid overwriting another image): output/${t.job}/`
-                              : `输出目录与任务显示名不同（同名影像自动加后缀避让，防止覆盖原有结果与 CHM）：output/${t.job}/`
-                            : isEn
-                              ? `Task output folder: output/${t.job}/`
-                              : `任务输出目录：output/${t.job}/`
-                        }
+                        className={`tc-tag ${sibs.some((s) => s.sameDir) ? 'err' : 'warn'}`}
+                        title={siblingTitle(t, sibs)}
                       >
-                        {isEn ? `dir: output/${t.job}` : `目录 output/${t.job}`}
+                        {sibs.some((s) => s.sameDir)
+                          ? isEn
+                            ? `Shares folder with "${sibs.find((s) => s.sameDir)?.name}"`
+                            : `与「${sibs.find((s) => s.sameDir)?.name}」共用目录`
+                          : isEn
+                            ? `Same image ×${sibs.length + 1}`
+                            : `同一影像 ×${sibs.length + 1}`}
                       </span>
                     )}
                     {t.notes && (

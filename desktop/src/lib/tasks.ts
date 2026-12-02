@@ -160,6 +160,69 @@ export function sanitizeTaskJobName(raw: string): string {
   return trimmed || 'block'
 }
 
+/** 比较影像路径用：去掉 `\\?\` 长路径前缀、统一成反斜杠、转小写（Windows 路径不区分大小写） */
+export function normImagePath(p: string): string {
+  return (p ?? '').trim().replace(/^\\\\\?\\/, '').replace(/\//g, '\\').toLowerCase()
+}
+
+/** 影像所在文件夹的名字（同名影像放在不同文件夹时，用它区分） */
+export function parentDirName(path: string): string {
+  const parts = (path ?? '').replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '').split(/[\\/]/)
+  return parts.length >= 2 ? parts[parts.length - 2] : ''
+}
+
+export interface ImageSibling {
+  id: string
+  name: string
+  job: string
+  image: string
+  /** 与本任务是同一个文件（路径相同），而不只是同名 */
+  samePath: boolean
+  /** 与本任务写同一个输出目录 → 检测结果会互相覆盖 */
+  sameDir: boolean
+}
+
+/**
+ * 同一张影像（按文件名比，不分大小写）的其他任务。
+ *
+ * 2026-12-02 用户反馈：多个任务做同一个 tif 时，分不清每个任务的结果在哪个目录（wgr17 / wgr17-2 …）。
+ * 目录规则在 Rust `job_id_for_output`：同名不同路径的影像会自动加 `-2` 后缀避让，互不覆盖；
+ * 这里只负责把"谁和谁是同一张图、各自写哪个目录、有没有共用目录"算出来给任务卡显示。
+ * 返回 Map<任务 id, 其他同名任务>，只收录确实有兄弟任务的。
+ */
+export function sameImageSiblings(
+  tasks: Array<Pick<TaskView, 'id' | 'name' | 'job' | 'image'>>,
+): Map<string, ImageSibling[]> {
+  const byName = new Map<string, typeof tasks>()
+  for (const t of tasks) {
+    const key = basenameOf(normImagePath(t.image))
+    if (!key) continue
+    const arr = byName.get(key) ?? []
+    arr.push(t)
+    byName.set(key, arr)
+  }
+  const out = new Map<string, ImageSibling[]>()
+  for (const group of byName.values()) {
+    if (group.length < 2) continue
+    for (const t of group) {
+      out.set(
+        t.id,
+        group
+          .filter((o) => o.id !== t.id)
+          .map((o) => ({
+            id: o.id,
+            name: o.name,
+            job: o.job,
+            image: o.image,
+            samePath: normImagePath(o.image) === normImagePath(t.image),
+            sameDir: !!o.job && o.job.toLowerCase() === (t.job ?? '').toLowerCase(),
+          })),
+      )
+    }
+  }
+  return out
+}
+
 /** 实际输出目录 `output/<job>` 是否与任务显示名不一致（如避让重名加了 `-2` 后缀） */
 export function jobDiffersFromName(t: Pick<TaskView, 'name' | 'job'>): boolean {
   const job = (t.job ?? '').trim().toLowerCase()

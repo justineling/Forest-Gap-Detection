@@ -34,6 +34,20 @@ import { interiorPoint, pointInGeometry } from './geometry'
  * 所以用 mulberry32（32 位确定性 PRNG）而不是 Math.random()。
  */
 
+/**
+ * 验证集（练习集 / 考试集）属于**开发端**：用来考核算法，不是给生产用户的功能。
+ *
+ * 2026-12-02 用户要求：生产安装包里隐藏这些按钮和功能。判据用 Vite 的构建模式——
+ * `1. 启动桌面端.bat`（`npm run tauri dev`）与浏览器 `npm run dev` 为 DEV=true；
+ * `2. 构建安装包.bat`（`tauri build` → `vite build`）打出来的安装包为 false。
+ * Node 直跑的单测没有 `import.meta.env`，按开发端处理，验证集相关测试照常覆盖。
+ */
+export function isValidationEnabled(): boolean {
+  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env
+  if (!env) return true
+  return env.DEV === true || env.DEV === 'true'
+}
+
 /** 真值（地面真相）的 4 个分类 */
 export type GtLabel = 1 | 2 | 3 | 4
 
