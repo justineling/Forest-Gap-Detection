@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冻结基线升格为 v2 与按指纹核对 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>冻结基线升格为 v2 与按指纹核对</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · MSI · ✅ 已验证：check_baseline 正反例实测；check_all 25/25</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<p>把新算法的全流程结果 B1 升格为 <b>v2 冻结基线</b>（1,253 块，<code>1b256d30e504</code>，几何指纹 <code>d33cc34df5da</code>）。v1（<code>f994c20b65fa</code>）没有删除，移到 <code>output/_archive/</code>。</p>
+<p>同时重写了 <code>check_baseline.py</code> 的核对方式：</p>
+<ul>
+<li>"当前基线是哪一份"记在受 git 跟踪的 <code>baseline-fingerprint.json</code>；</li>
+<li>本机基线先比文件哈希，哈希不同再比几何指纹；</li>
+<li>每份样本对照它自己抽自的那份基线来核对。</li>
+</ul>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ul>
+<li><b>旧流程第 2 步行不通了。</b>旧流程是"在新基线上重抽 150 块样本并覆盖样本文件"。但练习集 150 块已经标完，而且在 B1 上重抽只能抽到 129 块（新规则下"不确定"只剩 39 块，不够配额）。照做的话，样本和真值就配不上了。</li>
+<li><b>旧的 <code>--update</code> 会篡改历史。</b>它把新基线的指纹写进练习集样本，等于声称"这 150 块是从 v2 抽的"，但实际是从 v1 抽的。</li>
+<li><b>只比文件哈希太严。</b>另一台电脑用同一份影像、同一份代码重跑，内容一样，但 <code>generated_at</code> 和本机路径不同，文件哈希必然不同。这样就只能拷那个 31 MB 的文件。</li>
+</ul>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>改动</th></tr>
+<tr><td><code>output/_baseline/baseline-fingerprint.json</code>（新，git 跟踪）</td><td>当前基线：文件名、块数、sha256、几何指纹、生成时间、说明；<code>previous</code> 记 v1</td></tr>
+<tr><td><code>scripts/check_baseline.py</code></td><td>① 比哈希，不同再比几何指纹；② 用 <code>validation-sample-*.json</code> 通配，逐份按来源核对；③ <code>--update</code> 只写指纹文件，加 <code>--note</code></td></tr>
+<tr><td><code>scripts/check_cross_machine.py</code></td><td>抽出 <code>geometry_fingerprint()</code> 供复用；已知结果改为 v2 放样点指纹</td></tr>
+<tr><td>文档</td><td>AGENTS.md、输出目录结构.md（新升格步骤）、跨机器协同工作流.md、执行单 15.13 D 升格记录与 54BJ862 待办</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>① 哈希不同时比几何</h3>
+<pre><code class="language-python">same_file = cur.get("sha256") == fp["sha256"] and cur.get("gap_count") == fp["gap_count"]
+if not same_file:
+    geo = geometry_fingerprint(feats)
+    ck(bool(cur.get("geometry_fp")) and geo == cur.get("geometry_fp"), ...)</code></pre>
+<p>几何指纹只看业务内容：每块的类别、面积（取到 0.1 m²）、质心（取到 1e-6°）。所以字节不同、内容相同也能通过；反过来，只要有一块类别变了或挪了位置，就过不了。</p>
+<h3>② 样本按来源核对</h3>
+<pre><code class="language-python">declared_sha = cur.get("sha256")            # 声明的当前基线
+current = _same_sha(_sample_source_sha(sample), declared_sha)</code></pre>
+<p>判断"这份样本是不是抽自当前基线"，用的是指纹文件里<b>声明的</b>哈希，而不是本机文件的哈希。这样 54BJ862 用自己重跑出来的基线（哈希不同、内容相同）时，考试集仍会按"抽自当前基线"做完整核对。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>结论</th></tr>
+<tr><td>照旧流程重抽 150 块</td><td>不采用：会让练习集真值与样本脱节</td></tr>
+<tr><td>只认文件哈希，换基线一律拷文件</td><td>不采用：两台电脑每次都要传 31 MB；内容相同却判不一致</td></tr>
+<tr><td>只认几何指纹</td><td>不采用：哈希相同时没必要读全部几何；哈希仍是最强的"同一份"证据，先比它</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li>升格后实测：
+  <ul>
+  <li>练习集：编号 150/150 都在，代表点 150/150 落在同编号地块内，类别变了 65 块（只提示）；</li>
+  <li>考试集：90/90 完整核对通过；</li>
+  <li>反例：哈希和几何都对不上 → FAIL；只是字节不同、内容相同 → 通过。</li>
+  </ul>
+</li>
+<li>参考株数由 3,203 / 2,998 / 2,568 变为 3,142 / 2,931 / 2,470；<code>check_all</code> 25/25。</li>
+<li>几何指纹把面积取到 0.1 m²、质心取到 1e-6°：两台电脑的浮点结果如果正好落在取整边界上，可能误判为不一致。这时按执行单的说明，改用 Drive 拷 MSI 的文件即可。</li>
+</ul>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul>
+<li><b>下次升格</b>按 <code>输出目录结构.md</code> 第 5 节的新步骤：
+  <ol>
+  <li>旧基线移到 <code>_archive</code>；</li>
+  <li>新结果原样复制为基线文件；</li>
+  <li>运行 <code>check_baseline.py --update --note "…"</code>；</li>
+  <li>刷新 <code>planting-grid.json</code>；</li>
+  <li>提交指纹文件。</li>
+  </ol>
+</li>
+<li><b>54BJ862</b>：拉代码后 <code>check_baseline</code> 会报"本机基线不是当前基线"，这是预期的提醒，按执行单第 1 步处理。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>内容寻址。</b>用"内容算出来的指纹"认东西，而不是用文件名或字节，这和 git 用哈希认 blob 是同一个思路。</li>
+<li><b>不可变的历史记录。</b>样本记录的是"当时从哪份基线抽的"，基线换了也不能改。新的事实应该写到新地方，这里就是指纹文件。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
