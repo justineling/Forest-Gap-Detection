@@ -855,6 +855,34 @@ console.log('\n起种门槛换算依据：默认按检测格网实测密度（20
     `${d2.length} / ${st().detectParams.chmPreset}`,
   )
 
+  // 任务内锁定（2026-12-03）：载入结果时界面检测参数自动同步为结果用的值
+  S.getState().setResultParams(null)
+  S.getState().setDetectParam({ targetDensity: 150, allowOffRow: true, chmCore: 3.5, chmVeto: 0.8, chmPreset: 'mid' })
+  S.getState().setResultParams({
+    chmCore: 5.2,
+    chmVeto: 1.2,
+    minGapWidthM: 1.6,
+    minAreaSqm: 30,
+    targetDensity: 148,
+    allowOffRow: false,
+  })
+  const dp = st().detectParams
+  check(
+    dp.targetDensity === 148 && dp.allowOffRow === false && dp.chmCore === 5.2 && dp.chmPreset === 'mature' &&
+      detectParamDrift(st().resultParams, dp).length === 0,
+    '★ 载入结果 → 检测参数锁定为结果用的值（150→148、离行→对行、中龄→成熟）',
+    `${dp.targetDensity} / ${dp.allowOffRow} / ${dp.chmCore} / ${dp.chmPreset}`,
+  )
+  check(
+    st().logs.some((l) => l.includes('检测参数已按当前结果锁定') && l.includes('目标密度 150 株/ha → 148 株/ha')),
+    '锁定写日志，列出改回了哪几项',
+  )
+  // 旧结果没记 params → 不锁、不动界面参数
+  S.getState().setResultParams(null)
+  S.getState().setDetectParam({ targetDensity: 136 })
+  S.getState().setResultParams(null)
+  check(st().detectParams.targetDensity === 136, '没有结果参数时不改界面参数')
+
   S.getState().setResultParams(null)
   S.getState().resetDetectParams()
   S.getState().setGaps([], null)

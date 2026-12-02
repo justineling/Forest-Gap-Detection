@@ -166,16 +166,31 @@ export default function DetectSettings({
   const rp = resultAware && gapCount > 0 ? resultParams : null
   const drift = detectParamDrift(rp, p)
   const changed = (k: DriftKey): boolean => drift.some((d) => d.key === k)
+  // 任务内锁定（2026-12-03 用户决定）：有结果时「检测参数 = 这份结果用的参数」，01 / 02 组控件置灰。
+  // 目标密度、放样策略也锁：它们改了以后口径那一半立刻生效、检测那一半还是旧的，交付会对不上。
+  // 要换只能点「改参数并重新检测」，改完必须重跑或撤回。从「开始检测」进来本来就要跑，直接可改。
+  // 任务中心里给队列备参数的窗口不传 resultAware，不锁（每个任务可以有自己的参数）。
+  const locked = rp !== null
+  const [unlocked, setUnlocked] = useState(!!onStart)
+  const editable = !locked || unlocked
   // 打开窗口那一刻的漂移签名：关窗时只有「这次又改了」才问，旧漂移不反复打扰
   const openSig = useRef(driftSignature(drift))
   const [ask, setAsk] = useState(false)
   const requestClose = (): void => {
-    if (!onStart && rp && drift.length > 0 && driftSignature(drift) !== openSig.current) {
+    if (locked && drift.length > 0 && driftSignature(drift) !== openSig.current) {
       setAsk(true)
       return
     }
     onClose()
   }
+  /** 撤回改动并重新上锁（从「开始检测」进来的窗口保持可改） */
+  const revertAndLock = (): void => {
+    revertToResult('user')
+    openSig.current = ''
+    if (!onStart) setUnlocked(false)
+  }
+  /** 确认条 / 底栏上的「重新检测」：从「开始检测」进来用 onStart，从「更多」进来用 onRerun */
+  const rerunNow = onStart ?? onRerun
 
   // —— 起种门槛换算依据（检测格网 / 目标密度）——
   const thr = thresholdDensityOf(thresholdBasis, plantingGrid, p.targetDensity)
@@ -361,6 +376,32 @@ export default function DetectSettings({
           <span className="mono">{p.workers} 进程</span> · {contextNote}
         </div>
       )}
+      {/* 任务内锁定提示：说清楚为什么灰、怎么改 */}
+      {locked && !unlocked && (
+        <div className="ds-lock-bar" role="note">
+          <span>
+            🔒 检测参数已按当前结果锁定：下面 01、02 组的值就是这份结果检测时用的。
+            目标密度、放样策略也一起锁——改了它们，口径会立刻变、检测结果却还是旧的，交付会对不上。
+            要换参数，只能重新检测。
+          </span>
+          <button
+            type="button"
+            className="btn tiny"
+            onClick={() => setUnlocked(true)}
+            title="解锁 01、02 组；改完必须重新检测，或撤回"
+          >
+            改参数并重新检测…
+          </button>
+        </div>
+      )}
+      {locked && unlocked && !onStart && (
+        <div className="ds-lock-bar unlocked" role="note">
+          <span>
+            🔓 正在修改检测参数：改完点下方「按新参数重新检测」；不想改了点「撤回改动」。
+            改动不会留到重新检测之外。
+          </span>
+        </div>
+      )}
       {/* 漂移提示放在分组之上：目标密度 / 放样策略在 02 组，CHM 等在 01 组，一条总览两组 */}
       {rp && drift.length > 0 && (
         <div className="ds-drift-bar" role="status">
@@ -371,10 +412,7 @@ export default function DetectSettings({
           <button
             type="button"
             className="btn tiny ghost"
-            onClick={() => {
-              revertToResult()
-              openSig.current = ''
-            }}
+            onClick={revertAndLock}
             title="把检测参数改回当前结果实际用的值"
           >
             撤回改动
@@ -409,6 +447,7 @@ export default function DetectSettings({
               key={spec.key}
               type="button"
               className={activePreset === spec.key ? 'seg-btn active' : 'seg-btn'}
+              disabled={!editable}
               onClick={() => setChmPreset(spec.key as ChmPreset)}
               title={`${spec.realHeight}｜救援 ${spec.core} m / 否决 ${spec.veto} m`}
             >
@@ -421,7 +460,7 @@ export default function DetectSettings({
             ? `${activeSpec.realHeight} · ${activeSpec.hint}`
             : `自定义：救援 ${p.chmCore.toFixed(1)} m / 否决 ${p.chmVeto.toFixed(1)} m`}
         </div>
-        {rp?.chmCore !== undefined && rp.chmVeto !== undefined && (
+        {rp?.chmCore !== undefined && rp.chmVeto !== undefined && (unlocked || changed('chm')) && (
           <ResultMark
             value={`${rp.chmCore.toFixed(1)} / ${rp.chmVeto.toFixed(1)} m`}
             changed={changed('chm')}
@@ -482,6 +521,7 @@ export default function DetectSettings({
             value={p.chmCore}
             onChange={(e) => onCore(Number(e.target.value))}
             aria-label="CHM 救援线（米）"
+            disabled={!editable}
           />
 
           <div className="ds-slider-head" style={{ marginTop: 10 }}>
@@ -497,6 +537,7 @@ export default function DetectSettings({
             value={p.chmVeto}
             onChange={(e) => onVeto(Number(e.target.value))}
             aria-label="CHM 否决线（米）"
+            disabled={!editable}
           />
 
           {err && <div className="ds-err">{err}</div>}
@@ -528,8 +569,9 @@ export default function DetectSettings({
             value={p.minGapWidthM}
             onChange={(e) => setParam({ minGapWidthM: Number(e.target.value) })}
             aria-label="树冠细缝断颈宽度（米）"
+            disabled={!editable}
           />
-          {rp?.minGapWidthM !== undefined && (
+          {rp?.minGapWidthM !== undefined && (unlocked || changed('minGapWidthM')) && (
             <ResultMark value={`${rp.minGapWidthM.toFixed(1)} m`} changed={changed('minGapWidthM')} />
           )}
 
@@ -546,8 +588,9 @@ export default function DetectSettings({
             value={p.minAreaSqm}
             onChange={(e) => setParam({ minAreaSqm: Number(e.target.value) })}
             aria-label="底层最小空地面积（平方米）"
+            disabled={!editable}
           />
-          {rp?.minAreaSqm !== undefined && (
+          {rp?.minAreaSqm !== undefined && (unlocked || changed('minAreaSqm')) && (
             <ResultMark value={`${Math.round(rp.minAreaSqm)} m²`} changed={changed('minAreaSqm')} />
           )}
 
@@ -631,6 +674,7 @@ export default function DetectSettings({
                 key={d.value}
                 type="button"
                 className={Math.abs(p.targetDensity - d.value) < 0.05 ? 'seg-btn active' : 'seg-btn'}
+                disabled={!editable}
                 onClick={() => setParam({ targetDensity: d.value })}
                 title={d.hint}
               >
@@ -648,6 +692,7 @@ export default function DetectSettings({
               onChange={(e) => onDensityInput(e.target.value)}
               onBlur={() => setDensityText(String(p.targetDensity))}
               aria-label="自定义目标密度（株/公顷）"
+              disabled={!editable}
             />
             <span className="ds-unit">株/ha</span>
           </label>
@@ -670,7 +715,7 @@ export default function DetectSettings({
         ) : (
           <div className="ds-hint">还没有检测格网（载入检测结果后显示实测密度）</div>
         )}
-        {rp?.targetDensity !== undefined && (
+        {rp?.targetDensity !== undefined && (unlocked || changed('targetDensity')) && (
           <ResultMark value={`${rp.targetDensity} 株/ha`} changed={changed('targetDensity')} />
         )}
       </div>
@@ -688,6 +733,7 @@ export default function DetectSettings({
           <button
             type="button"
             className={!p.allowOffRow ? 'seg-btn active' : 'seg-btn'}
+            disabled={!editable}
             onClick={() => setParam({ allowOffRow: false })}
             title="严格对齐原始种植格网，不做偏离树行的弹性吸附（推荐）"
           >
@@ -696,6 +742,7 @@ export default function DetectSettings({
           <button
             type="button"
             className={p.allowOffRow ? 'seg-btn active' : 'seg-btn'}
+            disabled={!editable}
             onClick={() => setParam({ allowOffRow: true })}
             title="允许在 2.2 m 内往空腔挪位补种，提高总数但会偏离原有种植行"
           >
@@ -707,7 +754,7 @@ export default function DetectSettings({
             ? '允许脱离树行（≤2.2 m）：边缘空腔也能补点，总数更多；交付清单会标 source=snap 供人工区分。'
             : '严格对行（0 m 偏离）：全部落点都在理论种植行上，方便拉线机械管护与精确采购。'}
         </div>
-        {rp?.allowOffRow !== undefined && (
+        {rp?.allowOffRow !== undefined && (unlocked || changed('allowOffRow')) && (
           <ResultMark value={rp.allowOffRow ? '允许离行' : '严格对行'} changed={changed('allowOffRow')} />
         )}
       </div>
@@ -812,45 +859,47 @@ export default function DetectSettings({
       </div>
 
       <div className="ds-foot">
-        改动会记住：01 组在下次检测生效，02 组的口径部分与 03 组立刻生效。
+        {locked
+          ? '01、02 组随当前结果锁定，改了必须重新检测；03 组改了立刻生效，结果文件不动。'
+          : '改动会记住：01 组在下次检测生效，02 组的口径部分与 03 组立刻生效。'}
         {onStart ? '点下方按钮按当前参数开始检测。' : ''}
       </div>
 
       {ask ? (
         <div className="ds-ask" role="alertdialog" aria-label="检测参数已改">
           <b>这些检测参数改了，但地图上的结果还是按旧值检测的</b>
+          <div className="ds-ask-note">本任务的检测参数要和结果保持一致：重新检测，或撤回改动。</div>
           <ul>
             {drift.map((d) => (
               <li key={d.key}>
                 {d.label}：本次结果 <span className="mono">{d.result}</span> → 现在{' '}
                 <span className="mono">{d.current}</span>
-                {d.effect === 'partial' ? '（口径部分已即时生效，检测部分要重跑）' : ''}
+                {d.effect === 'partial' ? '（口径和检测两边都用）' : ''}
               </li>
             ))}
           </ul>
           <div className="ds-ask-note">
-            不必马上重跑：参数会记住，状态栏会一直提醒，导出前也会再提醒一次。
-            冻结基线 / 验证集所在的结果不要重跑（会让样本编号失效）。
+            冻结基线 / 验证集所在的结果不要重跑（会让样本编号失效），这种情况请撤回。
           </div>
           <div className="ds-actions ds-ask-actions">
             <button
               type="button"
               className="btn ghost"
               onClick={() => {
-                revertToResult()
+                revertToResult('user')
                 onClose()
               }}
               title="把检测参数改回当前结果实际用的值，然后关窗"
             >
-              撤回改动
+              撤回改动并关闭
             </button>
             <div className="ds-actions-right">
-              <button type="button" className="btn" onClick={onClose}>
-                先保留，稍后再检测
+              <button type="button" className="btn" onClick={() => setAsk(false)}>
+                返回修改
               </button>
-              {onRerun && (
-                <button type="button" className="btn primary" onClick={onRerun}>
-                  现在重新检测
+              {rerunNow && (
+                <button type="button" className="btn primary" onClick={rerunNow}>
+                  {onStart ? (startLabel ?? t('ds.start')) : '按新参数重新检测'}
                 </button>
               )}
             </div>
@@ -862,19 +911,35 @@ export default function DetectSettings({
           type="button"
           className="btn ghost ds-reset-btn"
           onClick={onReset}
-          title="把全部参数恢复成软件为当前电脑推荐的值"
+          disabled={!editable}
+          title={
+            editable
+              ? '把全部参数恢复成软件为当前电脑推荐的值'
+              : '检测参数已按当前结果锁定；先点「改参数并重新检测…」'
+          }
         >
           {t('ds.reset')}
         </button>
         <div className="ds-actions-right">
           {onStart ? (
             <>
-              <button type="button" className="btn" onClick={onClose}>
+              <button type="button" className="btn" onClick={requestClose}>
                 {t('ds.close')}
               </button>
               <button type="button" className="btn primary cta-highlight" onClick={onStart}>
                 {startLabel ?? t('ds.start')}
               </button>
+            </>
+          ) : locked && unlocked && drift.length > 0 ? (
+            <>
+              <button type="button" className="btn" onClick={revertAndLock}>
+                撤回改动
+              </button>
+              {onRerun && (
+                <button type="button" className="btn primary cta-highlight" onClick={onRerun}>
+                  按新参数重新检测
+                </button>
+              )}
             </>
           ) : (
             <button type="button" className="btn primary" onClick={requestClose}>

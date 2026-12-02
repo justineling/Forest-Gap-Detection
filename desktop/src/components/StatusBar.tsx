@@ -108,7 +108,7 @@ export default function StatusBar({
           <button
             type="button"
             className="btn tiny ghost"
-            onClick={revertToResult}
+            onClick={() => revertToResult('user')}
             title="把参数窗里的检测参数改回这份结果实际用的值"
           >
             撤回改动

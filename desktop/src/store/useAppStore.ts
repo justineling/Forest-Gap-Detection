@@ -29,7 +29,7 @@ import {
   type AreaUnit,
   type ThresholdBasis,
 } from '../lib/estimate'
-import { revertPatch, type ResultParams } from '../lib/paramDrift'
+import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2 } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, matchPreset, type ChmPreset } from '../lib/chm'
@@ -721,10 +721,19 @@ export interface AppState {
   setThresholdBasis: (basis: ThresholdBasis) => void
   /** 内部：应有的换算密度变了（载入新格网 / 改设计密度 / 切依据）时重算门槛；一致时什么都不做 */
   rebaseThreshold: () => void
-  /** 记下当前结果实际用的检测参数（载入结果时调用；清空结果时传 null） */
+  /**
+   * 记下当前结果实际用的检测参数（载入结果时调用；清空结果时传 null）。
+   *
+   * 2026-12-03 起**同时把界面检测参数锁定为这些值**：任务内部「参数 = 结果用的参数」，
+   * 否则目标密度 / 放样策略改了以后，口径那一半立刻生效、检测那一半还是旧的，交付会对不上。
+   * 要换参数只能在参数窗里「改参数并重新检测」。
+   */
   setResultParams: (p: ResultParams | null) => void
-  /** 「撤回改动」：把界面检测参数改回当前结果实际用的值（只回填结果里记了的项） */
-  revertDetectParamsToResult: () => void
+  /**
+   * 把界面检测参数改回当前结果实际用的值（只回填结果里记了的项）。
+   * `reason`：`'user'` 用户点了撤回；`'load'` 载入结果时自动锁定 —— 只影响日志措辞。
+   */
+  revertDetectParamsToResult: (reason?: 'user' | 'load') => void
   runEstimate: () => void
   /**
    * 算法重跑后合并新结果（PRD 附录 C · R-P1-8）。
@@ -1877,17 +1886,26 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
     }),
 
-  setResultParams: (p) => set({ resultParams: p }),
+  setResultParams: (p) => {
+    set({ resultParams: p })
+    if (p) get().revertDetectParamsToResult('load')
+  },
 
-  revertDetectParamsToResult: () => {
+  revertDetectParamsToResult: (reason = 'user') => {
     const s = get()
+    const drift = detectParamDrift(s.resultParams, s.detectParams)
+    if (drift.length === 0) return
     const patch: Partial<DetectParams> = { ...revertPatch(s.resultParams) }
-    if (Object.keys(patch).length === 0) return
     if (patch.chmCore !== undefined && patch.chmVeto !== undefined) {
       patch.chmPreset = matchPreset(patch.chmCore, patch.chmVeto)
     }
     s.setDetectParam(patch)
-    s.pushLog('检测参数已撤回为当前结果所用的值（与地图上的结果一致）')
+    const what = drift.map((d) => `${d.label} ${d.current} → ${d.result}`).join('；')
+    s.pushLog(
+      reason === 'load'
+        ? `检测参数已按当前结果锁定（${what}）。要换参数请在「检测参数」里点「改参数并重新检测」`
+        : `检测参数已撤回为当前结果所用的值（${what}）`,
+    )
   },
 
   runEstimate: () => {

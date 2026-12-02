@@ -4598,3 +4598,41 @@ kbd {
   margin: 8px -18px 0;
   border-top: none;
 }
+
+/* 任务内锁定（2026-12-03）：有结果时 01 / 02 组按结果锁定 */
+.ds-lock-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ark-signal, #3ddc97);
+  background: var(--panel-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--dim);
+}
+.ds-lock-bar span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ds-lock-bar .btn {
+  flex: 0 0 auto;
+}
+.ds-lock-bar.unlocked {
+  border-left-color: var(--warn);
+  color: #ffc44d;
+}
+.detect-settings .seg-btn:disabled,
+.detect-settings .ds-range:disabled,
+.detect-settings .ds-num-box input:disabled,
+.rules-popover .seg-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.rules-lock-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--dim);
+}

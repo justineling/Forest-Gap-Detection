@@ -9,6 +9,7 @@ import {
   formatHa,
   formatM2,
   isBelowPlantThreshold,
+  thresholdDensityOf,
 } from '../lib/estimate'
 import type { GapClass, PriorityGroup } from '../types'
 
@@ -35,6 +36,8 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
   const showBelowThreshold = useAppStore((s) => s.showBelowThreshold)
   const setShowBelowThreshold = useAppStore((s) => s.setShowBelowThreshold)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
+  const plantingGrid = useAppStore((s) => s.plantingGrid)
+  const thresholdBasis = useAppStore((s) => s.thresholdBasis)
   const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t, clsLabel, grpLabel, grpHint } = useI18n()
 
@@ -192,7 +195,16 @@ export default function LeftPanel({ collapsed = false, onToggle, onOpenRules }: 
           </div>
         )}
         <div className="kpi-hint kpi-hint-row">
-          <span>{t('lp.kpiFoot', { density: targetDensity })}</span>
+          {/* 写「门槛按什么密度换算」而不是目标密度：有格网时门槛按格网实测密度算（2026-12-03） */}
+          <span>
+            {(() => {
+              const thr = thresholdDensityOf(thresholdBasis, plantingGrid, targetDensity)
+              return t('lp.kpiFoot', {
+                basis: t(thr.basis === 'grid' ? 'tb.rulesBasisGrid' : 'tb.rulesBasisDesign'),
+                density: thr.density,
+              })
+            })()}
+          </span>
           {onOpenRules && (
             <button
               type="button"

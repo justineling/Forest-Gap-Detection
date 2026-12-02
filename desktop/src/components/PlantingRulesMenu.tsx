@@ -36,6 +36,11 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
   const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
   const plantingGrid = useAppStore((s) => s.plantingGrid)
   const thresholdBasis = useAppStore((s) => s.thresholdBasis)
+  // 放样策略也是检测参数（检测时决定零点连片降为林间空隙）：任务有结果时按结果锁定，
+  // 在这里改会让放样点和检测分类对不上（2026-12-03 用户决定）。要改去「检测参数」重新检测。
+  const offRowLocked = useAppStore(
+    (s) => s.gaps.length > 0 && typeof s.resultParams?.allowOffRow === 'boolean',
+  )
   const setDetectParam = useAppStore((s) => s.setDetectParam)
   const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t } = useI18n()
@@ -219,6 +224,7 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
               <button
                 type="button"
                 className={!allowOffRow ? 'seg-btn active' : 'seg-btn'}
+                disabled={offRowLocked}
                 onClick={() => setDetectParam({ allowOffRow: false })}
                 title="严格对行：仅按理论种植格点落位（0 m 偏离，推荐）"
               >
@@ -227,6 +233,7 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
               <button
                 type="button"
                 className={allowOffRow ? 'seg-btn active' : 'seg-btn'}
+                disabled={offRowLocked}
                 onClick={() => setDetectParam({ allowOffRow: true })}
                 title="允许脱离树行：吸附最远 2.2 m 找空档，增多但偏离树行"
               >
@@ -242,6 +249,13 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
                   ? 'Keeps points strictly on planting rows (0 m snap).'
                   : '严格对齐原有种植行（不做离行吸附），保住行距与采购口径。'}
             </div>
+            {offRowLocked && (
+              <div className="rules-lock-note">
+                {locale === 'en'
+                  ? '🔒 Locked to the current result (it also decides which patches were demoted at detection). Change it in More → Detection Settings and re-run.'
+                  : '🔒 已按当前结果锁定：放样策略也决定检测时哪些连片空地降为林间空隙，改它要在「⋯ 更多 → 检测参数」里重新检测。'}
+              </div>
+            )}
           </div>
 
           <div className="rules-foot">

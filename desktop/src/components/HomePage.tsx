@@ -91,6 +91,8 @@ export default function HomePage({
   const [cfgPreset, setCfgPreset] = useState<ChmPreset>('mature')
   const [cfgDensity, setCfgDensity] = useState('150')
   const [cfgUseRoi, setCfgUseRoi] = useState(true)
+  /** 任务专属放样策略（检测时也用：决定零点连片降为林间空隙），每个任务可以不同 */
+  const [cfgOffRow, setCfgOffRow] = useState(false)
   const [cfgSaving, setCfgSaving] = useState(false)
 
   // 外业回传验收弹窗 & 多期航拍变化对比弹窗
@@ -119,6 +121,7 @@ export default function HomePage({
     setCfgPreset(dp?.chmPreset ?? matchPreset(core, veto))
     setCfgDensity(String(dp?.targetDensity ?? detectParams.targetDensity))
     setCfgUseRoi(dp?.useRoi ?? true)
+    setCfgOffRow(dp?.allowOffRow ?? detectParams.allowOffRow)
     setCfgTask(t)
   }
 
@@ -143,6 +146,7 @@ export default function HomePage({
             chmCore: spec ? spec.core : (cfgTask.detect_params?.chmCore ?? detectParams.chmCore),
             chmVeto: spec ? spec.veto : (cfgTask.detect_params?.chmVeto ?? detectParams.chmVeto),
             targetDensity: density,
+            allowOffRow: cfgOffRow,
             useRoi: cfgUseRoi,
           },
         })
@@ -840,6 +844,7 @@ export default function HomePage({
                         {t.detect_params.targetDensity
                           ? ` · ${t.detect_params.targetDensity}/ha`
                           : ''}
+                        {t.detect_params.allowOffRow ? (isEn ? ' · off-row' : ' · 离行') : ''}
                       </span>
                     )}
                     {(t.field_total_count ?? 0) > 0 && (
@@ -935,7 +940,7 @@ export default function HomePage({
                       type="button"
                       className="btn tiny"
                       onClick={() => openTaskConfig(t)}
-                      title={isEn ? 'Configure task-specific age preset & density' : '配置此任务专属参数（林龄档位 / 密度 / ROI 开关）'}
+                      title={isEn ? 'Configure task-specific age preset, density & row alignment' : '配置此任务专属参数（林龄档位 / 密度 / 放样策略 / ROI 开关）'}
                     >
                       ⚙
                     </button>
@@ -1027,6 +1032,26 @@ export default function HomePage({
                   placeholder="150"
                 />
               </label>
+
+              <div className="hm-field">
+                <span>{isEn ? 'Row Alignment (also used at detection)' : '放样策略（检测时也用）'}</span>
+                <div className="seg">
+                  <button
+                    type="button"
+                    className={!cfgOffRow ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setCfgOffRow(false)}
+                  >
+                    {isEn ? 'Row-aligned' : '严格对行'}
+                  </button>
+                  <button
+                    type="button"
+                    className={cfgOffRow ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setCfgOffRow(true)}
+                  >
+                    {isEn ? 'Off-row ≤2.2 m' : '允许离行 ≤2.2 m'}
+                  </button>
+                </div>
+              </div>
 
               {cfgTask.roi_geojson && (
                 <label className="chk home-sel-all">
