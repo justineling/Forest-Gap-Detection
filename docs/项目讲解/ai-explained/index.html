@@ -34,6 +34,7 @@ h1{margin:0 0 6px;font-size:30px}
   <p class="lead">📚 想系统地学这个项目？看<a href="../教程/1_教程首页.html">项目教程</a>。</p>
   <ol class="entries">
 <!-- dual-explain:entries -->
+<li class="entry" data-dir="2026-12-02-fix-val-export-and-output-dir"><time>2026-12-02</time><h3>修复「导出标注结果」无反应与「打开输出目录」错位，并升格统一新基线</h3><p>验证集导出改用原生保存框与 Rust write_text_file 原子落盘；打开输出目录回落 &lt;data_root&gt;/output 不再传 &#x27;.&#x27; 进 src-tauri；升格 1,253 块统一新基线 f994c20b65fa</p><nav><a href="2026-12-02-fix-val-export-and-output-dir/beginner.html">小白版</a><a href="2026-12-02-fix-val-export-and-output-dir/pro.html">专业版</a></nav></li>
 <li class="entry" data-dir="2026-12-02-always-latest-code"><time>2026-12-02</time><h3>开发和打包都用最新代码：冻结运行时是什么、为什么会跑旧算法</h3><p>开发构建改为 .venv 源码优先，-CheckStale 改按内容指纹判断，安装包构建前自动确认 Python 运行时是最新代码</p><nav><a href="2026-12-02-always-latest-code/beginner.html">小白版</a><a href="2026-12-02-always-latest-code/pro.html">专业版</a></nav></li>
 <li class="entry" data-dir="2026-12-02-runtime-smoke-fix"><time>2026-12-02</time><h3>重建冻结运行时：修好从没真正跑过的冒烟测试</h3><p>冒烟测试 ② 补传影像路径，③ 改用参数文件绕开 PowerShell 5.1 吞引号，并把试跑产物放到临时目录</p><nav><a href="2026-12-02-runtime-smoke-fix/beginner.html">小白版</a><a href="2026-12-02-runtime-smoke-fix/pro.html">专业版</a></nav></li>
 <li class="entry" data-dir="2026-12-02-lattice-model-check-ab"><time>2026-12-02</time><h3>周期图模型检验（R2 / R9）与 R10 全幅 A/B</h3><p>株距按先验 ±15% 搜索、卡边退回；逐方向拟合挡住正方形 / 矩形 / 等腰园区；局部质量用局部相干度；R10 窗口化估计经大疆树心裁判变差，保留现状</p><nav><a href="2026-12-02-lattice-model-check-ab/beginner.html">小白版</a><a href="2026-12-02-lattice-model-check-ab/pro.html">专业版</a></nav></li>

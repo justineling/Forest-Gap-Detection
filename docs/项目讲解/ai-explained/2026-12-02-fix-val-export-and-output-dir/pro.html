@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修复「导出标注结果」无反应与「打开输出目录」错位，并升格统一新基线 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>修复「导出标注结果」无反应与「打开输出目录」错位，并升格统一新基线</h1>
+    <p class="meta">2026-12-02 · Forest Gap Detection · ✅ 已验证（tsc + cargo test 94/94 + npm test + check_baseline 150/150）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 这次解决了什么问题</h2>
+<p>在准备用桌面端亲自做「验证集 150 块标注」和排查导出目录时，连续撞到两个虽然界面有按钮、点下去却“不对劲”的桌面壳交互 bug，同时完成了两机统一新基线的升级入库：</p>
+<div class="tldr">
+  <div><b>问题 ①：点「导出标注结果」没任何反应</b><p>在 Tauri WebView2 窗口里，<code>ReviewList.tsx</code> 用隐身 <code>&lt;a download&gt;</code> + <code>blob:</code> URL 并立刻释放，被 WebView2 静默吞掉，既不弹窗也不落盘。</p></div>
+  <div><b>问题 ②：点「打开输出目录」打开了 <code>desktop/src-tauri</code></b><p>未导出前前端 <code>outputDir</code> 为空字符串，代码传了 <code>'.'</code> 给资源管理器——在 <code>tauri dev</code> 下当前目录恰好是 <code>desktop/src-tauri</code>。</p></div>
+  <div><b>顺带落地：统一新基线入库</b><p>将 54BJ862 最新全图产物 <code>output/wgr17/wgr17-gaps.geojson</code>（1,253 块，<code>f994c20b65fa</code>）升格为统一 <code>output/_baseline/</code>，重抽 150 块样本、写指纹并刷新参考点位。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🧭 修复前后流程对比</h2>
+<pre class="mermaid">flowchart LR
+  subgraph B["修复前（WebView2 静默失效 + cwd 错位）"]
+    direction TB
+    B1["点 导出标注结果"] --> B2["blob: URL + a.click() + 立即 revoke"]
+    B2 --> B3["WebView2 静默忽略 ❌"]
+    B4["点 更多 → 打开输出目录"] --> B5["outputDir 为空 → 传 '.'"]
+    B5 --> B6["打开 desktop/src-tauri ❌"]
+  end
+  subgraph A["修复后（原生保存框 + 数据根回落）"]
+    direction TB
+    A1["点 导出标注结果"] --> A2["dialog.save 原生保存框 → write_text_file 原子落盘 ✅"]
+    A3["点 更多 → 打开输出目录"] --> A4["open_output_dir(outputDir) → 回落 data_root/output ✅"]
+  end</pre>
+</section>
+
+<section>
+<h2>🔍 核心代码走读</h2>
+
+<h3>1. 验证集导出：原生保存对话框 + Rust 原子写入</h3>
+<p class="code-cap"><code>desktop/src/api/backend.ts:363-389</code></p>
+<pre><code class="language-typescript">export async function saveTextFile(
+  defaultName: string,
+  content: string,
+  filterName = 'JSON',
+  ext = 'json',
+): Promise&lt;string | null&gt; {
+  if (isTauri()) {
+    const { save } = await import('@tauri-apps/plugin-dialog')
+    const picked = await save({
+      defaultPath: defaultName,
+      filters: [{ name: filterName, extensions: [ext] }],
+    })
+    if (!picked) return null
+    await tauriInvoke&lt;string&gt;('write_text_file', { path: picked, content })
+    return picked
+  }
+  // 浏览器开发态回退：挂进 DOM 再延迟释放 blob URL
+  ...
+}</code></pre>
+<p>Rust 侧 <code>write_text_file</code>（<code>desktop/src-tauri/src/lib.rs:566-591</code>）设置 16 MB 上限防误操作，先写 <code>.json.tmp</code> 临时文件，再覆盖目标路径，保证不写出半截 JSON。之所以不在纯浏览器里去掉兜底，是因为项目仍支持纯浏览器前端调试（<code>npm run dev</code> 无 Tauri 宿主时照常下载）。</p>
+
+<h3>2. 打开输出目录：<code>resolve_output_dir_to_open</code> 纯函数定位数据根</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/lib.rs:593-614</code></p>
+<pre><code class="language-rust">pub(crate) fn resolve_output_dir_to_open(preferred: Option&lt;&amp;Path&gt;, data_root: &amp;Path) -&gt; PathBuf {
+    if let Some(p) = preferred {
+        if !p.as_os_str().is_empty() &amp;&amp; p.is_dir() {
+            return p.to_path_buf();
+        }
+    }
+    job_layout::output_dir(data_root)
+}</code></pre>
+<p><code>App.tsx</code> 的「⋯ 更多 → 打开输出目录」与底部下一步卡片「打开输出文件夹」现统一调用 <code>openOutputDir(outputDir || undefined)</code>：只要本轮还没手动改过导出路径或该路径尚未生成，后端就按当前运行的真实 <code>data_base(&amp;app)</code>（开发态为仓库根、安装版为 <code>data\</code> 或 <code>%LOCALAPPDATA%\fgd\data\</code>）打开其下的 <code>output\</code>，再也不受进程启动工作目录影响。</p>
+</section>
+
+<section>
+<h2>📝 改动清单与验证</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>文件</th><th>改动内容</th></tr></thead>
+  <tbody>
+    <tr><td><code>desktop/src-tauri/src/lib.rs</code></td><td>新增 <code>write_text_file</code>、<code>resolve_output_dir_to_open</code>、<code>open_output_dir</code> 并注册 IPC handler</td></tr>
+    <tr><td><code>desktop/src-tauri/src/tests.rs</code></td><td>新增 <code>open_output_dir_resolves_to_data_root_output_not_cwd</code> 单测</td></tr>
+    <tr><td><code>desktop/src/api/backend.ts</code></td><td>新增 <code>saveTextFile</code>（原生保存框 / 浏览器兜底）与 <code>openOutputDir</code></td></tr>
+    <tr><td><code>desktop/src/components/ReviewList.tsx</code></td><td><code>exportValidation</code> 改用 <code>saveTextFile</code> 并在日志输出保存路径与报错提示</td></tr>
+    <tr><td><code>desktop/src/App.tsx</code></td><td><code>case 'openOutput'</code> 与 <code>onOpenLog</code> 统一改为调用 <code>openOutputDir</code></td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><b>前端与宿主</b>：<code>tsc --noEmit</code> 通过，<code>cargo test</code> 94/94 全部通过，<code>npm test</code> 全通过（含统一 1,253 块基线对账：TS 3,204 vs Python 3,203，差 0.03%）。</li>
+  <li><b>基线一致性</b>：旧 10-15 基线已归档至 <code>output/_archive/</code>，新基线（1,253 块，<code>f994c20b65fa</code>）已通过 <code>check_baseline.py</code> 150/150 代表点核验。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
