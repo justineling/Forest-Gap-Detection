@@ -31,7 +31,7 @@ import OverviewNotice from './components/OverviewNotice'
 import ResumeDialog from './components/ResumeDialog'
 import Resizer from './components/Resizer'
 import NoticeBar from './components/NoticeBar'
-import { isTauri, openPath, type AppStatus } from './api/backend'
+import { isTauri, openOutputDir, type AppStatus } from './api/backend'
 import {
   exportStaleReason,
   nextAction,
@@ -196,13 +196,9 @@ export default function App() {
           setShowExport(true)
           break
         case 'openOutput':
-          if (ws.appStatus?.data_root || outputDir) {
-            openPath(ws.appStatus?.data_root || outputDir).catch((e) =>
-              pushLog(`打开目录失败：${e instanceof Error ? e.message : String(e)}`),
-            )
-          } else {
-            setShowExport(true)
-          }
+          openOutputDir(outputDir || undefined).catch((e) =>
+            pushLog(`打开目录失败：${e instanceof Error ? e.message : String(e)}`),
+          )
           break
       }
     },
@@ -289,8 +285,8 @@ export default function App() {
             onSwitchBlock={(job) => void ws.onSwitchBlock(job)}
             blockBusy={ws.switchingBlock}
             onOpenLog={() => {
-              void openPath(outputDir || '.').catch(() =>
-                pushLog('打开日志目录失败，可在「更多 → 更换影像」里查看当前数据目录'),
+              void openOutputDir(outputDir || undefined).catch(() =>
+                pushLog('打开输出目录失败，可在「更多 → 更换影像」里查看当前数据目录'),
               )
             }}
             onExportDiag={() => void tc.onExportDiag()}

@@ -354,6 +354,40 @@ export async function openPath(path: string): Promise<void> {
   await tauriInvoke<string>('open_path', { path })
 }
 
+/** 打开输出目录：优先本次导出目录，否则回落 <data_root>/output（不再打开工作目录 '.'） */
+export async function openOutputDir(preferred?: string): Promise<string | null> {
+  if (!isTauri()) return null
+  return tauriInvoke<string>('open_output_dir', { preferred: preferred || null })
+}
+
+/** 将验证集标注 JSON 等文本保存到用户选定路径（Tauri 走原生保存框 + write_text_file） */
+export async function saveTextFile(
+  defaultName: string,
+  content: string,
+  filterName = 'JSON',
+  ext = 'json',
+): Promise<string | null> {
+  if (isTauri()) {
+    const { save } = await import('@tauri-apps/plugin-dialog')
+    const picked = await save({
+      defaultPath: defaultName,
+      filters: [{ name: filterName, extensions: [ext] }],
+    })
+    if (!picked) return null
+    await tauriInvoke<string>('write_text_file', { path: picked, content })
+    return picked
+  }
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = defaultName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return defaultName
+}
+
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }

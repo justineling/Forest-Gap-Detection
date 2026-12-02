@@ -13,6 +13,7 @@ import {
 } from '../lib/selection'
 import { centroid } from '../lib/geometry'
 import { formatArea, formatAreaWithAlt, formatHa, formatM2 } from '../lib/estimate'
+import { saveTextFile } from '../api/backend'
 import { useI18n } from '../lib/useI18n'
 import { shouldIgnoreHotkey } from '../lib/hotkeys'
 import {
@@ -580,8 +581,8 @@ export default function ReviewList({ mode }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [mode, goTo, showFlash, advance])
 
-  /** 导出验证集为可下载的 JSON（评测算分要用） */
-  const exportValidation = useCallback(() => {
+  /** 导出验证集为可保存的 JSON（Tauri 走原生保存框，浏览器回退下载） */
+  const exportValidation = useCallback(async () => {
     const blob = {
       version: 1,
       scope,
@@ -592,13 +593,18 @@ export default function ReviewList({ mode }: Props) {
       records: validation.records,
     }
     const text = JSON.stringify(blob, null, 2)
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `validation-gt-${validation.samples.length}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-    pushLog(`已导出验证集标注（${Object.keys(validation.records).length} 条记录）`)
+    try {
+      const saved = await saveTextFile(
+        `validation-gt-${validation.samples.length}.json`,
+        text,
+        'JSON',
+        'json',
+      )
+      if (!saved) return
+      pushLog(`已导出验证集标注（${Object.keys(validation.records).length} 条记录）→ ${saved}`)
+    } catch (e) {
+      pushLog(`导出验证集失败：${e instanceof Error ? e.message : String(e)}`)
+    }
   }, [scope, validation, pushLog])
 
   if (gaps.length === 0) {

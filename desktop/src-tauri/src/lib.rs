@@ -559,6 +559,60 @@ fn read_text_file(path: String) -> Result<String, String> {
         .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).to_string()))
 }
 
+/// 将验证集标注等文本导出结果原子写入用户通过原生保存对话框选定的路径。
+///
+/// 为什么不直接用前端 `<a download>`：Tauri WebView2 会静默忽略 detached `blob:` 下载链接，
+/// 点击「导出标注结果」既不弹窗也不落盘；改由 `dialog::save` + 本命令写入。
+#[tauri::command]
+fn write_text_file(path: String, content: String) -> Result<String, String> {
+    const MAX_BYTES: usize = 16 * 1024 * 1024;
+    if content.len() > MAX_BYTES {
+        return Err(format!(
+            "文本内容过大（{:.1} MB），超出导出限制",
+            content.len() as f64 / 1_048_576.0
+        ));
+    }
+    let p = PathBuf::from(&path);
+    if let Some(parent) = p.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("创建目标目录失败：{e}"))?;
+        }
+    }
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, content.as_bytes()).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    if p.exists() {
+        let _ = std::fs::remove_file(&p);
+    }
+    if let Err(e) = std::fs::rename(&tmp, &p) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("写入目标文件失败：{e}"));
+    }
+    Ok(p.to_string_lossy().to_string())
+}
+
+/// 决定「打开输出目录」应当打开的目录：若本次导出过且目录仍在，开本次导出目录；
+/// 否则一律落回当前数据根下的 `output/`（避免 `App.tsx` 传 `'.'` 打开 `desktop/src-tauri`）。
+pub(crate) fn resolve_output_dir_to_open(preferred: Option<&Path>, data_root: &Path) -> PathBuf {
+    if let Some(p) = preferred {
+        if !p.as_os_str().is_empty() && p.is_dir() {
+            return p.to_path_buf();
+        }
+    }
+    job_layout::output_dir(data_root)
+}
+
+#[tauri::command]
+fn open_output_dir(app: tauri::AppHandle, preferred: Option<String>) -> Result<String, String> {
+    let pref = preferred
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(Path::new);
+    let target = resolve_output_dir_to_open(pref, &data_base(&app));
+    std::fs::create_dir_all(&target).map_err(|e| format!("创建输出目录失败：{e}"))?;
+    open_path(target.to_string_lossy().to_string())
+}
+
 /// 在系统资源管理器里打开目录（或选中文件）。
 ///
 /// 导出完成后用户最想做的事就是"去文件夹里拷走" —— 少点几次鼠标。
@@ -664,7 +718,9 @@ pub fn run() {
             preflight::preflight_derived,
             detect_runner::run_build_derived,
             read_text_file,
+            write_text_file,
             open_path,
+            open_output_dir,
             detect_runner::cancel_detect,
             detect_runner::detect_status,
             get_status,

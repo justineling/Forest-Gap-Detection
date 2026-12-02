@@ -1988,3 +1988,24 @@ fn dev_build_prefers_latest_python_source() {
         "发布构建：打包运行时优先"
     );
 }
+
+#[test]
+fn open_output_dir_resolves_to_data_root_output_not_cwd() {
+    let base = scratch("open-out");
+    let expected = base.join("output");
+
+    assert_eq!(resolve_output_dir_to_open(None, &base), expected);
+    assert_eq!(resolve_output_dir_to_open(Some(Path::new("")), &base), expected);
+    assert_eq!(
+        resolve_output_dir_to_open(Some(&base.join("missing")), &base),
+        expected
+    );
+
+    let export_dir = expected.join("wgr17").join("export");
+    fs::create_dir_all(&export_dir).unwrap();
+    assert_eq!(
+        resolve_output_dir_to_open(Some(&export_dir), &base),
+        export_dir
+    );
+    fs::remove_dir_all(&base).ok();
+}
