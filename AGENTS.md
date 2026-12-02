@@ -6,9 +6,10 @@
   （15.6 是完整待办清单，**15.8 是截至 2026-12-01 的三阶段交接路线图与下一步指引**，
   **15.9 是 12-02 的执行记录**：样本带位置、基线指纹检查、R17、R2 / R9 合入，R10 经全幅 A/B 不采用；
   **15.10 是按"需不需要标注 / 统一 geojson"分类的待办、已修 / 未修状态与建议顺序，接手先看这一节**；
-  **15.11 是 12-02 54BJ862 统一基线升格（`1,253` 块 / `f994c20b65fa`）、N2 复测与基线正式改名约定**；
+  **15.11 是 12-02 54BJ862 统一基线升格（`1,253` 块 / `f994c20b65fa`，**已于 12-02 晚被 v2 取代**）、N2 复测与基线正式改名约定**；
+  **当前冻结基线是 v2**（12-02 晚 MSI 升格：新分类规则的全流程结果 B1，`1,253` 块 / `1b256d30e504` / 几何指纹 `d33cc34df5da`），记录在受 git 跟踪的 `output/_baseline/baseline-fingerprint.json`，详见 15.13 D；
   **15.13 是 D2 真值之后的最新执行清单**（两机环境对齐 → 新算法全流程验证 → 考试集标注 → 升格基线），接手先看这一节；
-  **在 54BJ862 上接手时，先做 15.13 的"需要在 54BJ862 上做的事"**：跨机器指纹、原始数据指纹、新算法全流程，命令与 MSI 的对照值都在那里）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
+  **在 54BJ862 上接手时，先做 15.13 的"需要在 54BJ862 上做的事"**：第 1 步就是换上 v2 冻结基线（拉代码后 `check_baseline` 报"本机基线不是当前基线"是预期提醒），再核对放样点与原始数据指纹，命令与 MSI 的对照值都在那里）。更早的章节是历史决策与验收记录，改相关代码前先读对应小节。
 - 文档总索引：[`docs/文档索引.md`](docs/文档索引.md)。开发与运行说明：[`desktop/README.md`](desktop/README.md)。
 
 ## 必须遵守
@@ -28,7 +29,7 @@
 
 ## 环境要点
 
-- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、150 块人工真值 `validation-gt-150.json`【受 git 跟踪，**练习集：已用来调过阈值**】、90 块考试集样本 `validation-sample-exam-90.json` 与其真值 `validation-gt-exam-90.json`【受 git 跟踪，**只评估、不调参**，见执行单 15.13 C1】、`planting-grid.json`），程序与重新检测都不改它；
+- **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、150 块人工真值 `validation-gt-150.json`【受 git 跟踪，**练习集：已用来调过阈值**】、90 块考试集样本 `validation-sample-exam-90.json` 与其真值 `validation-gt-exam-90.json`【受 git 跟踪，**只评估、不调参**，见执行单 15.13 C1】、当前基线指纹 `baseline-fingerprint.json`【受 git 跟踪，`check_baseline.py` 据它判断本机基线是否最新】、`planting-grid.json`），程序与重新检测都不改它；
   `output/<job>/` 是任务工作目录（结果、高度图、掩膜、`caches/`）；`output/_archive/` 是归档的旧产物（有 README）；以 `_` 或 `.` 开头的目录程序不读。
 
 - Rust 编译产物在**项目根的 `src-tauri\target`**（`desktop/src-tauri/.cargo/config.toml` 指定，`_环境准备.bat` 的 `FG_TARGET` 与之同步）。

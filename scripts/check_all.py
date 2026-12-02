@@ -353,7 +353,7 @@ def main() -> int:
     # 本机没有基线时只提示跳过。秒级，进 --fast。
     print("\n[12j] 交付基线与验证集样本一致性（指纹 / 编号 / 类别 / 代表点）")
     ok, dt = run([str(PY), "scripts/check_baseline.py"], ROOT,
-                 "check_baseline（基线就是样本抽取时的那一份）")
+                 "check_baseline（本机基线是当前基线，各样本对照自己抽自的基线）")
     rec("baseline", ok, dt)
 
     # ---- 12i. P2 缓存 / 相位 / 网格往返 / 分辨率换算回归（R5/R6/R7/R15/R16/O1）----

@@ -23,8 +23,10 @@
   .venv/Scripts/python.exe scripts/check_cross_machine.py --result output/wgr17/wgr17-gaps.geojson
 退出码：0 = 正常（① 还要求点数与 reference_totals 一致）；1 = ① 点数不一致；2 = 缺文件。
 已知结果（写进执行单 15.13，换基线 / 换数据后作废）：
-  ① 基线 1,253 块 / f994c20b65fa · 0.5 m b87c0ef036ac · 1.0 m 83da663ca19e · 2.0 m 3717aaacec54
-    （MSI，Python 3.12.9 与旧 3.11.5 环境结果相同）
+  ① 当前基线 v2（2026-12-02 MSI 升格）1,253 块 / 1b256d30e504 / 几何 d33cc34df5da：
+    0.5 m 3,142 株 106118b7333c · 1.0 m 2,931 株 61792c10c994 · 2.0 m 2,470 株 910e9b434e40（MSI，Python 3.12.9）
+    （v1 f994c20b65fa 时为 b87c0ef036ac / 83da663ca19e / 3717aaacec54，已作废）
+  ③ B1 = 当前基线 v2 的来源：output/wgr17/wgr17-gaps.geojson 几何指纹 d33cc34df5da
 """
 from __future__ import annotations
 
@@ -120,9 +122,24 @@ def _resolve(p: str) -> Path:
     return q if q.is_absolute() else ROOT / q
 
 
-def check_result(path: Path) -> int:
+def geometry_fingerprint(feats: list[dict]) -> str:
+    """结果的几何指纹：每块（类别、面积到 0.1 m²、质心经纬度到 1e-6°）排序后的 SHA-256 前 12 位。
+
+    只看业务内容，不看文件字节（`generated_at`、本机路径等每台电脑都不同）。
+    `check_baseline.py` 写基线指纹时也用它，两边口径必须一致。
+    """
     from shapely.geometry import shape
 
+    rows = []
+    for f in feats:
+        pr = f["properties"]
+        c = shape(f["geometry"]).centroid
+        rows.append((pr.get("class"), round(float(pr.get("area_sqm") or 0.0), 1), round(c.x, 6), round(c.y, 6)))
+    rows.sort()
+    return _sha12(json.dumps(rows).encode("ascii"))
+
+
+def check_result(path: Path) -> int:
     if not path.exists():
         print(f"❌ 结果文件不存在：{path}")
         return 2
@@ -130,16 +147,11 @@ def check_result(path: Path) -> int:
     feats = [f for b in data.get("blocks") or [] for f in b.get("gaps") or []] or data.get("features") or []
     n_cls: Counter = Counter()
     a_cls: dict = defaultdict(float)
-    rows = []
     for f in feats:
         pr = f["properties"]
         cls = pr.get("class")
-        area = float(pr.get("area_sqm") or 0.0)
-        c = shape(f["geometry"]).centroid
         n_cls[cls] += 1
-        a_cls[cls] += area
-        rows.append((cls, round(area, 1), round(c.x, 6), round(c.y, 6)))
-    rows.sort()
+        a_cls[cls] += float(pr.get("area_sqm") or 0.0)
     summ = data.get("summary") or {}
     pg = data.get("planting_grid") or {}
     definite = (summ.get("by_priority") or {}).get("definite_plant") or {}
@@ -149,7 +161,7 @@ def check_result(path: Path) -> int:
     print(f"  确定需补种：{definite.get('count')} 块 / {definite.get('area_sqm')} m²")
     for cls in sorted(n_cls, key=lambda k: -n_cls[k]):
         print(f"    {cls:<12} {n_cls[cls]:>5} 块  {a_cls[cls]:>12,.1f} m²")
-    print(f"  几何指纹（类别 + 面积 0.1 m² + 质心 1e-6°）：{_sha12(json.dumps(rows).encode('ascii'))}")
+    print(f"  几何指纹（类别 + 面积 0.1 m² + 质心 1e-6°）：{geometry_fingerprint(feats)}")
     params = data.get("params") or {}
     for key, label in (("chm_path", "高度图"), ("forest_mask_path", "林区掩膜")):
         raw = params.get(key)

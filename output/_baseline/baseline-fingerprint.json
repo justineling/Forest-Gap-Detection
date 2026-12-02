@@ -1,0 +1,14 @@
+{
+  "file": "FROZEN-BASELINE-wgr17-gaps.geojson",
+  "gap_count": 1253,
+  "sha256": "1b256d30e504075d27ad527620446b4747a12abcc1370b30d5520df02a235f3e",
+  "geometry_fp": "d33cc34df5da",
+  "generated_at": "2026-12-02T12:28:54.157684+00:00",
+  "note": "v2：2026-12-02 MSI 升格。来源 output/wgr17/wgr17-gaps.geojson（B1，代码 feaafdc，新分类规则 d670c62）；v1 54BJ862 f994c20b65fa 已归档到 output/_archive/",
+  "previous": {
+    "gap_count": 1253,
+    "sha256": "f994c20b65facdfb4148489be17692331a4ed89fc877db392e0c8d4c9e2e2102",
+    "geometry_fp": "01d2609fe2fd",
+    "note": "v1：54BJ862 于 2026-12-02 生成（旧分类规则），练习集 150 块在它上面抽样标注；已归档为 output/_archive/FROZEN-BASELINE-wgr17-gaps-v1-f994c20b65fa.geojson"
+  }
+}
