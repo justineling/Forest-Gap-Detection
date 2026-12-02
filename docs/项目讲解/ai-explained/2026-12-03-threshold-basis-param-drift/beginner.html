@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>起种门槛统一按检测格网换算 · 检测参数改动提醒 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>起种门槛统一按检测格网换算 · 检测参数改动提醒</h1>
+    <p class="meta">2026-12-03 · Forest-Gap-Detection · ✅ 已验证：tsc / npm test / report_summary --selftest / test_p2_export.py 全过，浏览器实测（MSI，wgr17-gaps 1,253 块）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前，"至少能种 5 棵"这条规矩用了两把尺子量，改了"生成地图的设置"后界面也不提醒你地图还是旧的；现在两把尺子统一成"实地量出来的那把"，改了设置会在四个地方提醒你，并且能一键改回去。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方：建造游戏的"世界生成设置"和"规划面板"</h2>
+<div class="callout analogy"><b>故事</b><p>
+你在玩一款种田建造游戏。开局时，游戏按"世界生成设置"（种子、地形高低）生成一张地图——这一步要读条好几分钟。
+地图生成后，你打开"规划面板"，规定"一块空地至少要能放下 5 个苗位，才标成要补种"。
+游戏说明书上写着"每格 67.6 m²"，可这张地图实际的格子是 63.3 m²。
+以前，规划面板量面积用说明书的格子，数苗位却用地图上真实的格子——同一句"5 个苗位"，两处的意思不一样。
+另外，你在设置里改了"世界生成参数"，游戏既不提醒你"当前地图还是旧参数生成的"，也不给你"改回去"的按钮。
+</p></div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th><th>在这次改动中的作用</th></tr>
+<tr><td>世界生成设置（种子、地形高低）</td><td>检测参数：高度阈值 5.2 / 1.2 m、最窄 1.6 m、最小 30 m²</td><td>改了要"重新生成世界"＝重新检测</td></tr>
+<tr><td>当前存档里的地图</td><td>结果文件 <code>wgr17-gaps.geojson</code>，里面记着生成时用的参数 <code>params</code></td><td>拿它和现在的设置比，看出"地图是旧的"</td></tr>
+<tr><td>说明书上的格子大小</td><td>目标密度（设计密度）148 株/ha → 每株 67.6 m²</td><td>现在只在"还没量出真实格子"时当备用尺子</td></tr>
+<tr><td>地图上真实的格子</td><td>检测格网 157.9 株/ha → 每株 63.3 m²</td><td>默认的尺子：数苗位和量面积都用它</td></tr>
+<tr><td>规划面板"至少 5 个苗位"</td><td>最小起种门槛 ≥ 5 株</td><td>两条判据统一后：5 株 ≈ 317 m²（以前 338 m²）</td></tr>
+<tr><td>"设置已改，当前地图仍是旧的"提示条</td><td>状态栏、参数窗、关窗确认条、导出窗里的提醒</td><td>让你看见结果和设置对不上</td></tr>
+</table></div>
+<div class="callout warn"><b>这个比喻不准确的地方</b><p>游戏里"重新生成世界"会把建好的东西清掉；本软件重新检测时，会尽量把你手工复核过的修改合并到新结果里（"保留人工"模式），不是全部清零。另外，"目标密度"在真实软件里并没有退休：检测时它还负责告诉算法"树大概隔多远"，让算法在这个距离的 ±15% 里去找真实格子。</p></div>
+</section>
+
+<section>
+<h2>👣 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>载入地图时，顺便把"生成时的设置"读出来。</b>以前这份记录在路上被丢掉了，现在一起带进界面。</li>
+  <li><b>拿到真实格子后，规划面板自动换尺子。</b>"≥ 5 株"从 338 m² 变成 317 m²，日志里记一行"改按检测格网 157.9 株/ha 换算"。</li>
+  <li><b>你在设置里改了生成参数。</b>参数旁边立刻显示"本次结果 5.2 / 1.2 m · 待重新检测"。</li>
+  <li><b>你点"完成"想关窗。</b>底部弹出确认条：现在重新检测 / 先保留，稍后再检测 / 撤回改动。</li>
+  <li><b>选了"先保留"。</b>屏幕底部状态栏一直挂着一条蓝色提示，直到你重新检测或撤回。</li>
+  <li><b>去导出交付包。</b>导出窗再提醒一次；交付包里的说明文件写的是"按检测格网 157.9 株/ha 换算，≥ 5 株"。</li>
+</ol>
+<pre class="mermaid">flowchart TD
+  A["载入结果文件"] --> B["读出真实格子 + 生成时的设置"]
+  B --> C["门槛换成真实格子的尺子"]
+  B --> D{"现在的设置和生成时一样吗"}
+  D -- "一样" --> E["什么都不提示"]
+  D -- "不一样" --> F["参数窗标橙 / 关窗确认 / 状态栏 / 导出窗提醒"]
+  F --> G["重新检测 或 撤回改动"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>在游戏比喻里是</th><th>负责什么</th></tr>
+<tr><td><code>desktop/src/lib/estimate.ts</code></td><td>"用哪把尺子"的规则书</td><td>有真实格子就用真实格子，没有才用说明书</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>游戏的存档管理器</td><td>记住"门槛是用哪把尺子算的"；尺子一换就自动重算</td></tr>
+<tr><td><code>desktop/src/lib/paramDrift.ts</code></td><td>"设置对比器"（新文件）</td><td>把生成时的设置和现在的设置逐项比，列出哪几项不一样</td></tr>
+<tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>设置菜单</td><td>分三组、每项贴"需重跑 / 两边都用 / 即时"小标签，关窗时问一句</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<p>"用哪把尺子"的规则只有几行（<code>desktop/src/lib/estimate.ts:125-135</code>）：</p>
+<div class="line-explain">
+  <div><code>const gridDensity = gridDensityOf(grid)</code><span>先看地图上有没有量出来的真实格子（量得离谱也算没有）</span></div>
+  <div><code>if (basis === 'grid' &amp;&amp; gridDensity !== null) {</code><span>如果你选的是"用真实格子"，而且真的量到了……</span></div>
+  <div><code>  return { density: gridDensity, basis: 'grid', gridDensity }</code><span>……就用真实格子，并如实写上"依据：格网"</span></div>
+  <div><code>}</code><span></span></div>
+  <div><code>return { density: clampDensity(designDensity), basis: 'design', gridDensity }</code><span>否则用说明书（目标密度），依据写"目标密度"——就算你选了格网，没量到也会老实说"这次用的是目标密度"</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>检测参数 <small>detection parameters</small></dt><dd>决定"结果文件里有哪些空地、长什么样"的设置，改了要重新检测。<br>🎮 世界生成设置。<br>📌 本项目里：高度阈值 5.2 / 1.2 m、最窄 1.6 m、最小 30 m²。</dd></div>
+  <div><dt>交付口径 <small>delivery rules</small></dt><dd>决定"这些空地里哪些算这次要补"的规则，改了立刻生效，结果文件不动。<br>🎮 规划面板。<br>📌 本项目里：最小起种门槛、排坑退让距离。</dd></div>
+  <div><dt>检测格网 <small>planting grid</small></dt><dd>算法从现有树的位置里量出来的种植格子：行的方向、株距、行距。<br>🎮 地图上真实的格子。<br>📌 本项目里：WGR17 株距 8.55 m、行距 7.41 m，157.9 株/ha。</dd></div>
+  <div><dt>参数漂移 <small>parameter drift</small></dt><dd>现在界面上的设置，和生成当前结果时用的设置不一样了。<br>🎮 改了世界设置，但存档地图还是旧种子生成的。<br>📌 本项目里：<code>paramDrift.ts</code> 逐项比较，列出不一样的项。</dd></div>
+  <div><dt>订阅 <small>subscribe</small></dt><dd>让一段代码"盯着"数据，数据一变就自动执行。<br>🎮 成就系统：你一满足条件，它自动弹出，不需要你去点。<br>📌 本项目里：格网一换，自动重算门槛面积。</dd></div>
+  <div><dt>锚 <small>anchor</small></dt><dd>两个互相换算的数里，保持不动的那一个。<br>🎮 调分辨率时锁定宽高比，改了宽，高自动跟着变。<br>📌 本项目里：你输入的是"5 株"，换尺子时株数不动、面积重算；输入的是"0.03 ha"，就面积不动、株数重算。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+  <li><b>看两把尺子的差别。</b>打开软件载入 WGR17 结果，顶栏「口径」点"≥5"。再打开「⋯ 更多 → 检测参数」，在第 03 组"株 ↔ 面积换算按"里来回点"检测格网"和"目标密度"，看提示里的面积在 317 m² 和 338 m² 之间切换，右侧清单的块数也跟着变（WGR17：103 ↔ 100）。最后点回"检测格网"，门槛点回"不限"。</li>
+  <li><b>触发一次"参数改了"提醒。</b>在检测参数里把林龄档位点成"中龄林"，点"完成"，看底部的确认条；点"撤回改动"，参数回到成熟林，状态栏提示消失。这一步不会启动检测，也不会改结果文件。</li>
+  <li><b>看一下结果文件里记着的设置。</b>用记事本打开 <code>output/wgr17/wgr17-gaps.geojson</code>（文件很大，只看开头），搜索 <code>"params"</code>，能找到 <code>"elevation_core_chm": 5.2</code> 这样的记录——界面就是拿它来比的。只看不改。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 如果把"株数判据"也改成用目标密度（说明书的格子）算，会出什么问题？</summary><p>株数判据要回答"补种点具体落在哪、能落几个"，点必须落在真实的树行上。说明书只给"每株多大面积"，不给行的方向和起点，算不出点的位置；而且真实株距和设计值常有几个百分点的差（WGR17 密了约 7%），点会越排越偏。所以株数只能用量出来的格网。</p></details>
+<details class="quiz"><summary>2. 用户问："我填了目标密度就用我填的，没填就用格网，行不行？"为什么不行？</summary><p>目标密度永远有值（不填也有默认 150），"没填"这种情况根本不会发生，这条规则等于永远用设计值。所以改成看"有没有量出真实格网"：有就用格网，没有才用目标密度，并保留一个开关让你主动选目标密度。</p></details>
+<details class="quiz"><summary>3. 为什么不在检测完后直接把检测参数锁住，不让改？</summary><p>同一个参数窗还用来给任务中心排队的下一个任务准备参数，锁住就没法准备了；目标密度、放样策略改了，有一半是立刻生效的口径，也不该被锁；而且有些结果（冻结基线、验证集）不能随便重跑。所以选择"能改，但到处提醒，一键撤回"。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol class="steps">
+  <li><b>前端状态管理（zustand）。</b>本项目的界面数据都放在一个 store 里，这次的"自动换尺子"就是靠它的订阅功能。读懂 <code>useAppStore.ts</code> 里一个 action（比如 <code>setMinPlantTrees</code>）是怎么改数据的，就能看懂大部分界面逻辑。</li>
+  <li><b>派生数据和存储数据。</b>"能算出来的数要不要存起来"是界面开发里最常见的取舍；这次门槛面积选择了"存起来 + 记住按什么算的"，可以对照专业版的"设计取舍"表看为什么。</li>
+  <li><b>检测格网是怎么量出来的。</b>想知道 157.9 株/ha 从哪来，可以看项目教程里讲种植格网的课，以及 <code>scripts/</code> 里的格网估计代码。</li>
+</ol>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
