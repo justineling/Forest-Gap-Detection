@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新算法全流程验收（B1 / B2）与跨机器原始数据指纹 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>新算法全流程验收（B1 / B2）与跨机器原始数据指纹</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · MSI · ✅ 已验证：B1 全流程与重分类在 150 块真值上逐项相同；check_all 24/24</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<p>这次做了三件事：</p>
+<ol>
+<li><b>B1：在 MSI 用新算法跑完整检测。</b>代码是 <code>feaafdc</code>，含 <code>d670c62</code> 的 O2、1.8 m 窄核、宽斑提升三条规则。入口和桌面端的"完整检测"相同：<code>build_derived.py</code> → <code>sidecar.py</code>。结果写到 <code>output/wgr17/</code>，冻结基线没有动。</li>
+<li><b>B2：用旧 150 块真值评估 B1。</b>结果与 15.11 "只重新分类"的数字逐项相同，差 0 个百分点。</li>
+<li><b>跨机器核对扩展到原始数据和检测结果。</b><code>check_cross_machine.py</code> 新增两个选项：<code>--inputs</code> 给影像算像素抽样指纹，<code>--result</code> 给检测结果算几何指纹。执行单 15.13 新增"需要在 54BJ862 上做的事"，写清三步命令和 MSI 的对照值。</li>
+</ol>
+<p>另外按用户决定，把 <code>配置环境.ps1</code> 的 Python 下限一项降为"不做"。生产电脑只装安装包，安装包内嵌了冻结运行时，不跑这个脚本。</p>
+<div class="table-wrap"><table>
+<tr><th>指标</th><th>冻结基线（54BJ862，旧规则）</th><th>B1（MSI，新算法全流程）</th></tr>
+<tr><td>株位空缺 / 林间空隙 / 连片 / 不确定</td><td>358 / 156 / 212 / 312</td><td>164 / 535 / 300 / 39</td></tr>
+<tr><td>可种植区对称差</td><td>—</td><td>8 m²（0.00%）</td></tr>
+<tr><td>B2 全园四分类（HT 加权）/ 面积加权</td><td>51.4% / 96.6%</td><td>85.7% / 99.1%</td></tr>
+<tr><td>大疆：放样点 1 m 内对齐率</td><td>77.4%</td><td>80.2%</td></tr>
+<tr><td>大疆：林间空隙中"有空格点"的块</td><td>14.4%（30 个空格点）</td><td>27.6%（156 个空格点）</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ul>
+<li><b>为什么要跑 B1。</b>15.11 的 85.7% 是在冻结基线的旧多边形上只重跑 <code>classify_gaps</code> 得到的。完整检测里，分类和其他步骤会互相影响：排坑兜底（<code>demote_zero_point_patches</code>）、R18 降级、掩膜切分、跨瓦片缝合。只重新分类得出的数字，必须用全流程确认一次。</li>
+<li><b>为什么本机必须从 DSM 重建。</b>本机原来的 <code>output/wgr17-002/</code>（存放高度图和林区掩膜）已经不在了。重建正好让 B1 用当前代码生成派生数据，和"新电脑第一次跑"一样。</li>
+<li><b>为什么新增 <code>--inputs</code>。</b>基线的 <code>inputs_snapshot</code> 记录 54BJ862 的 <code>WGR17.tif</code> 是 3,731,389,207 字节，MSI 的是 5,005,353,424 字节。高度图和掩膜的字节数也对不上（63,009,157 对 63,023,134；1,804,677 对 1,757,107）。只比文件哈希的话，"重新导出但像素相同"会被误判成数据不同，所以要比像素本身。</li>
+<li><b>为什么新增 <code>--result</code>。</b>两台电脑的结果文件不放在同一台机器上，<code>output/</code> 也不进版本库。双方各自打印一段短指纹再对照，比拷贝 31 MB 的文件省事。</li>
+</ul>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>改动</th></tr>
+<tr><td><code>scripts/check_cross_machine.py</code></td><td>改用 argparse，有三种模式：默认（放样点指纹，行为不变）、<code>--inputs [目录]</code>、<code>--result 文件</code>。新增 <code>raster_fingerprint</code>、<code>check_inputs</code>、<code>check_result</code>、<code>_resolve</code></td></tr>
+<tr><td><code>docs/项目评审/第四轮审查意见与执行单_20261105.md</code></td><td>15.13：A 类加"原始数据是否同一份"一行；<code>配置环境.ps1</code> 一项改为不做并写明理由；B1 / B2 标为已做，B3 为预览；新增"B1 / B2 执行记录"表；新增"需要在 54BJ862 上做的事"三步表；更新建议顺序</td></tr>
+<tr><td><code>AGENTS.md</code></td><td>入口说明：在 54BJ862 上接手时，先做 15.13 的三步</td></tr>
+<tr><td><code>output/wgr17/</code>（本机，不进版本库）</td><td>B1 的结果、高度图、掩膜、瓦片缓存</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>① 像素抽样指纹</h3>
+<p class="code-cap"><code>scripts/check_cross_machine.py</code> · <code>raster_fingerprint</code>（节选）</p>
+<pre><code class="language-python">for i in range(SAMPLE_GRID):
+    for j in range(SAMPLE_GRID):
+        col = min(max(int((j + 0.5) * ds.width / SAMPLE_GRID) - w // 2, 0), ds.width - w)
+        row = min(max(int((i + 0.5) * ds.height / SAMPLE_GRID) - hh // 2, 0), ds.height - hh)
+        arr = ds.read(window=Window(col, row, w, hh))
+        h.update(np.ascontiguousarray(arr, dtype=arr.dtype.newbyteorder("&lt;")).tobytes())</code></pre>
+<ul>
+<li><b>5×5 个窗口，均匀分布在网格中心。</b>窗口位置只取决于影像的宽和高，两台电脑抽到的是同一批像素。<code>min/max</code> 把窗口夹在影像内，小栅格也不会越界。</li>
+<li><b>强制小端字节序。</b><code>newbyteorder("&lt;")</code> 保证 float32 的 DSM、高度图在任何平台上序列化出同样的字节。</li>
+<li><b>只读 25 × 256² 个像素。</b>5 GB 的影像 1 秒左右算完。代价是只能发现"整体或大面积不同"，局部改动可能漏掉，见"验证、边界与风险"。</li>
+<li><b>地理参照单独打印。</b>原点和像元大小打印成可读文字，不进哈希。像素相同但坐标不同的情况，人眼对照时一眼就能看出来。</li>
+</ul>
+<h3>② 结果的几何指纹</h3>
+<pre><code class="language-python">rows.append((cls, round(area, 1), round(c.x, 6), round(c.y, 6)))
+...
+rows.sort()
+print(f"  几何指纹（类别 + 面积 0.1 m² + 质心 1e-6°）：{_sha12(json.dumps(rows).encode('ascii'))}")</code></pre>
+<ul>
+<li><b>不比文件哈希。</b>结果里的 <code>generated_at</code>、<code>params.chm_path</code> 每台电脑都不同，文件哈希一定不一样。这里只取业务上有意义的内容：类别、面积、位置。</li>
+<li><b>精度：面积 0.1 m²，质心 1e-6°（约 11 cm）。</b>比放样点指纹的毫米级粗，因为多边形本身已按 0.3 m 简化，更细的位数没有业务意义，反而更容易被浮点抖动翻转。</li>
+<li><b>排序。</b>消除瓦片并行完成顺序带来的要素顺序差异。</li>
+</ul>
+<h3>③ 别的电脑写下的路径</h3>
+<pre><code class="language-python">def _resolve(p: str) -&gt; Path:
+    q = Path(p.removeprefix("\\\\?\\"))
+    return q if q.is_absolute() else ROOT / q</code></pre>
+<p>结果里的 <code>chm_path</code> 可能带 Windows 长路径前缀 <code>\\?\</code>，也可能是另一台电脑的绝对路径。<code>--result</code> 找不到时只提示跳过，不报错：在 MSI 上看 54BJ862 的基线，就是这种情况。</p>
+<h3>④ B1 怎样复现桌面端</h3>
+<p>Rust 的 <code>start_job_with_auto_chm</code> 发现缺少高度图时，会先调用 <code>build_derived.py --ortho --dsm --segment --tree-info --out-chm --out-mask</code>。随后 <code>spawn_detect_process</code> 补上 <code>job / out_json / work_dir / cache_dir / chm_path / forest_mask_path / segment_path</code>，再调用 <code>sidecar.py</code>。B1 把这些参数原样写进 <code>--params-file</code>（PowerShell 5.1 会吞掉 JSON 引号，所以用参数文件）。检测超参照抄冻结基线的 <code>params</code>。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>决定</th><th>选择</th><th>理由</th></tr>
+<tr><td>目标密度</td><td>148，而不是桌面端默认的 150</td><td>冻结基线是用 148 生成的。R9 起，密度会换算成株距先验（148 → 8.83 m，搜索范围 ±15%）。保持与基线一致，B1 和基线的差别才只来自代码</td></tr>
+<tr><td>任务目录</td><td><code>output/wgr17/</code>，而不是 <code>wgr17-v2</code></td><td>和桌面端由影像名推出的任务号一致：打开 <code>WGR17.tif</code> 就能直接显示，之后在 B1 上抽考试集（C2）不用另找文件；它不是冻结基线，以后被重跑覆盖也没关系</td></tr>
+<tr><td>运行方式</td><td>直接调用 <code>sidecar.py</code>，不点界面</td><td>入口和参数与桌面端相同，又能完整留下 NDJSON 与日志；界面操作无法逐字复核参数</td></tr>
+<tr><td>像素指纹</td><td>抽样，不读全图</td><td>读全图要解码 8.4 GB 像素；抽样 1 秒就能回答"是不是同一份影像"。要证明逐像素相同时再另跑全图</td></tr>
+<tr><td><code>配置环境.ps1</code> 的下限</td><td>不改</td><td>只影响"新增开发机且系统 Python 为 3.10 / 3.11"这一种情况；生产电脑走安装包。改了还得在干净的电脑上实跑验证，现在不值得</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li><b>B1 通过。</b>旧 150 块真值逐项相同：85.7% / 99.1% / 92.5% · 89.2% / 合并口径 91.0% · 89.7% / 待复核残留 6 块。与只重分类相比，四类块数差 5 / 6 / 1 块，都不在样本里。可种植区与基线的对称差为 8 m²。重叠、跨缝矛盾、空地压不可种植地物都是 0。</li>
+<li><b>B2 是练习集成绩。</b>阈值就是在这 150 块上调出来的，数字偏乐观。泛化能力要靠 C 类考试集检验。</li>
+<li><b>类别转移。</b>1,253 块全部按编号一一对应：株位空缺 → 林间空隙 193 块，不确定 → 林间空隙 186 块，不确定 → 连片 87 块；原来的林间空隙和连片一块没变。</li>
+<li><b>B3 预览，有疑点。</b>林间空隙带"空格点"（按大疆树心定的格点 1.5 m 内没有树心）的块从 14.4% 升到 27.6%，空格点从 30 个增到 156 个，其中约 126 个出在新改判的 379 块里。它们可能是"缺株但空间太窄种不下"，也可能是窄核规则藏掉的真缺株，必须逐块核对。</li>
+<li><b>跨机器只有旁证。</b>两边的格网参数、相位来源计数相同，可种植区只差 8 m²，说明影像像素很可能相同。但 8 m² 的来源分不开（影像、环境、基线生成时的代码版本），定论要等 54BJ862 跑 <code>--inputs</code>。</li>
+<li><b>指纹的边界。</b>像素抽样只覆盖 25 个窗口，局部修补过的影像可能漏检。几何指纹在取整边界上可能被浮点抖动翻转：指纹不同但各类块数相同时，要把两份结果拷到同一台电脑算对称差，才能下结论。</li>
+<li><b>门禁。</b><code>check_cross_machine.py</code> 三种模式都实测过，ruff 通过，<code>check_all.py</code> 全量通过（数字见提交说明）。</li>
+</ul>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul>
+<li><b>在 54BJ862 上核对</b>：按执行单 15.13 的"需要在 54BJ862 上做的事"依次跑三条命令。最要紧的是第 2 步：<code>--inputs "D:\WGR\drone original data\WGR17"</code>。</li>
+<li><b>重跑 B1</b>：删掉或移走 <code>output/wgr17/</code>，用同样的参数文件再跑 <code>build_derived.py</code> 和 <code>sidecar.py</code>。保留 <code>caches/</code> 会命中瓦片缓存，几十秒就能跑完；拼接之后会用当前代码重新分类，旧缓存不会混进旧分类。</li>
+<li><b>想抽更多像素</b>：改 <code>SAMPLE_GRID</code>（如 10，即 100 个窗口）。两台电脑必须用同一个值，否则指纹没法比。</li>
+<li><b>想换几何指纹的精度</b>：改 <code>check_result</code> 里的 <code>round(...)</code> 位数。同样要求两台电脑一致，并在执行单里注明。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>内容指纹和文件指纹。</b>同一份数据可以有多种存储方式（压缩、分块、元数据），比较"是不是同一份数据"要比解码后的内容。冻结运行时的 <code>source-manifest.json</code> 和这里的像素指纹是同一个思路。</li>
+<li><b>练习集和考试集。</b>调参用过的数据只能说明"拟合得好"，不能说明"泛化得好"。B2 与 15.11 完全一致，只证明了全流程没走样，不证明规则在新样本上同样好。</li>
+<li><b>Horvitz–Thompson 加权。</b>分层抽样时，每块按"被抽中概率的倒数"加权，用来估计全园准确率。权重是对冻结基线的分层算的，用在 B1 上的前提是两者块的划分基本相同；这次对称差只有 8 m²，前提成立。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

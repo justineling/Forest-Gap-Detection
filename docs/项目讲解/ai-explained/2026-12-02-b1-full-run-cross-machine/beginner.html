@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新算法全流程验收（B1 / B2）与跨机器原始数据指纹 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>新算法全流程验收（B1 / B2）与跨机器原始数据指纹</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · MSI · ✅ 已验证：B1 全流程与重分类在 150 块真值上逐项相同；check_all 24/24</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>新算法在 MSI 上从头到尾完整跑了一遍。结果和之前"只给旧地块重新分类"时一模一样，地块的位置几乎没变（只差 8 m²）。另外加了一个能看出"两台电脑的照片是不是同一张"的小工具。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<p>把检测想成游戏里的<b>关卡评分</b>：</p>
+<ul>
+<li><b>之前（15.11）</b>：拿上一局的录像，只换了一套新的评分规则重新打分，得了 85.7 分。</li>
+<li><b>这次（B1）</b>：用新规则<b>从第一关真正打一遍</b>，过程中所有机关都会触发，最后还是 85.7 分。说明新规则在完整流程里也没走样。</li>
+<li><b>两台电脑的照片</b>：两个玩家的存档文件大小不一样，不一定是地图不同，可能只是压缩方式不同。新工具在地图上<b>均匀挑 25 个地方截图</b>，截图一样，就说明地图一样。</li>
+</ul>
+<p>⚠️ 但要记住：这 85.7 分是在<b>练习题</b>上考的。新规则就是照着这 150 道题调出来的，真本事要换一套没见过的<b>考试题</b>才看得出来。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+<li><b>发现本机缺材料。</b>上次检测用的高度图（每个位置的树有多高）已经不在了，只能从头生成。</li>
+<li><b>照着桌面端的做法跑。</b>先由地表高度图（DSM）生成树高图和林区边界（47 秒），再检测空地（6 个进程，约 6 分钟）。参数照抄冻结基线当时的设置，包括目标密度 148。</li>
+<li><b>和冻结基线对比。</b>地块总数都是 1,253 块，而且一块对一块。新规则把 193 块"缺一棵树"和 186 块"拿不准"改判为"正常的树缝"，把 87 块"拿不准"升为"大片空地"。空地本身的范围只差 8 m²。</li>
+<li><b>拿 150 块人工答案打分。</b>全园准确率从 51.4% 升到 85.7%，和之前"只重新分类"的成绩完全相同。</li>
+<li><b>请大疆的树心当裁判。</b>"缺一棵树"的地块里，96.9% 确实少了树（以前是 72.3%），判得更准了。但"正常树缝"里，也有 27.6% 的地块该有树却没有，这要下一步细查。</li>
+<li><b>写好另一台电脑的作业。</b>54BJ862 要跑三条命令，把输出和 MSI 的对照值逐字比对。</li>
+</ol>
+</section>
+
+<section>
+<h2>🗂️ 改了哪里</h2>
+<ul>
+<li><code>scripts/check_cross_machine.py</code>：从一种用法变成三种。默认还是比补种点；<code>--inputs</code> 比原始照片；<code>--result</code> 比检测结果。三种都只读，不改任何文件。</li>
+<li>执行单 15.13：写进 B1 的成绩单，以及 54BJ862 要做的三步和对照值。</li>
+<li><code>AGENTS.md</code>：提醒在 54BJ862 上接手的 AI 先做这三步。</li>
+<li><code>output/wgr17/</code>（只在本机）：这次的检测结果。打开桌面端就能看到。</li>
+</ul>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<div class="line-explain">
+  <div><code>for i in range(5): for j in range(5):</code><span>把照片均匀切成 5×5 格，每格中心取一块。</span></div>
+  <div><code>arr = ds.read(window=Window(col, row, 256, 256))</code><span>只读这一小块 256×256 的像素，不用读整张 5 GB 的照片。</span></div>
+  <div><code>h.update(... .tobytes())</code><span>把 25 块像素依次喂给指纹计算器。</span></div>
+  <div><code>"pixels": h.hexdigest()[:12]</code><span>最后得到 12 个字符的指纹。两台电脑指纹一样，说明照片内容一样，跟文件大小无关。</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>全流程 <small>end-to-end</small></dt><dd>从原始照片开始，一步不落地跑到最终结果。<br>🍱 类比：真正把关卡打一遍，而不是看录像重新打分。<br>📌 本项目里：<code>build_derived.py</code> → <code>sidecar.py</code>。</dd></div>
+  <div><dt>像素抽样指纹 <small>pixel sample hash</small></dt><dd>在照片固定的 25 个位置读像素，算成一串字符。<br>🍱 类比：在地图上固定的 25 个地点截图对比。<br>📌 本项目里：MSI 的 <code>WGR17.tif</code> 是 <code>8e3a8188742d</code>。</dd></div>
+  <div><dt>对称差 <small>symmetric difference</small></dt><dd>两份结果"你有我没有"加上"我有你没有"的面积。<br>🍱 类比：两张描图叠起来，不重合部分的面积。<br>📌 本项目里：B1 和基线只差 8 m²。</dd></div>
+  <div><dt>空格点 <small>empty node</small></dt><dd>按种植格网应该有一棵树、但大疆树心表在旁边 1.5 m 内找不到树的位置。<br>🍱 类比：棋盘上该有棋子的格子是空的。<br>📌 本项目里：林间空隙里有 156 个，要细查。</dd></div>
+  <div><dt>练习集 / 考试集 <small>train / test</small></dt><dd>调规则时用的题叫练习集，调完之后才拿出来、从没用过的题叫考试集。<br>🍱 类比：刷过的真题和正式考试。<br>📌 本项目里：旧 150 块是练习集，考试集还没标。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+<li><b>看自己电脑的照片指纹。</b>在仓库根目录运行 <code>.venv\Scripts\python.exe scripts\check_cross_machine.py --inputs "drone data"</code>，大约 1 秒就能出结果。只读，不改文件。</li>
+<li><b>看这次检测结果的指纹。</b>运行 <code>.venv\Scripts\python.exe scripts\check_cross_machine.py --result output\wgr17\wgr17-gaps.geojson</code>，应该看到 1,253 块，几何指纹 <code>d33cc34df5da</code>。</li>
+<li><b>在桌面端看结果。</b>启动桌面端，打开 <code>WGR17.tif</code>，地图上的颜色就是新算法的分类。可以找几块"林间空隙"放大看看：真的种不下吗？</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 两台电脑的 WGR17.tif 文件大小差了 1.3 GB，是不是一定是两张不同的照片？</summary><p>不一定。同一张照片换一种压缩方式保存，大小就会不一样。要比像素本身，所以新工具读的是像素，不是文件。</p></details>
+<details class="quiz"><summary>2. B1 得了 85.7 分，和之前一样，能说明新规则在别的地块上也有 85.7 分吗？</summary><p>不能。这 150 块就是调规则用的"练习题"，分数偏乐观。要在没见过的"考试题"上考一次才知道。</p></details>
+<details class="quiz"><summary>3. "林间空隙"里有空格点，就一定是判错了吗？</summary><p>不一定。可能那里确实少一棵树，但四周的树冠已经把空间挤满了，种不下，判成"不用补"反而是对的。所以要一块块看，不能只看比例。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+<li><b>B3 逐块核对</b>：把林间空隙里有空格点的块挑出来，看它们的"核心面积"和真值里"无需补种"的块像不像。</li>
+<li><b>过拟合</b>：为什么调参用过的数据不能再用来证明效果，留出集（考试集）怎么抽才公平。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
