@@ -6,6 +6,7 @@ import {
   MIN_TREES_PRESETS,
   formatArea,
   sqmToHa,
+  thresholdDensityOf,
 } from '../lib/estimate'
 
 interface Props {
@@ -33,6 +34,8 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
   const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
   const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
+  const plantingGrid = useAppStore((s) => s.plantingGrid)
+  const thresholdBasis = useAppStore((s) => s.thresholdBasis)
   const setDetectParam = useAppStore((s) => s.setDetectParam)
   const areaUnit = useAppStore((s) => s.areaUnit)
   const { locale, t } = useI18n()
@@ -55,6 +58,9 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
       document.removeEventListener('keydown', onKey, true)
     }
   }, [open, onOpenChange])
+
+  // 起种门槛「株 ↔ 面积」实际换算依据：有检测格网默认按格网，否则按目标密度
+  const thr = thresholdDensityOf(thresholdBasis, plantingGrid, targetDensity)
 
   const summary =
     minPlantAreaSqm > 0
@@ -239,7 +245,13 @@ export default function PlantingRulesMenu({ open, onOpenChange }: Props) {
           </div>
 
           <div className="rules-foot">
-            <span>{t('tb.rulesDensityNote', { density: targetDensity })}</span>
+            <span>
+              {t('tb.rulesDensityNote', {
+                basis: t(thr.basis === 'grid' ? 'tb.rulesBasisGrid' : 'tb.rulesBasisDesign'),
+                density: thr.density,
+                cell: (10000 / thr.density).toFixed(2),
+              })}
+            </span>
           </div>
         </div>
       )}

@@ -55,6 +55,19 @@ def _tier_of(cls: str) -> str:
     return "not_needed"
 
 
+def _threshold_basis(payload: dict | None, target_density: float) -> tuple[float, str]:
+    """解析前端传来的门槛换算密度与来源；缺失或非法时退回设计密度。"""
+    raw = (payload or {}).get("threshold_density")
+    try:
+        val = float(raw) if raw is not None else 0.0
+    except (TypeError, ValueError):
+        val = 0.0
+    if val <= 0:
+        return target_density, "design"
+    basis = str((payload or {}).get("threshold_basis") or "").strip().lower()
+    return max(50.0, min(300.0, val)), ("grid" if basis == "grid" else "design")
+
+
 def _divergence(points_total: int, definite_area_sqm: float,
                 single_tree_sqm: float = 66.67) -> float:
     """排坑法 vs 面积法的差异百分比（面积法按 10000 / target_density 折算）。"""
@@ -114,6 +127,11 @@ def export_bundle(
     raw_density = float((payload or {}).get("target_density") or 150.0)
     target_density = max(50.0, min(300.0, raw_density))
     single_tree_sqm = 10000.0 / target_density
+    # 起种门槛「株 ↔ 面积」实际换算用的密度（2026-12-02）：前端默认按检测格网实测密度换算，
+    # 与设计密度可能不同（WGR17：157.9 vs 148）。README / 报告据此写「≥ N 株」，
+    # 不能再拿设计密度从门槛面积反推株数 —— 否则界面「≥5 株」，README 写成「≥4 株」。
+    # 旧前端不传 → 退回设计密度（与以前一致）。
+    threshold_density, threshold_basis = _threshold_basis(payload, target_density)
     if (payload or {}).get("allow_off_row") is not None:
         allow_off_row = bool((payload or {})["allow_off_row"])
     else:
@@ -490,6 +508,8 @@ def export_bundle(
             "clearance_m": clearance,
             "allow_off_row": allow_off_row,
             "target_density": target_density,
+            "threshold_density": threshold_density,
+            "threshold_basis": threshold_basis,
             "min_plant_area_sqm": min_plant_area,
             "below_threshold": {
                 "count": below_count,
@@ -547,6 +567,8 @@ def export_bundle(
             clearance_m=clearance,
             image_name=img_name,
             target_density=target_density,
+            threshold_density=threshold_density,
+            threshold_basis=threshold_basis,
             min_plant_area_sqm=min_plant_area,
             below_threshold_count=below_count,
             below_threshold_sqm=below_sqm,

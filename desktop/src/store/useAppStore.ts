@@ -22,14 +22,17 @@ import {
   isBelowPlantThreshold,
   minAreaSqmFromTrees,
   treesFromMinAreaSqm,
+  thresholdDensityOf,
   formatHa,
   loadAreaUnit,
   saveAreaUnit,
   type AreaUnit,
+  type ThresholdBasis,
 } from '../lib/estimate'
+import { revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2 } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
-import { CHM_PRESETS, type ChmPreset } from '../lib/chm'
+import { CHM_PRESETS, matchPreset, type ChmPreset } from '../lib/chm'
 import {
   applySimplifiedReview,
   type ReviewKind,
@@ -106,6 +109,53 @@ function loadPlantingThreshold(density: number): PersistedThreshold {
   } catch {
     return { trees: 1, areaSqm: 0, mode: 'trees' }
   }
+}
+
+const THRESHOLD_BASIS_KEY = 'fgd.thresholdBasis'
+
+/** 起种门槛换算依据偏好：默认按检测格网（见 lib/estimate.ts 的 thresholdDensityOf） */
+function loadThresholdBasis(): ThresholdBasis {
+  if (typeof localStorage === 'undefined') return 'grid'
+  try {
+    return localStorage.getItem(THRESHOLD_BASIS_KEY) === 'design' ? 'design' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
+function saveThresholdBasis(b: ThresholdBasis): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(THRESHOLD_BASIS_KEY, b)
+  } catch {
+    /* 隐私模式：只在本次会话有效 */
+  }
+}
+
+/**
+ * 换算密度变了时，按「用户最后输入的那一侧」做锚重算另一侧：
+ * 按株数输入 → 株数不动、面积重算；按公顷输入 → 面积不动、株数重算。不限（0 m²）原样返回。
+ */
+function rebasedThreshold(
+  s: { minPlantTrees: number; minPlantAreaSqm: number; thresholdMode: ThresholdMode },
+  density: number,
+): { trees: number; areaSqm: number } {
+  if (s.minPlantAreaSqm <= 0) return { trees: s.minPlantTrees, areaSqm: s.minPlantAreaSqm }
+  return s.thresholdMode === 'ha'
+    ? { trees: treesFromMinAreaSqm(s.minPlantAreaSqm, density), areaSqm: s.minPlantAreaSqm }
+    : { trees: s.minPlantTrees, areaSqm: minAreaSqmFromTrees(s.minPlantTrees, density) }
+}
+
+/** 日志 / 界面用的换算依据短语，例如「检测格网 157.9 株/ha」 */
+export function thresholdBasisText(eff: { density: number; basis: ThresholdBasis }): string {
+  return `${eff.basis === 'grid' ? '检测格网' : '目标密度'} ${eff.density} 株/ha`
+}
+
+/** 当前起种门槛的换算依据（组件用：`useAppStore(selectThresholdBasis)` 需配合浅比较，或直接取字段自算） */
+export function selectThresholdBasis(
+  s: Pick<AppState, 'thresholdBasis' | 'plantingGrid' | 'detectParams'>,
+): ReturnType<typeof thresholdDensityOf> {
+  return thresholdDensityOf(s.thresholdBasis, s.plantingGrid, s.detectParams.targetDensity)
 }
 
 function savePlantingThreshold(t: PersistedThreshold): void {
@@ -522,6 +572,15 @@ export interface AppState {
   minPlantAreaSqm: number
   /** 用户最后一次按株数还是按公顷输入（密度变更时决定哪一侧作为锚） */
   thresholdMode: ThresholdMode
+  /**
+   * 起种门槛「株 ↔ 面积」换算依据偏好（2026-12-02）。默认 `'grid'`：有检测格网就按格网实测密度，
+   * 与株数判据同一口径；`'design'`：按用户填的设计密度。没格网时两者都退回设计密度。
+   */
+  thresholdBasis: ThresholdBasis
+  /** 当前 minPlantTrees / minPlantAreaSqm 是按哪个密度换算出来的（与应有密度不一致时自动重算） */
+  thresholdDensity: number
+  /** 当前载入结果**实际**用的检测参数（结果文件 `params`），用于提示「参数改了还没重新检测」 */
+  resultParams: ResultParams | null
   /** 是否在地图与复核清单中临时显示低于门槛的小块（默认 false：隐藏） */
   showBelowThreshold: boolean
   /** 达标面积候选块各自的实排可种株数（在按株数门槛 ≥K 株模式下用于判定实际是否够 K 株） */
@@ -658,6 +717,14 @@ export interface AppState {
   setMinPlantAreaHa: (ha: number) => void
   /** U5：切换是否显示低于起种门槛的小块 */
   setShowBelowThreshold: (show: boolean) => void
+  /** 切换起种门槛换算依据（检测格网 / 设计密度），并按当前锚重算门槛 */
+  setThresholdBasis: (basis: ThresholdBasis) => void
+  /** 内部：应有的换算密度变了（载入新格网 / 改设计密度 / 切依据）时重算门槛；一致时什么都不做 */
+  rebaseThreshold: () => void
+  /** 记下当前结果实际用的检测参数（载入结果时调用；清空结果时传 null） */
+  setResultParams: (p: ResultParams | null) => void
+  /** 「撤回改动」：把界面检测参数改回当前结果实际用的值（只回填结果里记了的项） */
+  revertDetectParamsToResult: () => void
   runEstimate: () => void
   /**
    * 算法重跑后合并新结果（PRD 附录 C · R-P1-8）。
@@ -924,6 +991,7 @@ function setGapsFresh(
 
 const _initDetectParams = loadDetectParams()
 const _initThreshold = loadPlantingThreshold(_initDetectParams.targetDensity)
+const _initBasis = loadThresholdBasis()
 
 export const useAppStore = create<AppState>()((set, get) => ({
   backendOnline: false,
@@ -953,6 +1021,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   minPlantTrees: _initThreshold.trees,
   minPlantAreaSqm: _initThreshold.areaSqm,
   thresholdMode: _initThreshold.mode,
+  // 启动时还没有格网：先按设计密度；载入结果带来格网后由订阅自动重算（见文件末尾）
+  thresholdBasis: _initBasis,
+  thresholdDensity: clampDensity(_initDetectParams.targetDensity),
+  resultParams: null,
   plantTreeCounts: null,
   showBelowThreshold: false,
   activeBlockJob: null,
@@ -1660,7 +1732,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   setMinPlantTrees: (rawTrees) =>
     set((s) => {
-      const density = clampDensity(s.detectParams.targetDensity)
+      const eff = selectThresholdBasis(s)
+      const density = eff.density
       const trees = Number.isFinite(rawTrees) && rawTrees >= 2 ? Math.round(rawTrees) : 1
       const areaSqm = minAreaSqmFromTrees(trees, density)
       savePlantingThreshold({ trees, areaSqm, mode: 'trees' })
@@ -1670,7 +1743,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
           minPlantTrees: trees,
           minPlantAreaSqm: areaSqm,
           thresholdMode: 'trees',
-          targetDensity: density,
+          targetDensity: s.detectParams.targetDensity,
         })
       }
       const nextEst = refreshEstimateWithParams(s, {
@@ -1682,6 +1755,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'trees' as ThresholdMode,
+        thresholdDensity: density,
         estimateResult: nextEst,
         plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
           thresholdMode: 'trees',
@@ -1693,14 +1767,15 @@ export const useAppStore = create<AppState>()((set, get) => ({
           s.logs,
           trees <= 1
             ? '最小起种门槛设为：不限（含单株空缺）'
-            : `最小起种门槛设为：≥ ${trees} 株（${formatHa(areaSqm)} / ${Math.round(areaSqm)} m²）`,
+            : `最小起种门槛设为：≥ ${trees} 株（${formatHa(areaSqm)} / ${Math.round(areaSqm)} m²，按${thresholdBasisText(eff)} 换算）`,
         ),
       }
     }),
 
   setMinPlantAreaHa: (rawHa) =>
     set((s) => {
-      const density = clampDensity(s.detectParams.targetDensity)
+      const eff = selectThresholdBasis(s)
+      const density = eff.density
       if (!Number.isFinite(rawHa) || rawHa <= 0) {
         savePlantingThreshold({ trees: 1, areaSqm: 0, mode: 'ha' })
         if (s.activeBlockJob) {
@@ -1709,13 +1784,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
             minPlantTrees: 1,
             minPlantAreaSqm: 0,
             thresholdMode: 'ha',
-            targetDensity: density,
+            targetDensity: s.detectParams.targetDensity,
           })
         }
         return {
           minPlantTrees: 1,
           minPlantAreaSqm: 0,
           thresholdMode: 'ha' as ThresholdMode,
+          thresholdDensity: density,
           estimateResult: refreshEstimateWithParams(s, {
             minPlantAreaSqm: 0,
             minPlantTrees: 1,
@@ -1734,13 +1810,14 @@ export const useAppStore = create<AppState>()((set, get) => ({
           minPlantTrees: trees,
           minPlantAreaSqm: areaSqm,
           thresholdMode: 'ha',
-          targetDensity: density,
+          targetDensity: s.detectParams.targetDensity,
         })
       }
       return {
         minPlantTrees: trees,
         minPlantAreaSqm: areaSqm,
         thresholdMode: 'ha' as ThresholdMode,
+        thresholdDensity: density,
         estimateResult: refreshEstimateWithParams(s, {
           minPlantAreaSqm: areaSqm,
           minPlantTrees: trees,
@@ -1749,12 +1826,69 @@ export const useAppStore = create<AppState>()((set, get) => ({
         plantTreeCounts: null,
         logs: appendLog(
           s.logs,
-          `最小起种门槛设为：≥ ${formatHa(areaSqm)}（约 ${trees} 株 / ${Math.round(areaSqm)} m²）`,
+          `最小起种门槛设为：≥ ${formatHa(areaSqm)}（约 ${trees} 株 / ${Math.round(areaSqm)} m²，按${thresholdBasisText(eff)} 换算）`,
         ),
       }
     }),
 
   setShowBelowThreshold: (show) => set({ showBelowThreshold: show }),
+
+  setThresholdBasis: (basis) => {
+    saveThresholdBasis(basis)
+    set({ thresholdBasis: basis })
+    get().rebaseThreshold()
+  },
+
+  rebaseThreshold: () =>
+    set((s) => {
+      const eff = selectThresholdBasis(s)
+      if (Math.abs(eff.density - s.thresholdDensity) < 1e-9) return {}
+      if (s.minPlantAreaSqm <= 0) return { thresholdDensity: eff.density }
+      const r = rebasedThreshold(s, eff.density)
+      savePlantingThreshold({ trees: r.trees, areaSqm: r.areaSqm, mode: s.thresholdMode })
+      if (s.activeBlockJob) {
+        saveBlockPrefs(s.activeBlockJob, {
+          clearanceM: s.clearanceM,
+          minPlantTrees: r.trees,
+          minPlantAreaSqm: r.areaSqm,
+          thresholdMode: s.thresholdMode,
+          targetDensity: s.detectParams.targetDensity,
+          allowOffRow: s.detectParams.allowOffRow,
+        })
+      }
+      const nextEst = refreshEstimateWithParams(s, {
+        minPlantAreaSqm: r.areaSqm,
+        minPlantTrees: r.trees,
+      })
+      return {
+        thresholdDensity: eff.density,
+        minPlantTrees: r.trees,
+        minPlantAreaSqm: r.areaSqm,
+        estimateResult: nextEst,
+        plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
+          minPlantTrees: r.trees,
+          minPlantAreaSqm: r.areaSqm,
+          nextEstimate: nextEst,
+        }),
+        logs: appendLog(
+          s.logs,
+          `起种门槛改按${thresholdBasisText(eff)} 换算：≥ ${r.trees} 株 ≈ ${Math.round(r.areaSqm)} m²`,
+        ),
+      }
+    }),
+
+  setResultParams: (p) => set({ resultParams: p }),
+
+  revertDetectParamsToResult: () => {
+    const s = get()
+    const patch: Partial<DetectParams> = { ...revertPatch(s.resultParams) }
+    if (Object.keys(patch).length === 0) return
+    if (patch.chmCore !== undefined && patch.chmVeto !== undefined) {
+      patch.chmPreset = matchPreset(patch.chmCore, patch.chmVeto)
+    }
+    s.setDetectParam(patch)
+    s.pushLog('检测参数已撤回为当前结果所用的值（与地图上的结果一致）')
+  },
 
   runEstimate: () => {
     const {
@@ -1868,15 +2002,16 @@ export const useAppStore = create<AppState>()((set, get) => ({
         next.allowOffRow !== s.detectParams.allowOffRow
       if (!densityChanged && !snapChanged) return { detectParams: next }
 
-      // 密度或树行策略变了：联动起种门槛，并刷新估算与单块株数
+      // 密度或树行策略变了：联动起种门槛，并刷新估算与单块株数。
+      // ⚠️ 门槛按「应有的换算密度」重算（2026-12-02）：按检测格网换算时改设计密度不动门槛，
+      //    只有没格网 / 用户选了按设计密度时才跟着设计密度走。
+      const want = thresholdDensityOf(s.thresholdBasis, s.plantingGrid, next.targetDensity).density
       let nextTrees = s.minPlantTrees
       let nextArea = s.minPlantAreaSqm
-      if (densityChanged && s.minPlantAreaSqm > 0) {
-        if (s.thresholdMode === 'ha') {
-          nextTrees = treesFromMinAreaSqm(s.minPlantAreaSqm, next.targetDensity)
-        } else {
-          nextArea = minAreaSqmFromTrees(s.minPlantTrees, next.targetDensity)
-        }
+      if (Math.abs(want - s.thresholdDensity) > 1e-9 && s.minPlantAreaSqm > 0) {
+        const r = rebasedThreshold(s, want)
+        nextTrees = r.trees
+        nextArea = r.areaSqm
         savePlantingThreshold({ trees: nextTrees, areaSqm: nextArea, mode: s.thresholdMode })
       }
       if (s.activeBlockJob) {
@@ -1898,6 +2033,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         detectParams: next,
         minPlantTrees: nextTrees,
         minPlantAreaSqm: nextArea,
+        thresholdDensity: want,
         estimateResult: nextEst,
         plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
           targetDensity: next.targetDensity,
@@ -1940,23 +2076,30 @@ export const useAppStore = create<AppState>()((set, get) => ({
         ...(typeof saved.allowOffRow === 'boolean' ? { allowOffRow: saved.allowOffRow } : {}),
       }
       saveDetectParams(nextDetect)
-      savePlantingThreshold({
-        trees: saved.minPlantTrees,
-        areaSqm: saved.minPlantAreaSqm,
-        mode: saved.thresholdMode,
-      })
+      // 存下来的面积是当时按某个密度换算的；按现在应有的换算密度重算一遍，锚仍是用户最后输入的那一侧
+      const want = thresholdDensityOf(s.thresholdBasis, s.plantingGrid, nextDetect.targetDensity).density
+      const r = rebasedThreshold(
+        {
+          minPlantTrees: saved.minPlantTrees,
+          minPlantAreaSqm: saved.minPlantAreaSqm,
+          thresholdMode: saved.thresholdMode,
+        },
+        want,
+      )
+      savePlantingThreshold({ trees: r.trees, areaSqm: r.areaSqm, mode: saved.thresholdMode })
       return {
         activeBlockJob: nextJob,
         clearanceM: saved.clearanceM,
-        minPlantTrees: saved.minPlantTrees,
-        minPlantAreaSqm: saved.minPlantAreaSqm,
+        minPlantTrees: r.trees,
+        minPlantAreaSqm: r.areaSqm,
         thresholdMode: saved.thresholdMode,
+        thresholdDensity: want,
         detectParams: nextDetect,
         estimateResult: null,
         plantTreeCounts: resolvePlantTreeCounts(s, s.gaps, {
           clearanceM: saved.clearanceM,
-          minPlantTrees: saved.minPlantTrees,
-          minPlantAreaSqm: saved.minPlantAreaSqm,
+          minPlantTrees: r.trees,
+          minPlantAreaSqm: r.areaSqm,
           thresholdMode: saved.thresholdMode,
           targetDensity: nextDetect.targetDensity,
         }),
@@ -1978,6 +2121,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         minPlantTrees: 1,
         minPlantAreaSqm: 0,
         thresholdMode: 'trees' as ThresholdMode,
+        thresholdDensity: thresholdDensityOf(s.thresholdBasis, s.plantingGrid, next.targetDensity).density,
         estimateResult: refreshEstimateWithParams(s, {
           targetDensity: next.targetDensity,
           minPlantAreaSqm: 0,
@@ -2044,6 +2188,26 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
   pushLog: (msg) => set((s) => ({ logs: appendLog(s.logs, msg) })),
 }))
+
+/**
+ * 起种门槛换算密度的守门订阅（2026-12-02）。
+ *
+ * 格网会从好几条路径换掉：载入结果（setGaps）、重跑合并（applyRerun）、撤销 / 重做跨过重跑……
+ * 逐个 action 里补重算容易漏，于是统一在这里看：格网 / 依据 / 设计密度任一变了，
+ * 且应有的换算密度和 `thresholdDensity` 对不上，就调 `rebaseThreshold` 重算一次。
+ * `rebaseThreshold` 自己写回 `thresholdDensity`，第二次进来就一致了，不会循环。
+ */
+useAppStore.subscribe((s, prev) => {
+  if (
+    s.plantingGrid === prev.plantingGrid &&
+    s.thresholdBasis === prev.thresholdBasis &&
+    s.detectParams.targetDensity === prev.detectParams.targetDensity
+  ) {
+    return
+  }
+  const want = selectThresholdBasis(s).density
+  if (Math.abs(want - s.thresholdDensity) > 1e-9) s.rebaseThreshold()
+})
 
 function appendLog(logs: string[], msg: string): string[] {
   const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false })

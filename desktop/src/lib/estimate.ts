@@ -93,6 +93,47 @@ export function treesFromMinAreaSqm(
   return Math.max(1, Math.round((minAreaSqm / 10000) * clampDensity(densityPerHa)))
 }
 
+/** 起种门槛「株 ↔ 面积」换算用哪个密度：检测格网实测 / 用户填的设计密度 */
+export type ThresholdBasis = 'grid' | 'design'
+
+/**
+ * 检测格网的实测密度（株/ha）。
+ *
+ * 格网缺失、没有密度、或密度超出 50~300（格网拟合失败的迹象）时返回 `null`，
+ * 调用方据此退回设计密度 —— 不拿一个明显不合理的数去换算门槛。
+ */
+export function gridDensityOf(
+  grid: { density_per_ha?: number } | null | undefined,
+): number | null {
+  const d = grid?.density_per_ha
+  if (typeof d !== 'number' || !Number.isFinite(d)) return null
+  if (d < MIN_TARGET_DENSITY || d > MAX_TARGET_DENSITY) return null
+  return clampDensity(d)
+}
+
+/**
+ * 起种门槛换算实际用的密度（2026-12-02）。
+ *
+ * 门槛有两道判据：面积 ≥ N 株对应的面积，**且**按检测格网数出的点 ≥ N。
+ * 株数判据一直按检测格网（点要落在真实树行上，只能用实测的株距、方向、相位）；
+ * 面积判据以前按设计密度换算 —— 两边口径不一。WGR17：设计 148 → 5 株 = 338 m²，
+ * 格网 157.9 → 5 株 = 317 m²，317~338 m² 之间、格网上放得下 5 株的块会先被面积判据挡掉。
+ *
+ * 规则：`basis = 'grid'`（默认）且格网可用 → 用格网密度；否则用设计密度。
+ * 返回的 `basis` 是**实际生效**的依据（选了格网但没格网时会是 `'design'`）。
+ */
+export function thresholdDensityOf(
+  basis: ThresholdBasis,
+  grid: { density_per_ha?: number } | null | undefined,
+  designDensity: number,
+): { density: number; basis: ThresholdBasis; gridDensity: number | null } {
+  const gridDensity = gridDensityOf(grid)
+  if (basis === 'grid' && gridDensity !== null) {
+    return { density: gridDensity, basis: 'grid', gridDensity }
+  }
+  return { density: clampDensity(designDensity), basis: 'design', gridDensity }
+}
+
 /** 全局面积显示单位：公顷 (ha) 或 平方米 (m²) */
 export type AreaUnit = 'ha' | 'm2'
 

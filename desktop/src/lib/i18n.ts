@@ -135,7 +135,9 @@ const ZH = {
   'tb.rulesTitle': '全局补种口径（排坑退让距离与最小起种门槛）—— 直接影响统计、复核清单、放样点位与导出交付包，但不删除原始检测结果',
   'tb.rulesDialogTitle': '补种口径（全局规则）',
   'tb.rulesSub': '直接影响汇总统计、复核范围、放样点位与导出交付包，不删原始检测图斑',
-  'tb.rulesDensityNote': '当前换算密度：1 ha = {density} 株（在「⋯ 更多 → 检测参数」调整）',
+  'tb.rulesDensityNote': '起种门槛按{basis} {density} 株/ha 换算（单株 {cell} m²）· 在「⋯ 更多 → 检测参数」切换',
+  'tb.rulesBasisGrid': '检测格网实测',
+  'tb.rulesBasisDesign': '目标密度',
   'tb.help': '使用说明',
   'tb.more': '更多操作',
 
@@ -314,7 +316,9 @@ const EN: Record<MsgKey, string> = {
   'tb.rulesTitle': 'Global planting rules (edge clearance & min threshold) — affects stats, review pool, stakeout points & export without deleting raw detections',
   'tb.rulesDialogTitle': 'Planting Rules (Global)',
   'tb.rulesSub': 'Directly affects stats, review pool, stakeout points & export deliverables (non-destructive)',
-  'tb.rulesDensityNote': 'Target density: 1 ha = {density} trees (adjust in More → Detection Settings)',
+  'tb.rulesDensityNote': 'Threshold converted by {basis} {density} trees/ha ({cell} m²/tree) · switch in More → Detection Settings',
+  'tb.rulesBasisGrid': 'detected grid',
+  'tb.rulesBasisDesign': 'target density',
   'tb.help': 'Help',
   'tb.more': 'More actions',
 

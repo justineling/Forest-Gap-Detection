@@ -312,19 +312,29 @@ def build_report_html(d: dict) -> str:
         target_density = 150.0
     single_tree_sqm = 10000.0 / target_density
     min_plant_area = max(0.0, float(d.get("min_plant_area_sqm") or 0.0))
-    min_plant_trees = max(1, round((min_plant_area / 10000.0) * target_density)) if min_plant_area > 0 else 1
+    # 门槛株数按「门槛实际换算用的密度」反推（2026-12-02；默认检测格网实测），没传就按设计密度
+    try:
+        thr_density = float(d.get("threshold_density") or 0.0)
+    except (TypeError, ValueError):
+        thr_density = 0.0
+    thr_is_grid = thr_density > 0 and str(d.get("threshold_basis") or "").lower() == "grid"
+    if thr_density <= 0:
+        thr_density = target_density
+    min_plant_trees = max(1, round((min_plant_area / 10000.0) * thr_density)) if min_plant_area > 0 else 1
     below = d.get("below_threshold") or {}
     below_count = int(below.get("count") or 0)
     below_sqm = float(below.get("area_sqm") or 0.0)
     if is_en:
         threshold_label = (
             f"≥ {min_plant_trees} trees / {_ha(min_plant_area)}"
+            + (f" (per {'detected grid' if thr_is_grid else 'target density'} {thr_density:g}/ha)")
             if min_plant_area > 0
             else "No minimum (all gaps)"
         )
     else:
         threshold_label = (
             f"≥ {min_plant_trees} 株 / {_ha(min_plant_area)}"
+            + f"（按{'检测格网' if thr_is_grid else '设计密度'} {thr_density:g} 株/ha）"
             if min_plant_area > 0
             else "不限（含单株）"
         )
@@ -896,6 +906,30 @@ def _selftest() -> int:
         ("U5 含低于起种规模统计", "低于起种规模" in out3 and "1.85 ha" in out3),
     ]
     for label, ok in checks3:
+        print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
+        if not ok:
+            bad += 1
+
+    # 2026-12-02：门槛按检测格网实测密度换算 —— 株数按格网密度反推，并写明依据
+    # （设计 148 → 5 株 = 338 m²；格网 157.9 → 5 株 = 316.66 m²。按设计密度反推 316.66 m² 只得 5 株，
+    #   这里用 300 m²：格网 157.9 → 4.7 ≈ 5 株，设计 148 → 4.4 ≈ 4 株，两种口径给出不同株数）
+    sample4 = dict(sample)
+    sample4["target_density"] = 148
+    sample4["threshold_density"] = 157.9
+    sample4["threshold_basis"] = "grid"
+    sample4["min_plant_area_sqm"] = 300.0
+    out4 = build_report_html(sample4)
+    sample4b = dict(sample4)
+    sample4b.pop("threshold_density")
+    sample4b.pop("threshold_basis")
+    out4b = build_report_html(sample4b)
+    checks4 = [
+        ("门槛按格网密度反推株数（≥ 5 株）", "≥ 5 株 / 0.030 ha" in out4),
+        ("门槛写明按检测格网换算", "按检测格网 157.9 株/ha" in out4),
+        ("设计密度卡片仍写 148", "1 ha = 148 株" in out4),
+        ("旧前端不传 → 按设计密度（≥ 4 株）", "≥ 4 株 / 0.030 ha" in out4b and "按设计密度 148 株/ha" in out4b),
+    ]
+    for label, ok in checks4:
         print(f"  [{'OK  ' if ok else 'FAIL'}] {label}")
         if not ok:
             bad += 1

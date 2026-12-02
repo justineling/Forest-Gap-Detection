@@ -882,8 +882,14 @@ def write_export_readme(
     utm_spec: dict | None = None,
     points_by_source: dict | None = None,
     allow_off_row: bool = False,
+    threshold_density: float | None = None,
+    threshold_basis: str = "design",
 ) -> Path:
-    """在交付包根目录生成说明文件（中文 `00-文件用途说明.md` / 英文 `00-README.md`）。"""
+    """在交付包根目录生成说明文件（中文 `00-文件用途说明.md` / 英文 `00-README.md`）。
+
+    `threshold_density`：起种门槛「株 ↔ 面积」实际换算用的密度（前端默认按检测格网实测密度）；
+    不传则按设计密度 `target_density`。`threshold_basis`：`grid` / `design`，写进说明里。
+    """
     spec = utm_spec or utm_spec_for_epsg(32649)
     utm_label = spec["label"]
     utm_human = spec["human"]
@@ -897,7 +903,16 @@ def write_export_readme(
     plant_area = sum(p["area_sqm"] for p, _ in plantable_features)
     density = max(50.0, min(300.0, float(target_density or 150.0)))
     min_area = max(0.0, float(min_plant_area_sqm or 0.0))
-    min_trees = max(1, round((min_area / 10000.0) * density)) if min_area > 0 else 1
+    # 门槛株数必须按「门槛实际换算用的密度」反推，与界面一致（2026-12-02）
+    thr_density = (
+        max(50.0, min(300.0, float(threshold_density)))
+        if threshold_density and float(threshold_density) > 0
+        else density
+    )
+    thr_is_grid = str(threshold_basis or "").lower() == "grid" and threshold_density is not None
+    min_trees = max(1, round((min_area / 10000.0) * thr_density)) if min_area > 0 else 1
+    thr_note_en = f"converted at {'detected grid' if thr_is_grid else 'target density'} {thr_density:g} trees/ha"
+    thr_note_zh = f"按{'检测格网实测' if thr_is_grid else '设计密度'} {thr_density:g} 株/ha 换算"
 
     # 收集实际生成的文件（按相对路径）
     rel_set = set()
@@ -915,7 +930,7 @@ def write_export_readme(
 
     if is_en:
         threshold_desc = (
-            f"≥ {min_trees} trees / {_fmt_ha(min_area)} ({min_area:,.1f} m²)"
+            f"≥ {min_trees} trees / {_fmt_ha(min_area)} ({min_area:,.1f} m², {thr_note_en})"
             if min_area > 0
             else "No minimum (includes single-tree gaps)"
         )
@@ -929,6 +944,13 @@ def write_export_readme(
         lines += [
             f"- **Projected CRS**: `{utm_epsg}` ({utm_human})",
             f"- **Target Planting Density**: 1 ha = {density:g} trees ({10000.0 / density:.2f} m²/tree)",
+        ]
+        if thr_is_grid:
+            lines.append(
+                f"- **Detected Grid Density**: 1 ha = {thr_density:g} trees ({10000.0 / thr_density:.2f} m²/tree; "
+                "the minimum threshold is converted with it, same grid as the planting points)"
+            )
+        lines += [
             f"- **Min. Planting Threshold**: {threshold_desc}",
             f"- **Planting Area Only**: **{len(plantable_features):,} gaps / {_fmt_ha(plant_area)} ({plant_area:,.1f} m²)** "
             "(includes Vacant Slot + Open Patch + Manual Add; excludes roads, water, offices, undeveloped, alley gaps, uncertain, and manual exclusions)",
@@ -1028,13 +1050,20 @@ def write_export_readme(
     if image_name:
         lines.append(f"- **源影像**：`{image_name}`")
     threshold_desc = (
-        f"≥ {min_trees} 株 / {_fmt_ha(min_area)}（{min_area:,.1f} m²）"
+        f"≥ {min_trees} 株 / {_fmt_ha(min_area)}（{min_area:,.1f} m²，{thr_note_zh}）"
         if min_area > 0
         else "不限（含单株空缺）"
     )
     lines += [
         f"- **投影坐标系**：`{utm_epsg}`（{utm_human}）",
         f"- **设计种植密度**：1 ha = {density:g} 株（单株理论占地 {10000.0 / density:.2f} m²）",
+    ]
+    if thr_is_grid:
+        lines.append(
+            f"- **检测格网实测密度**：1 ha = {thr_density:g} 株（单株 {10000.0 / thr_density:.2f} m²；"
+            "起种门槛按它换算，与放样点同一张格网）"
+        )
+    lines += [
         f"- **最小起种门槛**：{threshold_desc}",
         f"- **仅可补种区（Planting Area Only）**：**{len(plantable_features):,} 块 / {_fmt_ha(plant_area)}（{plant_area:,.1f} m²）**"
         "（仅含：株位空缺 + 连片空地 + 人工新增；已排除道路、水体、办公区、非种植区、林间空隙、不确定、人工排除）",

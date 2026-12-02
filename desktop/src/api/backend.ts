@@ -8,6 +8,7 @@
  * `scripts/sidecar.py` 的 NDJSON 契约调用，不走 HTTP。
  */
 import type { OverviewPlan } from '../lib/overview'
+import { parseResultParams } from '../lib/paramDrift'
 import type { DetectParams, GapCollection, PolygonGeometry, PreflightResult, RasterMeta } from '../types'
 
 /**
@@ -180,6 +181,8 @@ interface RawResult {
   /** 算法输出的格式版本（`process_image.SCHEMA_VERSION`）。0.4 起 to_dict 精度 8 dp */
   schema_version?: string
   planting_grid?: GapCollection['planting_grid']
+  /** 本次结果实际用的检测参数（`process_image` 写入；只取界面能对应上的几项） */
+  params?: Record<string, unknown>
   summary?: Record<string, unknown>
   /** 后端读不到结果文件时给的人类说明（`features` 为空时才有意义） */
   error?: string
@@ -230,14 +233,22 @@ export function normalizeCollection(raw: RawResult | null | undefined): GapColle
     )
   }
   const stale = staleList.length > 0 ? staleList : undefined
+  // 结果实际用的检测参数：和 error / stale_warnings 一样必须透传，否则「改了参数没重跑」看不出来
+  const resultParams = parseResultParams(raw?.params) ?? undefined
   if (raw?.features?.length) {
-    return { type: 'FeatureCollection', features: raw.features, planting_grid: grid, error, stale_warnings: stale }
+    return {
+      type: 'FeatureCollection', features: raw.features, planting_grid: grid, error,
+      stale_warnings: stale, result_params: resultParams,
+    }
   }
   const features: GapCollection['features'] = []
   for (const b of raw?.blocks ?? []) {
     for (const g of b.gaps ?? []) features.push(g)
   }
-  return { type: 'FeatureCollection', features, planting_grid: grid, error, stale_warnings: stale }
+  return {
+    type: 'FeatureCollection', features, planting_grid: grid, error,
+    stale_warnings: stale, result_params: resultParams,
+  }
 }
 
 /** 读取最近一次检测结果（真实数据，来自 output/*.geojson） */
@@ -868,6 +879,13 @@ export interface ExportRequest {
   threshold_mode?: 'trees' | 'ha'
   /** U5：目标种植密度（株/公顷，默认 150），联动报告面积折算口径 */
   target_density?: number
+  /**
+   * 起种门槛「株 ↔ 面积」实际换算用的密度（2026-12-02）。默认按检测格网实测密度，
+   * 与 `target_density`（设计密度）可能不同；README / 报告据此写「≥ N 株 ≈ X m²」，不再用设计密度反推株数。
+   */
+  threshold_density?: number
+  /** 上面那个密度的来源：`grid` = 检测格网实测，`design` = 设计密度 */
+  threshold_basis?: 'grid' | 'design'
   /** N2：放样树行策略（false=严格对行 ≤1.0 m，true=允许脱离树行 ≤2.2 m） */
   allow_off_row?: boolean
   /**

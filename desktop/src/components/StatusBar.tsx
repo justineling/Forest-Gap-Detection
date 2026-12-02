@@ -5,6 +5,7 @@ import type { OverviewPlan } from '../lib/overview'
 import { polygonAreaM2 } from '../lib/geometry'
 import { formatArea } from '../lib/estimate'
 import { useI18n } from '../lib/useI18n'
+import { detectParamDrift } from '../lib/paramDrift'
 
 interface Props {
   staleWarnings?: string[]
@@ -17,9 +18,16 @@ interface Props {
    */
   logOpen?: boolean
   onToggleLog?: () => void
+  /** 「检测参数已改、结果未更新」提示条上的「重新检测」：打开参数窗（带开始检测按钮） */
+  onRerunDetect?: () => void
 }
 
-export default function StatusBar({ staleWarnings = [], logOpen = false, onToggleLog }: Props) {
+export default function StatusBar({
+  staleWarnings = [],
+  logOpen = false,
+  onToggleLog,
+  onRerunDetect,
+}: Props) {
   const logs = useAppStore((s) => s.logs)
   const backendOnline = useAppStore((s) => s.backendOnline)
   const tilesState = useAppStore((s) => s.tilesState)
@@ -29,7 +37,15 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
   const roi = useAppStore((s) => s.roi)
   const areaUnit = useAppStore((s) => s.areaUnit)
   const meta = useAppStore((s) => s.meta)
+  const gapCount = useAppStore((s) => s.gaps.length)
+  const detectParams = useAppStore((s) => s.detectParams)
+  const resultParams = useAppStore((s) => s.resultParams)
+  const detectRunning = useAppStore((s) => s.detect.running)
+  const revertToResult = useAppStore((s) => s.revertDetectParamsToResult)
   const { t } = useI18n()
+  // 检测参数改了但还没重跑：地图上的结果与参数窗里的数字对不上（检测中不提示，跑完自然一致）
+  const drift = gapCount > 0 && !detectRunning ? detectParamDrift(resultParams, detectParams) : []
+  const hasBand = staleWarnings.length > 0 || drift.length > 0
   const boxRef = useRef<HTMLDivElement>(null)
   // 当前影像的加速结构（内部金字塔 / 外置 .ovr / 无）。
   // 为什么放状态栏：用户最常问的就是"为什么缩到远处这么慢"，
@@ -61,7 +77,7 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
   return (
     <footer
       className={`statusbar${logOpen ? ' is-open' : ' is-compact'}${
-        staleWarnings.length > 0 ? ' has-stale' : ''
+        hasBand ? ' has-stale' : ''
       }`}
     >
       {/* 过期提示放最前面：它比"影像已就绪"重要得多 —— 后者只是状态，
@@ -72,6 +88,31 @@ export default function StatusBar({ staleWarnings = [], logOpen = false, onToggl
           <b>⚠️ 结果可能已过期</b>
           <span>{staleWarnings[0]}</span>
           {staleWarnings.length > 1 && <span className="dim">（另有 {staleWarnings.length - 1} 项）</span>}
+          {drift.length > 0 && <span className="dim">· 另：检测参数已改 {drift.length} 项</span>}
+        </div>
+      )}
+      {/* 「参数改了没重跑」：比「结果过期」轻一档（结果本身没错，只是不是按现在的参数算的），
+          所以只在没有过期警示时单独占这一行；有过期警示时并进上面那条，不叠两行。 */}
+      {staleWarnings.length === 0 && drift.length > 0 && (
+        <div
+          className="sb-stale sb-drift"
+          title={drift.map((d) => `${d.label}：本次结果 ${d.result} → 现在 ${d.current}`).join('\n')}
+        >
+          <b>⚙️ 检测参数已改 {drift.length} 项，地图上仍是旧参数的结果</b>
+          <span>{drift.map((d) => `${d.label} ${d.result} → ${d.current}`).join('；')}</span>
+          {onRerunDetect && (
+            <button type="button" className="btn tiny" onClick={onRerunDetect}>
+              重新检测…
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn tiny ghost"
+            onClick={revertToResult}
+            title="把参数窗里的检测参数改回这份结果实际用的值"
+          >
+            撤回改动
+          </button>
         </div>
       )}
       <div className="sb-left">

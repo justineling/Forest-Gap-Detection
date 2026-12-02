@@ -314,6 +314,12 @@ export default function App() {
                     }
                   : undefined
               }
+              // 工作区里有当前结果：标「本次结果用的值」，改了检测参数关窗时问一次要不要重跑
+              resultAware
+              onRerun={() => {
+                det.closeSettings()
+                void det.doDetect()
+              }}
             />
           </ErrorBoundary>
         )}
@@ -401,6 +407,7 @@ export default function App() {
         <ErrorBoundary area="状态栏">
           <StatusBar
             staleWarnings={ws.staleWarnings}
+            onRerunDetect={() => det.openSettings('detect')}
             logOpen={logOpen}
             onToggleLog={() => setLogOpen((v) => !v)}
           />

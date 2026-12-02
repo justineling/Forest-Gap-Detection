@@ -118,6 +118,11 @@ export interface GapCollection {
    * 这时株数和报告都自洽，界面上看不出任何异常，只有到现场才发现坑挖错地方。
    */
   stale_warnings?: string[]
+  /**
+   * 这份结果**实际**用的检测参数（结果文件顶层 `params` 里与界面一一对应的几项）。
+   * 界面参数改了但没重跑时，拿它对比提示「结果还是旧参数算的」（见 `lib/paramDrift.ts`）。
+   */
+  result_params?: import('./lib/paramDrift').ResultParams
 }
 
 /**

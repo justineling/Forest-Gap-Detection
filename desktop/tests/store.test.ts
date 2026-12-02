@@ -8,6 +8,7 @@
  */
 import { useAppStore, selectVisibleGaps, recommendWorkers, clampWorkers } from '../src/store/useAppStore'
 import { DENSITY_PRESETS } from '../src/lib/estimate'
+import { detectParamDrift } from '../src/lib/paramDrift'
 import { estimate } from '../src/lib/estimate'
 import type { GapClass, GapFeature, PlantingGrid, PolygonGeometry } from '../src/types'
 
@@ -776,6 +777,86 @@ console.log('\n专业模式：按与当前类别相同的数字 = 复核确认�
   check(!reviewedOf('PRO_A')?.reviewed, '确认可以撤销（按错了能撤回）')
   S.getState().setGapClass('PRO_B', 'vacant_slot')
   check(reviewedOf('PRO_B')?.reviewed === true && reviewedOf('PRO_B')?.edited === true, '不同类别仍按改判处理（edited + reviewed）')
+  S.getState().setGaps([], null)
+}
+
+console.log('\n起种门槛换算依据：默认按检测格网实测密度（2026-12-02）')
+{
+  S.getState().resetDetectParams()
+  S.getState().setThresholdBasis('grid')
+  S.getState().setGaps([], null)
+  S.getState().setMinPlantTrees(5)
+  const st = () => S.getState()
+  check(
+    Math.abs(st().minPlantAreaSqm - 333.33) < 0.05 && st().thresholdDensity === 150,
+    '还没格网：按目标密度 150 换算，5 株 = 333.33 m²',
+    `${st().minPlantAreaSqm} m² @ ${st().thresholdDensity}`,
+  )
+  const grid: PlantingGrid = {
+    plant_pitch_m: 8.552,
+    row_pitch_m: 7.406,
+    row_azimuth_deg: 58.975,
+    origin_x_m: 0,
+    origin_y_m: 0,
+    density_per_ha: 157.87865785,
+  }
+  S.getState().setGaps([feat('TB1', 'open_patch', 111.2, 1.18)], grid)
+  check(
+    st().thresholdDensity === 157.9 && st().minPlantTrees === 5 && Math.abs(st().minPlantAreaSqm - 316.66) < 0.05,
+    '★ 载入带格网的结果 → 自动改按格网 157.9 换算：株数不动，5 株 = 316.66 m²',
+    `${st().minPlantTrees} 株 / ${st().minPlantAreaSqm} m² @ ${st().thresholdDensity}`,
+  )
+  S.getState().setDetectParam({ targetDensity: 148 })
+  check(
+    Math.abs(st().minPlantAreaSqm - 316.66) < 0.05,
+    '★ 按格网换算时改目标密度不动门槛（目标密度只管检测先验）',
+    `${st().minPlantAreaSqm} m²`,
+  )
+  S.getState().setThresholdBasis('design')
+  check(
+    st().thresholdDensity === 148 && Math.abs(st().minPlantAreaSqm - 337.84) < 0.05,
+    '★ 切回按目标密度 148：5 株 = 337.84 m²',
+    `${st().minPlantAreaSqm} m² @ ${st().thresholdDensity}`,
+  )
+  S.getState().setThresholdBasis('grid')
+  S.getState().setMinPlantAreaHa(0.03)
+  check(st().minPlantTrees === 5 && st().minPlantAreaSqm === 300, '按公顷输入 0.03 ha @ 格网 157.9 → 300 m² ≈ 5 株')
+  S.getState().setThresholdBasis('design')
+  check(
+    st().minPlantTrees === 4 && st().minPlantAreaSqm === 300,
+    '★ 按公顷输入时切依据：面积不动，株数按 148 重算为 4',
+    `${st().minPlantTrees} 株 / ${st().minPlantAreaSqm} m²`,
+  )
+  S.getState().setThresholdBasis('grid')
+  S.getState().setGaps([feat('TB2', 'open_patch', 111.2, 1.18)], { ...grid, density_per_ha: 20 })
+  check(st().thresholdDensity === 148, '格网密度不合理（20 株/ha）→ 退回目标密度换算', `${st().thresholdDensity}`)
+
+  // 「撤回改动」：把检测参数改回结果文件里实际用的值
+  S.getState().setResultParams({
+    chmCore: 5.2,
+    chmVeto: 1.2,
+    minGapWidthM: 1.6,
+    minAreaSqm: 30,
+    targetDensity: 148,
+    allowOffRow: false,
+  })
+  S.getState().setDetectParam({ chmCore: 4.0, chmVeto: 1.0, chmPreset: 'custom', minAreaSqm: 50 })
+  const d1 = detectParamDrift(st().resultParams, st().detectParams)
+  check(
+    d1.length === 2 && d1[0].key === 'chm' && d1[1].key === 'minAreaSqm',
+    '改 CHM 与最小面积 → 漂移 2 项',
+    d1.map((d) => d.key).join(','),
+  )
+  S.getState().revertDetectParamsToResult()
+  const d2 = detectParamDrift(st().resultParams, st().detectParams)
+  check(
+    d2.length === 0 && st().detectParams.chmPreset === 'mature',
+    '★ 撤回改动后与结果一致，林龄档位重新匹配为「成熟林」',
+    `${d2.length} / ${st().detectParams.chmPreset}`,
+  )
+
+  S.getState().setResultParams(null)
+  S.getState().resetDetectParams()
   S.getState().setGaps([], null)
 }
 

@@ -29,7 +29,9 @@ import {
   formatHa,
   singleTreeAreaSqm,
   sqmToHa,
+  thresholdDensityOf,
 } from '../lib/estimate'
+import { detectParamDrift, driftSignature, type DriftKey } from '../lib/paramDrift'
 
 const WORKERS = [
   { v: 1, label: '1', hint: '串行，最稳但最慢' },
@@ -60,6 +62,49 @@ function HelpTip({ text }: { text: string }) {
 }
 
 /**
+ * 每项参数「改了什么时候生效」的小标签（2026-12-02 用户建议）。
+ *
+ * 用户最常混的是：哪些改了要重新检测、哪些立刻生效。分组标题说了一次还不够 ——
+ * 滚到窗口中间时分组标题已经看不见了，所以每一项自己再带一个。
+ */
+const EFFECT_TAG = {
+  rerun: { text: '需重跑', title: '只影响检测：改了要重新检测才生效，当前结果不变' },
+  instant: { text: '即时', title: '改了立刻生效（地图、复核、放样、导出），结果文件不动' },
+  both: { text: '两边都用', title: '口径部分立刻生效；检测部分要重新检测才生效' },
+  none: { text: '不影响结果', title: '只影响检测速度，不影响检测结果' },
+} as const
+
+function EffectTag({ kind }: { kind: keyof typeof EFFECT_TAG }) {
+  const t = EFFECT_TAG[kind]
+  return (
+    <span className={`ds-effect ds-effect-${kind}`} title={t.title}>
+      {t.text}
+    </span>
+  )
+}
+
+/**
+ * 「本次结果用的值」标记：有结果时，检测参数旁边写着当前结果实际是按什么检测的；
+ * 改过之后变成橙色「待重新检测」—— 不锁输入框（参数窗也是给下一个任务备参数的入口），
+ * 但让人一眼看出地图上的结果和这里的数字对不上。
+ */
+function ResultMark({ value, changed }: { value: string; changed: boolean }) {
+  return (
+    <span
+      className={changed ? 'ds-result-mark changed' : 'ds-result-mark'}
+      title={
+        changed
+          ? '这项改过了：地图上的结果仍是按「本次结果」的值检测的，重新检测后才按新值'
+          : '当前地图上的结果就是按这个值检测的'
+      }
+    >
+      本次结果 {value}
+      {changed ? ' · 待重新检测' : ''}
+    </span>
+  )
+}
+
+/**
  * 检测参数（齿轮按钮弹出）。
  *
  * 只暴露**会改变结果或耗时**的开关，其余 40 多个算法参数一律不给 ——
@@ -74,6 +119,8 @@ export default function DetectSettings({
   onStart,
   startLabel,
   contextNote,
+  resultAware = false,
+  onRerun,
 }: {
   onClose: () => void
   /**
@@ -88,6 +135,14 @@ export default function DetectSettings({
   startLabel?: string
   /** 顶部运行上下文说明条（例如「本次将跑整幅影像」或「即将加入队列：3 个任务」） */
   contextNote?: string
+  /**
+   * 工作区里打开（有当前结果）时传 true：检测参数旁标「本次结果用的值」，
+   * 关窗时若这次改了检测参数、与结果不一致，就问一次要不要重新检测。
+   * 任务中心里打开（给队列备参数）不传 —— 那里没有「当前结果」可比。
+   */
+  resultAware?: boolean
+  /** 关窗提示里的「现在重新检测」 */
+  onRerun?: () => void
 }) {
   const p = useAppStore((s) => s.detectParams)
   const setParam = useAppStore((s) => s.setDetectParam)
@@ -99,7 +154,34 @@ export default function DetectSettings({
   const setMinPlantAreaHa = useAppStore((s) => s.setMinPlantAreaHa)
   const pushLog = useAppStore((s) => s.pushLog)
   const roi = useAppStore((s) => s.roi)
+  const plantingGrid = useAppStore((s) => s.plantingGrid)
+  const thresholdBasis = useAppStore((s) => s.thresholdBasis)
+  const setThresholdBasis = useAppStore((s) => s.setThresholdBasis)
+  const resultParams = useAppStore((s) => s.resultParams)
+  const gapCount = useAppStore((s) => s.gaps.length)
+  const revertToResult = useAppStore((s) => s.revertDetectParamsToResult)
   const { t } = useI18n()
+
+  // —— 与当前结果的参数对照（只在工作区、且确有结果时）——
+  const rp = resultAware && gapCount > 0 ? resultParams : null
+  const drift = detectParamDrift(rp, p)
+  const changed = (k: DriftKey): boolean => drift.some((d) => d.key === k)
+  // 打开窗口那一刻的漂移签名：关窗时只有「这次又改了」才问，旧漂移不反复打扰
+  const openSig = useRef(driftSignature(drift))
+  const [ask, setAsk] = useState(false)
+  const requestClose = (): void => {
+    if (!onStart && rp && drift.length > 0 && driftSignature(drift) !== openSig.current) {
+      setAsk(true)
+      return
+    }
+    onClose()
+  }
+
+  // —— 起种门槛换算依据（检测格网 / 目标密度）——
+  const thr = thresholdDensityOf(thresholdBasis, plantingGrid, p.targetDensity)
+  const gridDensity = thr.gridDensity
+  const gridGapPct =
+    gridDensity !== null ? (Math.abs(gridDensity - p.targetDensity) / p.targetDensity) * 100 : 0
 
   const [densityText, setDensityText] = useState(() => String(p.targetDensity))
   const [treesText, setTreesText] = useState(() => String(minPlantTrees))
@@ -129,7 +211,8 @@ export default function DetectSettings({
   const [flash, setFlash] = useState(false)
   const flashTimer = useRef<number | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
-  useEscapeClose(onClose, true)
+  // Esc：确认条打开时先收起确认条（回到编辑），否则走带检查的关窗
+  useEscapeClose(ask ? () => setAsk(false) : requestClose, true)
   useFocusTrap(dialogRef, true)
 
   /** 清掉待触发的定时器（重复点击 / 卸载时必须清，否则会对已卸载组件 setState） */
@@ -217,7 +300,7 @@ export default function DetectSettings({
       className="ds-mask"
       onMouseDown={(e) => {
         // 点遮罩 = 关闭（与其它弹窗一致；窗内点击不会冒泡到这里）
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) requestClose()
       }}
     >
       <div
@@ -232,7 +315,7 @@ export default function DetectSettings({
         <button
           type="button"
           className="btn tiny"
-          onClick={onClose}
+          onClick={requestClose}
           title={t('ds.close')}
           aria-label={t('ds.close')}
         >
@@ -251,7 +334,10 @@ export default function DetectSettings({
       <div className="ds-summary-chips" title="参数即时持久化；此栏展示当前生效的配置">
         <div className="ds-chip">
           <span className="ds-chip-k">目标密度</span>
-          <b className="mono">{p.targetDensity} 株/ha</b>
+          <b className="mono">
+            {p.targetDensity} 株/ha
+            {gridDensity !== null && <span className="ds-chip-sub"> · 格网 {gridDensity}</span>}
+          </b>
         </div>
         <div className="ds-chip">
           <span className="ds-chip-k">排坑模式</span>
@@ -264,7 +350,9 @@ export default function DetectSettings({
         <div className="ds-chip">
           <span className="ds-chip-k">起种门槛</span>
           <b className="mono">
-            {minPlantAreaSqm > 0 ? `≥${minPlantTrees} 株 (${formatHa(minPlantAreaSqm)})` : '不限'}
+            {minPlantAreaSqm > 0
+              ? `≥${minPlantTrees} 株 (${Math.round(minPlantAreaSqm)} m²)`
+              : '不限'}
           </b>
         </div>
       </div>
@@ -273,18 +361,44 @@ export default function DetectSettings({
           <span className="mono">{p.workers} 进程</span> · {contextNote}
         </div>
       )}
+      {/* 漂移提示放在分组之上：目标密度 / 放样策略在 02 组，CHM 等在 01 组，一条总览两组 */}
+      {rp && drift.length > 0 && (
+        <div className="ds-drift-bar" role="status">
+          <span>
+            已改 {drift.length} 项，地图上的结果仍按旧值：
+            {drift.map((d) => `${d.label} ${d.result} → ${d.current}`).join('；')}
+          </span>
+          <button
+            type="button"
+            className="btn tiny ghost"
+            onClick={() => {
+              revertToResult()
+              openSig.current = ''
+            }}
+            title="把检测参数改回当前结果实际用的值"
+          >
+            撤回改动
+          </button>
+        </div>
+      )}
 
       {/* ==================== 分组 01：检测判定参数 ==================== */}
       <div className="ds-section-head">
         <span className="ds-section-tag">01 · 检测判定参数</span>
-        <span className="ds-section-sub">改动需重新检测生效</span>
+        <span className="ds-section-sub">
+          只影响检测，改了要重新检测才生效
+          {rp &&
+            (drift.some((d) => d.effect === 'rerun')
+              ? ' · 有改动未生效'
+              : ' · 与当前结果一致')}
+        </span>
       </div>
 
       {/* ---------- 林龄档位 ---------- */}
       <div className="ds-row ds-row-first">
         <div className="ds-label-row">
           <span className="ds-label">
-            林龄档位
+            林龄档位 <EffectTag kind="rerun" />
             <span className="ds-sub">决定多高才算树</span>
           </span>
           <HelpTip text="决定冠层高度模型（CHM）判定树与非树的高度阈值。不确定就保持「成熟林」；换到中龄或幼龄园区时切换。" />
@@ -307,6 +421,12 @@ export default function DetectSettings({
             ? `${activeSpec.realHeight} · ${activeSpec.hint}`
             : `自定义：救援 ${p.chmCore.toFixed(1)} m / 否决 ${p.chmVeto.toFixed(1)} m`}
         </div>
+        {rp?.chmCore !== undefined && rp.chmVeto !== undefined && (
+          <ResultMark
+            value={`${rp.chmCore.toFixed(1)} / ${rp.chmVeto.toFixed(1)} m`}
+            changed={changed('chm')}
+          />
+        )}
       </div>
 
       <div className="ds-row">
@@ -320,6 +440,7 @@ export default function DetectSettings({
             />
             <span>只检测圈选范围</span>
           </label>
+          <EffectTag kind="rerun" />
           <HelpTip text="开启后仅分析第二步圈选多边形内的瓦片，大幅缩短耗时（约 350 秒 → 195 秒）。未圈选时先点「② 圈选范围」。" />
         </div>
         <div className="ds-hint">
@@ -343,7 +464,7 @@ export default function DetectSettings({
         <div className="ds-row">
           <div className="ds-label-row">
             <span className="ds-slider-label">
-              CHM 阈值微调
+              CHM 阈值微调 <EffectTag kind="rerun" />
               <span className="ds-sub">默认 {CHM_DEFAULT.core.toFixed(1)} / {CHM_DEFAULT.veto.toFixed(1)} m</span>
             </span>
             <HelpTip text="救援线（≥此高度判为树）与否决线（<此高度判为非树）。不确定就保持 5.2 / 1.2 m；改动会让旧分块缓存失效需重跑。" />
@@ -389,7 +510,7 @@ export default function DetectSettings({
         <div className="ds-row">
           <div className="ds-label-row">
             <span className="ds-slider-label">
-              空地形状与底层去噪
+              空地形状与底层去噪 <EffectTag kind="rerun" />
               <span className="ds-sub">默认 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²</span>
             </span>
             <HelpTip text="断颈宽度剪断相邻树冠间窄于该值的叶尖细缝；底层去噪下限滤除极小像素碎斑（区别于下方实时起种门槛）。" />
@@ -408,6 +529,9 @@ export default function DetectSettings({
             onChange={(e) => setParam({ minGapWidthM: Number(e.target.value) })}
             aria-label="树冠细缝断颈宽度（米）"
           />
+          {rp?.minGapWidthM !== undefined && (
+            <ResultMark value={`${rp.minGapWidthM.toFixed(1)} m`} changed={changed('minGapWidthM')} />
+          )}
 
           <div className="ds-slider-head" style={{ marginTop: 10 }}>
             <span className="ds-slider-label">底层去噪最小面积</span>
@@ -423,6 +547,9 @@ export default function DetectSettings({
             onChange={(e) => setParam({ minAreaSqm: Number(e.target.value) })}
             aria-label="底层最小空地面积（平方米）"
           />
+          {rp?.minAreaSqm !== undefined && (
+            <ResultMark value={`${Math.round(rp.minAreaSqm)} m²`} changed={changed('minAreaSqm')} />
+          )}
 
           {nonDefaultGeom && (
             <div className="ds-note">
@@ -433,7 +560,9 @@ export default function DetectSettings({
 
         <div className="ds-row">
           <div className="ds-label-row">
-            <span className="ds-label" style={{ marginBottom: 0 }}>并行进程数</span>
+            <span className="ds-label" style={{ marginBottom: 0 }}>
+              并行进程数 <EffectTag kind="none" />
+            </span>
             <HelpTip text="控制并行分析瓦片的 Python 进程数。软件默认按本机 CPU 核数推荐；改此项不会让已完成分块失效。" />
           </div>
           <div className="seg" style={{ marginTop: 8 }}>
@@ -473,24 +602,27 @@ export default function DetectSettings({
               />
               <span>缺 CHM / 林地边界时自动前置生成（推荐）</span>
             </label>
+            <EffectTag kind="rerun" />
             <HelpTip text="检测到影像旁存在 dsm.tif 时自动补齐高度图与掩膜后再检测，避免水体/灌木误判；仅明确取消勾选才跳过。" />
           </div>
         </div>
       </details>
 
-      {/* ==================== 分组 02：复核与放样口径 ==================== */}
+      {/* ==================== 分组 02：园区设定（两边都用）====================
+          2026-12-02 用户建议：目标密度、放样策略既影响检测又影响口径，
+          原来放在「口径 · 即时生效」组里，让人以为改了不用重跑。单列一组，标清两边各管什么。 */}
       <div className="ds-section-head">
-        <span className="ds-section-tag">02 · 复核与放样口径</span>
-        <span className="ds-section-sub">即时生效，无需重跑</span>
+        <span className="ds-section-tag">02 · 园区设定</span>
+        <span className="ds-section-sub">两边都用：口径部分即时，检测部分下次检测生效</span>
       </div>
 
       <div className="ds-row ds-row-first">
         <div className="ds-label-row">
           <span className="ds-label">
-            目标密度
-            <span className="ds-sub">50~300 株/ha</span>
+            目标密度 <EffectTag kind="both" />
+            <span className="ds-sub">设计株数 50~300 株/ha</span>
           </span>
-          <HelpTip text="每公顷设计种植株数（默认 150 株/ha）。它两边都用：① 口径——把起种株数换算成面积、按面积估算株数，改了即刻更新；② 检测——决定格网株距的搜索范围（约 ±15%）并做密度核对，这部分要重新检测才生效。与园区实际差得不多时不必重跑。" />
+          <HelpTip text="每公顷设计种植株数（默认 150）。检测时：决定格网株距的搜索范围（约 ±15%）并做密度核对 —— 重新检测才生效。口径里：没有检测格网、或你在下方选了「按目标密度换算」时，用它把起种株数换算成面积；有格网时起种门槛默认按格网实测密度换算。与实测差得不多时不必重跑。" />
         </div>
         <div className="ds-inline-group">
           <div className="seg">
@@ -523,13 +655,31 @@ export default function DetectSettings({
         <div className="ds-hint mono">
           单株占地 = {perTreeSqm.toFixed(2)} m²（{perTreeHa.toFixed(4)} ha）
         </div>
+        {gridDensity !== null ? (
+          <div className={gridGapPct > 5 ? 'ds-grid-density warn' : 'ds-grid-density'}>
+            检测格网实测 <b className="mono">{gridDensity} 株/ha</b>
+            {plantingGrid?.plant_pitch_m ? (
+              <span className="mono">
+                （株距 {plantingGrid.plant_pitch_m.toFixed(2)} m · 行距 {plantingGrid.row_pitch_m.toFixed(2)} m）
+              </span>
+            ) : null}
+            {gridGapPct > 5
+              ? ` · 与目标密度差 ${gridGapPct.toFixed(1)}%：放样与起种株数按实测格网走，目标密度只作检测时的搜索先验`
+              : ' · 与目标密度基本一致'}
+          </div>
+        ) : (
+          <div className="ds-hint">还没有检测格网（载入检测结果后显示实测密度）</div>
+        )}
+        {rp?.targetDensity !== undefined && (
+          <ResultMark value={`${rp.targetDensity} 株/ha`} changed={changed('targetDensity')} />
+        )}
       </div>
 
       {/* ---------- 放样树行策略（N2：2 选 1）---------- */}
       <div className="ds-row">
         <div className="ds-label-row">
           <span className="ds-label">
-            放样树行策略（2 选 1）
+            放样树行策略（2 选 1） <EffectTag kind="both" />
             <span className="ds-sub">决定能否偏离种植行找空档</span>
           </span>
           <HelpTip text="油棕按种植行机械管护。选「严格对行」仅按原始种植格点排坑（0 m 偏离树行，推荐）；选「允许脱离树行」则在 2.2 m 内向空腔弹性吸附补点，增加株数但会偏离种植行。导出时正格点与吸附点分开标注。放样点即刻按新策略重算；检测时它还决定「连片空地一个点都放不下就降为林间空隙」，这部分要重新检测才生效。" />
@@ -557,15 +707,24 @@ export default function DetectSettings({
             ? '允许脱离树行（≤2.2 m）：边缘空腔也能补点，总数更多；交付清单会标 source=snap 供人工区分。'
             : '严格对行（0 m 偏离）：全部落点都在理论种植行上，方便拉线机械管护与精确采购。'}
         </div>
+        {rp?.allowOffRow !== undefined && (
+          <ResultMark value={rp.allowOffRow ? '允许离行' : '严格对行'} changed={changed('allowOffRow')} />
+        )}
       </div>
 
-      <div className="ds-row">
+      {/* ==================== 分组 03：复核与放样口径（即时）==================== */}
+      <div className="ds-section-head">
+        <span className="ds-section-tag">03 · 复核与放样口径</span>
+        <span className="ds-section-sub">即时生效，结果文件不动</span>
+      </div>
+
+      <div className="ds-row ds-row-first">
         <div className="ds-label-row">
           <span className="ds-label">
-            最小起种门槛
+            最小起种门槛 <EffectTag kind="instant" />
             <span className="ds-sub">过滤零星小块</span>
           </span>
-          <HelpTip text="只隐藏小于门槛的零星空地，不会删除底层检测结果。想补成片空地建议选 ≥5 株；可随时调回「不限」。" />
+          <HelpTip text="两道判据都满足才算达标：面积 ≥ N 株对应的面积，且按检测格网实排 ≥ N 株（「不确定」类只看面积）。面积换算默认按检测格网实测密度，与实排同一口径；可在下方切回按目标密度。只隐藏不删除，可随时调回「不限」。" />
         </div>
         <div className="seg">
           {MIN_TREES_PRESETS.map((tr) => {
@@ -621,17 +780,83 @@ export default function DetectSettings({
             <span className="ds-unit">ha</span>
           </label>
         </div>
+        <div className="ds-basis-row">
+          <span className="ds-basis-k">株 ↔ 面积换算按</span>
+          <div className="seg">
+            <button
+              type="button"
+              className={thresholdBasis === 'grid' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setThresholdBasis('grid')}
+              title="按检测格网实测密度换算（推荐）：与「格网上实排 ≥ N 株」同一口径"
+            >
+              检测格网{gridDensity !== null ? ` ${gridDensity}` : '（暂无）'}
+            </button>
+            <button
+              type="button"
+              className={thresholdBasis === 'design' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setThresholdBasis('design')}
+              title="按你填的目标密度换算（旧口径）"
+            >
+              目标密度 {p.targetDensity}
+            </button>
+          </div>
+        </div>
         <div className="ds-hint">
           {minPlantAreaSqm > 0
-            ? `当前过滤阈值：≥ ${minPlantTrees} 株（${formatHa(minPlantAreaSqm)} / ${Math.round(minPlantAreaSqm).toLocaleString()} m²）`
+            ? `当前过滤阈值：≥ ${minPlantTrees} 株（${formatHa(minPlantAreaSqm)} / ${Math.round(minPlantAreaSqm).toLocaleString()} m²，按${thr.basis === 'grid' ? '检测格网' : '目标密度'} ${thr.density} 株/ha 换算）`
             : '当前不限（含单株空缺）：全部可补种空地均参与复核与放样'}
+          {thresholdBasis === 'grid' && gridDensity === null && minPlantAreaSqm > 0
+            ? '；还没有检测格网，暂按目标密度换算'
+            : ''}
         </div>
       </div>
 
       <div className="ds-foot">
-        改动即时生效并记住；点击下方按钮即可{onStart ? '按当前参数开始检测' : '关闭设置并返回'}。
+        改动会记住：01 组在下次检测生效，02 组的口径部分与 03 组立刻生效。
+        {onStart ? '点下方按钮按当前参数开始检测。' : ''}
       </div>
 
+      {ask ? (
+        <div className="ds-ask" role="alertdialog" aria-label="检测参数已改">
+          <b>这些检测参数改了，但地图上的结果还是按旧值检测的</b>
+          <ul>
+            {drift.map((d) => (
+              <li key={d.key}>
+                {d.label}：本次结果 <span className="mono">{d.result}</span> → 现在{' '}
+                <span className="mono">{d.current}</span>
+                {d.effect === 'partial' ? '（口径部分已即时生效，检测部分要重跑）' : ''}
+              </li>
+            ))}
+          </ul>
+          <div className="ds-ask-note">
+            不必马上重跑：参数会记住，状态栏会一直提醒，导出前也会再提醒一次。
+            冻结基线 / 验证集所在的结果不要重跑（会让样本编号失效）。
+          </div>
+          <div className="ds-actions ds-ask-actions">
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                revertToResult()
+                onClose()
+              }}
+              title="把检测参数改回当前结果实际用的值，然后关窗"
+            >
+              撤回改动
+            </button>
+            <div className="ds-actions-right">
+              <button type="button" className="btn" onClick={onClose}>
+                先保留，稍后再检测
+              </button>
+              {onRerun && (
+                <button type="button" className="btn primary" onClick={onRerun}>
+                  现在重新检测
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="ds-actions">
         <button
           type="button"
@@ -652,12 +877,13 @@ export default function DetectSettings({
               </button>
             </>
           ) : (
-            <button type="button" className="btn primary" onClick={onClose}>
+            <button type="button" className="btn primary" onClick={requestClose}>
               完成
             </button>
           )}
         </div>
       </div>
+      )}
       </div>
     </div>
   )

@@ -3115,6 +3115,45 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 「检测参数已改、结果未更新」：比「结果过期」轻一档 —— 用信息色而不是警示橙，
+   按钮不收缩（文字说明可以被省略号截断，动作不能被挤掉） */
+.sb-drift {
+  background: rgba(120, 170, 255, 0.1);
+  border-bottom-color: rgba(120, 170, 255, 0.35);
+  color: var(--text);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.sb-drift b {
+  color: var(--accent, #8fb8ff);
+}
+.sb-drift span {
+  flex: 1 1 0;
+  color: var(--dim);
+}
+.sb-drift .btn {
+  flex: 0 0 auto;
+}
+
+/* 导出窗里的同一条提醒 */
+.exp-drift {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.1);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.exp-drift b {
+  color: var(--warn);
+}
+.exp-summary .exp-basis {
+  font-size: 11.5px;
+  font-weight: 400;
+}
 
 /* ============================================================================
    复核清单：键盘流提示
@@ -4431,4 +4470,131 @@ kbd {
   border-bottom-color: var(--accent, #22d3ee);
   background: rgba(34, 211, 238, 0.1);
   font-weight: 600;
+}
+
+/* ============================================================================
+   检测参数窗：生效时机标签 / 本次结果标记 / 换算依据 / 关窗确认（2026-12-02）
+   ----------------------------------------------------------------------------
+   颜色语义：需重跑 = 警示橙（改了不会马上看到效果，最容易误会）；
+            即时 = 信号绿；两边都用 = 信息蓝；不影响结果 = 灰。
+   ============================================================================ */
+.ds-effect {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 16px;
+  vertical-align: 1px;
+  white-space: nowrap;
+  cursor: help;
+}
+.ds-effect-rerun {
+  color: var(--warn);
+}
+.ds-effect-instant {
+  color: var(--ark-signal, #3ddc97);
+}
+.ds-effect-both {
+  color: #8fb8ff;
+}
+.ds-effect-none {
+  color: var(--dim);
+}
+
+.ds-result-mark {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--dim);
+  border-left: 2px solid var(--line);
+  cursor: help;
+}
+.ds-result-mark.changed {
+  color: #ffc44d;
+  border-left-color: var(--warn);
+  background: rgba(255, 176, 32, 0.08);
+}
+
+.ds-drift-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 176, 32, 0.4);
+  background: rgba(255, 176, 32, 0.08);
+  color: #ffc44d;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.ds-drift-bar span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ds-drift-bar .btn {
+  flex: 0 0 auto;
+}
+
+.ds-grid-density {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+.ds-grid-density b {
+  color: var(--text);
+}
+.ds-grid-density.warn {
+  color: #ffc44d;
+}
+
+.ds-basis-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.ds-basis-k {
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.ds-chip-sub {
+  font-weight: 400;
+  color: var(--dim);
+}
+
+/* 关窗确认：替换底部操作条，同样贴底（sticky），不另起一个模态叠在模态上 */
+.ds-ask {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 10px -18px 0;
+  padding: 12px 18px 0;
+  background: var(--ark-panel, var(--panel));
+  border-top: 2px solid var(--warn);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ds-ask > b {
+  display: block;
+  color: var(--warn);
+  margin-bottom: 4px;
+}
+.ds-ask ul {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+.ds-ask-note {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+.ds-ask .ds-ask-actions {
+  position: static;
+  margin: 8px -18px 0;
+  border-top: none;
 }

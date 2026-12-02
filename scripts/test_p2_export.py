@@ -339,6 +339,42 @@ def main() -> int:
             "1 ha = 136 株" in u5_readme and "最小起种门槛" in u5_readme and "ha" in u5_readme,
             "★ U5：00-文件用途说明.md 包含公顷、密度与最小起种门槛信息",
         )
+        check(
+            "按设计密度 136 株/ha 换算" in u5_readme and "检测格网实测密度" not in u5_readme,
+            "旧前端不传 threshold_density → README 门槛按设计密度换算并写明依据",
+        )
+
+        print("\nG2. ★ 起种门槛按检测格网实测密度换算（2026-12-02）")
+        # 设计 148、格网 157.9：界面「≥ 5 株」= 5 / 157.9 ha = 316.66 m²。
+        # README 若仍按设计密度反推，316.66 m² × 148 / 1e4 = 4.7 → 也是 5；
+        # 用 300 m² 区分两种口径：格网 4.74 → 5 株，设计 4.44 → 4 株。
+        g2_dir = outdir / "g2-grid-basis"
+        r_g2 = TS.export_bundle(
+            {
+                "gaps": {"type": "FeatureCollection", "features": u5_feats},
+                "clearance_m": 0.5,
+                "min_plant_area_sqm": 300.0,
+                "target_density": 148,
+                "threshold_density": 157.9,
+                "threshold_basis": "grid",
+                "image": {"name": "WGR17-002.tif", "width": 47130, "height": 44686, "res_m": 0.033},
+                "roi": {"has_roi": False},
+            },
+            g2_dir,
+            base_obj,
+        )
+        check(r_g2.get("ok") is True, "G2 带格网换算依据导出成功")
+        g2_readme = (g2_dir / EA.EXPORT_FILES["readme_md"]).read_text(encoding="utf-8")
+        check(
+            "≥ 5 株" in g2_readme and "按检测格网实测 157.9 株/ha 换算" in g2_readme,
+            "★ G2：README 门槛株数按格网密度反推（≥ 5 株）并写明依据",
+        )
+        check(
+            "1 ha = 148 株" in g2_readme and "检测格网实测密度" in g2_readme,
+            "★ G2：README 同时写设计密度 148 与检测格网实测密度",
+        )
+        g2_html = (g2_dir / EA.EXPORT_FILES["report_html"]).read_text(encoding="utf-8")
+        check("按检测格网 157.9 株/ha" in g2_html, "★ G2：一页报告门槛写明按检测格网换算")
 
         print("\nH. ★ 英文交付包与报告（lang='en'）+ 细粒度进度回调")
         en_dir = outdir / "en-bundle"

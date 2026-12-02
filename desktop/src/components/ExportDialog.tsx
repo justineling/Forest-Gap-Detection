@@ -10,7 +10,8 @@ import {
 } from '../api/backend'
 import { polygonAreaM2 } from '../lib/geometry'
 import { countClasses, describeExportPlan } from '../lib/exportPreview'
-import { formatArea, isBelowPlantThreshold, isPlantable } from '../lib/estimate'
+import { formatArea, isBelowPlantThreshold, isPlantable, thresholdDensityOf } from '../lib/estimate'
+import { detectParamDrift } from '../lib/paramDrift'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import { useI18n } from '../lib/useI18n'
 import type { GapCollection } from '../types'
@@ -45,6 +46,9 @@ export default function ExportDialog({
   const targetDensity = useAppStore((s) => s.detectParams.targetDensity)
   const allowOffRow = useAppStore((s) => s.detectParams.allowOffRow)
   const plantingGrid = useAppStore((s) => s.plantingGrid)
+  const thresholdBasis = useAppStore((s) => s.thresholdBasis)
+  const detectParams = useAppStore((s) => s.detectParams)
+  const resultParams = useAppStore((s) => s.resultParams)
   const manualAdded = useAppStore((s) => s.manualAdded)
   const manualEdited = useAppStore((s) => s.manualEdited)
   const manualDeleted = useAppStore((s) => s.manualDeleted)
@@ -87,6 +91,10 @@ export default function ExportDialog({
   const plantableAreaSqm = plantableActive.reduce((acc, f) => acc + (f.properties.area_sqm ?? 0), 0)
 
   const isEn = locale === 'en'
+  // 起种门槛实际换算依据（检测格网 / 设计密度）—— 取原始字段在渲染里算，避免选择器每次返回新对象
+  const thrBasis = thresholdDensityOf(thresholdBasis, plantingGrid, targetDensity)
+  // 检测参数改过但没重跑：交付包里的多边形仍是旧参数算的，导出前再提醒一次
+  const drift = gaps.length > 0 ? detectParamDrift(resultParams, detectParams) : []
   const plan = describeExportPlan(
     {
       gapCount: gaps.length,
@@ -130,6 +138,9 @@ export default function ExportDialog({
           min_plant_trees: thresholdMode === 'trees' && minPlantTrees >= 2 ? minPlantTrees : 0,
           threshold_mode: thresholdMode,
           target_density: targetDensity,
+          // 门槛实际换算用的密度与来源：README / 报告写「≥ N 株 ≈ X m²（按检测格网 157.9 株/ha）」
+          threshold_density: thrBasis.density,
+          threshold_basis: thrBasis.basis,
           allow_off_row: allowOffRow,
           planting_grid: plantingGrid ?? undefined,
           audit: { added: manualAdded, edited: manualEdited, deleted: manualDeleted },
@@ -247,6 +258,13 @@ export default function ExportDialog({
                 : isEn
                   ? 'No minimum'
                   : '不限(含单株)'}
+              {minPlantAreaSqm > 0 && (
+                <span className="dim exp-basis">
+                  {isEn
+                    ? ` · per ${thrBasis.basis === 'grid' ? 'detected grid' : 'design density'} ${thrBasis.density}/ha`
+                    : ` · 按${thrBasis.basis === 'grid' ? '检测格网' : '设计密度'} ${thrBasis.density} 株/ha`}
+                </span>
+              )}
               {onOpenRules && !busy && (
                 <button
                   type="button"
@@ -272,6 +290,21 @@ export default function ExportDialog({
             </b>
           </div>
         </div>
+
+        {drift.length > 0 && (
+          <div className="exp-drift" role="note">
+            <b>{isEn ? '⚠️ Detection settings changed since this result' : '⚠️ 检测参数改过，还没重新检测'}</b>
+            <span>
+              {isEn
+                ? 'The polygons below were detected with the old settings: '
+                : '要导出的多边形仍是按旧参数检测的：'}
+              {drift.map((d) => `${d.label} ${d.result} → ${d.current}`).join('；')}
+              {isEn
+                ? '. Close this dialog and re-run detection to deliver with the new settings.'
+                : '。想按新参数交付，请先关掉此窗重新检测；照常导出则交付包如实记录结果文件里的参数。'}
+            </span>
+          </div>
+        )}
 
         <div className="exp-plan">
           <div className="exp-plan-head">

@@ -88,6 +88,7 @@ export function useWorkspaceData({
   /** 切换任务/区块前清理暂存态与旧结果 */
   const resetForTaskSwitch = useCallback(() => {
     setGaps([])
+    useAppStore.getState().setResultParams(null)
     setGapsError(null)
     skipNextLoad.current = false
     resumePending.current = false
@@ -147,6 +148,8 @@ export function useWorkspaceData({
           return
         }
         setGapsError(null)
+        // 这份结果实际用的检测参数：界面参数改了没重跑时，参数窗 / 状态栏 / 导出窗据此提醒
+        useAppStore.getState().setResultParams(fc.result_params ?? null)
         if (fc.stale_warnings?.length) {
           setStaleWarnings(fc.stale_warnings)
           pushLog(`⚠️ ${fc.stale_warnings.join('；')}`)
