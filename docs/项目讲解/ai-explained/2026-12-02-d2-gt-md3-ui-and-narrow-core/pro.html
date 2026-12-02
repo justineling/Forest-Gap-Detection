@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>150 块真值评估、窄核细斑拦截与验证集 MD3 交互优化 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>150 块真值评估、窄核细斑拦截与验证集 MD3 交互优化</h1>
+    <p class="meta">2026-12-02 · Forest Gap Detection · ✅ 已验证：D2 真值 85.7% + tree_info 16,544 株 + 全套自检</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <div class="tldr">
+    <div><b>问题</b><p>150 块真值标完后，L3 其余可补种误报 12 块（贴边/环形“细狗”空地），L2 有 60 块待复核半数该补半数不该补；桌面端验证集页签也存在“未抽样”假象、被门槛藏块、提示与高亮不明显等问题。</p></div>
+    <div><b>方案</b><p>前端按 Ark + MD3 补全 5 项验证集与参数确认交互；算法用 150 块真值跑通 D2 几何诊断与 A/B 扫描，在 <code>grid_prior.py</code> 合入 O2 真最近格点、1.8 m 窄核拦截（<code>core_18_sqm &lt; 10</code>）与宽斑提升（<code>max_inscribed_r_m &gt;= 3.2</code>）。</p></div>
+    <div><b>实测提升</b><p>150 块真值严格四分类无偏准确率从 <code>51.4%</code> 升至 <code>85.7%</code>，面积加权准确率 <code>96.6% → 99.1%</code>，需补种 F1 <code>71.6% → 90.8%</code>，L2 待复核从 60 块降到 6 块。</p></div>
+    <div><b>验证</b><p><code>grid_prior.py --selftest</code>、<code>test_p2_fixes.py</code>（含第 [7] 节）、<code>test_sidecar_contract.py</code>（127/127）及全套 <code>check_all.py</code>（24/24）全部通过。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🔍 背景与根因链</h2>
+  <ul>
+    <li><b>L3 误报根因</b>：<code>scripts/analyze_gt_errors.py</code> 剖析显示，12 块 L3 误报 100% 是 <code>vacant_slot</code>（面积 36.2~89.3 m²），原有 1.2 m 窄核拦截只限制了 <code>cov &gt;= 1.5</code> 的大图蛛网（<code>open_patch</code>），未约束单株级 <code>vacant_slot</code>；贴边或带内洞环形空地内缩 1.8 m 后核心中位仅 <code>1.16 m²</code>（L3 真对中位 <code>35.88 m²</code>）。</li>
+    <li><b>L2 待复核半数可救</b>：60 块待复核中 28 块真需补种（中位面积 <code>126.25 m²</code>，最大内切圆半径 <code>max_r = 3.70 m</code>）、32 块不需补（中位 <code>71.08 m²</code>，<code>max_r = 2.26 m</code>），过去因质心恰好偏离单株格点而卡死在 <code>uncertain</code>。</li>
+    <li><b>桌面端验证集 UX 断点</b>：抽样原本懒触发于切进「验证集」页签之后导致徽标显示「未抽样」；地图图层直接套用左栏复核过滤，启用 <code>&ge; 5 株</code> 门槛会把验证集小块从地图藏掉。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>🧭 分类判据升级流</h2>
+  <pre class="mermaid">flowchart TD
+  A["UTM 空地多边形 poly_utm"] --> B["gap_geometry: 计算 core_18_sqm 与 max_inscribed_r_m"]
+  B --> C["O2: grid.nearest_node 计算真最近格点距 d_node"]
+  C --> D{"core_18_sqm &lt; 10 m² 或 蛛网过窄?"}
+  D -- "是" --> E["归入 alley_gap（林间空隙）"]
+  D -- "否" --> F{"常规 patch / alley / slot 评分命中?"}
+  F -- "是" --> G["输出对应类别"]
+  F -- "否" --> H{"cov &gt;= 1.6 且 max_r &gt;= 3.2 m?"}
+  H -- "是" --> I["提升为 open_patch（连片空地）"]
+  H -- "否" --> J["保留 uncertain（待复核）"]</pre>
+</section>
+
+<section>
+  <h2>📦 核心改动清单</h2>
+  <div class="table-wrap"><table>
+    <tr><th>文件</th><th>改动类型</th><th>作用</th><th>重要度</th></tr>
+    <tr><td><code>scripts/grid_prior.py</code></td><td>修改</td><td><code>GapGeometry</code> 增加 1.8 m 核心面积与最大内切圆半径；<code>classify_gaps</code> 合入 O2、窄核拦回与宽斑提升</td><td>★★★ 必看</td></tr>
+    <tr><td><code>scripts/analyze_gt_errors.py</code></td><td>新增</td><td>D2 150 块真值几何误差剖析与窄核门槛 A/B 扫描脚本</td><td>★★★ 必看</td></tr>
+    <tr><td><code>scripts/test_p2_fixes.py</code></td><td>修改</td><td>新增第 [7] 节 4 项单测覆盖 O2、窄环拦截、宽斑提升与 <code>-1.0</code> 兼容哨兵</td><td>★★☆ 了解</td></tr>
+    <tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td>托管 <code>rightTab</code>；<code>selectVisibleGaps</code> 增加 <code>validationMode</code> 全量豁免</td><td>★★★ 必看</td></tr>
+    <tr><td><code>desktop/src/components/RightPanel.tsx</code> / <code>ReviewList.tsx</code></td><td>修改</td><td>载入 <code>gaps</code> 即初始化 150 样本进度；L2 按 Space 弹 MD3 居中确认框（支持 1/2/3/4 直标）</td><td>★★★ 必看</td></tr>
+    <tr><td><code>desktop/src/components/MapCanvas.tsx</code></td><td>修改</td><td>验证集全量渲染；选中态改双层黑+琥珀描边与单选靶心准星</td><td>★★☆ 了解</td></tr>
+    <tr><td><code>desktop/src/components/HomePage.tsx</code> / <code>DetectSettings.tsx</code></td><td>修改</td><td>任务中心运行/批量检测前先弹参数确认窗，顶部升级为 MD3 4 格摘要卡片</td><td>★★☆ 了解</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>💻 核心代码讲解</h2>
+  <h3>1. 1.8 m 窄核拦截与宽斑块提升</h3>
+  <p class="code-cap"><code>scripts/grid_prior.py:1619-1705</code></p>
+  <pre><code class="language-python">narrow_core_18 = g.core_18_sqm >= 0.0 and g.core_18_sqm < 10.0
+web_too_narrow = narrow_core_18 or (
+    g.core_area_sqm >= 0.0 and cov >= 1.5 and (
+        g.core_area_sqm < 10.0 or (core_ratio < 0.14 and eff_w < 4.0)
+    )
+)
+# ... 若 web_too_narrow 为真，c_slot = c_patch = 0.0 且强制进入 alley_gap
+elif (not web_too_narrow) and g.max_inscribed_r_m >= 3.2 and cov >= 1.6:
+    cls = CLASS_OPEN_PATCH
+    est = max(1, int(round(cov)))</code></pre>
+  <p><code>core_18_sqm</code> 默认哨兵为 <code>-1.0</code>，保证手工构造 <code>GapGeometry</code> 的历史单元测试在不传多边形几何时不受影响；1.8 m 负缓冲恰好对应放样排坑的单株最小开阔半径 <code>OPEN_RADIUS_M = 1.8</code>。</p>
+
+  <h3>2. 验证集地图视图豁免过滤</h3>
+  <p class="code-cap"><code>desktop/src/store/useAppStore.ts:1937-1953</code></p>
+  <pre><code class="language-typescript">export function selectVisibleGaps(
+  s: Pick&lt;AppState, 'gaps' | 'visibleClasses'&gt; &amp; {
+    minPlantAreaSqm?: number
+    minPlantTrees?: number
+    thresholdMode?: ThresholdMode
+    plantTreeCounts?: Record&lt;string, number&gt; | null
+    showBelowThreshold?: boolean
+    validationMode?: boolean
+  },
+): GapFeature[] {
+  if (s.validationMode) return s.gaps
+  // ... 常规复核模式才按 visibleClasses 与起种门槛过滤</code></pre>
+</section>
+
+<section>
+  <h2>⚖️ 设计取舍与真值 A/B 数据</h2>
+  <div class="table-wrap"><table>
+    <tr><th>方案</th><th>全园四分类 HT</th><th>面积准确率</th><th>精确率 / 召回率</th><th>取舍结论</th></tr>
+    <tr><td>基线原版（含 1.2m 仅防大斑）</td><td>51.4%</td><td>96.6%</td><td>81.5% / 63.9%</td><td>❌ L3 误报 12 块，L2 待复核 60 块无法消解</td></tr>
+    <tr><td>O2 + <code>inrow_tol_ratio</code> 行距兜底</td><td>56.0%</td><td>96.9%</td><td>81.8% / 65.1%</td><td>❌ 行内距离无法识别贴边细环，正式移除死变量 <code>inrow_tol</code></td></tr>
+    <tr><td><b>O2 + <code>core_18_sqm &lt; 10</code> + 宽斑提升（<code>cov&ge;1.6, r&ge;3.2</code>）</b></td><td><b>85.7%</b></td><td><b>99.1%</b></td><td><b>92.5% / 89.2%</b></td><td>✅ 采用：在 <code>tree_info.json</code> 上 2m 压树率稳定（4.62% &rarr; 4.71%）</td></tr>
+  </table></div>
+  <div class="callout warn">
+    <b>基线冻结与跨机边界</b>
+    <p>本次改进了实时分类算法代码，但仍保留冻结测试基线 <code>output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson</code>（<code>1,253</code> 块 / <code>f994c20b65fa</code>）未重跑覆盖，直到发版前确认升级下一代基线。</p>
+  </div>
+</section>
+
+<section>
+  <h2>🛠️ 掌控指南</h2>
+  <ul class="howto">
+    <li><b>调整窄环/"细狗"最小可种核心面积门槛</b> → 改 <code>scripts/grid_prior.py:1621</code> 的 <code>10.0</code>（单位 m²）并用 <code>.venv/Scripts/python.exe scripts/analyze_gt_errors.py</code> 复查 A/B 曲线。</li>
+    <li><b>调整宽斑块直接升级 <code>open_patch</code> 的宽容度</b> → 改 <code>scripts/grid_prior.py:1697</code> 的 <code>max_inscribed_r_m &gt;= 3.2</code> 与 <code>cov &gt;= 1.6</code>。</li>
+    <li><b>微调选中多边形的高亮配色</b> → 改 <code>desktop/src/components/MapCanvas.tsx:236-315</code> 的琥珀色 <code>#ffd166</code> 与靶心圆环半径 <code>15</code>。</li>
+  </ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">第2课第6节：没有真值时怎样证明更好</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/5_前端状态与复核.html">第3课第5节：前端状态与复核</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

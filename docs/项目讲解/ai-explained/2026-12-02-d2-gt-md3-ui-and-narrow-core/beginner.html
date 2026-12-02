@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>150 块真值评估、窄核细斑拦截与验证集 MD3 交互优化 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>150 块真值评估、窄核细斑拦截与验证集 MD3 交互优化</h1>
+    <p class="meta">2026-12-02 · Forest Gap Detection · ✅ 已验证：D2 真值 85.7% + tree_info 16,544 株 + 全套自检</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>💬 一句话版本</h2>
+  <p>之前电脑看空地只数面积大小、不看里面塞不塞得下一圈安全距离，还会在验证打分时把小块从地图藏起来；现在它学会了拿“真实 150 块答案卷”做体检，用“向内缩一圈安全边还剩多少核心地盘”当门禁，并把验证集的弹窗提示与高亮靶心一次修齐。</p>
+</section>
+
+<section>
+  <div class="callout analogy">
+    <b>🎮 打个比方：用“安全圈校验器”刷掉地图里的假空地</b>
+    <p>把每块空地想象成游戏里的一片待建基地：虽然有些基地外观面积挺大，但要么是绕着老树围了一圈细细的甜甜圈，要么是瘦长一条的“细狗”走廊——真要把直径 3.6 米的一棵油棕树苗放进去，根本落不下脚！这次我们拿人工逐个批改完的 150 块“标准答案卷”当裁判，给识别程序装了一把“内缩 1.8 米饼干模具”：</p>
+    <div class="table-wrap"><table>
+      <tr><th>现实类比</th><th>代码里对应什么</th><th>这次改动的作用</th></tr>
+      <tr><td>饼干模具向内缩一圈 1.8 米安全边</td><td><span class="term" tabindex="0" data-tip="把多边形每条边向内收缩 1.8 米后剩下的安全核心面积，低于 10 m² 说明任何位置都摆不下完整一株幼苗"><code>core_18_sqm</code> 负缓冲核心</span></td><td>把围着树冠转圈的“假单株缺口”和细长贴边丝带全部拦回“不用补”</td></tr>
+      <tr><td>能塞进基地的最大圆盘</td><td><span class="term" tabindex="0" data-tip="多边形内部能画出的最大圆形半径；越大说明空地越开阔整块"><code>max_inscribed_r_m</code> 最大内切圆</span></td><td>把原本卡在“待复核”里、其实非常宽阔的大空地直接扶正成“确定要补”</td></tr>
+      <tr><td>考试模式全图透视 + 亮黄瞄准镜</td><td><code>validationMode</code> 豁免 + 琥珀双线瞄准框</td><td>打分时不再受门槛藏块干扰，L2 待复核按空格会弹出醒目选择卡直接按 1/2/3/4</td></tr>
+    </table></div>
+    <p><small>边界说明：这个比喻里把“油棕能种空间”简化成圆盘几何，现实中算法还会结合航拍高度图和周围老树格网距离一起裁决。</small></p>
+  </div>
+</section>
+
+<section>
+  <h2>🐾 一步步看发生了什么</h2>
+  <ol class="steps">
+    <li><b>交出 150 块真值答卷。</b> 我们在工作区标完 150 块随机抽检空地，发现大斑块全对，但 25 块常规可补种里有 12 块是围着树冠的窄环误报。</li>
+    <li><b>写体检脚本查明真因。</b> 新脚本给这 150 块量了“内缩 1.8 米剩余面积”和“最大能塞多大的圆”，发现那 12 块误报核心几乎是 <code>0~7 m²</code>。</li>
+    <li><b>定下新规则并跑真值考场对比。</b> 在 <code>grid_prior.py</code> 合入真最近格点 O2、1.8 米窄核门禁和宽斑块提升后，全园四分类准确率从 <code>51.4%</code> 跃升到 <code>85.7%</code>。</li>
+    <li><b>修齐桌面端 5 处顺手度细节。</b> 开图自动算好 150 块进度、验证集不隐藏小块、按 Space 遇到“待复核”弹居中大卡片、选中框加黑边琥珀靶心、首页点检测先确认参数。</li>
+  </ol>
+  <pre class="mermaid">flowchart LR
+  A["150块标准答案卷"] --> B["体检脚本算出窄核/圆盘尺寸"]
+  B --> C["给旧算法加窄核门禁+宽斑提升"]
+  C --> D["准确率 51.4% 跳到 85.7%"]
+  D --> E["桌面端补齐验证集全显与琥珀靶心"]</pre>
+</section>
+
+<section>
+  <h2>🗺️ 改了哪里（主要 4 处）</h2>
+  <ul>
+    <li><code>scripts/grid_prior.py</code>：负责分类裁决的主裁判，这次给它发了“1.8 米内缩模具”和“最大圆盘尺子”。</li>
+    <li><code>scripts/analyze_gt_errors.py</code>：新增的标准答案体检员，专门对比真值和算法差在哪里。</li>
+    <li><code>desktop/src/store/useAppStore.ts</code> &amp; <code>MapCanvas.tsx</code>：地图大脑和画布，负责在验证打分时放开全部地块并画上琥珀准星。</li>
+    <li><code>desktop/src/components/ReviewList.tsx</code> &amp; <code>HomePage.tsx</code>：右侧交互面板和任务中心，补齐自动抽样计数、居中快捷键卡片和参数确认窗。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>🔎 看一小段真代码</h2>
+  <p class="code-cap"><code>scripts/grid_prior.py:1621-1626</code></p>
+  <div class="line-explain">
+    <div><code>narrow_core_18 = g.core_18_sqm &gt;= 0.0 and g.core_18_sqm &lt; 10.0</code><span>先看地块向内缩 1.8 米安全边后，剩余开阔核心是不是连 10 平方米都不到</span></div>
+    <div><code>web_too_narrow = narrow_core_18 or (...)</code><span>哪怕外框面积看起来够大，只要核心区太窄就当成“窄细通道”</span></div>
+    <div><code>if web_too_narrow: c_slot = 0.0; c_patch = 0.0</code><span>直接取消它的补种候选资格，送回不用管的行间空隙</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>📖 新词小词典</h2>
+  <dl class="glossary">
+    <div><dt>负缓冲 <small>Negative Buffer</small></dt><dd>把一个几何图形的所有边界往内收缩指定距离。<br>🍱 就像给多边形往里套一圈“安全禁区”，剩下的中间区域才是真能下铲的地方。<br>📌 本项目里：用 <code>buffer(-1.8)</code> 过滤贴边细环与“细狗”形状空地。</dd></div>
+    <div><dt>最大内切圆 <small>Maximum Inscribed Circle</small></dt><dd>能完整放进一个多边形内部而不碰壁的最大圆。<br>🍱 在不规则房间里摆圆形地毯，最大能摆多宽。<br>📌 本项目里：半径 &ge; 3.2 m 的大块“待复核”会被扶正成连片空地。</dd></div>
+    <div><dt>验证集模式豁免 <small>Validation Override</small></dt><dd>看参考答案或抽样打分时临时关闭业务门槛过滤。<br>🍱 批改试卷时必须看到整张卷子，不能因为“第 5 题分低”就把它隐藏。<br>📌 本项目里：切到右侧「验证集」页签时，地图无视最小起种门槛强制显示全部样本。</dd></div>
+  </dl>
+</section>
+
+<section>
+  <h2>🧪 动手试试</h2>
+  <p>在仓库根目录运行真值体检命令，查看 150 块样本里每道窄核门槛的效果对比：</p>
+  <pre><code class="language-bash">.venv/Scripts/python.exe scripts/analyze_gt_errors.py</code></pre>
+</section>
+
+<section>
+  <h2>❓ 小测验</h2>
+  <details class="quiz"><summary>1. 为什么有些 60 平方米的环形空地面积够大，还是应该判成不用补种的林间空隙？</summary><p>因为树冠中间挖个洞或贴边拉长后，向内缩 1.8 米开阔半径的核心面积不到 10 平方米，没有一块地方能安全种下油棕树苗而不压树。</p></details>
+  <details class="quiz"><summary>2. 如果删掉验证集模式的地图可见性豁免，你在开着“&ge; 5 株起种”门槛时会遇到什么问题？</summary><p>右侧验证集清单里抽到了面积偏小的单株样本并能看到面积数字，但地图上它被过滤隐藏了，导致看着空白底图找不到目标块。</p></details>
+  <details class="quiz"><summary>3. 按下 Space 遇到「待复核」地块时，弹窗设计成还能直接按 1/2/3/4 而不需先关窗是为了什么？</summary><p>在不打断用户盲打键盘节奏的前提下，把“不能偷懒按空格认同无结论块”的提醒做得足够醒目。</p></details>
+</section>
+
+<section>
+  <h2>🚀 下一步学什么</h2>
+  <ol>
+    <li>打开教程 <b>《第 2 课第 6 节：没有真值时怎样证明更好》</b>，对比有 150 块真值和无真值两套验证思路。</li>
+    <li>打开 <b>《第 3 课第 5 节：前端状态与复核》</b>，看 <code>useAppStore</code> 怎样用一份状态驱动地图过滤与清单交互。</li>
+  </ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">第2课第6节：没有真值时怎样证明更好</a></li>
+    <li><a href="../../教程/5_动手实现空地检测/5_前端状态与复核.html">第3课第5节：前端状态与复核</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
