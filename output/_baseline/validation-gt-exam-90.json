@@ -1,0 +1,1542 @@
+{
+  "version": 1,
+  "scope": "WGR17.tif",
+  "seed": 20261202,
+  "generated_at": "2026-12-02T13:56:30.320Z",
+  "set": "exam",
+  "exam_name": "exam-90",
+  "samples": [
+    {
+      "gap_id": "r040960_c014336-S0001F1",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "undeveloped",
+      "area_sqm": 1920.4,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20177595,
+      "lat": 1.17749793
+    },
+    {
+      "gap_id": "r032768_c038912-S0004",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "road",
+      "area_sqm": 494.07,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20863821,
+      "lat": 1.17997601
+    },
+    {
+      "gap_id": "r032768_c028672-S0002",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 473.85,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.2057275,
+      "lat": 1.18009598
+    },
+    {
+      "gap_id": "r016384_c026624-S0001",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 400.29,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20518053,
+      "lat": 1.18508274
+    },
+    {
+      "gap_id": "r014336_c014336-G0009",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 392.34,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20147681,
+      "lat": 1.18580526
+    },
+    {
+      "gap_id": "r014336_c012288-S0001",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 352.28,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20089156,
+      "lat": 1.18612623
+    },
+    {
+      "gap_id": "r026624_c032768-S0003",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 330.04,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20698419,
+      "lat": 1.18245469
+    },
+    {
+      "gap_id": "r032768_c038912-S0001F1",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "undeveloped",
+      "area_sqm": 304.57,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20885617,
+      "lat": 1.18015731
+    },
+    {
+      "gap_id": "r014336_c016384-S0001",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 299.66,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.2018165,
+      "lat": 1.1856447
+    },
+    {
+      "gap_id": "r018432_c024576-G0005",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 274.79,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20431066,
+      "lat": 1.1846888
+    },
+    {
+      "gap_id": "r020480_c006144-S0002",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 268.37,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.19928488,
+      "lat": 1.1840297
+    },
+    {
+      "gap_id": "r036864_c014336-S0001",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 237.41,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20138069,
+      "lat": 1.17896371
+    },
+    {
+      "gap_id": "r020480_c008192-G0009",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 233.6,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.199697,
+      "lat": 1.18397105
+    },
+    {
+      "gap_id": "r016384_c008192-U0001",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "road",
+      "area_sqm": 233.55,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.1996826,
+      "lat": 1.18533536
+    },
+    {
+      "gap_id": "r010240_c008192-S0001",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 227.57,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.19986406,
+      "lat": 1.18690977
+    },
+    {
+      "gap_id": "r006144_c014336-S0003",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "road",
+      "area_sqm": 199.27,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20179566,
+      "lat": 1.18859565
+    },
+    {
+      "gap_id": "r014336_c016384-G0006",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 168.9,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20220014,
+      "lat": 1.18596268
+    },
+    {
+      "gap_id": "r024576_c034816-G0002",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 156.79,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20773262,
+      "lat": 1.18291712
+    },
+    {
+      "gap_id": "r020480_c036864-S0003",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 149.45,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20840926,
+      "lat": 1.18376842
+    },
+    {
+      "gap_id": "r030720_c036864-S0001",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 145,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.2079776,
+      "lat": 1.18068152
+    },
+    {
+      "gap_id": "r018432_c004096-S0002",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 142.75,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.19854566,
+      "lat": 1.18439707
+    },
+    {
+      "gap_id": "r032768_c036864-G0012",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 140.06,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20821873,
+      "lat": 1.18031459
+    },
+    {
+      "gap_id": "r012288_c014336-G0012",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 136.17,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20140084,
+      "lat": 1.18626246
+    },
+    {
+      "gap_id": "r024576_c032768-S0001",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 123.37,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20716409,
+      "lat": 1.18262525
+    },
+    {
+      "gap_id": "r030720_c040960-G0003",
+      "stratum": "X_open",
+      "weight": 15.133333333333333,
+      "algo_class": "open_patch",
+      "area_sqm": 109.77,
+      "stratum_total": 227,
+      "stratum_sampled": 15,
+      "lon": 111.20927307,
+      "lat": 1.18093504
+    },
+    {
+      "gap_id": "r022528_c032768-G0008",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 102.93,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20698017,
+      "lat": 1.18333866
+    },
+    {
+      "gap_id": "r016384_c018432-G0005",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 99.89,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20292937,
+      "lat": 1.1852894
+    },
+    {
+      "gap_id": "r030720_c020480-S0001",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 99.4,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20300719,
+      "lat": 1.18115425
+    },
+    {
+      "gap_id": "r028672_c022528-G0004",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 98.93,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20381178,
+      "lat": 1.18174993
+    },
+    {
+      "gap_id": "r006144_c016384-G0006",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 98.77,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20210804,
+      "lat": 1.18844927
+    },
+    {
+      "gap_id": "r012288_c024576-S0001",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 97.43,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20425074,
+      "lat": 1.18617815
+    },
+    {
+      "gap_id": "r018432_c016384-S0001",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 96.15,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20184697,
+      "lat": 1.18475774
+    },
+    {
+      "gap_id": "r012288_c022528-S0002",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 95.27,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20419159,
+      "lat": 1.18637751
+    },
+    {
+      "gap_id": "r010240_c024576-S0001",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 94.36,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.2044097,
+      "lat": 1.18683502
+    },
+    {
+      "gap_id": "r036864_c026624-G0006",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 94.23,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20522887,
+      "lat": 1.17926349
+    },
+    {
+      "gap_id": "r008192_c024576-G0007",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 93.44,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20454131,
+      "lat": 1.18786284
+    },
+    {
+      "gap_id": "r024576_c034816-G0007",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 91.34,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20741065,
+      "lat": 1.18264659
+    },
+    {
+      "gap_id": "r018432_c028672-G0009",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 87.97,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.2054908,
+      "lat": 1.18477654
+    },
+    {
+      "gap_id": "r012288_c024576-S0002",
+      "stratum": "X_uncertain",
+      "weight": 2.2,
+      "algo_class": "uncertain",
+      "area_sqm": 80.3,
+      "stratum_total": 33,
+      "stratum_sampled": 15,
+      "lon": 111.20445877,
+      "lat": 1.18616234
+    },
+    {
+      "gap_id": "r008192_c030720-G0009",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 78.35,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20610315,
+      "lat": 1.18762409
+    },
+    {
+      "gap_id": "r014336_c032768-S0001",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 75.83,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.2070218,
+      "lat": 1.18558008
+    },
+    {
+      "gap_id": "r010240_c028672-G0009",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 74.27,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20560329,
+      "lat": 1.18703124
+    },
+    {
+      "gap_id": "r030720_c022528-S0001",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 70.92,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20421198,
+      "lat": 1.18078508
+    },
+    {
+      "gap_id": "r020480_c004096-G0005",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 70.32,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.19864209,
+      "lat": 1.18409401
+    },
+    {
+      "gap_id": "r020480_c018432-S0003",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 69.51,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20261064,
+      "lat": 1.18431754
+    },
+    {
+      "gap_id": "r024576_c016384-G0007",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 67.77,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20217397,
+      "lat": 1.18289489
+    },
+    {
+      "gap_id": "r030720_c020480-G0005",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 67.04,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20334585,
+      "lat": 1.18118275
+    },
+    {
+      "gap_id": "r032768_c032768-G0012",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 66.54,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20717018,
+      "lat": 1.18021103
+    },
+    {
+      "gap_id": "r006144_c024576-S0003",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 65.91,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20480304,
+      "lat": 1.18859893
+    },
+    {
+      "gap_id": "r020480_c034816-G0006",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 62.99,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20782702,
+      "lat": 1.18398941
+    },
+    {
+      "gap_id": "r032768_c026624-G0004",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 61.96,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20501128,
+      "lat": 1.18050111
+    },
+    {
+      "gap_id": "r030720_c024576-S0001",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 60.49,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20482792,
+      "lat": 1.1809728
+    },
+    {
+      "gap_id": "r010240_c020480-G0008",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 59.24,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20348737,
+      "lat": 1.18717165
+    },
+    {
+      "gap_id": "r018432_c014336-G0003",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 58.17,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20157334,
+      "lat": 1.18482608
+    },
+    {
+      "gap_id": "r020480_c008192-G0005",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 58.13,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.19953896,
+      "lat": 1.18410625
+    },
+    {
+      "gap_id": "r012288_c006144-S0001",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 58.05,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.19907509,
+      "lat": 1.18618949
+    },
+    {
+      "gap_id": "r014336_c022528-G0021",
+      "stratum": "X_vacant",
+      "weight": 10.466666666666667,
+      "algo_class": "vacant_slot",
+      "area_sqm": 57.77,
+      "stratum_total": 157,
+      "stratum_sampled": 15,
+      "lon": 111.20369587,
+      "lat": 1.18566782
+    },
+    {
+      "gap_id": "r002048_c024576-G0006",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 54.48,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20442979,
+      "lat": 1.1894465
+    },
+    {
+      "gap_id": "r010240_c024576-G0007",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 54.47,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20428273,
+      "lat": 1.18706138
+    },
+    {
+      "gap_id": "r024576_c012288-G0010",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 53.56,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20097503,
+      "lat": 1.18258735
+    },
+    {
+      "gap_id": "r026624_c034816-G0007",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 53.54,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.2076823,
+      "lat": 1.18209149
+    },
+    {
+      "gap_id": "r032768_c016384-S0002",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 51.19,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20202074,
+      "lat": 1.1806475
+    },
+    {
+      "gap_id": "r020480_c026624-S0001",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 50.78,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20484651,
+      "lat": 1.18426278
+    },
+    {
+      "gap_id": "r020480_c008192-S0001",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 50.57,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.19936795,
+      "lat": 1.18415504
+    },
+    {
+      "gap_id": "r024576_c028672-U0002",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "office",
+      "area_sqm": 48.18,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20578455,
+      "lat": 1.18253601
+    },
+    {
+      "gap_id": "r034816_c012288-S0001",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "office",
+      "area_sqm": 47.73,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20060752,
+      "lat": 1.17997915
+    },
+    {
+      "gap_id": "r024576_c006144-S0001",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 45.79,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.19931543,
+      "lat": 1.1830926
+    },
+    {
+      "gap_id": "r020480_c004096-G0007",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 45.28,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.19872111,
+      "lat": 1.18396374
+    },
+    {
+      "gap_id": "r026624_c014336-G0012",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 44.26,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20153645,
+      "lat": 1.18197361
+    },
+    {
+      "gap_id": "r022528_c034816-G0002",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 43.96,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20750246,
+      "lat": 1.18366277
+    },
+    {
+      "gap_id": "r012288_c030720-G0008",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 43.79,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20640026,
+      "lat": 1.18640556
+    },
+    {
+      "gap_id": "r014336_c024576-G0009",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 43.76,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20463059,
+      "lat": 1.18577467
+    },
+    {
+      "gap_id": "r012288_c028672-G0010",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 42.9,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20563435,
+      "lat": 1.18628634
+    },
+    {
+      "gap_id": "r020480_c022528-G0008",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 41.86,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20389052,
+      "lat": 1.18380527
+    },
+    {
+      "gap_id": "r026624_c014336-S0001",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 38.45,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20165241,
+      "lat": 1.18190676
+    },
+    {
+      "gap_id": "r024576_c032768-G0007",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 37.34,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20691724,
+      "lat": 1.18288877
+    },
+    {
+      "gap_id": "r020480_c010240-G0004",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 37.06,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20043343,
+      "lat": 1.18423025
+    },
+    {
+      "gap_id": "r020480_c026624-G0010",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 35.43,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20526675,
+      "lat": 1.18386392
+    },
+    {
+      "gap_id": "r030720_c036864-S0002",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 34.77,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20844259,
+      "lat": 1.18107859
+    },
+    {
+      "gap_id": "r014336_c022528-G0009",
+      "stratum": "X_open_vacancy",
+      "weight": 2.35,
+      "algo_class": "alley_gap",
+      "area_sqm": 34.37,
+      "stratum_total": 47,
+      "stratum_sampled": 20,
+      "lon": 111.20408232,
+      "lat": 1.18590762
+    },
+    {
+      "gap_id": "r028672_c010240-G0012",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 33.99,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20010434,
+      "lat": 1.18158444
+    },
+    {
+      "gap_id": "r016384_c018432-G0007",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 33.98,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20277164,
+      "lat": 1.18515302
+    },
+    {
+      "gap_id": "r030720_c024576-G0008",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 33.55,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20436859,
+      "lat": 1.18070599
+    },
+    {
+      "gap_id": "r010240_c016384-S0002",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 33.41,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20196735,
+      "lat": 1.18678712
+    },
+    {
+      "gap_id": "r032768_c038912-G0009",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "undeveloped",
+      "area_sqm": 33.36,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20897246,
+      "lat": 1.18033832
+    },
+    {
+      "gap_id": "r024576_c028672-G0006",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 33.19,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.2059412,
+      "lat": 1.18289086
+    },
+    {
+      "gap_id": "r036864_c020480-U0002",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "office",
+      "area_sqm": 33.12,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20315974,
+      "lat": 1.17900176
+    },
+    {
+      "gap_id": "r028672_c036864-U0003",
+      "stratum": "X_unplantable",
+      "weight": 20.5,
+      "algo_class": "office",
+      "area_sqm": 32.66,
+      "stratum_total": 205,
+      "stratum_sampled": 10,
+      "lon": 111.20794793,
+      "lat": 1.18166935
+    },
+    {
+      "gap_id": "r024576_c024576-G0006",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 31.73,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.20471079,
+      "lat": 1.18276134
+    },
+    {
+      "gap_id": "r022528_c008192-G0008",
+      "stratum": "X_alley",
+      "weight": 28.933333333333334,
+      "algo_class": "alley_gap",
+      "area_sqm": 31.46,
+      "stratum_total": 434,
+      "stratum_sampled": 15,
+      "lon": 111.19951068,
+      "lat": 1.18319825
+    }
+  ],
+  "records": {
+    "r040960_c014336-S0001F1": {
+      "gap_id": "r040960_c014336-S0001F1",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219288294
+    },
+    "r032768_c038912-S0004": {
+      "gap_id": "r032768_c038912-S0004",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219290695
+    },
+    "r032768_c028672-S0002": {
+      "gap_id": "r032768_c028672-S0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219295671
+    },
+    "r016384_c026624-S0001": {
+      "gap_id": "r016384_c026624-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219296963
+    },
+    "r014336_c014336-G0009": {
+      "gap_id": "r014336_c014336-G0009",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219297848
+    },
+    "r014336_c012288-S0001": {
+      "gap_id": "r014336_c012288-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219341968
+    },
+    "r026624_c032768-S0003": {
+      "gap_id": "r026624_c032768-S0003",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219329966
+    },
+    "r032768_c038912-S0001F1": {
+      "gap_id": "r032768_c038912-S0001F1",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219348313
+    },
+    "r014336_c016384-S0001": {
+      "gap_id": "r014336_c016384-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219349728
+    },
+    "r018432_c024576-G0005": {
+      "gap_id": "r018432_c024576-G0005",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219353653
+    },
+    "r020480_c006144-S0002": {
+      "gap_id": "r020480_c006144-S0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219356274
+    },
+    "r036864_c014336-S0001": {
+      "gap_id": "r036864_c014336-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219357894
+    },
+    "r020480_c008192-G0009": {
+      "gap_id": "r020480_c008192-G0009",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219358900
+    },
+    "r016384_c008192-U0001": {
+      "gap_id": "r016384_c008192-U0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219360618
+    },
+    "r010240_c008192-S0001": {
+      "gap_id": "r010240_c008192-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219361919
+    },
+    "r006144_c014336-S0003": {
+      "gap_id": "r006144_c014336-S0003",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219363579
+    },
+    "r014336_c016384-G0006": {
+      "gap_id": "r014336_c016384-G0006",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219365027
+    },
+    "r024576_c034816-G0002": {
+      "gap_id": "r024576_c034816-G0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219406662
+    },
+    "r020480_c036864-S0003": {
+      "gap_id": "r020480_c036864-S0003",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219415235
+    },
+    "r030720_c036864-S0001": {
+      "gap_id": "r030720_c036864-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219417492
+    },
+    "r018432_c004096-S0002": {
+      "gap_id": "r018432_c004096-S0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219420624
+    },
+    "r032768_c036864-G0012": {
+      "gap_id": "r032768_c036864-G0012",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219423493
+    },
+    "r012288_c014336-G0012": {
+      "gap_id": "r012288_c014336-G0012",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219426495
+    },
+    "r024576_c032768-S0001": {
+      "gap_id": "r024576_c032768-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219437767
+    },
+    "r030720_c040960-G0003": {
+      "gap_id": "r030720_c040960-G0003",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219439364
+    },
+    "r022528_c032768-G0008": {
+      "gap_id": "r022528_c032768-G0008",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219442107
+    },
+    "r016384_c018432-G0005": {
+      "gap_id": "r016384_c018432-G0005",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219444701
+    },
+    "r030720_c020480-S0001": {
+      "gap_id": "r030720_c020480-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219447560
+    },
+    "r028672_c022528-G0004": {
+      "gap_id": "r028672_c022528-G0004",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219449913
+    },
+    "r006144_c016384-G0006": {
+      "gap_id": "r006144_c016384-G0006",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219453590
+    },
+    "r012288_c024576-S0001": {
+      "gap_id": "r012288_c024576-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219457300
+    },
+    "r018432_c016384-S0001": {
+      "gap_id": "r018432_c016384-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219458992
+    },
+    "r012288_c022528-S0002": {
+      "gap_id": "r012288_c022528-S0002",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219460798
+    },
+    "r010240_c024576-S0001": {
+      "gap_id": "r010240_c024576-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219463423
+    },
+    "r036864_c026624-G0006": {
+      "gap_id": "r036864_c026624-G0006",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219466164
+    },
+    "r008192_c024576-G0007": {
+      "gap_id": "r008192_c024576-G0007",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219468358
+    },
+    "r024576_c034816-G0007": {
+      "gap_id": "r024576_c034816-G0007",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219471997
+    },
+    "r018432_c028672-G0009": {
+      "gap_id": "r018432_c028672-G0009",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219476642
+    },
+    "r012288_c024576-S0002": {
+      "gap_id": "r012288_c024576-S0002",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219479196
+    },
+    "r008192_c030720-G0009": {
+      "gap_id": "r008192_c030720-G0009",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219481600
+    },
+    "r014336_c032768-S0001": {
+      "gap_id": "r014336_c032768-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219484057
+    },
+    "r010240_c028672-G0009": {
+      "gap_id": "r010240_c028672-G0009",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219485364
+    },
+    "r030720_c022528-S0001": {
+      "gap_id": "r030720_c022528-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219491196
+    },
+    "r020480_c004096-G0005": {
+      "gap_id": "r020480_c004096-G0005",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219499173
+    },
+    "r020480_c018432-S0003": {
+      "gap_id": "r020480_c018432-S0003",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219501606
+    },
+    "r024576_c016384-G0007": {
+      "gap_id": "r024576_c016384-G0007",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219503100
+    },
+    "r030720_c020480-G0005": {
+      "gap_id": "r030720_c020480-G0005",
+      "gt": 3,
+      "confirmed": false,
+      "updated_at": 1796219509051
+    },
+    "r032768_c032768-G0012": {
+      "gap_id": "r032768_c032768-G0012",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219512860
+    },
+    "r006144_c024576-S0003": {
+      "gap_id": "r006144_c024576-S0003",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219514601
+    },
+    "r020480_c034816-G0006": {
+      "gap_id": "r020480_c034816-G0006",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219516406
+    },
+    "r032768_c026624-G0004": {
+      "gap_id": "r032768_c026624-G0004",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219521378
+    },
+    "r030720_c024576-S0001": {
+      "gap_id": "r030720_c024576-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219523995
+    },
+    "r010240_c020480-G0008": {
+      "gap_id": "r010240_c020480-G0008",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219527247
+    },
+    "r018432_c014336-G0003": {
+      "gap_id": "r018432_c014336-G0003",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219530032
+    },
+    "r020480_c008192-G0005": {
+      "gap_id": "r020480_c008192-G0005",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219534924
+    },
+    "r012288_c006144-S0001": {
+      "gap_id": "r012288_c006144-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219537486
+    },
+    "r014336_c022528-G0021": {
+      "gap_id": "r014336_c022528-G0021",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219543594
+    },
+    "r002048_c024576-G0006": {
+      "gap_id": "r002048_c024576-G0006",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219547494
+    },
+    "r010240_c024576-G0007": {
+      "gap_id": "r010240_c024576-G0007",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219549234
+    },
+    "r024576_c012288-G0010": {
+      "gap_id": "r024576_c012288-G0010",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219551216
+    },
+    "r026624_c034816-G0007": {
+      "gap_id": "r026624_c034816-G0007",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219644289
+    },
+    "r032768_c016384-S0002": {
+      "gap_id": "r032768_c016384-S0002",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219646169
+    },
+    "r020480_c026624-S0001": {
+      "gap_id": "r020480_c026624-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219648013
+    },
+    "r020480_c008192-S0001": {
+      "gap_id": "r020480_c008192-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219669736
+    },
+    "r024576_c028672-U0002": {
+      "gap_id": "r024576_c028672-U0002",
+      "gt": 3,
+      "confirmed": false,
+      "updated_at": 1796219672299
+    },
+    "r034816_c012288-S0001": {
+      "gap_id": "r034816_c012288-S0001",
+      "gt": 3,
+      "confirmed": false,
+      "updated_at": 1796219681168
+    },
+    "r024576_c006144-S0001": {
+      "gap_id": "r024576_c006144-S0001",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219684392
+    },
+    "r020480_c004096-G0007": {
+      "gap_id": "r020480_c004096-G0007",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219687280
+    },
+    "r026624_c014336-G0012": {
+      "gap_id": "r026624_c014336-G0012",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219689654
+    },
+    "r022528_c034816-G0002": {
+      "gap_id": "r022528_c034816-G0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219694563
+    },
+    "r012288_c030720-G0008": {
+      "gap_id": "r012288_c030720-G0008",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219706526
+    },
+    "r014336_c024576-G0009": {
+      "gap_id": "r014336_c024576-G0009",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219709883
+    },
+    "r012288_c028672-G0010": {
+      "gap_id": "r012288_c028672-G0010",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219712808
+    },
+    "r020480_c022528-G0008": {
+      "gap_id": "r020480_c022528-G0008",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219718988
+    },
+    "r026624_c014336-S0001": {
+      "gap_id": "r026624_c014336-S0001",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219727651
+    },
+    "r024576_c032768-G0007": {
+      "gap_id": "r024576_c032768-G0007",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219730059
+    },
+    "r020480_c010240-G0004": {
+      "gap_id": "r020480_c010240-G0004",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219732365
+    },
+    "r020480_c026624-G0010": {
+      "gap_id": "r020480_c026624-G0010",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219736750
+    },
+    "r030720_c036864-S0002": {
+      "gap_id": "r030720_c036864-S0002",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219739112
+    },
+    "r014336_c022528-G0009": {
+      "gap_id": "r014336_c022528-G0009",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219740851
+    },
+    "r028672_c010240-G0012": {
+      "gap_id": "r028672_c010240-G0012",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219742337
+    },
+    "r016384_c018432-G0007": {
+      "gap_id": "r016384_c018432-G0007",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219744697
+    },
+    "r030720_c024576-G0008": {
+      "gap_id": "r030720_c024576-G0008",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219750861
+    },
+    "r010240_c016384-S0002": {
+      "gap_id": "r010240_c016384-S0002",
+      "gt": 1,
+      "confirmed": false,
+      "updated_at": 1796219755822
+    },
+    "r032768_c038912-G0009": {
+      "gap_id": "r032768_c038912-G0009",
+      "gt": 2,
+      "confirmed": false,
+      "updated_at": 1796219767251
+    },
+    "r024576_c028672-G0006": {
+      "gap_id": "r024576_c028672-G0006",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219772847
+    },
+    "r036864_c020480-U0002": {
+      "gap_id": "r036864_c020480-U0002",
+      "gt": 3,
+      "confirmed": false,
+      "updated_at": 1796219775729
+    },
+    "r028672_c036864-U0003": {
+      "gap_id": "r028672_c036864-U0003",
+      "gt": 3,
+      "confirmed": false,
+      "updated_at": 1796219777304
+    },
+    "r024576_c024576-G0006": {
+      "gap_id": "r024576_c024576-G0006",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219780847
+    },
+    "r022528_c008192-G0008": {
+      "gap_id": "r022528_c008192-G0008",
+      "gt": null,
+      "confirmed": true,
+      "updated_at": 1796219782386
+    }
+  }
+}
