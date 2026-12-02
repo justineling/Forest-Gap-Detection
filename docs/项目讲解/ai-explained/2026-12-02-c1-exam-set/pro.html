@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C1：考试集抽样、桌面端载入与合并评估 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>C1：考试集抽样、桌面端载入与合并评估</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · MSI · ✅ 已验证：check_all 25/25；界面在浏览器开发模式实测</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 概览</h2>
+<p>C1 搭起"考试集"这条链路：从<b>没标过</b>的块里抽样，只用于评估、不用于调参。分三段：</p>
+<ol>
+<li><b>抽样</b>（Python，<code>scripts/build_exam_sample.py</code>）：在 B1 结果上排除旧 150 块，分 6 层抽 90 块，"开阔真空位"过采样（20 块，抽样比例 43%）。</li>
+<li><b>标注</b>（桌面端）：验证集页签加"练习集 / 考试集"切换和"载入考试集样本…"。两套题分开存、互不覆盖。</li>
+<li><b>评估</b>（<code>eval_validation.py --combine</code>）：考试集单独报告，再和练习集合并估计全园。</li>
+</ol>
+<p>90 块样本已抽好：<code>output/_baseline/validation-sample-exam-90.json</code>（权重之和 1,103，与旧 150 块重叠 0），等用户标注。</p>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ul>
+<li><b>练习集偏乐观。</b>旧 150 块用来调过阈值（<code>core_18 &lt; 10 m²</code> 等）。在它上面的 85.7%，等于"练习题成绩"。</li>
+<li><b>B3 留下一个口径问题。</b>"开阔真空位"在练习集里只有 2 块，且前后标得不一致。用户选择在考试集里多抽这一类，由新标注来定。</li>
+<li><b>抽样只能放在 Python 做。</b>"开阔真空位"要用大疆树心定格网才算得出来，前端拿不到这些数据。所以由 Python 抽好、写成文件，桌面端只负责载入和标注。</li>
+</ul>
+</section>
+
+<section>
+<h2>📋 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>改动</th></tr>
+<tr><td><code>scripts/build_exam_sample.py</code>（新）</td><td>纯函数 <code>draw_exam_sample</code>（排除 / 分层 / 抽样 / 权重）+ <code>compute_tiers</code>（复用 B3 工具）+ CLI（拒绝覆盖、记录来源指纹）+ <code>--selftest</code> 11 项</td></tr>
+<tr><td><code>desktop/src/lib/validation.ts</code></td><td><code>StratumKey</code> 拆为 <code>PracticeStratum | ExamStratum</code>；新增 <code>ValidationSet</code>、<code>ExamSampleFile</code>、<code>parseExamSample</code>（逐块核对编号、位置、类别）</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td><code>validation.set / examName</code>；存储键按套题区分；新增 <code>initExamValidation</code>、<code>restoreExamValidation</code>；<code>setGt / confirmGt / resetValidation</code> 写入当前套题</td></tr>
+<tr><td><code>desktop/src/components/ReviewList.tsx</code> + <code>styles.css</code></td><td>切换行、隐藏的文件选择框、考试集导出文件名和 <code>set</code> 字段、按套题显示进度标题与提示文案</td></tr>
+<tr><td><code>desktop/tests/validation.test.ts</code></td><td>K 节（解析与核对 7 项）、L 节（两套题隔离与恢复 13 项）</td></tr>
+<tr><td><code>scripts/eval_validation.py</code></td><td><code>combine_blobs</code>、<code>--combine</code>、考试集层名、"练习·"前缀，自测新增 4 项</td></tr>
+<tr><td><code>scripts/check_all.py</code></td><td>第 [7] 层加入考试集抽样自测；语法检查列表加入两个新脚本</td></tr>
+<tr><td>文档</td><td>执行单 C1 落地记录与标注步骤、<code>输出目录结构.md</code>、AGENTS.md（"考试集只评估不调参"写进必须遵守）</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+<h3>① 排除旧样本：编号 + 位置双保险</h3>
+<pre><code class="language-python">tree = shapely.STRtree(geoms)
+pts = shapely.points(exclude_pts)
+for _pi, gi in zip(*tree.query(pts, predicate="within")):
+    hit_by_pt.add(int(gi))
+...
+if pr["gap_id"] in exclude_ids or i in hit_by_pt:
+    n_excluded += 1</code></pre>
+<p>编号由"瓦片位置 + 瓦片内序号"组成，重新检测后可能指向别的块。只按编号排除，可能漏掉"换了编号的同一块地"，同一块就会同时出现在两套题里。所以也用旧样本的代表点做空间查询。</p>
+<h3>② 权重让过采样不失真</h3>
+<pre><code class="language-python">k = min(quotas[st], len(pool))
+chosen = rng.sample(pool, k) if k &lt; len(pool) else pool
+... "weight": len(pool) / k</code></pre>
+<p>开阔真空位抽 20 / 47，每块权重 2.35；其余林间空隙抽 15 / 434，每块权重 28.93。全园估计按权重加总，过采样只是让这一层的估计更准，不会把它在全园里的比重放大。</p>
+<h3>③ 前端两套题不串</h3>
+<pre><code class="language-ts">const validationStoreKey = (scope: string, set: ValidationSet) =&gt;
+  set === 'exam' ? `${scope || 'default'}::exam` : scope</code></pre>
+<p><code>scope</code>（影像名）两套题共用，只有存储键不同。这是关键：页面上有一个 effect 会在"scope 变了或者还没有样本"时自动抽 150 块。如果考试集换了 scope，这个 effect 就会把考试集当成"还没抽样"，直接覆盖掉。</p>
+<h3>④ 载入前核对</h3>
+<pre><code class="language-ts">if (!g) { missing++; continue }
+if (s.lon != null &amp;&amp; ... &amp;&amp; !pointInGeometry([s.lon, s.lat], g.geometry)) moved++
+if (g.properties.class !== s.algo_class) reclassed++</code></pre>
+<p>找不到编号、或位置不符，就拒绝载入：标注挂到别的块上比不标更糟。类别不同只提示，因为复核时可能人工改过类，而评估用的是样本里记录的算法类别。</p>
+<h3>⑤ 合并估计</h3>
+<pre><code class="language-python">samples = [{**s, "weight": 1.0, "stratum": PRACTICE_PREFIX + str(s.get("stratum", "?"))}
+           for s in p_samples] + [dict(s) for s in e_samples]</code></pre>
+<p>练习集那 150 块已经全部标过，是"已知"，权重按 1。考试集是从剩下的 1,103 块里抽的，它的权重之和正好是 1,103。两者相加覆盖全园 1,253 块，Horvitz–Thompson 估计依然无偏。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>决定</th><th>理由</th></tr>
+<tr><td>文件选择用 <code>&lt;input type="file"&gt;</code>，不新增 Rust 命令</td><td>WebView2 和浏览器都支持，浏览器开发模式也能实测；读文件不需要写权限</td></tr>
+<tr><td>考试集样本已存在时拒绝覆盖</td><td>开始标注后重抽，编号集合会变，本地进度随之作废。所以重抽必须显式加 <code>--force</code></td></tr>
+<tr><td>种子用 20261202，与练习集的 42 分开</td><td>两套题互不相关；种子写进文件，可以复现</td></tr>
+<tr><td>"认同算法"（Space）沿用原有语义</td><td>考试集标注口径要和练习集一致，否则合并估计不可比</td></tr>
+<tr><td>不改"练习集在新结果上重抽"的既有行为</td><td>正式的练习集真值以文件为准；改动它涉及 54BJ862 上的本地进度迁移，超出 C1 的范围，已在执行单里记为观察</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<ul>
+<li>Python：抽样自测 11/11；评估自测新增 4 项全过（含手算 6/16 的合并估计与重复块报错）；在真实文件上用假标注跑通 <code>--combine</code>（合并 240 块，覆盖 1,253 块）。</li>
+<li>前端：<code>npm test</code> 全部通过（新增 20 项）；<code>tsc --noEmit</code> 通过。</li>
+<li>界面（浏览器开发模式，tile_server 读 B1 结果）：载入 90 块；键盘标注 1 块；切到练习集为 0/129、切回为 1/90；坏文件被拒且进度不变；刷新后恢复；导出文件名与内容正确；控制台无报错。测试痕迹已清理。</li>
+<li>没有在 Tauri 打包版里实测原生文件框。WebView2 支持 <code>input[type=file]</code>，但安装版 v0.2.0 不含本次改动，要用开发模式或重新构建。</li>
+<li><code>check_all.py</code> 全量结果见提交说明。</li>
+</ul>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul>
+<li><b>换配额</b>：改 <code>build_exam_sample.py</code> 的 <code>STRATA</code>，再用 <code>--force</code> 重抽（只能在开始标注之前做）。</li>
+<li><b>以后再抽一批</b>：<code>--exclude</code> 可以重复传，把练习集和已有考试集的真值都排除；用 <code>--out</code> 换个文件名。</li>
+<li><b>评估</b>：<code>eval_validation.py 考试集真值 结果 --combine 练习集真值</code>；加 <code>--json</code> 可以给脚本用。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>留出集（hold-out）。</b>考试集的价值在于"没被用来做决定"。一旦照着它调参，它就变成练习集，所以把这条写进了 AGENTS.md 的必须遵守。</li>
+<li><b>分层抽样 + 逆概率权重。</b>想看清的那一层可以多抽，用权重把它还原到全园比例；这是调查统计里"过采样小群体"的标准做法。</li>
+</ul>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
