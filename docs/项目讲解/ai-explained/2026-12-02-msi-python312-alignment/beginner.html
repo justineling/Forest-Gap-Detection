@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSI 对齐 Python 3.12 与跨机器结果指纹 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>MSI 对齐 Python 3.12 与跨机器结果指纹</h1>
+    <p class="meta">2026-12-02 · Forest-Gap-Detection · ✅ 已验证：9 个锁定包一致、check_all 24/24、放样点指纹新旧环境相同且株数与 54BJ862 一致（待 54BJ862 比对指纹）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前，两台电脑装的 Python 和计算库版本不一样，同一份代码可能算出不同的数；而且 MSI 连项目要求的库版本都装不上。现在 MSI 换成了 Python 3.12 和完全相同的库版本，并且多了一个"指纹"工具，用来证明两台电脑算出的结果逐点相同。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<div class="callout analogy"><b>即时战略游戏的联机"不同步"</b>
+<p>两个人联机打即时战略游戏时，每台电脑都在自己算整个战场，只把操作发给对方。如果两边的游戏补丁版本不同，某个单位的伤害公式差一点点，几分钟后两边看到的战局就完全不一样了，这叫"不同步（desync）"。</p>
+<p>所以这类游戏有两道保险：开局前强制双方是<b>同一个补丁版本</b>；对战中两边定时算一个战局的"校验码"互相比对，对不上立刻报警。</p>
+<p>这个项目也是两台电脑各算各的：54BJ862 生成基线、做标注，MSI 做开发和复核。这次做的，就是这两道保险。</p></div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>这个项目里</th></tr>
+<tr><td>游戏补丁版本</td><td>Python 版本 + 9 个计算库的版本（<code>requirements.txt</code> 锁定）</td></tr>
+<tr><td>开局前强制同版本</td><td>MSI 换成 Python 3.12.9，按锁定版本重装库</td></tr>
+<tr><td>战局校验码</td><td><code>check_cross_machine.py</code> 算出的"点坐标指纹"</td></tr>
+<tr><td>不同步</td><td>两台电脑在同一份基线上算出不同的补种点</td></tr>
+</table></div>
+<p>这个比方不准确的地方：游戏是实时互相比对；这里需要两台电脑各跑一次脚本，再由人把两行指纹放在一起对照。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+<li><b>发现问题。</b>依赖清单已经锁定到只支持 Python 3.12 及以上的版本，MSI 还是 3.11，所有库都比清单旧。</li>
+<li><b>装 Python 3.12.9。</b>从 python.org 下载，确认数字签名来自 Python 官方，装到 D 盘工具目录，不改系统设置。</li>
+<li><b>旧环境不删，改名备份。</b>原来的环境改名为 <code>.venv-py311-backup</code>，出问题可以换回去。</li>
+<li><b>新建环境，按清单装库。</b>9 个库逐一核对版本，全部和清单一致。</li>
+<li><b>全量自检。</b><code>check_all</code> 24 项全过。</li>
+<li><b>跨机器校验码。</b>在同一份基线上算补种点，株数和 54BJ862 记录的一样，新旧两套环境的指纹也一样。</li>
+</ol>
+</section>
+
+<section>
+<h2>🗂️ 改了哪里</h2>
+<ul>
+<li><code>.venv</code>（本机，不进版本库）：换成 Python 3.12.9 和锁定版本的库。</li>
+<li><code>scripts/check_cross_machine.py</code>（新）：算"点坐标指纹"的小工具，只读，不改任何文件。</li>
+<li>执行单 15.13：记下 MSI 的指纹，等 54BJ862 跑同一个脚本来比对。</li>
+</ul>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<div class="line-explain">
+  <div><code>res = generate_planting_points(feats, gm, clearance_m=clr, ...)</code><span>在冻结基线上算出所有补种点。</span></div>
+  <div><code>pts = sorted((round(p["utm_x"], 3), round(p["utm_y"], 3)) ...)</code><span>每个点的坐标取到毫米，再排好顺序。</span></div>
+  <div><code>fp = hashlib.sha256(json.dumps(pts).encode("ascii")).hexdigest()[:12]</code><span>把三千多个点"压"成 12 个字符的指纹。只要有一个点挪了 1 毫米，指纹就会完全不同。</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>虚拟环境 <small>venv</small></dt><dd>项目自己专用的一套 Python 和库，和电脑上别的项目互不影响。<br>🍱 类比：游戏的独立安装目录。<br>📌 本项目里：仓库根的 <code>.venv</code>。</dd></div>
+  <div><dt>锁定版本 <small>pinned version</small></dt><dd>依赖清单写死精确版本号（<code>==</code>），而不是"不低于某版本"（<code>&gt;=</code>）。<br>🍱 类比：联机前规定双方必须是同一个补丁。<br>📌 本项目里：<code>requirements.txt</code> 的 9 行。</dd></div>
+  <div><dt>指纹 <small>hash</small></dt><dd>把一大堆数据算成一串固定长度的字符，数据差一点点，指纹就完全不同。<br>🍱 类比：联机时互相比对的战局校验码。<br>📌 本项目里：0.5 m 档是 <code>b87c0ef036ac</code>。</dd></div>
+  <div><dt>数字签名 <small>code signing</small></dt><dd>软件发布者用证书给安装包"盖章"，被人篡改过章就失效。<br>🍱 类比：游戏光盘上的防伪标。<br>📌 本项目里：Python 安装包的签名属于 Python Software Foundation，状态有效。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+<li><b>在两台电脑上各跑一次指纹。</b>运行 <code>.venv\Scripts\python.exe scripts\check_cross_machine.py</code>，把最后三行指纹抄下来对照。三行都一样，说明两台电脑的计算结果逐点相同。这个命令只读，不改任何文件。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 两台电脑算出的点数都是 3,203，能说明结果相同吗？</summary><p>不能。点数相同，也可能有几个点的位置不一样。指纹会检查每个点的坐标，所以要比指纹。</p></details>
+<details class="quiz"><summary>2. 这次的指纹一致，是不是说明两台电脑的检测结果也一定相同？</summary><p>还不能这么说。指纹只覆盖"算补种点"这一段。检测空地还要读影像、做图像处理，用到另外几个库，要等两台电脑都完整跑一次检测，再比较结果。</p></details>
+<details class="quiz"><summary>3. 为什么旧环境不直接删掉？</summary><p>万一新环境出问题，把名字换回来就能恢复，不用重新下载安装。等新环境用一段时间没问题再删。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol>
+<li><b>依赖管理</b>：<code>==</code>、<code>&gt;=</code>、锁文件分别解决什么问题，为什么团队协作要锁版本。</li>
+<li><b>可复现性</b>：同样的输入、同样的代码，为什么还要同样的环境，才能得到同样的结果。</li>
+</ol>
+</section>
+<section id="related-course">
+  <h2>📚 相关课程</h2>
+  <p>这次改动涉及的概念，在项目教程里有更系统的讲解：</p>
+  <ul>
+    <li><a href="../../教程/4_从零构建空地检测/6_没有真值时怎样证明更好.html">没有真值时怎样证明更好</a></li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
