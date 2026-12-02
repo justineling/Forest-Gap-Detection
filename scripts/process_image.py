@@ -2614,6 +2614,9 @@ def grid_from_chm(args, say=None, image_bounds_utm=None) -> tuple[GridModel, dic
         return None
     lat, dirfit, why_reject, why_check = fit_chm_lattice(tops, lattice_prior_pitch(args))
     if why_reject is not None:
+        # R2 × R6：CHM 被模型检验 / 卡边 / 低对比度拒绝后，清空 _lattice_tops，
+        # 防止后续 relabel_with_local_lattice() 对退回先验/RGB 的整园继续启用局部相位并抬高局部质量。
+        args._lattice_tops = None
         say(f"{why_reject}，退回 RGB 网格勘察")
         return None
     say(f"模型检验（逐方向拟合，{dirfit['windows']} 个 {DIRFIT_WINDOW_M:g} m 窗口）：{why_check} → 等边三角种植")
@@ -2712,6 +2715,9 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
 
     say = say or log
     tops = getattr(args, "_lattice_tops", None)
+    if getattr(grid, "method", None) == METHOD_PRIOR_FALLBACK:
+        say("局部格网相位：全局网格已回落先验，沿用全局格网相位")
+        return features
     if tops is None or len(tops) == 0:
         say("局部格网相位：无可用 CHM 树冠顶点，沿用全局格网相位")
         return features

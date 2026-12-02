@@ -236,6 +236,31 @@ def main() -> int:
         check(any("沿用全局格网相位" in m for m in logs_no_chm),
               "无 CHM 顶点时打印「沿用全局格网相位」日志")
 
+        # R2 × R6 防御：CHM 被模型检验拒绝或全局网格回落先验时，不能悄悄泄漏局部相位
+        flat_chm = tmp / "flat-chm.tif"
+        with rasterio.open(
+            flat_chm, "w", driver="GTiff", width=256, height=256, count=1,
+            dtype="float32", crs=TARGET_CRS, transform=from_origin(524000.0, 132000.0, 1.0, 1.0),
+        ) as ds_flat:
+            rng_f = np.random.default_rng(11)
+            flat_arr = np.full((256, 256), 0.2, dtype=np.float32)
+            for px_r, py_r in zip(rng_f.integers(8, 248, 260), rng_f.integers(8, 248, 260)):
+                flat_arr[px_r, py_r] = 9.0
+            ds_flat.write(flat_arr, 1)
+        args_reject = SimpleNamespace(chm=str(flat_chm), no_elevation=False, prior_pitch_m=8.45)
+        rej_res = PI.grid_from_chm(args_reject, say=lambda _m: None)
+        check(rej_res is None and getattr(args_reject, "_lattice_tops", None) is None,
+              "R2 × R6：CHM 被拒绝退回 RGB 时自动清空 args._lattice_tops")
+        fallback_grid = GridModel(
+            plant_pitch_m=8.5, row_pitch_m=8.5 * np.sqrt(3.0) / 2.0, skew_offset_m=4.25,
+            origin_x_m=524000.0, origin_y_m=132000.0, row_azimuth_deg=0.0,
+            quality=0.0, method=PI.METHOD_PRIOR_FALLBACK, density_per_ha=160.0,
+        )
+        logs_fb: list[str] = []
+        relabeled_fb = PI.relabel_with_local_lattice([feat], fallback_grid, args_r6, "EPSG:4326", say=logs_fb.append)
+        check("lattice_phase" not in relabeled_fb[0]["properties"] and any("已回落先验" in m for m in logs_fb),
+              "R2 × R6：全局网格为 prior_fallback 时不启用局部相位")
+
         print("\n[5] O1: 同一任务名切换 --grid-from 不加 --force 会使瓦片缓存失效重算")
         gA = GridModel(plant_pitch_m=8.5, row_pitch_m=7.3612, skew_offset_m=4.25,
                        origin_x_m=524000.0, origin_y_m=132000.0, row_azimuth_deg=0.0,
