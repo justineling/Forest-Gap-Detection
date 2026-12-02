@@ -68,6 +68,8 @@ import sys
 import time
 from pathlib import Path
 
+from check_baseline import resolve_baseline_gaps
+
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / ".venv" / "Scripts" / "python.exe"
 if not PY.exists():
@@ -144,9 +146,7 @@ def main() -> int:
     # ---- 2. 前端断言 ----
     print("\n[2] 前端断言")
     # 跑前端估算对账前先按当前 Python 权威逻辑刷新 planting-grid.json（不改交付 GeoJSON），避免基准滞后
-    if (ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson").exists() or (
-        ROOT / "output" / "wgr17-final-gaps.geojson"
-    ).exists():
+    if resolve_baseline_gaps(ROOT) is not None:
         run([str(PY), "scripts/planting_points.py"], ROOT, "刷新 planting-grid.json 基准")
     ok, dt = run(["npm", "test"], ROOT / "desktop", "npm test（前端断言）")
     rec("npm test", ok, dt)
@@ -362,9 +362,7 @@ def main() -> int:
         rec("contract", ok, dt)
 
         print("\n[14] 端到端导出链路（/gaps + /export + 换批次）")
-        if (ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson").exists() or (
-            ROOT / "output" / "wgr17-final-gaps.geojson"
-        ).exists():
+        if resolve_baseline_gaps(ROOT) is not None:
             ok_e2e, dt_e2e = run(
                 [str(PY), "desktop/tests/e2e/e2e_export_bundle.py"],
                 ROOT,

@@ -9,10 +9,10 @@
 如果拿带历史残余的目录直接跑测试，旧的 `*gaps*.geojson` 可能混进来干扰结果。
 
 本脚本的做法：在临时目录里造一个完整的"数据根"
-    <tmp>/WGR17-002.tif             512×512 桩影像（只为让 /meta 与导出元数据可用）
-    <tmp>/wgr17-final-gaps.geojson    从基线复制并改绑 source_image 到桩影像
-    <tmp>/output/                    空
-并以 `--source <tmp>/WGR17-002.tif --gaps <tmp>/wgr17-final-gaps.geojson`、
+    <tmp>/WGR17-002.tif                          512×512 桩影像（只为让 /meta 与导出元数据可用）
+    <tmp>/FROZEN-BASELINE-wgr17-gaps.geojson     从基线复制并改绑 source_image 到桩影像
+    <tmp>/output/                                空
+并以 `--source <tmp>/WGR17-002.tif --gaps <tmp>/FROZEN-BASELINE-wgr17-gaps.geojson`、
 `FGD_DATA_ROOT=<tmp>` 启动服务；预期块数、类别与 0.5 m 放样点数从基线文件现场计算，
 不再硬编码过时的 10-19 静态常量（执行单 N3）。
 
@@ -44,9 +44,11 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from check_baseline import BASELINE_FILENAME, resolve_baseline_gaps  # noqa: E402
+
 PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
-_BASELINE_GAPS = REPO_ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson"
-REAL_GAPS = _BASELINE_GAPS if _BASELINE_GAPS.exists() else (REPO_ROOT / "output" / "wgr17-final-gaps.geojson")
+REAL_GAPS = resolve_baseline_gaps(REPO_ROOT, warn=True) or (REPO_ROOT / "output" / "_baseline" / BASELINE_FILENAME)
 
 fails = 0
 
@@ -182,7 +184,7 @@ def main() -> int:
     try:
         root = td
         img = root / "WGR17-002.tif"
-        explicit = root / "wgr17-final-gaps.geojson"
+        explicit = root / BASELINE_FILENAME
         (root / "output").mkdir(parents=True, exist_ok=True)
         make_stub_image(img)
         # 重绑结果归属到临时桩影像（避免 tile_server.gaps_owner 因 source_image 不一致判为 foreign）

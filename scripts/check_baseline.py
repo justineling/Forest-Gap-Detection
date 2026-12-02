@@ -4,7 +4,7 @@
 为什么需要
 ----------
 `output/` 不进版本库（只有 `output/_baseline/validation-sample-150.json` 受版本控制），
-所以每台电脑上的 `output/_baseline/wgr17-final-gaps.geojson` 可以是**不同的文件**。
+所以每台电脑上的 `output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson` 可以是**不同的文件**。
 2026-12-01 实际发生过：MSI 上是 11-15 交付版（1,258 块），54BJ862 上是另一份（1,655 块），
 两边都叫"基线"，写进文档的数字因此对不上。若在不一致的那台机器上做 D2 标注，
 150 块真值会挂到错的地块上，而且不报错。
@@ -34,12 +34,32 @@ import json
 import sys
 from pathlib import Path
 
-sys.stdout.reconfigure(encoding="utf-8")
-
 ROOT = Path(__file__).resolve().parent.parent
 BASE_DIR = ROOT / "output" / "_baseline"
-BASELINE = BASE_DIR / "wgr17-final-gaps.geojson"
+BASELINE_FILENAME = "FROZEN-BASELINE-wgr17-gaps.geojson"
+LEGACY_BASELINE_FILENAME = "wgr17-final-gaps.geojson"
+BASELINE = BASE_DIR / BASELINE_FILENAME
 SAMPLE = BASE_DIR / "validation-sample-150.json"
+
+
+def resolve_baseline_gaps(root: Path | None = None, *, warn: bool = False) -> Path | None:
+    """定位冻结交付基线 GeoJSON；若新名字不存在则按兼容优先级回退到旧名。"""
+    base = root or ROOT
+    primary = base / "output" / "_baseline" / BASELINE_FILENAME
+    if primary.exists():
+        return primary
+    for legacy in (
+        base / "output" / "_baseline" / LEGACY_BASELINE_FILENAME,
+        base / "output" / LEGACY_BASELINE_FILENAME,
+    ):
+        if legacy.exists():
+            if warn:
+                print(
+                    f"[提示] 当前使用旧版基线路径 {legacy}，建议改名为 output/_baseline/{BASELINE_FILENAME}",
+                    file=sys.stderr,
+                )
+            return legacy
+    return None
 
 
 def _rel(p: Path) -> str:
@@ -76,6 +96,8 @@ def fingerprint(p: Path, n: int) -> dict:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="交付基线与验证集样本一致性检查")
     ap.add_argument("--update", action="store_true", help="把本机基线指纹写进样本文件（正式升级基线后用）")
     a = ap.parse_args()
@@ -85,16 +107,19 @@ def main() -> int:
         return 1
     sample = json.loads(SAMPLE.read_text(encoding="utf-8"))
 
-    if not BASELINE.exists():
+    baseline_path = resolve_baseline_gaps(warn=True)
+    if baseline_path is None:
         print(f"[跳过] 本机没有交付基线 {_rel(BASELINE)}（output/ 不进版本库）。"
               "要做 D2 标注或真值评估的机器必须先放好它。")
         return 0
 
-    props, geoms = load_baseline(BASELINE)
-    fp = fingerprint(BASELINE, len(props))
+    props, geoms = load_baseline(baseline_path)
+    fp = fingerprint(baseline_path, len(props))
 
     if a.update:
         sample["baseline"] = fp
+        if sample.get("scope") in (None, "", LEGACY_BASELINE_FILENAME, BASELINE_FILENAME):
+            sample["scope"] = baseline_path.name
         SAMPLE.write_text(json.dumps(sample, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"已写入基线指纹：{fp['gap_count']} 块 · sha256 {fp['sha256'][:12]}…")
         return 0

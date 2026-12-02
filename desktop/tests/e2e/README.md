@@ -105,7 +105,7 @@ node desktop/tests/e2e/ui_regress.mjs
 # ✅ 对：显式指定，且数据根里只有这一份
 .venv/Scripts/python.exe scripts/tile_server.py \
   --source "drone data/WGR17-002.tif" \
-  --gaps "output/wgr17-final-gaps.geojson"
+  --gaps "output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson"
 ```
 
 **注意**：即使 `--gaps` 显式指定，旧版本仍会被 `ROOT/output` 里 mtime 更新的文件顶掉
@@ -136,11 +136,11 @@ node desktop/tests/e2e/ui_regress.mjs
 
 **做法**：在临时目录造完整数据根
 ```
-<tmp>/WGR17-002.tif              512×512 桩影像（EPSG:4326，只为让 /meta 与导出元数据可用）
-<tmp>/wgr17-final-gaps.geojson   从 output/ 复制的真数据
-<tmp>/output/                    空
+<tmp>/WGR17-002.tif                          512×512 桩影像（EPSG:4326，只为让 /meta 与导出元数据可用）
+<tmp>/FROZEN-BASELINE-wgr17-gaps.geojson     从基线复制的真数据
+<tmp>/output/                                空
 ```
-以 `--source <tmp>/… --gaps <tmp>/wgr17-final-gaps.geojson` 启动。
+以 `--source <tmp>/… --gaps <tmp>/FROZEN-BASELINE-wgr17-gaps.geojson` 启动。
 
 **验收基线**（改了算法/交付口径就要同步改脚本顶部常量）：
 

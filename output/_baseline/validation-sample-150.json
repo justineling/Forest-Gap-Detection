@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "scope": "wgr17-final-gaps.geojson",
+  "scope": "FROZEN-BASELINE-wgr17-gaps.geojson",
   "seed": 42,
   "generated_at": "2026-12-02T02:05:02.747Z",
   "samples": [
@@ -1657,7 +1657,7 @@
   ],
   "records": {},
   "baseline": {
-    "file": "wgr17-final-gaps.geojson",
+    "file": "FROZEN-BASELINE-wgr17-gaps.geojson",
     "gap_count": 1253,
     "sha256": "f994c20b65facdfb4148489be17692331a4ed89fc877db392e0c8d4c9e2e2102"
   }

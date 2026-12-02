@@ -24,7 +24,7 @@
 
 补充
 ----
-- 只在 `output/wgr17-final-gaps.geojson` 与一份"替身"结果文件都在时才跑；
+- 只在 `output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`（或兼容旧路径）与一份"替身"结果文件都在时才跑；
   替身缺失时会就地造一份（改 pitch / origin），不需要仓库里有垃圾文件。
 - 期望：两行数字**不同**（证明耦合）。若某天 `/export` 改成"网格也走 POST"，
   这里会变成"相同" —— 那时应当把断言反过来并更新文档。
@@ -39,10 +39,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from check_baseline import BASELINE_FILENAME, resolve_baseline_gaps  # noqa: E402
 import tile_server as TS  # noqa: E402
 
-_BASELINE_REAL = REPO_ROOT / "output" / "_baseline" / "wgr17-final-gaps.geojson"
-REAL = _BASELINE_REAL if _BASELINE_REAL.exists() else (REPO_ROOT / "output" / "wgr17-final-gaps.geojson")
+REAL = resolve_baseline_gaps(REPO_ROOT, warn=True) or (REPO_ROOT / "output" / "_baseline" / BASELINE_FILENAME)
 
 
 def flatten(obj: dict) -> list:

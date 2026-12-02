@@ -10,7 +10,7 @@
  *
  * 跑法：npm test（见 package.json）
  *
- * 数据：默认读 output/_baseline/wgr17-final-gaps.geojson（交付基线；未迁移的机器退回 output/ 平铺路径）。
+ * 数据：默认读 output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson（冻结测试基线；兼容未改名/未迁移的旧路径）。
  * 该文件不入库（output/ 走 Google Drive），缺失时自动跳过并说明。
  */import { existsSync, readFileSync } from 'node:fs'
 import {
@@ -34,12 +34,19 @@ import type { GapFeature, PlantingGrid } from '../src/types'
 
 /** 结果文件在仓库根，而 npm script 的 cwd 是 desktop/ —— 两个位置都试 */
 const GAPS_CANDIDATES = [
+  'output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson',
+  '../output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson',
   'output/_baseline/wgr17-final-gaps.geojson',
   '../output/_baseline/wgr17-final-gaps.geojson',
   'output/wgr17-final-gaps.geojson',
   '../output/wgr17-final-gaps.geojson',
 ]
 const GAPS_FILE = GAPS_CANDIDATES.find((p) => existsSync(p))
+if (GAPS_FILE && GAPS_FILE.endsWith('wgr17-final-gaps.geojson')) {
+  console.warn(
+    `[提示] 当前使用旧版基线路径 ${GAPS_FILE}，建议改名为 output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`,
+  )
+}
 
 /**
  * 种植网格锚点文件（由 `scripts/planting_points.py --emit-grid` 生成）。

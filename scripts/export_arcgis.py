@@ -1133,9 +1133,22 @@ def write_export_readme(
 
 
 def main() -> int:
+    try:
+        from check_baseline import BASELINE_FILENAME, resolve_baseline_gaps
+        _found = resolve_baseline_gaps(warn=True)
+        _default_in = str(_found) if _found else f"output/_baseline/{BASELINE_FILENAME}"
+    except ImportError:
+        _default_in = next(
+            (p for p in (
+                "output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson",
+                "output/_baseline/wgr17-final-gaps.geojson",
+                "output/wgr17-final-gaps.geojson",
+            ) if Path(p).exists()),
+            "output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson",
+        )
     ap = argparse.ArgumentParser(description="生成 ArcGIS / Google Earth 交付包")
-    ap.add_argument("--input", default="output/_baseline/wgr17-final-gaps.geojson",
-                    help="整幅 GeoJSON（process_image.py 产出；默认交付基线，"
+    ap.add_argument("--input", default=_default_in,
+                    help="整幅 GeoJSON（process_image.py 产出；默认冻结测试基线 output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson，"
                          "原默认的 wgr17-full-gaps.geojson 是 10-14 的实验结果，已归档到 output/_archive/）")
     ap.add_argument("--outdir", default="output/arcgis", help="输出目录")
     ap.add_argument("--clearance-m", type=float, default=0.5,

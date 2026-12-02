@@ -3,7 +3,7 @@
  *
  * 前置（两个终端，仓库根目录）：
  *   .venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" \
- *       --gaps output/wgr17-final-gaps.geojson --gaps-locked --port 8765
+ *       --gaps output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson --gaps-locked --port 8765
  *   cd desktop && npm run dev            # 或 npx vite preview（生产构建）
  *
  * 运行（仓库根目录；Node 20 需加 --experimental-websocket，Node 22+ 不需要）：

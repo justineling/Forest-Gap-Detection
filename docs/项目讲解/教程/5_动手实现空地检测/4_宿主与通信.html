@@ -178,7 +178,7 @@
     <li>选做：运行 <code>scripts/test_tile_hotswitch.py</code>，读它怎样验证"热切换后旧代数的瓦片不再返回新影像"。</li>
   </ol>
   <script type="text/x-code" data-name="终端（仓库根目录，Git Bash）" data-lang="bash">
-.venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/_baseline/wgr17-final-gaps.geojson --gaps-locked --port 8799
+.venv/Scripts/python.exe scripts/tile_server.py --source "drone data/WGR17-002.tif" --gaps output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson --gaps-locked --port 8799
 TOKEN=把启动横幅里的32位令牌粘贴到这里
 curl -s -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/meta
 curl -s -o /dev/null -w "%{http_code} %{size_download}B %{time_total}s\n" -H "X-FGD-Token: $TOKEN" http://127.0.0.1:8799/tiles/s1/18/212048/130209.png

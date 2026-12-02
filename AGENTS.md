@@ -11,13 +11,13 @@
 ## 必须遵守
 
 1. **不要推送**（`git push`），只在本地提交；提交信息里**不要**加 `Co-Authored-By` 之类的 AI 署名。
-2. **验证集标完之前，不要重新生成交付文件**：基线是 `output/_baseline/wgr17-final-gaps.geojson`（尚未迁移的机器上是 `output/wgr17-final-gaps.geojson`，测试两处都认）。150 块样本（`output/_baseline/validation-sample-150.json`）
+2. **验证集标完之前，不要重新生成交付文件**：冻结测试基线是 `output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`（兼容未改名机器上的旧名 `wgr17-final-gaps.geojson`）。150 块样本（`output/_baseline/validation-sample-150.json`）
    按这份文件的编号和类别抽取，重跑会让它失效（执行单 15.2）。
 3. **改完跑 `.venv/Scripts/python.exe scripts/check_all.py`，全过才算完成**；提交说明里写的验证结果必须是实际跑出来的。
 4. **放样点有两份实现**：交付走 Python `scripts/planting_points.py`，地图预览走 `desktop/src/lib/estimate.ts`。改一边必须同步另一边，
    并用共用夹具 `scripts/test_shared_points.py`（`--verify`）和 `desktop/tests/sharedPoints.test.ts` 逐点对账。
 5. **分类规则、放样算法的改动要有客观证据**：没有真值时，用大疆树心 `tree_info.json` 作独立裁判（方法见执行单 15.4、第 8 节），把改动前后的表格写进执行单。
-   - **路径以仓库相对路径为准**：`drone data/tree_info.json`、`output/_baseline/wgr17-final-gaps.geojson`。原始数据在每台电脑上的位置不同（例如 54BJ862 上在 `D:\WGR\drone original data\WGR17\`），需要时以本机实际位置为准，不要把某台机器的绝对路径当成通用约定。
+   - **路径以仓库相对路径为准**：`drone data/tree_info.json`、`output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`。原始数据在每台电脑上的位置不同（例如 54BJ862 上在 `D:\WGR\drone original data\WGR17\`），需要时以本机实际位置为准，不要把某台机器的绝对路径当成通用约定。
    - **写进文档的数字必须注明是哪台机器、哪个文件**（至少写块数，最好写哈希前缀）。`output/` 不进版本库，两台机器的`_baseline` 曾经是两份不同的文件（MSI 1,258 块 / 54BJ862 1,655 块），同名不代表同一份数据。
 6. 用 Python 一律用项目虚拟环境 `.venv/Scripts/python.exe`（系统 Python 缺 pyproj / shapely）。
 
