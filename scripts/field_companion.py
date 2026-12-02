@@ -5,8 +5,9 @@
   - 实时手机 GPS 定位 + 指南针方位/距离引导 + 最近未补种坑位自动排序；
   - 交互式离线矢量点位地图（Canvas 渲染空地轮廓 + 点位状态 + 实时定位脉冲与引导虚线）；
   - 到点拍照打卡（前端自动压缩为 ~40KB JPEG 缩略图）+ 实测 GPS 偏差记录 + 状态（已补种 / 不可种 / 跳过）；
-  - 打卡进度实时写入 localStorage，支持一键导出 `field-checkin-*.json`（schema: `fgd_field_checkin_v1`）
-    回传桌面端验收归档，并直接作为下一期复飞「补种成活率」统计的精准基准。
+  - 打卡进度与压缩照片实时写入浏览器 IndexedDB（突破 localStorage ~5 MB 上限，自动迁移旧版记录并兼容回退），
+    支持一键导出 `field-checkin-*.json`（schema: `fgd_field_checkin_v1`）回传桌面端验收归档，
+    并直接作为下一期复飞「补种成活率」统计的精准基准。
 
 用法：
   python scripts/field_companion.py --selftest
@@ -321,6 +322,8 @@ canvas#map {{ width:100%; height:100%; display:block; touch-action:none; }}
   const T = (zh, en) => EN ? en : zh;
   const STORE_KEY = 'fgd_field_' + DATA.block + '_' + DATA.points.length;
   const WORKER_KEY = 'fgd_field_worker';
+  const IDB_NAME = 'fgd_field_companion_db';
+  const IDB_STORE = 'checkins';
 
   const I18N = {{
     exportBtn: T('导出回传 JSON', 'Export JSON'),
@@ -338,7 +341,7 @@ canvas#map {{ width:100%; height:100%; display:block; touch-action:none; }}
     searchPh: T('搜点位/空地', 'Search ID'),
     workerLabel: T('作业人员姓名', 'Field Worker Name'),
     workerPh: T('例如：张工 / Team A', 'e.g. Worker A'),
-    photoLabel: T('现场拍照（自动压缩，可离线保存）', 'Site Photo (auto-compressed offline)'),
+    photoLabel: T('现场拍照（自动压缩，IndexedDB 离线大容量保存）', 'Site Photo (auto-compressed offline in IndexedDB)'),
     noteLabel: T('备注（可选）', 'Notes (optional)'),
     notePh: T('例如：树苗已栽稳 / 积水无法种植', 'e.g. Seedling planted / waterlogged'),
     cancel: T('取消', 'Cancel'),
@@ -378,10 +381,93 @@ canvas#map {{ width:100%; height:100%; display:block; touch-action:none; }}
   document.getElementById('mSave').textContent = I18N.save;
 
   let records = {{}};
-  try {{
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) records = JSON.parse(raw) || {{}};
-  }} catch (e) {{}}
+  let idbPromise = null;
+
+  function readLegacyLocal() {{
+    try {{
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) return JSON.parse(raw) || {{}};
+    }} catch (e) {{}}
+    return {{}};
+  }}
+
+  function saveRecordsFallback() {{
+    try {{
+      localStorage.setItem(STORE_KEY, JSON.stringify(records));
+    }} catch (e) {{
+      toast(T('本地存储已满，请先导出 JSON 回传包', 'Storage full — please export JSON now'));
+    }}
+  }}
+
+  function openCheckinDb() {{
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(resolve => {{
+      if (typeof indexedDB === 'undefined') {{ resolve(null); return; }}
+      try {{
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {{
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {{
+            db.createObjectStore(IDB_STORE, {{ keyPath: 'key' }});
+          }}
+        }};
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      }} catch (e) {{
+        resolve(null);
+      }}
+    }});
+    return idbPromise;
+  }}
+
+  function idbGet(key) {{
+    return openCheckinDb().then(db => new Promise(resolve => {{
+      if (!db) {{ resolve(null); return; }}
+      try {{
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result ? (req.result.records || null) : null);
+        req.onerror = () => resolve(null);
+      }} catch (e) {{
+        resolve(null);
+      }}
+    }}));
+  }}
+
+  function idbPut(key, dataObj) {{
+    return openCheckinDb().then(db => new Promise(resolve => {{
+      if (!db) {{ resolve(false); return; }}
+      try {{
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put({{ key, records: dataObj, updated_at: Date.now() }});
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      }} catch (e) {{
+        resolve(false);
+      }}
+    }}));
+  }}
+
+  async function loadRecords() {{
+    const legacy = readLegacyLocal();
+    const idbData = await idbGet(STORE_KEY);
+    const merged = Object.assign({{}}, legacy || {{}}, idbData || {{}}, records);
+    const hasData = Object.keys(merged).length > 0;
+    if (hasData) {{
+      records = merged;
+    }}
+    if (legacy && Object.keys(legacy).length > 0) {{
+      const ok = await idbPut(STORE_KEY, records);
+      if (ok) {{
+        try {{ localStorage.removeItem(STORE_KEY); }} catch (e) {{}}
+      }}
+    }}
+    if (hasData) {{
+      render();
+    }}
+  }}
 
   let activeTab = 'pending';
   let searchText = '';
@@ -392,9 +478,9 @@ canvas#map {{ width:100%; height:100%; display:block; touch-action:none; }}
   let modalPhoto = '';
 
   function saveRecords() {{
-    try {{ localStorage.setItem(STORE_KEY, JSON.stringify(records)); }} catch (e) {{
-      toast(T('本地存储已满，请先导出 JSON 回传包', 'Storage full — please export JSON now'));
-    }}
+    idbPut(STORE_KEY, records).then(ok => {{
+      if (!ok) saveRecordsFallback();
+    }});
   }}
 
   function toast(msg) {{
@@ -884,6 +970,7 @@ canvas#map {{ width:100%; height:100%; display:block; touch-action:none; }}
   window.addEventListener('resize', drawMap);
   fitMap();
   render();
+  void loadRecords();
 }})();
 </script>
 </body>
@@ -921,6 +1008,9 @@ def _selftest() -> int:
     assert "Field Nav · " in en_html
     assert "navigator.geolocation.watchPosition" in zh_html
     assert 'capture="environment"' in zh_html
+    assert "fgd_field_companion_db" in zh_html
+    assert "indexedDB" in zh_html
+    assert "localStorage" in zh_html
     # 严禁外部 script / stylesheet CDN（确保离线林区 100% 可用）
     assert "<script src=" not in zh_html
     assert "<link rel=\"stylesheet\"" not in zh_html

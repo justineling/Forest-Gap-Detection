@@ -321,6 +321,17 @@ kbd,
   background: var(--ark-signal-dim);
   border-color: var(--ark-signal-dim);
 }
+.btn.danger {
+  background: rgba(255, 90, 95, 0.16);
+  border-color: rgba(255, 90, 95, 0.65);
+  color: #ff8e92;
+  font-weight: 600;
+}
+.btn.danger:hover:not(:disabled) {
+  background: rgba(255, 90, 95, 0.28);
+  border-color: var(--ark-error);
+  color: #ffd5d6;
+}
 /* 高优先度工业焦点 CTA：仅使用 Ark 单一信号色，1px 脉冲描边 + 轻扫光 */
 .btn.cta-highlight:not(:disabled) {
   position: relative;
@@ -2580,6 +2591,11 @@ summary:focus-visible {
   border-color: var(--ark-signal-dim);
   background: rgba(24, 209, 255, 0.08);
 }
+.tc-tag.warn {
+  color: var(--ark-warn);
+  border-color: rgba(255, 176, 32, 0.45);
+  background: rgba(255, 176, 32, 0.09);
+}
 .tc-tag.err {
   color: var(--ark-error);
   border-color: rgba(255, 90, 95, 0.4);
@@ -2654,6 +2670,30 @@ summary:focus-visible {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+}
+.hm-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--ark-field);
+  border: 1px solid var(--ark-line);
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.hm-check-row input[type='checkbox'] {
+  margin-top: 2px;
+  accent-color: var(--ark-signal);
+}
+.hm-danger-box {
+  padding: 9px 11px;
+  background: rgba(255, 90, 95, 0.1);
+  border: 1px solid rgba(255, 90, 95, 0.45);
+  border-left: 3px solid var(--ark-error);
+  color: #ffb8ba;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 @media (max-width: 780px) {

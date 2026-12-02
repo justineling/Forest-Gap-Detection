@@ -1,7 +1,8 @@
 {
   "name": "forest-gap-detection-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "license": "MIT",
   "type": "module",
   "description": "Forest Gap Detection 桌面端前端原型（Tauri v2 前端 / 浏览器可独立调试）",
   "scripts": {

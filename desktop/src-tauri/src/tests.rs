@@ -2009,3 +2009,31 @@ fn open_output_dir_resolves_to_data_root_output_not_cwd() {
     );
     fs::remove_dir_all(&base).ok();
 }
+
+#[test]
+fn remove_job_output_dir_safe_guards_reserved_and_removes_normal_job() {
+    let base = scratch("rm-job-out");
+    let baseline = base.join("output").join("_baseline");
+    let tile_cache = base.join("output").join(".tile-cache");
+    let normal = base.join("output").join("wgr17-2");
+    touch(&baseline.join("keep.geojson"), 12);
+    touch(&tile_cache.join("keep.tif"), 12);
+    touch(&normal.join("wgr17-2-chm.tif"), 12);
+
+    // 正常区块可安全删除
+    assert_eq!(crate::task_commands::remove_job_output_dir_safe(&base, "wgr17-2").unwrap(), true);
+    assert!(!normal.exists(), "wgr17-2 目录应当已被删除");
+    // 再次删除不存在的目录返回 Ok(false)
+    assert_eq!(crate::task_commands::remove_job_output_dir_safe(&base, "wgr17-2").unwrap(), false);
+
+    // 保留目录与越界名称必须拒绝，且不能碰文件
+    for bad in ["", "_baseline", ".tile-cache", "caches", "../escape", "a/b", "a\\b", "."] {
+        assert!(
+            crate::task_commands::remove_job_output_dir_safe(&base, bad).is_err(),
+            "必须拒绝非法/保留目录名: {bad:?}"
+        );
+    }
+    assert!(baseline.join("keep.geojson").is_file());
+    assert!(tile_cache.join("keep.tif").is_file());
+    fs::remove_dir_all(&base).ok();
+}

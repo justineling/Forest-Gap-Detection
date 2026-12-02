@@ -1,6 +1,7 @@
 [package]
 name = "fgd-desktop"
-version = "0.1.0"
+version = "0.2.0"
+license = "MIT"
 description = "Forest Gap Detection — 油棕园空地智能检测桌面端"
 authors = ["Forest Gap Detection Project"]
 edition = "2021"

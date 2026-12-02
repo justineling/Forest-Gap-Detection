@@ -450,11 +450,42 @@ pub(crate) fn undismiss_task(
     }
 }
 
+/// 安全删除指定区块的输出目录 `output/<job>/`（严禁触碰 `_baseline` 等系统保留目录或越界路径）。
+pub(crate) fn remove_job_output_dir_safe(data: &Path, job: &str) -> Result<bool, String> {
+    let trimmed = job.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed == "."
+    {
+        return Err(format!("非法区块目录名，拒绝删除：{job}"));
+    }
+    if is_reserved_output_subdir(trimmed) {
+        return Err(format!("系统保留目录不允许删除：{trimmed}"));
+    }
+    let out_root = output_dir(data);
+    let dir = job_dir(data, trimmed);
+    if dir.parent() != Some(out_root.as_path()) {
+        return Err(format!("区块目录不在 output/ 下，拒绝删除：{}", dir.display()));
+    }
+    if !dir.exists() {
+        return Ok(false);
+    }
+    if !dir.is_dir() {
+        return Err(format!("目标不是目录，拒绝删除：{}", dir.display()));
+    }
+    std::fs::remove_dir_all(&dir)
+        .map_err(|e| format!("删除输出目录失败（{}）：{e}", dir.display()))?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub(crate) fn delete_task(
     app: tauri::AppHandle,
     state: tauri::State<'_, Services>,
     task_id: String,
+    delete_outputs: Option<bool>,
 ) -> Result<bool, String> {
     {
         let q = state.queue.lock().unwrap_or_else(|e| e.into_inner());
@@ -475,10 +506,52 @@ pub(crate) fn delete_task(
     let before = store.tasks.len();
     store.tasks.retain(|t| t.id != task_id);
     if store.tasks.len() < before {
-        for (job, image) in removed {
-            store.dismiss(&job, &image);
+        for (job, image) in &removed {
+            store.dismiss(job, image);
         }
         tasks::save_tasks_to(&path, &store)?;
+
+        if delete_outputs.unwrap_or(false) {
+            for (job, _) in &removed {
+                let shared = store
+                    .tasks
+                    .iter()
+                    .any(|t| !job.trim().is_empty() && t.job.eq_ignore_ascii_case(job));
+                if shared || job.trim().is_empty() {
+                    continue;
+                }
+                let dir = job_dir(&data, job);
+                let canon_dir = std::fs::canonicalize(&dir).ok();
+                if remove_job_output_dir_safe(&data, job)? {
+                    log_line(&format!("已随任务移除清理输出目录：output/{job}/"));
+                }
+                // 若当前激活配置正指向刚删除目录内的 gaps/chm，一并清空避免悬空路径
+                let mut cfg = load_config();
+                let mut cfg_changed = false;
+                let in_deleted_dir = |raw: &Option<String>| -> bool {
+                    let Some(s) = raw.as_deref() else { return false };
+                    let p = Path::new(s);
+                    if p.starts_with(&dir) {
+                        return true;
+                    }
+                    if let (Some(cd), Ok(cp)) = (&canon_dir, std::fs::canonicalize(p)) {
+                        return cp.starts_with(cd);
+                    }
+                    !p.exists() && s.to_lowercase().contains(&dir.to_string_lossy().to_lowercase())
+                };
+                if in_deleted_dir(&cfg.gaps) {
+                    cfg.gaps = None;
+                    cfg_changed = true;
+                }
+                if in_deleted_dir(&cfg.chm) {
+                    cfg.chm = None;
+                    cfg_changed = true;
+                }
+                if cfg_changed {
+                    let _ = save_config(&cfg);
+                }
+            }
+        }
         return Ok(true);
     }
     Ok(false)

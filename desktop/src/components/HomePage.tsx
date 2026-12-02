@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   cancelQueueTask,
   createTask,
@@ -16,6 +16,7 @@ import {
   canBatchDetect,
   filterTasks,
   formatRelativeTime,
+  jobDiffersFromName,
   summarizeTaskStats,
   taskPhaseMeta,
   type TaskFilterTab,
@@ -92,6 +93,19 @@ export default function HomePage({
   const [showCompare, setShowCompare] = useState(false)
   /** 待确认参数后入队检测的任务 ID 列表（防误触：任务中心运行/批量检测前先弹参数确认窗） */
   const [pendingQueueIds, setPendingQueueIds] = useState<string[] | null>(null)
+  /** 移除任务弹窗（可选是否同步清理磁盘上的 output/<job>/ 输出目录） */
+  const [delTask, setDelTask] = useState<TaskView | null>(null)
+  const [delOutputs, setDelOutputs] = useState(false)
+  const [delBusy, setDelBusy] = useState(false)
+
+  useEffect(() => {
+    if (!delTask) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !delBusy) setDelTask(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [delTask, delBusy])
 
   const openTaskConfig = (t: TaskView) => {
     const dp = t.detect_params
@@ -208,22 +222,30 @@ export default function HomePage({
     }
   }
 
-  const handleDelete = async (t: TaskView) => {
-    const msg = isEn
-      ? `Remove "${t.name}" from Task Center? (Original .tif and result files on disk will NOT be deleted.)`
-      : `从任务列表中移除「${t.name}」？\n（仅从列表移除，不会删除磁盘上的原始 .tif 影像与检测结果文件。）`
-    if (!window.confirm(msg)) return
+  const handleDelete = (t: TaskView) => {
+    setErrMsg(null)
+    setDelOutputs(false)
+    setDelTask(t)
+  }
+
+  const confirmDelete = async () => {
+    if (!delTask) return
+    setDelBusy(true)
     setErrMsg(null)
     try {
-      await deleteTask(t.id)
+      const targetId = delTask.id
+      await deleteTask(targetId, delOutputs)
       setSelected((prev) => {
         const next = new Set(prev)
-        next.delete(t.id)
+        next.delete(targetId)
         return next
       })
+      setDelTask(null)
       await onRefresh()
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDelBusy(false)
     }
   }
 
@@ -771,6 +793,22 @@ export default function HomePage({
                         {Math.round(((t.field_planted_count ?? 0) / Math.max(1, t.field_total_count ?? 1)) * 100)}%)
                       </button>
                     )}
+                    {t.job && (
+                      <span
+                        className={`tc-tag mono ${jobDiffersFromName(t) ? 'warn' : 'dim'}`}
+                        title={
+                          jobDiffersFromName(t)
+                            ? isEn
+                              ? `Output folder differs from display name (auto-suffixed to avoid overwriting another image): output/${t.job}/`
+                              : `输出目录与任务显示名不同（同名影像自动加后缀避让，防止覆盖原有结果与 CHM）：output/${t.job}/`
+                            : isEn
+                              ? `Task output folder: output/${t.job}/`
+                              : `任务输出目录：output/${t.job}/`
+                        }
+                      >
+                        {isEn ? `dir: output/${t.job}` : `目录 output/${t.job}`}
+                      </span>
+                    )}
                     {t.notes && (
                       <span className="tc-tag dim" title={t.notes}>
                         {t.notes}
@@ -858,8 +896,8 @@ export default function HomePage({
                       type="button"
                       className="btn tiny"
                       disabled={t.queue_position != null}
-                      onClick={() => void handleDelete(t)}
-                      title={isEn ? 'Remove from list' : '从任务列表移除（不删文件）'}
+                      onClick={() => handleDelete(t)}
+                      title={isEn ? 'Remove task…' : '移除任务…'}
                     >
                       ✕
                     </button>
@@ -1154,6 +1192,105 @@ export default function HomePage({
               : `即将批量加入 ${pendingQueueIds.length} 个任务到后台串行检测队列`
           }
         />
+      )}
+
+      {/* 移除任务弹窗（可选是否同步删除 output/<job>/ 输出目录） */}
+      {delTask && (
+        <div
+          className="ds-mask"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !delBusy) setDelTask(null)
+          }}
+        >
+          <div
+            className="home-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isEn ? 'Remove Task' : '移除任务'}
+          >
+            <div className="ds-head">
+              <b>
+                {isEn ? 'Remove Task' : '移除任务'} · {delTask.name}
+              </b>
+              <button
+                type="button"
+                className="btn tiny"
+                disabled={delBusy}
+                onClick={() => setDelTask(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="hm-body">
+              <div className="hm-field">
+                <span>
+                  {isEn
+                    ? 'Remove this card from Task Center. By default, original .tif image and all result files on disk are kept.'
+                    : '默认仅从任务列表移除此卡片，磁盘上的原始 .tif 影像与检测结果文件都会完整保留。'}
+                </span>
+                {delTask.job && (
+                  <span className="dim mono">
+                    {isEn ? 'Output folder: ' : '对应输出目录：'}output/{delTask.job}/
+                  </span>
+                )}
+              </div>
+
+              {delTask.job && (
+                <label className="hm-check-row">
+                  <input
+                    type="checkbox"
+                    checked={delOutputs}
+                    disabled={delBusy}
+                    onChange={(e) => setDelOutputs(e.target.checked)}
+                  />
+                  <span>
+                    {isEn
+                      ? `Also delete disk output folder output/${delTask.job}/ (gaps, CHM, caches & exports)`
+                      : `同时删除磁盘输出目录 output/${delTask.job}/（含检测结果、高度图、缓存与导出包）`}
+                  </span>
+                </label>
+              )}
+
+              {delOutputs && delTask.job && (
+                <div className="hm-danger-box">
+                  {isEn
+                    ? `Warning: output/${delTask.job}/ will be permanently deleted and cannot be undone. Your original .tif image will NOT be deleted.`
+                    : `警告：output/${delTask.job}/ 内的所有产物将被永久删除且不可恢复；原始 .tif 影像不会受影响。`}
+                </div>
+              )}
+            </div>
+
+            <div className="hm-foot">
+              <button
+                type="button"
+                className="btn"
+                disabled={delBusy}
+                onClick={() => setDelTask(null)}
+              >
+                {isEn ? 'Cancel' : '取消'}
+              </button>
+              <button
+                type="button"
+                className={`btn ${delOutputs ? 'danger' : 'primary'}`}
+                disabled={delBusy}
+                onClick={() => void confirmDelete()}
+              >
+                {delBusy
+                  ? isEn
+                    ? 'Removing…'
+                    : '处理中…'
+                  : delOutputs
+                    ? isEn
+                      ? 'Remove & Delete Folder'
+                      : '移除并删除输出目录'
+                    : isEn
+                      ? 'Remove from List'
+                      : '仅从列表移除'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

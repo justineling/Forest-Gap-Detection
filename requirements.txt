@@ -1,19 +1,20 @@
 # Forest Gap Detection —— Python 运行依赖
 #
-# 用途：CI（.github/workflows/ci.yml）与本地 .venv 共用同一份清单。
+# 用途：CI（.github/workflows/ci.yml）与本地 .venv 共用同一份清单（需 Python >=3.12）。
 # 背景：此前 CI 手写 `pip install numpy rasterio scipy shapely pyproj pyshp`，
 #       漏了 Pillow（tile_server.py 顶层 import PIL）→ CLI --help 冒烟层
-#       一直 ModuleNotFoundError，CI 从未变绿。清单收敛到本文件避免再漏。
+#       一直 ModuleNotFoundError，CI 从未变绿。清单收敛到本文件避免再漏；
+#       现已全部锁定为 `check_all.py` 全检通过的精确 `==` 版本，防止跨机环境漂移。
 #
 # 不在此列：deepforest（~1 GB torch 依赖，仅 scripts/active_learning.py 用，
 #           需要时单独装）；matplotlib 等仅临时分析脚本用。
 
-numpy>=1.26
-rasterio>=1.3
-scipy>=1.11
-shapely>=2.0
-pyproj>=3.6
-pyshp>=2.3
-pillow>=10.0
-pandas>=2.0
-opencv-python-headless>=4.9
+numpy==2.5.4
+rasterio==1.5.2
+scipy==1.18.1
+shapely==2.2.0
+pyproj==3.8.0
+pyshp==3.1.6
+pillow==13.0.0
+pandas==3.0.6
+opencv-python-headless==5.1.0.95

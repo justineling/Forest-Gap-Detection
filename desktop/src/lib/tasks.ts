@@ -140,3 +140,29 @@ export function basenameOf(path: string): string {
   const parts = clean.split(/[\\/]/)
   return parts[parts.length - 1] || path
 }
+
+/** 与 Rust `job_layout::sanitize_job` 同规则，把展示名称规范化为预期区块目录名 */
+export function sanitizeTaskJobName(raw: string): string {
+  const lowered = raw.toLowerCase()
+  let out = ''
+  let lastDash = false
+  for (const ch of lowered) {
+    const isOk = /[a-z0-9._-]/.test(ch)
+    if (isOk && !(ch === '-' && lastDash)) {
+      out += ch
+      lastDash = ch === '-'
+    } else if (!isOk && !lastDash) {
+      out += '-'
+      lastDash = true
+    }
+  }
+  const trimmed = out.replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '')
+  return trimmed || 'block'
+}
+
+/** 实际输出目录 `output/<job>` 是否与任务显示名不一致（如避让重名加了 `-2` 后缀） */
+export function jobDiffersFromName(t: Pick<TaskView, 'name' | 'job'>): boolean {
+  const job = (t.job ?? '').trim().toLowerCase()
+  if (!job) return false
+  return job !== sanitizeTaskJobName(t.name)
+}

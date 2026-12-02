@@ -64,7 +64,7 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: 安装前端依赖
         working-directory: desktop
@@ -126,7 +126,7 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - uses: dtolnay/rust-toolchain@stable
 

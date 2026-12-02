@@ -7,6 +7,8 @@ import {
   canBatchDetect,
   filterTasks,
   formatRelativeTime,
+  jobDiffersFromName,
+  sanitizeTaskJobName,
   summarizeTaskStats,
   taskPhase,
   taskPhaseMeta,
@@ -102,6 +104,14 @@ console.log('\nD. 双语标签与相对时间')
   check(formatRelativeTime(1000, 1020, 'zh') === '刚刚', '20 秒内 → 刚刚')
   check(formatRelativeTime(1000, 1300, 'en') === '5m ago', '英文相对分钟')
   check(basenameOf('D:\\data\\WGR17-002.tif') === 'WGR17-002.tif', 'Windows 路径取文件名')
+}
+
+console.log('\nF. jobDiffersFromName（输出目录与任务名差异标记）')
+{
+  check(sanitizeTaskJobName('WGR17-002') === 'wgr17-002', '规范化区块名正确')
+  check(!jobDiffersFromName({ name: 'WGR17', job: 'wgr17' }), '同名不标黄')
+  check(jobDiffersFromName({ name: 'WGR17', job: 'wgr17-2' }), '重名避让加 -2 时标记差异')
+  check(!jobDiffersFromName({ name: 'WGR17', job: '' }), '空 job 不误标')
 }
 
 if (failures > 0) {

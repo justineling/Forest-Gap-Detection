@@ -1192,9 +1192,9 @@ export async function updateTask(input: {
   }
 }
 
-export async function deleteTask(taskId: string): Promise<boolean> {
+export async function deleteTask(taskId: string, deleteOutputs = false): Promise<boolean> {
   if (!isTauri()) return false
-  return tauriInvoke<boolean>('delete_task', { taskId })
+  return tauriInvoke<boolean>('delete_task', { taskId, deleteOutputs })
 }
 
 export async function openTask(taskId: string): Promise<AppStatus> {
