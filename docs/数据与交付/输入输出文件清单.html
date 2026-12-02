@@ -80,7 +80,7 @@
 <header>
   <h1>输入输出文件清单</h1>
   <div class="sub">
-    Forest Gap Detection · 油棕园空地智能检测 · 2026-11-28
+    Forest Gap Detection · 油棕园空地智能检测 · 2026-12-02（对齐按任务隔离目录与冻结测试基线规范）
     <span class="tag">专业版</span>
   </div>
 </header>
@@ -96,12 +96,20 @@
   <div class="kpi"><div class="n">23+</div><div class="k">交付文件（随类别数动态变化，含离线外业导航）</div></div>
 </div>
 
-<h2>一、你必须提供的文件</h2>
+<h2>一、你必须提供的文件（输入结构）</h2>
 
 <p>
-严格说只有 <b>3 个源文件</b>。<b>CHM 与森林掩膜不用你准备</b> —— 程序会从 DSM 算出来
-（这一点以前的文档写错了，2026-10-19 更正）。
+严格说源数据只需 <b>1 个正射影像 + 3 个强烈建议配套文件</b>。<b>CHM 与森林掩膜不用你准备</b> —— 程序会从 DSM 与树心表自动算出来。
+对存放路径没有硬性要求，但<b>强烈建议把同一园区的航测源文件放在同一个目录内</b>，桌面端会自动按以下优先级探测同伴文件（不用手动逐个挑选）：
+<code>① 影像同目录</code> → <code>② 影像目录/output/</code> → <code>③ 数据根</code> → <code>④ 数据根/output/</code>。
 </p>
+
+<div class="tree"><span class="c">&lt;任意园区数据目录&gt;\</span>              <span class="c">← 例：D:\WGR\drone original data\WGR17\（名字任意，放同一目录即可自动识别）</span>
+├─ <span class="d">&lt;园区名&gt;.tif</span>                    <span class="w">[必需]</span> 正射影像 RGB（主输入；可选配同目录 <span class="mono">.ovr</span> 金字塔加速浏览）
+├─ <span class="d">dsm.tif</span>                         <span class="w">[强烈建议]</span> 地表高程模型（含树冠）；程序自动用它生成 <span class="mono">&lt;任务&gt;-chm.tif</span>
+├─ <span class="d">segment.tif</span>                     <span class="w">[强烈建议]</span> 大疆语义分割标签图；缺了绿藻水塘识别率从 98% 跌到 7.9%
+├─ <span class="d">tree_info.json</span>                  <span class="c">[建议] 大疆果树模式树心坐标表；自动生成林地掩膜（排除天然林）及离线对账</span>
+└─ &lt;范围&gt;.kml / *.geojson          <span class="c">[可选] 手绘或导入的检测边界 ROI（可放任意位置，在桌面端选择导入）</span></div>
 
 <table>
   <thead>
@@ -143,8 +151,8 @@
     </tr>
     <tr>
       <td><b>树心表</b><br><span class="mono">tree_info.json</span></td>
-      <td class="opt">仅重建掩膜</td>
-      <td>不影响日常检测。只有重新生成森林掩膜时才需要。</td>
+      <td class="opt">建议提供</td>
+      <td>不提供也能跑检测；若同时有 <span class="mono">dsm.tif</span>，程序会在检测前基于它自动生成森林掩膜（排除天然林）。</td>
       <td>大疆智图「果树模式」的输出，放在影像同目录。</td>
     </tr>
   </tbody>
@@ -238,39 +246,39 @@
 
   <!-- 输入 -->
   <rect x="14" y="60" width="176" height="176" rx="10" fill="#161c20" stroke="#263137"/>
-  <text x="102" y="86" fill="#8b9aa3" font-size="12" text-anchor="middle">① 你提供</text>
-  <text x="30" y="114" fill="#e6edf1" font-size="12.5" font-family="Consolas,monospace">正射影像 .tif</text>
-  <text x="30" y="138" fill="#f0b429" font-size="12.5" font-family="Consolas,monospace">chm.tif</text>
+  <text x="102" y="86" fill="#8b9aa3" font-size="12" text-anchor="middle">① 你提供（同目录放一起）</text>
+  <text x="30" y="114" fill="#e6edf1" font-size="12.5" font-family="Consolas,monospace">正射影像 *.tif</text>
+  <text x="30" y="138" fill="#f0b429" font-size="12.5" font-family="Consolas,monospace">dsm.tif</text>
   <text x="30" y="162" fill="#f0b429" font-size="12.5" font-family="Consolas,monospace">segment.tif</text>
-  <text x="30" y="186" fill="#f0b429" font-size="12.5" font-family="Consolas,monospace">forest-mask*.geojson</text>
+  <text x="30" y="186" fill="#f0b429" font-size="12.5" font-family="Consolas,monospace">tree_info.json</text>
   <text x="30" y="210" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">*.kml（可选）</text>
 
   <!-- 中间 -->
   <rect x="240" y="60" width="186" height="176" rx="10" fill="#161c20" stroke="#263137"/>
-  <text x="333" y="86" fill="#8b9aa3" font-size="12" text-anchor="middle">② 程序自己生成</text>
-  <text x="256" y="114" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">jobs/{job}/tiles/*.json</text>
-  <text x="256" y="138" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">grid-survey.json</text>
-  <text x="256" y="162" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">影像.ovr 金字塔</text>
-  <text x="256" y="186" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">settings.json</text>
-  <text x="256" y="210" fill="#8b9aa3" font-size="12.5" font-family="Consolas,monospace">app.log</text>
+  <text x="333" y="86" fill="#8b9aa3" font-size="12" text-anchor="middle">② 程序按任务生成</text>
+  <text x="252" y="114" fill="#8b9aa3" font-size="11.5" font-family="Consolas,monospace">&lt;任务&gt;-chm.tif / .json</text>
+  <text x="252" y="138" fill="#8b9aa3" font-size="11.5" font-family="Consolas,monospace">&lt;任务&gt;-forest-mask*</text>
+  <text x="252" y="162" fill="#8b9aa3" font-size="11.5" font-family="Consolas,monospace">caches/grid-survey.json</text>
+  <text x="252" y="186" fill="#8b9aa3" font-size="11.5" font-family="Consolas,monospace">caches/tiles/*.json</text>
+  <text x="252" y="210" fill="#8b9aa3" font-size="11.5" font-family="Consolas,monospace">影像.ovr · tasks.json</text>
 
   <!-- 结果 -->
   <rect x="476" y="60" width="176" height="176" rx="10" fill="#161c20" stroke="#263137"/>
   <text x="564" y="86" fill="#8b9aa3" font-size="12" text-anchor="middle">③ 检测结果</text>
-  <text x="492" y="114" fill="#3ddc97" font-size="12.5" font-family="Consolas,monospace">{job}-gaps.geojson</text>
-  <text x="492" y="140" fill="#8b9aa3" font-size="11.5">1,762 要素 · 8 类</text>
-  <text x="492" y="162" fill="#8b9aa3" font-size="11.5">params 参数指纹</text>
-  <text x="492" y="184" fill="#8b9aa3" font-size="11.5">planting_grid 网格</text>
-  <text x="492" y="206" fill="#8b9aa3" font-size="11.5">summary 三档口径</text>
+  <text x="488" y="114" fill="#3ddc97" font-size="12" font-family="Consolas,monospace">&lt;任务&gt;-gaps.geojson</text>
+  <text x="488" y="140" fill="#8b9aa3" font-size="11.5">例：WGR17 1,253 块 · 8 类</text>
+  <text x="488" y="162" fill="#8b9aa3" font-size="11.5">params 参数指纹</text>
+  <text x="488" y="184" fill="#8b9aa3" font-size="11.5">planting_grid 网格</text>
+  <text x="488" y="206" fill="#8b9aa3" font-size="11.5">summary 三档口径</text>
 
   <!-- 交付 -->
   <rect x="702" y="60" width="184" height="176" rx="10" fill="#161c20" stroke="#3ddc97"/>
-  <text x="794" y="86" fill="#3ddc97" font-size="12" text-anchor="middle">④ 交付包</text>
-  <text x="718" y="114" fill="#e6edf1" font-size="12.5" font-family="Consolas,monospace">21 个文件</text>
-  <text x="718" y="140" fill="#8b9aa3" font-size="11.5">GeoJSON ×3</text>
-  <text x="718" y="162" fill="#8b9aa3" font-size="11.5">Shapefile ×10</text>
+  <text x="794" y="86" fill="#3ddc97" font-size="12" text-anchor="middle">④ 对外交付包 (export/)</text>
+  <text x="718" y="114" fill="#e6edf1" font-size="12.5" font-family="Consolas,monospace">23~26 个文件</text>
+  <text x="718" y="140" fill="#8b9aa3" font-size="11.5">GeoJSON ×4 · Esri JSON ×1</text>
+  <text x="718" y="162" fill="#8b9aa3" font-size="11.5">Shapefile ×4 + 按类分包</text>
   <text x="718" y="184" fill="#8b9aa3" font-size="11.5">KML ×2 · CSV ×2</text>
-  <text x="718" y="206" fill="#8b9aa3" font-size="11.5">一页报告 ×1</text>
+  <text x="718" y="206" fill="#8b9aa3" font-size="11.5">一页报告 + 外业导航 HTML</text>
 
   <!-- 箭头 -->
   <line x1="196" y1="148" x2="232" y2="148" stroke="#3ddc97" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -298,9 +306,9 @@
       <td class="ok">能（下次重算）</td>
     </tr>
     <tr>
-      <td><span class="mono">output/caches/{job}/grid-survey.json</span></td>
+      <td><span class="mono">output/&lt;任务&gt;/caches/grid-survey.json</span></td>
       <td>几 KB</td>
-      <td>网格勘察结果：株距 / 行距 / 方位角 / 置信度。</td>
+      <td>网格勘察结果：株距 / 行距 / 方位角 / 局部相干度（附 <span class="mono">cache-owner.json</span> 防串台）。</td>
       <td class="ok">能</td>
     </tr>
     <tr>
@@ -310,7 +318,7 @@
       <td class="rec">慎删（删后需重新建档）</td>
     </tr>
     <tr>
-      <td><span class="mono">output/{job}-checkin.json</span></td>
+      <td><span class="mono">output/&lt;任务&gt;/&lt;任务&gt;-checkin.json</span></td>
       <td>数十 KB~数 MB</td>
       <td>外业手机回传归档的补种打卡验收包（<span class="mono">fgd_field_checkin_v1</span>，内嵌压缩现场照片与 GPS 偏差），多期对比时自动作为成活率基准。</td>
       <td class="rec">慎删（外业验收档案）</td>
@@ -348,38 +356,63 @@
   </tbody>
 </table>
 
-<h3>目录结构（打包版）</h3>
-<div class="tree"><span class="c">D:\Forest Gap Detection\</span>          <span class="c">← 安装目录（别手删，用 uninstall.exe）</span>
-├─ fgd-desktop.exe
-└─ py-runtime\desktop_entry\          <span class="c">← 内置 Python 运行时（179 MB）</span>
+<h3>完整输出目录树（开发环境 vs 生产环境 · 2026-12-02 最新）</h3>
+<p>
+所有运行产物的根路径由 <code>&lt;数据根&gt;</code> 统一决定，内部目录结构完全一致：
+</p>
+<table>
+  <thead><tr><th style="width:28%">运行环境</th><th style="width:38%"><code>&lt;数据根&gt;</code> 实际位置</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><b>开发环境</b>（<code>1. 启动桌面端.bat</code> / 脚本）</td><td><span class="mono">仓库根目录\</span>（例：<span class="mono">D:\Project\AI\Forest Gap Detection\</span>）</td><td>直接读写仓库下的 <span class="mono">output\</span>，且自带 <span class="mono">_baseline\</span> 与 <span class="mono">_archive\</span></td></tr>
+    <tr><td><b>生产环境 · 便携安装目录</b></td><td><span class="mono">&lt;安装目录&gt;\data\</span>（例：<span class="mono">D:\Forest Gap Detection\data\</span>）</td><td>目录可写时配置与输出都在程序旁的 <span class="mono">data\</span>，整目录拷走即可迁移</td></tr>
+    <tr><td><b>生产环境 · 只读程序目录</b>（如 Program Files）</td><td><span class="mono">%LOCALAPPDATA%\fgd\data\</span></td><td>无管理员权限也可读写；配置文件与日志固定在 <span class="mono">%LOCALAPPDATA%\fgd\</span></td></tr>
+    <tr><td><b>环境变量覆盖</b>（最高优先级）</td><td><span class="mono">FGD_DATA_ROOT</span></td><td>测试或自定义数据盘挂载用</td></tr>
+  </tbody>
+</table>
 
-<span class="c">%LOCALAPPDATA%\fgd\</span>                  <span class="c">← 数据根（你的数据放这）</span>
-├─ settings.json                      <span class="c">← 上次选的影像</span>
-├─ logs\app.log                       <span class="c">← 排障日志</span>
+<div class="tree"><span class="c">&lt;生产安装目录&gt;\</span>                         <span class="c">← 仅生产版 .exe（程序文件，勿手改，卸载用 uninstall.exe）</span>
+├─ fgd-desktop.exe                       <span class="c">桌面端主程序</span>
+├─ py-runtime\desktop_entry\             <span class="c">冻结 Python 算法与服务运行时（含全部 GIS 依赖）</span>
+└─ data\                                 <span class="c">便携安装模式的数据根（只读目录安装时退到 %LOCALAPPDATA%\fgd\data\）</span>
+
+<span class="c">&lt;数据根&gt;\</span>                              <span class="c">← 开发态=仓库根；生产态=&lt;安装目录&gt;\data\ 或 %LOCALAPPDATA%\fgd\data\</span>
+├─ settings.json                         <span class="c">桌面端配置（上次影像、界面偏好；只读安装时在 %LOCALAPPDATA%\fgd\）</span>
+├─ tasks.json                            <span class="c">任务中心多区块清单（影像路径、任务参数、复核/外业进度）</span>
 └─ output\
-   ├─ <span class="d">chm.tif</span>                          <span class="w">← 建议放这里（60 MB）</span>
-   ├─ <span class="d">segment.tif</span>                      <span class="w">← 建议放这里（1.9 MB）</span>
-   ├─ <span class="d">forest-mask-*.geojson</span>           <span class="w">← 建议放这里（384 KB）</span>
-   ├─ <span class="d">wgr17-desktop-gaps.geojson</span>      <span class="c">← 检测结果（14.5 MB）</span>
-   └─ jobs\wgr17-desktop\
-      ├─ tiles\*.json                  <span class="c">← 瓦片缓存</span>
-      └─ grid-survey.json</div>
+   ├─ <span class="d">&lt;任务&gt;\</span>                            <span class="c">★ 按影像/任务名自动隔离（如 wgr17\）</span>
+   │  ├─ <span class="d">&lt;任务&gt;-gaps.geojson</span>             <span class="w">核心工作成果（blocks[0].gaps 格式，界面复核改判写回它，别删）</span>
+   │  ├─ &lt;任务&gt;-chm.tif                  <span class="c">冠层高度模型 CHM（由 dsm.tif 自动生成，可再生）</span>
+   │  ├─ &lt;任务&gt;-chm.json                 <span class="c">CHM 来源影像签名（防同名影像串台，可再生）</span>
+   │  ├─ &lt;任务&gt;-forest-mask*.geojson     <span class="c">林地掩膜边界（排除天然林，文件名带参数后缀，可再生）</span>
+   │  ├─ &lt;任务&gt;-checkin.json             <span class="w">外业手机端拍照打卡验收回传（慎删）</span>
+   │  ├─ caches\                         <span class="c">断点续跑缓存（删了重算结果一致）</span>
+   │  │  ├─ cache-owner.json             <span class="c">缓存归属校验</span>
+   │  │  ├─ grid-survey.json             <span class="c">种植网格标定审计（株距/行距/方位角/局部相干度）</span>
+   │  │  └─ tiles\*.json                 <span class="c">逐瓦片检测缓存（含参数与证据图指纹）</span>
+   │  └─ <span class="d">export\</span>                         <span class="c">默认对外交付包目录（含 00-~04- 与 按类别分包\，详看第五节）</span>
+   ├─ change-compare\compare-&lt;时间戳&gt;\  <span class="c">多期航拍变化对比产物（change-detection.geojson / report / summary）</span>
+   ├─ fgd-diagnostics-&lt;时间&gt;.zip         <span class="c">一键排障诊断包（摘要与日志尾部，不含原图）</span>
+   ├─ .tile-cache\                       <span class="c">无金字塔大图缩放缓存（以 . 开头，不认作任务，可删）</span>
+   ├─ <span class="w">_baseline\</span>                         <span class="w">[仅开发仓库] 冻结测试基线区（程序从不读写，严禁误改）</span>
+   │  ├─ FROZEN-BASELINE-wgr17-gaps.geojson  <span class="c">冻结测试基线（原名 wgr17-final-gaps.geojson，不进 git）</span>
+   │  ├─ validation-sample-150.json          <span class="c">150 块分层验证样本与基线指纹（受 git 管理）</span>
+   │  └─ planting-grid.json                  <span class="c">前端单元测试对账基准（check_all 自动刷新）</span>
+   └─ _archive\                          <span class="c">[仅开发仓库] 历史旧产物归档（以 _ 开头，程序始终忽略）</span></div>
 
-<h2>四、检测结果：<span class="mono">{job}-gaps.geojson</span></h2>
+<h2>四、检测结果：<span class="mono">&lt;任务&gt;-gaps.geojson</span></h2>
 
 <p>
-文件名里的 <span class="mono">{job}</span> 由任务名决定，桌面端固定是 <span class="mono">wgr17-desktop</span>，
-所以产物叫 <span class="mono">wgr17-desktop-gaps.geojson</span>。它既是界面展示的数据源，也是导出交付包的输入。
+目录与文件名里的 <span class="mono">&lt;任务&gt;</span> 由影像或任务名自动生成（例如 <span class="mono">WGR17.tif</span> 对应 <span class="mono">output/wgr17/wgr17-gaps.geojson</span>）。它既是界面展示、复核编辑与 D2 抽样的数据源，也是导出交付包的唯一输入。以下字段以 2026-12-02 统一基线（1,253 块）为例：
 </p>
 
 <table>
   <thead><tr><th style="width:24%">字段</th><th>内容</th></tr></thead>
   <tbody>
-    <tr><td><span class="mono">features[]</span></td><td>1,762 个多边形。每块带 <span class="mono">gap_id</span> / <span class="mono">class</span> / <span class="mono">area_sqm</span> / <span class="mono">class_confidence</span> / <span class="mono">class_reason</span> / <span class="mono">node_distance_m</span></td></tr>
-    <tr><td><span class="mono">params</span></td><td>本次实际用的参数（含 <span class="mono">elevation_core_chm</span> / <span class="mono">elevation_veto_chm</span> / <span class="mono">workers</span>），一页报告从这里读</td></tr>
-    <tr><td><span class="mono">planting_grid</span></td><td>株距 8.45 m / 行距 7.32 m / 方位角 / UTM 原点。放样点位靠它逐株对齐</td></tr>
-    <tr><td><span class="mono">summary.by_class</span></td><td>8 类计数：连片空地 420 · 株位空缺 342 · 不确定 540 · 林间空隙 293 · 道路 116 · 办公 49 · 水体 2 · 非种植区 0</td></tr>
-    <tr><td><span class="mono">summary.by_priority</span></td><td>三档业务口径：确定需补种 / 待复核 / 无需补种 / 不可种植</td></tr>
+    <tr><td><span class="mono">blocks[].gaps[]</span></td><td>1,253 个多边形（顶层无 <span class="mono">features</span>）。每块带 <span class="mono">gap_id</span> / <span class="mono">class</span> / <span class="mono">area_sqm</span> / <span class="mono">class_confidence</span> / <span class="mono">class_reason</span> / <span class="mono">node_distance_m</span></td></tr>
+    <tr><td><span class="mono">params</span></td><td>本次实际用的参数（含 <span class="mono">elevation_core_chm</span> / <span class="mono">elevation_veto_chm</span> / <span class="mono">target_density_per_ha</span> / <span class="mono">allow_off_row</span>），一页报告从这里读</td></tr>
+    <tr><td><span class="mono">planting_grid</span></td><td>例：株距 8.55 m / 行距 7.41 m / 方位角 58.98° / UTM 原点与局部相位。放样点位靠它逐株对齐</td></tr>
+    <tr><td><span class="mono">summary.by_class</span></td><td>8 类计数（12-02 基线）：株位空缺 358 · 连片空地 212 · 不确定 312 · 林间空隙 156 · 道路 99 · 办公 75 · 水体 12 · 非种植区 29</td></tr>
+    <tr><td><span class="mono">summary.by_priority</span></td><td>三档业务口径：确定需补种（570 块）/ 待复核（312 块）/ 无需补种（156 块）/ 不可种植（215 块）</td></tr>
   </tbody>
 </table>
 
@@ -402,7 +435,7 @@
 ├─ <span class="d">02-仅可补种区-ArcGIS通用JSON-UTM49N.json</span>         <span class="c">★ 仅可补种区 Esri JSON（ArcMap 10.x &amp; Pro 通用，内置对应 UTM wkid）</span>
 ├─ <span class="d">02-仅可补种区-通用地图-WGS84.geojson</span>             <span class="c">★ 仅可补种区标准 GeoJSON（RFC 7946，ArcGIS Pro / QGIS 直读）</span>
 ├─ <span class="d">03-外业补种导航-手机离线版.html</span>                  <span class="c">★ 现场工人手机离线 GPS 导航与拍照打卡 Web App（零安装、可导出回传 JSON）</span>
-├─ <span class="d">03-补种放样点-GPS坐标表.csv</span>                      <span class="c">手持 GPS / Excel 直接导入</span>
+├─ <span class="d">03-补种放样点-GPS坐标表.csv</span>                      <span class="c">9 列放样坐标表（含 source 区分 grid/snap/slot，Excel/RTK 直读）</span>
 ├─ <span class="d">03-补种放样点-GoogleEarth导航.kml</span>                <span class="c">手机奥维 / Google Earth 导航到每个坑位</span>
 ├─ <span class="d">03-补种放样点-ArcGIS矢量-UTM49N-shp.zip</span>          <span class="c">放样点 Shapefile（米制投影）</span>
 ├─ <span class="d">03-补种放样点-ArcGIS矢量-WGS84-shp.zip</span>           <span class="c">放样点 Shapefile（经纬度）</span>
@@ -457,8 +490,8 @@
     <tr><td>语义分割 <span class="mono">segment.tif</span></td><td>1.9 MB</td><td>大疆智图的域外分割结果</td></tr>
     <tr><td>森林掩膜</td><td>384 KB</td><td>GeoJSON 多边形</td></tr>
     <tr><td>瓦片缓存</td><td>16 MB</td><td>529 个 JSON</td></tr>
-    <tr><td>检测结果</td><td>14.5 MB</td><td>1,762 要素</td></tr>
-    <tr><td>交付包</td><td>12 MB</td><td>21 个文件</td></tr>
+    <tr><td>检测结果 <span class="mono">&lt;任务&gt;-gaps.geojson</span></td><td>~30 MB</td><td>1,253 要素（2026-12-02 统一基线实测）</td></tr>
+    <tr><td>交付包 <span class="mono">export\</span></td><td>~15 MB</td><td>23~26 个文件（随出现类别数增减）</td></tr>
   </tbody>
 </table>
 
@@ -472,9 +505,8 @@
 </div>
 
 <footer>
-  数据来源：本项目 2026-10-19 实测（<span class="mono">scripts/sidecar.py</span> 的 PARAM_SPEC、
-  <span class="mono">scripts/export_arcgis.py</span>、<span class="mono">desktop/src-tauri/src/lib.rs</span>）。目录结构详见 <span class="mono">输出目录结构.md</span>。<br>
-  配套阅读：<span class="mono">桌面端使用手册.md</span>（怎么操作）· <span class="mono">输入输出文件清单-小白版.html</span>（非技术版）
+  数据来源：本项目实测（2026-12-02 同步 <span class="mono">job_layout.rs</span>、<span class="mono">preflight.rs</span>、<span class="mono">export_arcgis.py</span> 与 <span class="mono">输出目录结构.md</span>）。<br>
+  配套阅读：<span class="mono">数据文件说明-专业版.html</span> · <span class="mono">桌面端使用手册.md</span> · <span class="mono">输入输出文件清单-小白版.html</span>
 </footer>
 
 </div>
