@@ -182,8 +182,8 @@ export default function HomePage({
   const siblingTitle = (t: TaskView, sibs: ImageSibling[]): string => {
     const lines = [
       isEn
-        ? `${sibs.length + 1} tasks use the image ${basenameOf(t.image)}:`
-        : `同一张影像 ${basenameOf(t.image)} 共有 ${sibs.length + 1} 个任务：`,
+        ? `${sibs.length + 1} tasks use an image named ${basenameOf(t.image)} (compared by file name only — same name does not guarantee the same image):`
+        : `文件名为 ${basenameOf(t.image)} 的影像共有 ${sibs.length + 1} 个任务（只比较文件名，同名不一定是同一张图）：`,
       `· ${isEn ? 'this task' : '本任务'} → output/${t.job}/  (${t.image.replace(/^\\\\\?\\/, '')})`,
       ...sibs.map((s) => `· 「${s.name}」 → output/${s.job}/  (${s.image.replace(/^\\\\\?\\/, '')})`),
       isEn
@@ -863,8 +863,8 @@ export default function HomePage({
                             ? `Shares folder with "${sibs.find((s) => s.sameDir)?.name}"`
                             : `与「${sibs.find((s) => s.sameDir)?.name}」共用目录`
                           : isEn
-                            ? `Same image ×${sibs.length + 1}`
-                            : `同一影像 ×${sibs.length + 1}`}
+                            ? `Same-name image ×${sibs.length + 1}`
+                            : `同名影像 ×${sibs.length + 1}`}
                       </span>
                     )}
                     {t.notes && (

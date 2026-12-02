@@ -117,7 +117,7 @@ console.log('\nF. jobDiffersFromName（输出目录与任务名差异标记）')
   check(!jobDiffersFromName({ name: 'WGR17', job: '' }), '空 job 不误标')
 }
 
-console.log('\nG. sameImageSiblings（同一影像多个任务时讲清楚各自的目录）')
+console.log('\nG. sameImageSiblings（同名影像多个任务时讲清楚各自的目录）')
 {
   const a = makeTask({ id: 'wgr17', name: 'WGR17', job: 'wgr17', image: '\\\\?\\D:\\proj\\drone data\\WGR17.tif' })
   const b = makeTask({ id: 'wgr17-2', name: 'WGR17', job: 'wgr17-2', image: 'D:/WGR/original/wgr17.TIF' })
