@@ -2037,3 +2037,23 @@ fn remove_job_output_dir_safe_guards_reserved_and_removes_normal_job() {
     assert!(tile_cache.join("keep.tif").is_file());
     fs::remove_dir_all(&base).ok();
 }
+
+/// 2026-12-02 用户反馈：单任务检测时回到任务中心，卡片不显示「检测中」。
+/// 原因是列表刷新时的"自愈"把不在队列里的 running 一律改回 done / idle。
+#[test]
+fn single_run_detection_keeps_running_status_while_process_alive() {
+    use crate::task_commands::should_heal_stale_status as heal;
+    // 单任务检测正在跑（不在队列里，但本进程有检测子进程）→ 保留 running
+    assert!(!heal("running", false, true));
+    // 没有任何子进程在跑 → 上次异常退出的残留，自愈
+    assert!(heal("running", false, false));
+    // queued 却不在队列里 → 总是残留
+    assert!(heal("queued", false, true));
+    assert!(heal("queued", false, false));
+    // 在队列里的由队列管，不动
+    assert!(!heal("running", true, false));
+    assert!(!heal("queued", true, false));
+    // 其它状态不动
+    assert!(!heal("done", false, false));
+    assert!(!heal("idle", false, true));
+}

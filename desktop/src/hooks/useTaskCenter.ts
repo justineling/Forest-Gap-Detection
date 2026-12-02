@@ -118,6 +118,18 @@ export function useTaskCenter({
     }
   }, [refreshTasks])
 
+  // 单任务检测（不走队列）在跑时轮询刷新（2026-12-02）：队列有 task-queue-update 事件推送，
+  // 单任务检测没有 —— 用户在任务中心等着时，卡片会一直停在「检测中」，直到手动刷新。
+  // 只在"有任务是 running、但队列不在跑"时才轮询，检测一结束（状态变 done / error）自动停。
+  const singleRunActive = tasks.some((t) => t.status === 'running') && !queueStatus?.running
+  useEffect(() => {
+    if (!singleRunActive) return
+    const timer = window.setInterval(() => {
+      void listTasks().then(setTasks)
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [singleRunActive])
+
   /** 从任务中心打开指定任务进入工作区（恢复该任务独立的 ROI 与检测参数） */
   const onOpenTaskFromHome = useCallback(
     async (taskId: string) => {

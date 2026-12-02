@@ -54,7 +54,73 @@ pub(crate) fn mutex_already_exists(_name: &str) -> bool {
     false
 }
 
+/// "请把窗口叫出来"的命名事件（2026-12-02 用户反馈：再次点图标时不要弹"已在运行"，直接把已开的窗口调到前台）。
+///
+/// 第一个实例在 `setup` 里创建它并起一个线程等待；第二个实例检测到互斥体已存在时
+/// 打开同名事件、置位，然后**静默退出**。窗口可能最小化、也可能已关进托盘（隐藏），
+/// 由第一个实例自己用 Tauri 的 show / unminimize / set_focus 处理，比跨进程 ShowWindow 可靠。
+pub(crate) const SHOW_EVENT: &str = "Local\\fgd-desktop-show-window";
+
+/// 第二个实例：通知已在运行的实例显示窗口。成功返回 true；
+/// 失败（例如正在运行的是还没有这个功能的旧版本）返回 false，调用方退回原来的提示框。
+#[cfg(windows)]
+pub(crate) fn signal_existing_instance() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+
+    let name: Vec<u16> = SHOW_EVENT.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: 有效的 UTF-16 名字；句柄用完即关。
+    unsafe {
+        // 刚被用户点开的进程拥有前台权限，把它让给已在运行的实例，
+        // 否则对方调 set_focus 会被 Windows 的前台锁拦下，只在任务栏闪一下
+        AllowSetForegroundWindow(ASFW_ANY);
+        let h = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+        if h.is_null() {
+            return false;
+        }
+        let ok = SetEvent(h) != 0;
+        CloseHandle(h);
+        ok
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn signal_existing_instance() -> bool {
+    false
+}
+
+/// 第一个实例：创建命名事件，后台线程每收到一次信号就调用 `on_show`。
+/// 创建失败只记日志——最坏情况是第二次点图标时又看到原来的提示框，不影响使用。
+#[cfg(windows)]
+pub(crate) fn listen_for_show_requests<F: Fn() + Send + 'static>(on_show: F) {
+    use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+
+    let name: Vec<u16> = SHOW_EVENT.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: 空安全属性、自动复位（bManualReset = 0）、初始未置位、有效名字。
+    let h = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
+    if h.is_null() {
+        crate::log_line("单实例唤醒事件创建失败：再次启动时将退回\"已在运行\"提示框");
+        return;
+    }
+    // 原始句柄不是 Send，按整数带进线程；句柄活到进程结束（本身就是要一直监听）
+    let raw = h as usize;
+    std::thread::spawn(move || loop {
+        // SAFETY: raw 是上面创建的有效事件句柄，进程存活期间不会被关闭。
+        let r = unsafe { WaitForSingleObject(raw as _, INFINITE) };
+        if r != 0 {
+            // WAIT_OBJECT_0 = 0；其它返回值说明句柄出问题了，退出监听，避免空转
+            break;
+        }
+        on_show();
+    });
+}
+
+#[cfg(not(windows))]
+pub(crate) fn listen_for_show_requests<F: Fn() + Send + 'static>(_on_show: F) {}
+
 /// 告诉用户"已经开着了"（原生对话框，不依赖前端 —— 那时前端还没起来）。
+/// 2026-12-02 起只在唤醒已有窗口失败时才用（例如正在运行的是旧版本）。
 #[cfg(windows)]
 pub(crate) fn show_already_running() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};

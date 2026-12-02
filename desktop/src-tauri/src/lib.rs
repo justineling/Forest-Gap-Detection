@@ -27,6 +27,7 @@ mod single_instance;
 mod task_commands;
 mod tasks;
 mod tile_server;
+mod tray;
 #[cfg(test)]
 mod tests;
 
@@ -48,7 +49,6 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 
 use serde::Serialize;
 use tauri::{Emitter, Manager, RunEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 
 /// "还没有选择正射影像"的哨兵错误。前端据此显示引导卡片而不是报错。
@@ -699,7 +699,11 @@ fn service_status(app: tauri::AppHandle) -> ServiceStatus {
 pub fn run() {
     // 单实例：必须在建窗口、起服务之前判 —— 否则第二个实例已经把 8765 抢了
     if already_running() {
-        show_already_running();
+        // 2026-12-02：不再弹"已在运行"，而是请已开的实例把窗口调到前台（含已收进托盘的），然后静默退出。
+        // 唤醒失败（例如正在运行的是还没有这个功能的旧版本）才退回原来的提示框。
+        if !signal_existing_instance() {
+            show_already_running();
+        }
         return;
     }
     tauri::Builder::default()
@@ -770,80 +774,31 @@ pub fn run() {
                     "瓦片服务未启动：{e}（前端会显示排查提示，多边形仍可查看/编辑）"
                 )),
             }
+            // 再次点图标 → 把这个窗口调到前台（第二个实例通过命名事件通知，见 single_instance.rs）
+            let show_handle = handle.clone();
+            listen_for_show_requests(move || {
+                log_line("收到再次启动请求：把已打开的窗口调到前台");
+                tray::show_main_window(&show_handle);
+            });
+            // 托盘：建失败只记日志，× 会退回"直接关闭（忙时确认）"，不影响使用
+            if let Err(e) = tray::build_tray(app) {
+                log_line(&format!("托盘图标创建失败：{e}（关闭窗口将直接退出）"));
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 关窗前的拦截：检测 / 生成正在跑时先劝一句。
+            // 点 × = 收进托盘（2026-12-02 用户要求）：检测在后台照常跑，
+            // 左键托盘图标或再次点桌面图标就回来；真正退出走托盘菜单「退出」（忙时二次确认，见 tray.rs）。
             //
-            // 为什么在 Rust 侧做而不是前端弹框：CloseRequested 是外壳事件，
-            // 此时前端可能已经开始卸载，自定义弹框会闪一下就没了。
-            // 用系统原生 dialog 最稳（也不受前端崩溃影响）。
+            // 为什么在 Rust 侧做而不是前端：CloseRequested 是外壳事件，此时前端可能已经开始卸载。
+            // 托盘没建起来时不能藏窗口（藏了就找不回来），退回"直接退出、忙时确认"。
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle().clone();
-                let (detecting, deriving) = app
-                    .try_state::<Services>()
-                    .map(|s| {
-                        let d = s.detect.lock().map(|g| g.is_some()).unwrap_or(false);
-                        let dv = s.derive.lock().map(|g| g.is_some()).unwrap_or(false);
-                        (d, dv)
-                    })
-                    .unwrap_or((false, false));
-
-                // 空闲时正常关闭，不打扰
-                if !detecting && !deriving {
-                    return;
-                }
-
                 api.prevent_close();
-
-                let (title, body) = if detecting {
-                    (
-                        "检测正在运行",
-                        "检测通常需要 3~6 分钟。\n\n\
-                         现在关闭会中断检测：已完成的部分不会损坏（结果是原子写入的），\
-                         但要重新跑一遍才能拿到完整结果。\n\n\
-                         建议等它跑完再关闭。",
-                    )
+                if tray::TRAY_OK.load(Ordering::SeqCst) {
+                    let _ = window.hide();
                 } else {
-                    (
-                        "正在生成高度图与林地边界",
-                        "关闭窗口后它会在后台继续跑完（只是看不到进度），\
-                         完成后产物可直接使用。\n\n\
-                         如果你想立刻停止，选「中断并退出」。",
-                    )
-                };
-
-                let app2 = app.clone();
-                app.dialog()
-                    .message(body)
-                    .title(title)
-                    .kind(MessageDialogKind::Warning)
-                    .buttons(MessageDialogButtons::OkCancelCustom(
-                        "继续等待（不关闭）".to_string(),
-                        "中断并退出".to_string(),
-                    ))
-                    .show(move |proceed| {
-                        // proceed = 点了「继续等待」→ 什么都不做，窗口保持打开
-                        if proceed {
-                            return;
-                        }
-                        // 执意退出：杀掉检测进程。
-                        // `derive` 刻意不杀 —— 它正在写的是一份有用的产物，
-                        // 让它跑完比留半个 CHM 更好（与 RunEvent::Exit 的取舍一致）。
-                        if let Some(state) = app2.try_state::<Services>() {
-                            if let Ok(mut q) = state.queue.lock() {
-                                q.pending.clear();
-                                q.active = None;
-                            }
-                            if let Ok(mut g) = state.detect.lock() {
-                                if let Some(mut c) = g.take() {
-                                    let _ = c.kill();
-                                    let _ = c.wait();
-                                }
-                            }
-                        }
-                        app2.exit(0);
-                    });
+                    tray::request_quit(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())

@@ -7,6 +7,23 @@ use crate::*;
 // ============================================================================
 
 /// 把磁盘上已有的区块结果（output/*-gaps.geojson）与当前 settings.json 影像自动收编进 tasks.json。
+/// 记为 running / queued 的任务要不要"自愈"成 done / idle（纯函数，便于单测）。
+///
+/// - 在队列里：队列负责它的状态，不动；
+/// - queued 却不在队列里：上次异常退出的残留 → 自愈；
+/// - running 却不在队列里：可能是**单任务检测**正在跑（它本来就不进队列）——
+///   本进程里确有检测 / 生成高度图子进程在跑就保留，没有才自愈（2026-12-02 修「检测中」不显示）。
+pub(crate) fn should_heal_stale_status(status: &str, in_queue: bool, single_run_busy: bool) -> bool {
+    if in_queue {
+        return false;
+    }
+    match status {
+        "queued" => true,
+        "running" => !single_run_busy,
+        _ => false,
+    }
+}
+
 pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> tasks::TaskStore {
     let _guard = state.tasks_lock.lock();
     let data = data_base(app);
@@ -103,13 +120,20 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
     }
 
     // 3) 自愈：若某任务曾记为 running/queued 但重启后队列为空，恢复为 done/idle
+    //
+    // ⚠️ 2026-12-02 用户反馈：在任务里点「开始检测」（单任务，不走队列）后回到任务中心，卡片不显示「检测中」。
+    //    原因：单任务检测把状态写成 running，但它**不在队列里**，于是每次刷新列表都被这里当成
+    //    "上次异常退出的残留"改回 done / idle。现在先看本进程里是否真有检测 / 生成高度图的子进程在跑——
+    //    在跑就保留 running（同一时刻只允许一个检测，所以记为 running 的就是它）；没在跑才自愈。
+    let single_run_busy = state.detect.lock().map(|g| g.is_some()).unwrap_or(false)
+        || state.derive.lock().map(|g| g.is_some()).unwrap_or(false);
     let q_guard = state.queue.lock().ok();
     for rec in &mut store.tasks {
         let in_q = q_guard
             .as_ref()
             .map(|q| q.contains(&rec.id))
             .unwrap_or(false);
-        if !in_q && (rec.status == "running" || rec.status == "queued") {
+        if should_heal_stale_status(&rec.status, in_q, single_run_busy) {
             let has_gaps = rec
                 .gaps
                 .as_ref()
