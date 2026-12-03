@@ -1,0 +1,173 @@
+{
+  "wgr15_giant_polygon": {
+    "gap_id": "r018432_c026624-S0001P1",
+    "area_ha": 60.52,
+    "area_sqm": 605233.58,
+    "holes": {
+      "count": 6045,
+      "tiny_lt_1_5_sqm": 1355,
+      "median_radius_m": 1.77,
+      "p90_radius_m": 3.26
+    },
+    "est_by_area_trees": 8258,
+    "plant_pitch_m": 9.2,
+    "unit_cell_area_sqm": 73.29
+  },
+  "recommended_occ_ratio": 0.48,
+  "slot_ratio": 0.6,
+  "wgr15_sweep": [
+    {
+      "occ_ratio": 0.45,
+      "r_occ_m": 4.14,
+      "r_slot_m": 5.52,
+      "expansion": {
+        "total_holes": 6045,
+        "expanded_young_holes": 4301,
+        "skipped_tiny_lt_1_5": 1355,
+        "skipped_large_ge_adult": 389
+      },
+      "seedling_peaks_rescued": 3821,
+      "layer1_only_geom": {
+        "patch_count": 149,
+        "total_area_ha": 44.55,
+        "max_patch_ha": 38.045,
+        "second_patch_ha": 2.177
+      },
+      "layer0_plus_1": {
+        "patch_count": 460,
+        "patches_with_points": 202,
+        "total_area_ha": 30.63,
+        "max_patch_ha": 14.205,
+        "median_patch_sqm": 97.6,
+        "total_vertices": 127903,
+        "planting_points": 2550,
+        "est_by_area_trees": 4180,
+        "area_vs_points_ratio": 1.64,
+        "ge_3_pts_patches": 76,
+        "ge_3_pts_total": 2389,
+        "ge_5_pts_patches": 50,
+        "ge_5_pts_total": 2303
+      },
+      "layer0_1_2": {
+        "patch_count": 639,
+        "patches_with_points": 636,
+        "total_area_ha": 16.31,
+        "max_patch_ha": 8.418,
+        "median_patch_sqm": 68.4,
+        "total_vertices": 50505,
+        "planting_points": 2523,
+        "est_by_area_trees": 2225,
+        "area_vs_points_ratio": 0.88,
+        "ge_3_pts_patches": 124,
+        "ge_3_pts_total": 1924,
+        "ge_5_pts_patches": 54,
+        "ge_5_pts_total": 1684
+      }
+    },
+    {
+      "occ_ratio": 0.48,
+      "r_occ_m": 4.42,
+      "r_slot_m": 5.52,
+      "expansion": {
+        "total_holes": 6045,
+        "expanded_young_holes": 4353,
+        "skipped_tiny_lt_1_5": 1355,
+        "skipped_large_ge_adult": 337
+      },
+      "seedling_peaks_rescued": 3821,
+      "layer1_only_geom": {
+        "patch_count": 319,
+        "total_area_ha": 38.99,
+        "max_patch_ha": 30.528,
+        "second_patch_ha": 0.935
+      },
+      "layer0_plus_1": {
+        "patch_count": 575,
+        "patches_with_points": 284,
+        "total_area_ha": 23.53,
+        "max_patch_ha": 11.76,
+        "median_patch_sqm": 78.1,
+        "total_vertices": 89030,
+        "planting_points": 2219,
+        "est_by_area_trees": 3210,
+        "area_vs_points_ratio": 1.45,
+        "ge_3_pts_patches": 85,
+        "ge_3_pts_total": 1976,
+        "ge_5_pts_patches": 44,
+        "ge_5_pts_total": 1835
+      },
+      "layer0_1_2": {
+        "patch_count": 631,
+        "patches_with_points": 631,
+        "total_area_ha": 13.91,
+        "max_patch_ha": 2.275,
+        "median_patch_sqm": 63.1,
+        "total_vertices": 44253,
+        "planting_points": 2204,
+        "est_by_area_trees": 1898,
+        "area_vs_points_ratio": 0.86,
+        "ge_3_pts_patches": 117,
+        "ge_3_pts_total": 1608,
+        "ge_5_pts_patches": 44,
+        "ge_5_pts_total": 1366
+      }
+    }
+  ],
+  "wgr17_regression": {
+    "baseline_file": "FROZEN-BASELINE-wgr17-gaps.geojson",
+    "plant_pitch_m": 8.55,
+    "r_occ_m": 4.11,
+    "r_slot_m": 5.13,
+    "untouched_polygons": 413,
+    "baseline": {
+      "patch_count": 464,
+      "patches_with_points": 464,
+      "total_area_ha": 25.41,
+      "max_patch_ha": 4.416,
+      "median_patch_sqm": 150.9,
+      "total_vertices": 119334,
+      "planting_points": 3129,
+      "est_by_area_trees": 4012,
+      "area_vs_points_ratio": 1.28,
+      "ge_3_pts_patches": 135,
+      "ge_3_pts_total": 2711,
+      "ge_5_pts_patches": 70,
+      "ge_5_pts_total": 2495
+    },
+    "layer1": {
+      "patch_count": 516,
+      "patches_with_points": 494,
+      "total_area_ha": 24.31,
+      "max_patch_ha": 2.842,
+      "median_patch_sqm": 143.8,
+      "total_vertices": 88483,
+      "planting_points": 3022,
+      "est_by_area_trees": 3837,
+      "area_vs_points_ratio": 1.27,
+      "ge_3_pts_patches": 148,
+      "ge_3_pts_total": 2583,
+      "ge_5_pts_patches": 77,
+      "ge_5_pts_total": 2346
+    },
+    "layer1_plus_layer2": {
+      "patch_count": 709,
+      "patches_with_points": 670,
+      "total_area_ha": 18.64,
+      "max_patch_ha": 2.334,
+      "median_patch_sqm": 82.1,
+      "total_vertices": 55019,
+      "planting_points": 2765,
+      "est_by_area_trees": 2943,
+      "area_vs_points_ratio": 1.06,
+      "ge_3_pts_patches": 160,
+      "ge_3_pts_total": 2147,
+      "ge_5_pts_patches": 81,
+      "ge_5_pts_total": 1888,
+      "preserved_point_pct": 88.4
+    }
+  },
+  "images": {
+    "young_grid": "docs\\项目讲解\\ai-explained\\2026-12-03-young-canopy-architecture-refactor\\assets\\wgr15-compare-young-grid.png",
+    "patch_cluster": "docs\\项目讲解\\ai-explained\\2026-12-03-young-canopy-architecture-refactor\\assets\\wgr15-compare-patch-cluster.png"
+  }
+}
