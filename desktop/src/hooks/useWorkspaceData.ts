@@ -148,8 +148,6 @@ export function useWorkspaceData({
           return
         }
         setGapsError(null)
-        // 这份结果实际用的检测参数：界面参数改了没重跑时，参数窗 / 状态栏 / 导出窗据此提醒
-        useAppStore.getState().setResultParams(fc.result_params ?? null)
         if (fc.stale_warnings?.length) {
           setStaleWarnings(fc.stale_warnings)
           pushLog(`⚠️ ${fc.stale_warnings.join('；')}`)
@@ -157,10 +155,13 @@ export function useWorkspaceData({
           setStaleWarnings([])
         }
         if (opts?.rerun) {
-          applyRerun(feats, 'keep_manual', fc.planting_grid ?? null)
+          // ⚠️ 必须在 setResultParams 之前进 applyRerun，否则 snap() 会把新 resultParams 存进撤销栈
+          applyRerun(feats, 'keep_manual', fc.planting_grid ?? null, fc.result_params ?? null)
           setLoadingGaps(false)
           return
         }
+        // 这份结果实际用的检测参数：界面参数改了没重跑时，参数窗 / 状态栏 / 导出窗据此提醒
+        useAppStore.getState().setResultParams(fc.result_params ?? null)
         const askResume =
           !(!isTauri() && new URLSearchParams(window.location.search).has('noResume')) &&
           !opts?.fromWizard &&

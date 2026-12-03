@@ -77,6 +77,8 @@ export function useTaskCenter({
   })
 
   const hydratedTaskJob = useRef<string | null>(null)
+  const lastSyncedRoi = useRef<typeof roi>(null)
+  const lastSyncedDetectParams = useRef<typeof detectParams | null>(null)
 
   const pushLog = useAppStore((s) => s.pushLog)
   const setRoi = useAppStore((s) => s.setRoi)
@@ -135,6 +137,8 @@ export function useTaskCenter({
     async (taskId: string) => {
       setSwitchingBlock(true)
       hydratedTaskJob.current = null
+      lastSyncedRoi.current = null
+      lastSyncedDetectParams.current = null
       try {
         const pickedTask = tasks.find((t) => t.id === taskId || t.job === taskId) ?? null
         const st = await apiOpenTask(taskId)
@@ -157,6 +161,9 @@ export function useTaskCenter({
         }
         await probeAndLoad({ fromWizard: true })
         hydratedTaskJob.current = st.job ?? pickedTask?.job ?? null
+        const curState = useAppStore.getState()
+        lastSyncedRoi.current = curState.roi
+        lastSyncedDetectParams.current = curState.detectParams
         void refreshTasks()
       } finally {
         setSwitchingBlock(false)
@@ -165,20 +172,36 @@ export function useTaskCenter({
     [absorbStatus, probeAndLoad, pushNotice, refreshTasks, resetForTaskSwitch, setRoi, setSwitchingBlock, tasks],
   )
 
-  // 工作区内编辑 ROI 或调整检测参数时，自动同步回当前任务的 tasks.json（单任务独立持久化）
+  // 工作区内编辑 ROI 时，只回写 ROI（避免把未运行的全局/工作区参数覆盖到单任务专属预设上）
   useEffect(() => {
     if (!isTauri() || !job || view !== 'workspace') return
     if (hydratedTaskJob.current !== job) return
+    if (roi === lastSyncedRoi.current) return
     const timer = window.setTimeout(() => {
+      lastSyncedRoi.current = roi
       void apiUpdateTask({
         task_id: job,
-        detect_params: detectParams,
         roi_geojson: roi ?? undefined,
         clear_roi: roi == null,
       })
     }, 500)
     return () => window.clearTimeout(timer)
-  }, [job, view, roi, detectParams])
+  }, [job, view, roi])
+
+  // 工作区内调整检测参数时，只回写 detect_params（避免把旧 ROI 状态带回写）
+  useEffect(() => {
+    if (!isTauri() || !job || view !== 'workspace') return
+    if (hydratedTaskJob.current !== job) return
+    if (detectParams === lastSyncedDetectParams.current) return
+    const timer = window.setTimeout(() => {
+      lastSyncedDetectParams.current = detectParams
+      void apiUpdateTask({
+        task_id: job,
+        detect_params: detectParams,
+      })
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [job, view, detectParams])
 
   // 把当前工作区的复核进度 / 导出状态轻量回写到 tasks.json，确保返回任务中心时进度准确
   useEffect(() => {

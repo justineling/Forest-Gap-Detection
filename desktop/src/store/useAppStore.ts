@@ -389,6 +389,8 @@ export interface HistoryEntry {
    * 排坑，预览点数与交付对不上（探针 61 vs 51 点、最远差 7.9 m）。
    */
   plantingGrid: PlantingGrid | null
+  /** 这份快照对应的结果检测参数（重跑时切换，撤销/重做跨重跑时一并还原） */
+  resultParams: ResultParams | null
 }
 
 const IDLE_DETECT: DetectRun = {
@@ -751,7 +753,8 @@ export interface AppState {
    * 撤销 / 重做时随 gaps 一起回退。省略则保留当前网格（兼容其它调用方）。
    */
   applyRerun: (newFeatures: GapFeature[], mode?: MergeMode,
-               plantingGrid?: PlantingGrid | null) => MergeStats
+               plantingGrid?: PlantingGrid | null,
+               resultParams?: ResultParams | null) => MergeStats
   /** 改检测参数（自动持久化） */
   setDetectParam: (patch: Partial<DetectParams>) => void
   /**
@@ -824,6 +827,7 @@ function snap(s: AppState, label: string): HistoryEntry {
     baseSig: s.baseSig,
     draftRestored: s.draftRestored,
     plantingGrid: s.plantingGrid,
+    resultParams: s.resultParams,
   }
 }
 
@@ -1298,6 +1302,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         baseSig: sig,
         draftRestored: null,
         plantingGrid: plantingGrid ?? null,
+        resultParams: s.resultParams,
       }
       const when = new Date(draft.savedAt).toLocaleString('zh-CN', { hour12: false })
       return {
@@ -1357,10 +1362,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
   // ⚠️ 推进对侧栈的快照必须沿用**被撤销 / 被重做那一步的名字**（2026-11-03 修）：
   //    以前写死 '当前状态'，于是撤销后再重做，日志是「↷ 重做：当前状态」，
   //    再撤销一次又是「↶ 撤销：当前状态」—— 用户不知道这一下撤的是什么，就不敢按。
-  undo: () =>
+  undo: () => {
+    const prevResultParams = get().resultParams
+    let changed = false
     set((s) => {
       const prev = s.past[s.past.length - 1]
       if (!prev) return {}
+      changed = true
       lastGeomEdit = null
       const cur = snap(s, prev.label)
       const restoredFocusId = prev.selectedIds.length === 1 ? prev.selectedIds[0] : null
@@ -1381,6 +1389,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         baseSig: prev.baseSig,
         draftRestored: prev.draftRestored,
         plantingGrid: prev.plantingGrid,
+        resultParams: prev.resultParams,
         past: s.past.slice(0, -1),
         future: [cur, ...s.future].slice(0, HISTORY_LIMIT),
         estimateResult: nextEstimate,
@@ -1398,12 +1407,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
               : ''),
         ),
       }
-    }),
+    })
+    if (!changed) return
+    const restored = get().resultParams
+    if (restored !== prevResultParams && restored != null) {
+      get().revertDetectParamsToResult('load')
+    }
+  },
 
-  redo: () =>
+  redo: () => {
+    const prevResultParams = get().resultParams
+    let changed = false
     set((s) => {
       const next = s.future[0]
       if (!next) return {}
+      changed = true
       lastGeomEdit = null
       const cur = snap(s, next.label)
       const restoredFocusId = next.selectedIds.length === 1 ? next.selectedIds[0] : null
@@ -1424,6 +1442,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         baseSig: next.baseSig,
         draftRestored: next.draftRestored,
         plantingGrid: next.plantingGrid,
+        resultParams: next.resultParams,
         past: [...s.past, cur].slice(-HISTORY_LIMIT),
         future: s.future.slice(1),
         estimateResult: nextEstimate,
@@ -1434,7 +1453,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
         baseSwitchedByHistory: next.baseSig !== s.baseSig,
         logs: appendLog(s.logs, `↷ 重做：${next.label}`),
       }
-    }),
+    })
+    if (!changed) return
+    const restored = get().resultParams
+    if (restored !== prevResultParams && restored != null) {
+      get().revertDetectParamsToResult('load')
+    }
+  },
 
   batchDeleteGaps: (ids) =>
     set((s) => {
@@ -1958,7 +1983,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }))
   },
 
-  applyRerun: (newFeatures, mode = 'keep_manual', plantingGrid) => {
+  applyRerun: (newFeatures, mode = 'keep_manual', plantingGrid, resultParams) => {
     const s = get()
     const r = mergeManualEdits({
       prevFeatures: s.gaps,
@@ -1976,6 +2001,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       //     排旧要素的点（探针 61 vs 51 点、最远差 7.9 m），导出又走磁盘上的新网格。
       //     省略第三参数则保持现状（其它调用方不用改）。
       ...(plantingGrid !== undefined ? { plantingGrid: plantingGrid ?? null } : {}),
+      // P4 (b)：新一轮结果的参数指纹也必须随同一次 commit 切换，
+      //         跨重跑撤销 / 重做时与 gaps / plantingGrid 一起准确回退。
+      ...(resultParams !== undefined ? { resultParams: resultParams ?? null } : {}),
       // 合并完就换基线：删除记录换成**新基线里被合并丢掉的那些块**（2026-11-03 复审修）。
       // ⚠️ 以前直接清空 —— 同一会话第二次重跑时，第一次之前删掉的误报全部复活；
       //    而中途重启过的话，草稿恢复（applyDraft）会从基线重建删除记录，不会复活。
@@ -1999,6 +2027,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
       ),
       }),
     )
+    if (resultParams != null) {
+      get().revertDetectParamsToResult('load')
+    }
     for (const w of r.warnings) {
       set((cur) => ({ logs: appendLog(cur.logs, `⚠️ ${w}`) }))
     }

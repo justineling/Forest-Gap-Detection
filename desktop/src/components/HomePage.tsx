@@ -29,7 +29,13 @@ import {
 import { formatArea } from '../lib/estimate'
 import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
-import { useAppStore } from '../store/useAppStore'
+import {
+  clampMinAreaSqm,
+  clampMinGapWidthM,
+  DEFAULT_MIN_AREA_SQM,
+  DEFAULT_MIN_GAP_WIDTH_M,
+  useAppStore,
+} from '../store/useAppStore'
 import DetectSettings from './DetectSettings'
 import FieldCheckinDialog from './FieldCheckinDialog'
 import ChangeCompareDialog from './ChangeCompareDialog'
@@ -93,6 +99,8 @@ export default function HomePage({
   const [cfgUseRoi, setCfgUseRoi] = useState(true)
   /** 任务专属放样策略（检测时也用：决定零点连片降为林间空隙），每个任务可以不同 */
   const [cfgOffRow, setCfgOffRow] = useState(false)
+  const [cfgMinGapWidth, setCfgMinGapWidth] = useState(String(DEFAULT_MIN_GAP_WIDTH_M))
+  const [cfgMinArea, setCfgMinArea] = useState(String(DEFAULT_MIN_AREA_SQM))
   const [cfgSaving, setCfgSaving] = useState(false)
 
   // 外业回传验收弹窗 & 多期航拍变化对比弹窗
@@ -122,6 +130,8 @@ export default function HomePage({
     setCfgDensity(String(dp?.targetDensity ?? detectParams.targetDensity))
     setCfgUseRoi(dp?.useRoi ?? true)
     setCfgOffRow(dp?.allowOffRow ?? detectParams.allowOffRow)
+    setCfgMinGapWidth(String(dp?.minGapWidthM ?? detectParams.minGapWidthM))
+    setCfgMinArea(String(dp?.minAreaSqm ?? detectParams.minAreaSqm))
     setCfgTask(t)
   }
 
@@ -130,7 +140,7 @@ export default function HomePage({
     setCfgSaving(true)
     try {
       if (resetToGlobal) {
-        await updateTask({ task_id: cfgTask.id, detect_params: null })
+        await updateTask({ task_id: cfgTask.id, clear_detect_params: true })
       } else {
         const spec = presetByKey(cfgPreset)
         const parsedDensity = Number(cfgDensity)
@@ -138,6 +148,16 @@ export default function HomePage({
           Number.isFinite(parsedDensity) && parsedDensity >= 50 && parsedDensity <= 300
             ? parsedDensity
             : detectParams.targetDensity
+        const parsedGapWidth = Number(cfgMinGapWidth)
+        const minGapWidthM =
+          cfgMinGapWidth.trim() !== '' && Number.isFinite(parsedGapWidth)
+            ? clampMinGapWidthM(parsedGapWidth)
+            : detectParams.minGapWidthM
+        const parsedMinArea = Number(cfgMinArea)
+        const minAreaSqm =
+          cfgMinArea.trim() !== '' && Number.isFinite(parsedMinArea)
+            ? clampMinAreaSqm(parsedMinArea)
+            : detectParams.minAreaSqm
         await updateTask({
           task_id: cfgTask.id,
           detect_params: {
@@ -147,6 +167,8 @@ export default function HomePage({
             chmVeto: spec ? spec.veto : (cfgTask.detect_params?.chmVeto ?? detectParams.chmVeto),
             targetDensity: density,
             allowOffRow: cfgOffRow,
+            minGapWidthM,
+            minAreaSqm,
             useRoi: cfgUseRoi,
           },
         })
@@ -848,6 +870,18 @@ export default function HomePage({
                           ? ` · ${t.detect_params.targetDensity}/ha`
                           : ''}
                         {t.detect_params.allowOffRow ? (isEn ? ' · off-row' : ' · 离行') : ''}
+                        {t.detect_params.minGapWidthM != null &&
+                        Math.abs(t.detect_params.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6
+                          ? isEn
+                            ? ` · neck ${t.detect_params.minGapWidthM}m`
+                            : ` · 断颈 ${t.detect_params.minGapWidthM}m`
+                          : ''}
+                        {t.detect_params.minAreaSqm != null &&
+                        t.detect_params.minAreaSqm !== DEFAULT_MIN_AREA_SQM
+                          ? isEn
+                            ? ` · floor ${t.detect_params.minAreaSqm}m²`
+                            : ` · 去噪 ${t.detect_params.minAreaSqm}m²`
+                          : ''}
                       </span>
                     )}
                     {(t.field_total_count ?? 0) > 0 && (
@@ -943,7 +977,11 @@ export default function HomePage({
                       type="button"
                       className="btn tiny"
                       onClick={() => openTaskConfig(t)}
-                      title={isEn ? 'Configure task-specific age preset, density & row alignment' : '配置此任务专属参数（林龄档位 / 密度 / 放样策略 / ROI 开关）'}
+                      title={
+                        isEn
+                          ? 'Configure task-specific age preset, density, row alignment, neck & noise floor'
+                          : '配置此任务专属参数（林龄档位 / 密度 / 放样策略 / 断颈与去噪 / ROI 开关）'
+                      }
                     >
                       ⚙
                     </button>
@@ -1054,6 +1092,44 @@ export default function HomePage({
                     {isEn ? 'Off-row ≤2.2 m' : '允许离行 ≤2.2 m'}
                   </button>
                 </div>
+              </div>
+
+              <div className="hm-grid-2">
+                <label className="hm-field">
+                  <span>{isEn ? 'Narrow-Neck Cutoff (m, 0.4–4.0)' : '细缝断颈宽度（m，0.4~4.0）'}</span>
+                  <input
+                    type="number"
+                    min={0.4}
+                    max={4.0}
+                    step={0.1}
+                    value={cfgMinGapWidth}
+                    onChange={(e) => setCfgMinGapWidth(e.target.value)}
+                    placeholder={String(DEFAULT_MIN_GAP_WIDTH_M)}
+                  />
+                  <span className="dim">
+                    {isEn
+                      ? `Default ${DEFAULT_MIN_GAP_WIDTH_M} m · narrower necks are split`
+                      : `默认 ${DEFAULT_MIN_GAP_WIDTH_M} m · 比此更窄的林缝会被切断`}
+                  </span>
+                </label>
+
+                <label className="hm-field">
+                  <span>{isEn ? 'Noise Floor Area (m², 5–200)' : '底层去噪最小面积（m²，5~200）'}</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={200}
+                    step={5}
+                    value={cfgMinArea}
+                    onChange={(e) => setCfgMinArea(e.target.value)}
+                    placeholder={String(DEFAULT_MIN_AREA_SQM)}
+                  />
+                  <span className="dim">
+                    {isEn
+                      ? `Default ${DEFAULT_MIN_AREA_SQM} m² · smaller pixel noise dropped`
+                      : `默认 ${DEFAULT_MIN_AREA_SQM} m² · 小于此像素噪点直接丢弃`}
+                  </span>
+                </label>
               </div>
 
               {cfgTask.roi_geojson && (

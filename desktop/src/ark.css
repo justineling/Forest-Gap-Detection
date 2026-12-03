@@ -2651,13 +2651,32 @@ summary:focus-visible {
   font-style: normal;
   font-size: 11px;
 }
-.hm-field input[type='text'] {
+.hm-field input[type='text'],
+.hm-field input[type='number'] {
   flex: 1;
   background: var(--ark-field);
   border: 1px solid var(--ark-line);
   color: var(--ark-paper);
   padding: 6px 10px;
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  box-sizing: border-box;
+}
+.hm-field input[type='text']:focus,
+.hm-field input[type='number']:focus {
+  outline: none;
+  border-color: var(--ark-signal);
+}
+.hm-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .hm-grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 .hm-pick-row {
   display: flex;

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>各管各的记事本、跨重跑反悔也能换回旧参数、任务齿轮补齐窄缝与去噪 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#c2410c; --accent-soft:#fff1e6;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--analogy);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout>b{color:var(--c)}
+.callout>b::before{content:"🎭 ";margin-right:4px}
+.callout p{margin:6px 0 0}
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>各管各的记事本、跨重跑反悔也能换回旧参数、任务齿轮补齐窄缝与去噪</h1>
+    <p class="meta">2026-12-03 · Forest Gap Detection · 解决任务中心预设被误覆盖、撤销重跑参数对不上、单任务参数缺两项</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🎯 一句话先看懂</h2>
+  <div class="tldr">
+    <div><b>画圈不盖掉预设</b><p>划检测范围（ROI）和改参数分成两个独立开关，画圈时不会把还没来得及跑的“幼龄林预设”覆盖成旧参数</p></div>
+    <div><b>点还原真能清干净</b><p>给后端加了“确认清空参数”的专用信号，在任务中心点「恢复跟随全局」再也不会悄悄失效</p></div>
+    <div><b>Ctrl+Z 连参数名片一起撤</b><p>重跑一次检测再按撤销回到上一轮结果时，右上角记着的那张“结果出生证明”也跟着一起换回上一轮的</p></div>
+    <div><b>单任务齿轮再添两把细尺</b><p>任务卡片的 ⚙ 弹窗补齐「细缝断颈宽度」和「底层去噪最小面积」，不同地块批量队列混跑真正全项独立</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🎭 故事类比：别因为擦黑板把抽屉里的备忘录一起丢了</h2>
+  <div class="callout">
+    <b>以前的几个小别扭：</b>
+    <p>① 你在任务中心帮一块幼龄林设好了“树高 3.0m”，打算进工作区先画个检测范围再重跑。结果刚画完圈，软件就“顺手把整个抽屉重写一遍”，把还没来得及跑的新预设覆盖回了旧的 5.2m。<br>
+       ② 你用新参数重跑了检测，觉得效果不如上一版，按了 Ctrl+Z 退回上一版的地图块，可软件角落那张标牌还写着新版参数。<br>
+       ③ 想在任务中心同时排队跑“密植老林”和“稀疏幼林”，旧卡片 ⚙ 里少了细缝断颈宽度与去噪面积，排进队列时就没法针对单地块调细。</p>
+  </div>
+  <ul>
+    <li><b>拆开两个传话筒（P4 a）</b>：以后工作区改了圈选范围（ROI），传话筒只报“范围改了”，绝不碰你的参数预设；只有你亲手确认改参数时，才单独报参数那一份。顺手还修好了任务中心「恢复跟随全局」的擦除键，按一下真正恢复清空。</li>
+    <li><b>历史快照带齐“身份证”（P4 b）</b>：每做一次重跑，撤销本子里不仅拍照存下旧空地和旧格网，现在连旧结果的“参数出生证明（<code>resultParams</code>）”也一起贴进去。撤销跨过重跑回到旧图时，界面锁定的参数立刻还原到旧图的值。</li>
+    <li><b>任务齿轮补齐两把精细尺子（P5）</b>：点击任务卡片上的 ⚙，现在多了「细缝断颈宽度（0.4~4.0 m）」和「底层去噪最小面积（5~200 m²）」。只要改过跟默认值不一样的值，任务卡片小徽标还会贴心写出来（例如 <code>断颈 1.2m · 去噪 20m²</code>）。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>❓ 快速自测</h2>
+  <details class="quiz">
+    <summary>Q1：为什么以前打开“已有旧结果”的任务进工作区只改了 ROI 圈选，也会把任务中心预设的新参数覆盖掉？</summary>
+    <p>因为进工作区时旧结果会自动把界面参数暂时锁成旧图的值；只要你动一下 ROI，原本合二为一的自动保存会把 ROI 和“被锁住的旧参数”打包写回 <code>tasks.json</code>。现在两者彻底分开，改 ROI 再也不碰参数字段。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q2：任务中心单任务不设 P5（断颈与去噪），不加会怎么样？</summary>
+    <p>如果不加，单任务弹窗就只能配林龄档位、密度、放样策略和 ROI，批量排队检测时细缝断颈宽度和底层去噪面积只能被迫共用同一份全局值，无法“A 区块断窄缝 1.2 m、B 区块保持 1.6 m”混合排队跑。</p>
+  </details>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

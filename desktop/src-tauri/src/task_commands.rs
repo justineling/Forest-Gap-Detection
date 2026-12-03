@@ -402,6 +402,7 @@ pub(crate) fn update_task(
     gap_count: Option<u64>,
     total_area_sqm: Option<f64>,
     detect_params: Option<serde_json::Value>,
+    clear_detect_params: Option<bool>,
     roi_geojson: Option<serde_json::Value>,
     clear_roi: Option<bool>,
 ) -> Result<tasks::TaskView, String> {
@@ -438,7 +439,9 @@ pub(crate) fn update_task(
     if let Some(ta) = total_area_sqm {
         rec.total_area_sqm = Some(ta);
     }
-    if let Some(dp) = detect_params {
+    if clear_detect_params == Some(true) {
+        rec.detect_params = None;
+    } else if let Some(dp) = detect_params {
         rec.detect_params = if dp.is_null() { None } else { Some(dp) };
     }
     if clear_roi == Some(true) {

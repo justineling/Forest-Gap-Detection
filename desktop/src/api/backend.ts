@@ -1204,6 +1204,7 @@ export async function updateTask(input: {
   gap_count?: number
   total_area_sqm?: number
   detect_params?: Partial<DetectParams> | null
+  clear_detect_params?: boolean
   roi_geojson?: PolygonGeometry | null
   clear_roi?: boolean
 }): Promise<TaskView | null> {
@@ -1219,6 +1220,7 @@ export async function updateTask(input: {
       gapCount: input.gap_count ?? null,
       totalAreaSqm: input.total_area_sqm ?? null,
       detectParams: input.detect_params === undefined ? null : input.detect_params,
+      clearDetectParams: input.clear_detect_params ?? null,
       roiGeojson: input.roi_geojson === undefined ? null : input.roi_geojson,
       clearRoi: input.clear_roi ?? null,
     })

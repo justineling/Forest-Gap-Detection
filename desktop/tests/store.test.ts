@@ -944,6 +944,77 @@ console.log('\n起种门槛换算依据：默认按检测格网实测密度（20
   S.getState().setThresholdBasis('grid')
   S.getState().setClearance(0.5)
   S.getState().setGaps([], null)
+
+  console.log('\n跨重跑撤销 / 重做恢复 resultParams 与参数锁定（2026-12-03 P4 b）')
+  {
+    const rpA = {
+      chmCore: 5.2,
+      chmVeto: 1.2,
+      minGapWidthM: 1.6,
+      minAreaSqm: 30,
+      targetDensity: 150,
+      allowOffRow: false,
+    }
+    const rpB = {
+      chmCore: 3.5,
+      chmVeto: 0.8,
+      minGapWidthM: 1.2,
+      minAreaSqm: 20,
+      targetDensity: 148,
+      allowOffRow: true,
+    }
+    S.getState().setGaps([feat('RR_1', 'open_patch', 111.2, 1.18)], grid)
+    S.getState().setResultParams(rpA)
+    check(
+      st().resultParams?.chmCore === 5.2 &&
+        st().detectParams.chmPreset === 'mature' &&
+        st().detectParams.minGapWidthM === 1.6,
+      '重跑前 resultParams=A 且检测参数锁定为成熟林 / 1.6m / 30m²',
+    )
+
+    S.getState().applyRerun([feat('RR_2', 'open_patch', 111.2, 1.18)], 'keep_manual', grid, rpB)
+    check(
+      st().resultParams?.chmCore === 3.5 &&
+        st().detectParams.chmPreset === 'mid' &&
+        st().detectParams.minGapWidthM === 1.2 &&
+        st().detectParams.minAreaSqm === 20 &&
+        st().detectParams.targetDensity === 148 &&
+        st().detectParams.allowOffRow === true &&
+        detectParamDrift(st().resultParams, st().detectParams).length === 0,
+      '★ applyRerun(..., rpB) 原子切换 resultParams=B 并重新锁定 detectParams',
+      `${st().resultParams?.chmCore} / ${st().detectParams.chmPreset} / ${st().detectParams.minGapWidthM}`,
+    )
+
+    S.getState().undo()
+    check(
+      st().resultParams?.chmCore === 5.2 &&
+        st().detectParams.chmPreset === 'mature' &&
+        st().detectParams.minGapWidthM === 1.6 &&
+        st().detectParams.minAreaSqm === 30 &&
+        st().detectParams.targetDensity === 150 &&
+        st().detectParams.allowOffRow === false &&
+        detectParamDrift(st().resultParams, st().detectParams).length === 0,
+      '★ undo() 跨过重跑边界 → resultParams 还原为 A 且无虚假漂移',
+      `${st().resultParams?.chmCore} / ${st().detectParams.chmPreset} / drift=${detectParamDrift(st().resultParams, st().detectParams).length}`,
+    )
+
+    S.getState().redo()
+    check(
+      st().resultParams?.chmCore === 3.5 &&
+        st().detectParams.chmPreset === 'mid' &&
+        st().detectParams.minGapWidthM === 1.2 &&
+        st().detectParams.minAreaSqm === 20 &&
+        st().detectParams.targetDensity === 148 &&
+        st().detectParams.allowOffRow === true &&
+        detectParamDrift(st().resultParams, st().detectParams).length === 0,
+      '★ redo() 回到新一轮重跑 → resultParams 还原为 B 且重新锁定无漂移',
+      `${st().resultParams?.chmCore} / ${st().detectParams.chmPreset} / drift=${detectParamDrift(st().resultParams, st().detectParams).length}`,
+    )
+
+    S.getState().setResultParams(null)
+    S.getState().resetDetectParams()
+    S.getState().setGaps([], null)
+  }
 }
 
 // ---------- 汇总 ----------
