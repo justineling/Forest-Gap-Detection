@@ -226,13 +226,16 @@ export default function HomePage({
     }
   }
 
-  const buildBatchParams = () => ({
-    workers: detectParams.workers,
-    target_density_per_ha: detectParams.targetDensity,
-    elevation_core_chm: detectParams.chmCore,
-    elevation_veto_chm: detectParams.chmVeto,
-    allow_off_row: detectParams.allowOffRow,
-  })
+  const buildBatchParams = () => {
+    const dp = useAppStore.getState().detectParams
+    return {
+      workers: dp.workers,
+      target_density_per_ha: dp.targetDensity,
+      elevation_core_chm: dp.chmCore,
+      elevation_veto_chm: dp.chmVeto,
+      allow_off_row: dp.allowOffRow,
+    }
+  }
 
   const runBatch = async (ids: string[]) => {
     if (ids.length === 0) return

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>参数窗草稿化（确认 / 取消）与顶栏口径只读卡片 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"} .callout.warn>b::before{content:"⚠️"}
+.callout p{margin:6px 0 0}
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+.mermaid{background:var(--surface);text-align:center}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>参数窗草稿化（确认 / 取消）与顶栏口径只读卡片</h1>
+    <p class="meta">2026-12-03 · Forest Gap Detection · 执行单 §15.14 P1 + P3 54BJ862 跨机指纹核对</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🧭 改动概览</h2>
+  <div class="tldr">
+    <div><b>参数窗全草稿化</b><p>打开 <code>DetectSettings</code> 时抓取基线快照，所有改动暂存组件内 <code>draft</code>，点底部「确认」才原子写入</p></div>
+    <div><b>顶栏口径改只读</b><p><code>PlantingRulesMenu</code> 改为 Ark + MD3 只读摘要卡片并附一键直达「检测参数…」，排坑退让迁入 03 组</p></div>
+    <div><b>修复启动陈旧闭包</b><p><code>useDetectController</code> 与 <code>HomePage</code> 改读 <code>useAppStore.getState()</code>，确认并启动检测 100% 用新值</p></div>
+    <div><b>P3 跨机全指纹对齐</b><p>54BJ862 同步 v2 基线后，3 档放样点与 4 项原始数据像素/哈希指纹与 MSI 逐字 100% 一致</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>📁 改动文件清单</h2>
+  <div class="table-wrap"><table>
+    <tr><th>文件</th><th>核心改动</th><th>解决什么问题</th></tr>
+    <tr><td><code>desktop/src/lib/settingsDraft.ts</code> &amp; <code>tests/settingsDraft.test.ts</code></td><td>新增纯函数 <code>diffSettings</code>、<code>rebaseDraftThreshold</code>、<code>setDraftMinTrees/Ha</code>、<code>buildDefaultSettingsDraft</code> 与 <code>formatDraftChangeLog</code></td><td>将表单脏检查、11 项容差比较与株数/公顷双向联动抽成可在 Node 单测验证的纯逻辑</td></tr>
+    <tr><td><code>desktop/src/store/useAppStore.ts</code> &amp; <code>tests/store.test.ts</code></td><td>新增原子动作 <code>applySettingsDraft(draft)</code>：按「检测参数 → 换算依据 → 退让与门槛」一次落盘、同步写 <code>thresholdDensity</code>、仅 append 1 条日志</td><td>避免连改多项触发 <code>localStorage</code> 多次写入与末尾 <code>subscribe</code> 二次重算多写日志</td></tr>
+    <tr><td><code>desktop/src/hooks/useDetectController.ts</code> &amp; <code>HomePage.tsx</code></td><td><code>buildDetectParams</code> / <code>startDetect</code> / <code>doDetect</code> / <code>buildBatchParams</code> 改为实时读 <code>useAppStore.getState().detectParams</code></td><td>消除点「确认并开始检测」同一事件 tick 内 React 闭包仍读到旧 <code>detectParams</code> 的竞态坑</td></tr>
+    <tr><td><code>desktop/src/components/DetectSettings.tsx</code> &amp; <code>ark.css</code></td><td>接入 <code>draft</code>、03 组新增「排坑退让距离」、顶部 MD3 芯片加 <code>.is-dirty</code> 琥珀标、底栏「未保存 N 项」+「取消 / 确认」、关窗防丢询问条</td><td>防止参数误点即时持久化与误触发 <code>useTaskCenter</code> 自动回写</td></tr>
+    <tr><td><code>desktop/src/components/PlantingRulesMenu.tsx</code> · <code>TopToolbar.tsx</code> · <code>App.tsx</code> · <code>i18n.ts</code></td><td>顶栏口径弹出层改为 Ark+MD3 只读键值卡片 +「前往检测参数修改…」；左栏/导出页直接跳转参数窗</td><td>统一所有修改入口到带确认机制的参数窗，消除顶栏无确认即生效分支</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>🔄 状态流与防竞态架构</h2>
+  <div class="mermaid">
+flowchart LR
+  Open["打开 DetectSettings"] --> Snap["initialSnap = 当前 store 快照"]
+  Snap --> Edit["控件只改组件内 draft（01/02/03 含排坑退让）"]
+  Edit --> Diff["diffSettings(initialSnap, draft, plantingGrid)"]
+  Diff -- "取消 / Esc / ✕ 且 dirty" --> Ask["贴底询问条 ds-ask：放弃并关闭 / 返回修改 / 保存"]
+  Diff -- "确认 / 确认并开始检测" --> Apply["store.applySettingsDraft(draft) 一次原子提交 + 1 条日志"]
+  Apply --> Start["doDetect() / buildBatchParams() 实时读 useAppStore.getState()"]
+  </div>
+</section>
+
+<section>
+  <h2>🔍 关键实现与踩坑预防</h2>
+  <h3>1. 为什么在 <code>applySettingsDraft</code> 里必须同步写对 <code>thresholdDensity</code></h3>
+  <p>在 <code>desktop/src/store/useAppStore.ts:2218</code> 有一个模块级 <code>useAppStore.subscribe</code> 监听器：每当 <code>plantingGrid</code>、<code>thresholdBasis</code> 或 <code>targetDensity</code> 变化且应有密度与 <code>s.thresholdDensity</code> 不一致时，会自动再调一次 <code>rebaseThreshold()</code> 并多记一条日志。因此 <code>applySettingsDraft</code>（<code>useAppStore.ts</code>）用 <code>thresholdDensityOf(draft.thresholdBasis, s.plantingGrid, normalizedDetect.targetDensity)</code> 算好新 <code>eff.density</code> 后，在同一次 <code>set(...)</code> 里把 <code>thresholdDensity: eff.density</code>、<code>minPlantTrees</code>、<code>minPlantAreaSqm</code> 一起写对，订阅器检查两者相等就会直接跳过，确保日志干净只有 1 条。</p>
+
+  <h3>2. 同一事件 tick「确认并开始检测」的闭包陈旧问题</h3>
+  <pre><code class="language-ts">// desktop/src/components/DetectSettings.tsx
+const confirmAndRun = (): void =&gt; {
+  applySettingsDraft(draft) // 同步更新 Zustand store
+  if (rerunNow) rerunNow()  // App.tsx 里同一 tick 调 det.doDetect()
+}</code></pre>
+  <p>以前 <code>useDetectController.ts</code> 的 <code>buildDetectParams</code> / <code>doDetect</code> 通过组件渲染闭包捕获 <code>detectParams</code>，如果用户在参数窗把密度从 148 改成 160 并立刻点「确认并开始检测」，React 还没来得及重新渲染，<code>doDetect()</code> 闭包里的仍是旧值 148！改成在函数体内调用 <code>useAppStore.getState().detectParams</code> 后，<code>applySettingsDraft</code> 刚落进去的 160 立刻被 <code>doDetect()</code> 与 <code>runBatch()</code> 拿到。</p>
+
+  <h3>3. P3 54BJ862 跨机指纹核对结论</h3>
+  <ul>
+    <li><b>v2 冻结基线一致性</b>：<code>check_baseline.py</code> 全绿（<code>1,253</code> 块 / <code>1b256d30e504</code> / 几何 <code>d33cc34df5da</code>；练习集 150/150、考试集 90/90）。</li>
+    <li><b>3 档严格对行放样点指纹（Python 3.14.5）</b>：<code>0.5 m: 3,142 / 106118b7333c</code>、<code>1.0 m: 2,931 / 61792c10c994</code>、<code>2.0 m: 2,470 / 910e9b434e40</code>，与 MSI（Python 3.12.9）<b>100% 逐字一致</b>。</li>
+    <li><b>原始输入像素与文件指纹</b>：<code>WGR17.tif</code> 像素 <code>8e3a8188742d</code>、<code>dsm.tif</code> <code>df03adc4c109</code>、<code>segment.tif</code> <code>9e4abdda3ea4</code>（sha256 <code>e66e5df5aaa9</code>）、<code>tree_info.json</code>（sha256 <code>83ef2d54259f</code>），与 MSI <b>100% 逐字一致</b>，彻底证实 3.73 GB vs 5.00 GB 仅为外置 <code>.ovr</code> 与内置金字塔存储差异。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>🛠️ 掌控指南</h2>
+  <ul class="howto">
+    <li><b>新增一个全局设置项进入草稿保护</b> → 在 <code>desktop/src/lib/settingsDraft.ts</code> 的 <code>SettingsDraft</code> 与 <code>diffSettings()</code> 增加字段比对，并在 <code>useAppStore.ts::applySettingsDraft()</code> 落盘。</li>
+    <li><b>调整顶栏「口径」只读卡片展示字段</b> → 改 <code>desktop/src/components/PlantingRulesMenu.tsx</code> 的 <code>.rules-kv-list</code> 键值项。</li>
+  </ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) {}
+</script>
+</body>
+</html>

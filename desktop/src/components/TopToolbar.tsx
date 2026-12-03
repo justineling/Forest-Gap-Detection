@@ -189,7 +189,11 @@ export default function TopToolbar({
           {t('tb.outlineOnly')}
         </button>
 
-        <PlantingRulesMenu open={isRulesOpen} onOpenChange={setRulesOpen} />
+        <PlantingRulesMenu
+          open={isRulesOpen}
+          onOpenChange={setRulesOpen}
+          onOpenSettings={onOpenSettings}
+        />
 
         <span className="tb-sep" aria-hidden />
 

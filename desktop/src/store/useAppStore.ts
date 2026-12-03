@@ -44,6 +44,12 @@ import type { GtLabel, GtRecord, GtSample, ValidationSet } from '../lib/validati
 import { applyDraft, baselineSig, loadDraft, maxManualSeq, type DraftStats } from '../lib/reviewDraft'
 import { loadBlockPrefs, saveBlockPrefs } from '../lib/blockPrefs'
 import { loadLocale, saveLocale, type Locale } from '../lib/i18n'
+import {
+  diffSettings,
+  formatDraftChangeLog,
+  type SettingsChange,
+  type SettingsDraft,
+} from '../lib/settingsDraft'
 
 export type ReviewStyle = 'simple' | 'pro'
 const REVIEW_STYLE_KEY = 'fgd.reviewStyle'
@@ -748,6 +754,12 @@ export interface AppState {
                plantingGrid?: PlantingGrid | null) => MergeStats
   /** 改检测参数（自动持久化） */
   setDetectParam: (patch: Partial<DetectParams>) => void
+  /**
+   * 一次性原子提交参数弹窗草稿（2026-12-03 P1）：
+   * 先按检测参数 → 换算依据 → 排坑退让与起种门槛的顺序落盘并同步刷新估算，
+   * 仅追加一条日志；若无实质改动则返回空数组且不改存储。
+   */
+  applySettingsDraft: (draft: SettingsDraft) => SettingsChange[]
   /**
    * 恢复推荐值（一次性整体写回）。
    *
@@ -2163,6 +2175,122 @@ export const useAppStore = create<AppState>()((set, get) => ({
       saveDetectParams(next)
       return { detectParams: next }
     }),
+
+  applySettingsDraft: (draft) => {
+    const s = get()
+    const dp = draft.detectParams
+    const normalizedDetect: DetectParams = {
+      ...dp,
+      workers:
+        typeof dp.workers === 'number' && Number.isFinite(dp.workers)
+          ? Math.min(32, Math.max(1, Math.round(dp.workers)))
+          : s.detectParams.workers,
+      targetDensity: clampDensity(dp.targetDensity),
+      minGapWidthM: clampMinGapWidthM(dp.minGapWidthM),
+      minAreaSqm: clampMinAreaSqm(dp.minAreaSqm),
+      chmPreset: matchPreset(dp.chmCore, dp.chmVeto),
+    }
+    const eff = thresholdDensityOf(
+      draft.thresholdBasis,
+      s.plantingGrid,
+      normalizedDetect.targetDensity,
+    )
+    const nextMode: ThresholdMode = draft.thresholdMode === 'ha' ? 'ha' : 'trees'
+    let nextTrees = 1
+    let nextArea = 0
+    if (draft.minPlantAreaSqm > 0) {
+      if (nextMode === 'ha') {
+        nextArea = Math.round(draft.minPlantAreaSqm * 100) / 100
+        nextTrees = treesFromMinAreaSqm(nextArea, eff.density)
+      } else {
+        nextTrees =
+          Number.isFinite(draft.minPlantTrees) && draft.minPlantTrees >= 2
+            ? Math.round(draft.minPlantTrees)
+            : 1
+        nextArea = minAreaSqmFromTrees(nextTrees, eff.density)
+      }
+    }
+    const nextClearance =
+      Number.isFinite(draft.clearanceM) && draft.clearanceM > 0 ? draft.clearanceM : s.clearanceM
+
+    const currentSnap: SettingsDraft = {
+      detectParams: s.detectParams,
+      clearanceM: s.clearanceM,
+      minPlantTrees: s.minPlantTrees,
+      minPlantAreaSqm: s.minPlantAreaSqm,
+      thresholdMode: s.thresholdMode,
+      thresholdBasis: s.thresholdBasis,
+    }
+    const nextSnap: SettingsDraft = {
+      detectParams: normalizedDetect,
+      clearanceM: nextClearance,
+      minPlantTrees: nextTrees,
+      minPlantAreaSqm: nextArea,
+      thresholdMode: nextMode,
+      thresholdBasis: draft.thresholdBasis,
+    }
+    const changes = diffSettings(currentSnap, nextSnap, s.plantingGrid)
+    if (changes.length === 0) return []
+
+    saveDetectParams(normalizedDetect)
+    saveThresholdBasis(draft.thresholdBasis)
+    savePlantingThreshold({ trees: nextTrees, areaSqm: nextArea, mode: nextMode })
+    if (s.activeBlockJob) {
+      saveBlockPrefs(s.activeBlockJob, {
+        clearanceM: nextClearance,
+        minPlantTrees: nextTrees,
+        minPlantAreaSqm: nextArea,
+        thresholdMode: nextMode,
+        targetDensity: normalizedDetect.targetDensity,
+        allowOffRow: normalizedDetect.allowOffRow,
+      })
+    }
+
+    const needEstimateRefresh =
+      Math.abs(normalizedDetect.targetDensity - s.detectParams.targetDensity) > 1e-9 ||
+      normalizedDetect.allowOffRow !== s.detectParams.allowOffRow ||
+      Math.abs(nextClearance - s.clearanceM) > 1e-9 ||
+      Math.abs(nextArea - s.minPlantAreaSqm) > 1e-9 ||
+      nextTrees !== s.minPlantTrees ||
+      Math.abs(eff.density - s.thresholdDensity) > 1e-9
+
+    const nextEst = needEstimateRefresh
+      ? refreshEstimateWithParams(s, {
+          clearanceM: nextClearance,
+          targetDensity: normalizedDetect.targetDensity,
+          allowOffRow: normalizedDetect.allowOffRow,
+          minPlantAreaSqm: nextArea,
+          minPlantTrees: nextTrees,
+          thresholdMode: nextMode,
+        })
+      : s.estimateResult
+
+    const nextCounts = needEstimateRefresh
+      ? resolvePlantTreeCounts(s, s.gaps, {
+          clearanceM: nextClearance,
+          targetDensity: normalizedDetect.targetDensity,
+          allowOffRow: normalizedDetect.allowOffRow,
+          minPlantAreaSqm: nextArea,
+          minPlantTrees: nextTrees,
+          thresholdMode: nextMode,
+          nextEstimate: nextEst,
+        })
+      : s.plantTreeCounts
+
+    set({
+      detectParams: normalizedDetect,
+      clearanceM: nextClearance,
+      minPlantTrees: nextTrees,
+      minPlantAreaSqm: nextArea,
+      thresholdMode: nextMode,
+      thresholdBasis: draft.thresholdBasis,
+      thresholdDensity: eff.density,
+      estimateResult: nextEst,
+      plantTreeCounts: nextCounts,
+      logs: appendLog(s.logs, formatDraftChangeLog(changes)),
+    })
+    return changes
+  },
 
   detectBegin: () =>
     set({

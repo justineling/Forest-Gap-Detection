@@ -21,7 +21,6 @@ export function useDetectController(job: string | null) {
 
   const meta = useAppStore((s) => s.meta)
   const roi = useAppStore((s) => s.roi)
-  const detectParams = useAppStore((s) => s.detectParams)
   const detect = useAppStore((s) => s.detect)
   const pushLog = useAppStore((s) => s.pushLog)
   const detectBegin = useAppStore((s) => s.detectBegin)
@@ -78,31 +77,32 @@ export function useDetectController(job: string | null) {
    * 拼检测参数。
    * 区块名（job）与高度图（chm_path）由 Rust 按影像名算，这里只报当前区块名和检测超参。
    */
-  const buildDetectParams = useCallback(
-    (): Record<string, unknown> => ({
+  const buildDetectParams = useCallback((): Record<string, unknown> => {
+    const dp = useAppStore.getState().detectParams
+    return {
       input: meta?.source ?? 'drone data/WGR17-002.tif',
       ...(job ? { job } : {}),
-      workers: detectParams.workers,
-      target_density_per_ha: detectParams.targetDensity,
-      elevation_core_chm: detectParams.chmCore,
-      elevation_veto_chm: detectParams.chmVeto,
-      min_gap_width_m: detectParams.minGapWidthM,
-      min_area: detectParams.minAreaSqm,
-      auto_build_derived: detectParams.autoBuildDerived,
-      allow_off_row: detectParams.allowOffRow,
-    }),
-    [meta, detectParams, job],
-  )
+      workers: dp.workers,
+      target_density_per_ha: dp.targetDensity,
+      elevation_core_chm: dp.chmCore,
+      elevation_veto_chm: dp.chmVeto,
+      min_gap_width_m: dp.minGapWidthM,
+      min_area: dp.minAreaSqm,
+      auto_build_derived: dp.autoBuildDerived,
+      allow_off_row: dp.allowOffRow,
+    }
+  }, [meta, job])
 
   /** 真正启动 sidecar */
   const startDetect = useCallback(
     async (params: Record<string, unknown>, withRoi: boolean) => {
       setStarting(true)
       try {
+        const dp = useAppStore.getState().detectParams
         const launchParams = {
           ...params,
-          auto_build_derived: detectParams.autoBuildDerived,
-          allow_off_row: detectParams.allowOffRow,
+          auto_build_derived: dp.autoBuildDerived,
+          allow_off_row: dp.allowOffRow,
         }
         const r = await runDetect({ params: launchParams, roi: withRoi && roi ? roi : undefined })
         if (!r.ok) {
@@ -112,20 +112,19 @@ export function useDetectController(job: string | null) {
         }
         detectBegin()
         const presetLabel =
-          detectParams.chmPreset === 'custom'
+          dp.chmPreset === 'custom'
             ? '自定义'
             : ({ mature: '成熟林', mid: '中龄林', young: '幼龄林' } as const)[
-                detectParams.chmPreset as 'mature' | 'mid' | 'young'
+                dp.chmPreset as 'mature' | 'mid' | 'young'
               ]
         const geomSuffix =
-          Math.abs(detectParams.minGapWidthM - 1.6) > 1e-6 ||
-          Math.abs(detectParams.minAreaSqm - 30) > 1e-6
-            ? ` · 断颈 ${detectParams.minGapWidthM.toFixed(1)}m / 底层去噪 ${detectParams.minAreaSqm}m²`
+          Math.abs(dp.minGapWidthM - 1.6) > 1e-6 || Math.abs(dp.minAreaSqm - 30) > 1e-6
+            ? ` · 断颈 ${dp.minGapWidthM.toFixed(1)}m / 底层去噪 ${dp.minAreaSqm}m²`
             : ''
-        const rowModeLabel = detectParams.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'
+        const rowModeLabel = dp.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'
         pushLog(
-          `检测已启动（${detectParams.workers} 进程 · 目标密度 ${detectParams.targetDensity}` +
-            ` · CHM ${presetLabel} ${detectParams.chmCore.toFixed(1)}/${detectParams.chmVeto.toFixed(1)} m` +
+          `检测已启动（${dp.workers} 进程 · 目标密度 ${dp.targetDensity}` +
+            ` · CHM ${presetLabel} ${dp.chmCore.toFixed(1)}/${dp.chmVeto.toFixed(1)} m` +
             ` · ${rowModeLabel}` +
             `${geomSuffix}` +
             ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}）`,
@@ -139,13 +138,14 @@ export function useDetectController(job: string | null) {
         setPreflight(null)
       }
     },
-    [roi, pushLog, detectBegin, detectFinish, detectParams],
+    [roi, pushLog, detectBegin, detectFinish],
   )
 
   /** 点「开始检测」：先预检，全绿直接跑；有 warn / error 弹对话框确认。 */
   const doDetect = useCallback(async () => {
     if (starting || detect.running) return
-    const withRoi = detectParams.useRoi && !!roi
+    const dp = useAppStore.getState().detectParams
+    const withRoi = dp.useRoi && !!roi
     const params = buildDetectParams()
     setStarting(true)
     try {
@@ -166,7 +166,7 @@ export function useDetectController(job: string | null) {
       pushLog(`预检失败：${msg}`)
       await startDetect(params, withRoi)
     }
-  }, [starting, detect.running, detectParams, roi, buildDetectParams, startDetect, pushLog])
+  }, [starting, detect.running, roi, buildDetectParams, startDetect, pushLog])
 
   const openSettings = useCallback((intent: 'edit' | 'detect') => {
     setSettingsIntent(intent)

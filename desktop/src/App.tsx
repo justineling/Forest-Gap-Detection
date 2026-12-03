@@ -341,7 +341,7 @@ export default function App() {
           <LeftPanel
             collapsed={!leftOpen}
             onToggle={toggleLeft}
-            onOpenRules={() => setRulesOpen(true)}
+            onOpenRules={() => det.openSettings('edit')}
           />
         </ErrorBoundary>
         <Resizer
@@ -447,7 +447,7 @@ export default function App() {
             onClose={() => setShowExport(false)}
             onOpenRules={() => {
               setShowExport(false)
-              setRulesOpen(true)
+              det.openSettings('edit')
             }}
           />
         </ErrorBoundary>

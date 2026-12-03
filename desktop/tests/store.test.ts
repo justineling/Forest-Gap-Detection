@@ -883,8 +883,66 @@ console.log('\n起种门槛换算依据：默认按检测格网实测密度（20
   S.getState().setResultParams(null)
   check(st().detectParams.targetDensity === 136, '没有结果参数时不改界面参数')
 
+  console.log('\n参数弹窗草稿一次性原子提交（applySettingsDraft，2026-12-03 P1）')
   S.getState().setResultParams(null)
   S.getState().resetDetectParams()
+  S.getState().setThresholdBasis('grid')
+  S.getState().setClearance(0.5)
+  S.getState().setGaps([feat('DRAFT_1', 'open_patch', 111.2, 1.18)], grid)
+  const beforeNoopLogs = st().logs.length
+  const noopChanges = S.getState().applySettingsDraft({
+    detectParams: { ...st().detectParams },
+    clearanceM: st().clearanceM,
+    minPlantTrees: st().minPlantTrees,
+    minPlantAreaSqm: st().minPlantAreaSqm,
+    thresholdMode: st().thresholdMode,
+    thresholdBasis: st().thresholdBasis,
+  })
+  check(
+    noopChanges.length === 0 && st().logs.length === beforeNoopLogs,
+    '★ 无改动时 applySettingsDraft 返回空数组且不写日志',
+  )
+
+  const beforeApplyLogs = st().logs.length
+  const applied = S.getState().applySettingsDraft({
+    detectParams: {
+      ...st().detectParams,
+      chmCore: 3.5,
+      chmVeto: 0.8,
+      chmPreset: 'mid',
+      targetDensity: 148,
+      allowOffRow: true,
+    },
+    clearanceM: 1.0,
+    minPlantTrees: 5,
+    minPlantAreaSqm: 316.66,
+    thresholdMode: 'trees',
+    thresholdBasis: 'design',
+  })
+  check(
+    applied.length === 6 &&
+      st().logs.length === beforeApplyLogs + 1 &&
+      st().logs[st().logs.length - 1].includes('已确认参数修改（6 项）'),
+    '★ 一次提交多项修改只写 1 条汇总日志且不触发二次订阅日志',
+    `diff=${applied.length}, +logs=${st().logs.length - beforeApplyLogs}`,
+  )
+  check(
+    st().detectParams.chmPreset === 'mid' &&
+      st().detectParams.targetDensity === 148 &&
+      st().detectParams.allowOffRow === true &&
+      st().clearanceM === 1.0 &&
+      st().thresholdBasis === 'design' &&
+      st().thresholdDensity === 148 &&
+      st().minPlantTrees === 5 &&
+      Math.abs(st().minPlantAreaSqm - 337.84) < 0.05,
+    '★ 原子提交同步重算 thresholdDensity=148 与 5 株=337.84 m²',
+    `${st().minPlantAreaSqm} m² @ ${st().thresholdDensity}`,
+  )
+
+  S.getState().setResultParams(null)
+  S.getState().resetDetectParams()
+  S.getState().setThresholdBasis('grid')
+  S.getState().setClearance(0.5)
   S.getState().setGaps([], null)
 }
 

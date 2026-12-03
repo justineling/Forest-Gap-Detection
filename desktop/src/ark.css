@@ -2999,16 +2999,108 @@ summary:focus-visible {
   background: rgba(244, 246, 246, 0.04);
   border-left: 2px solid var(--ark-signal);
   font-size: 11.5px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.ds-chip.is-dirty {
+  border-left-color: var(--ark-warn);
+  background: rgba(255, 176, 32, 0.1);
 }
 .ds-chip-k {
   color: var(--ark-muted);
   white-space: nowrap;
+}
+.ds-chip.is-dirty .ds-chip-k {
+  color: #ffc44d;
 }
 .ds-chip b {
   color: var(--ark-paper);
   font-size: 11.5px;
   font-weight: 600;
   text-align: right;
+}
+.ds-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-dirty-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffc44d;
+  background: rgba(255, 176, 32, 0.12);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+}
+
+/* 顶栏「口径」只读摘要卡片（Ark 硬边 + MD3 Tonal 键值列表） */
+.rules-popover.rules-readonly {
+  width: 344px;
+  background: var(--ark-panel);
+  border: 1px solid var(--ark-line-strong);
+  border-top: 2px solid var(--ark-signal);
+}
+.rules-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rules-ro-pill {
+  padding: 1px 6px;
+  font-size: 10.5px;
+  color: var(--ark-signal);
+  background: rgba(24, 209, 255, 0.1);
+  border: 1px solid var(--ark-signal-dim);
+}
+.rules-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rules-kv-row {
+  padding: 7px 10px;
+  background: rgba(244, 246, 246, 0.035);
+  border-left: 2px solid var(--ark-line-strong);
+}
+.rules-kv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rules-kv-k {
+  font-size: 11.5px;
+  color: var(--ark-muted);
+}
+.rules-kv-v {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ark-paper);
+}
+.rules-kv-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ark-muted);
+}
+.rules-cta-foot {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ark-line);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rules-foot-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ark-muted);
+}
+.rules-edit-btn {
+  width: 100%;
+  justify-content: center;
 }
 .ds-context-note {
   margin-bottom: 12px;
