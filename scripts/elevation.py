@@ -50,12 +50,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from pathlib import Path
 
+from affine import Affine
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
-from rasterio.windows import Window, from_bounds, bounds as win_bounds
+from rasterio.windows import Window, from_bounds, bounds as win_bounds, transform as win_transform
 
 # 可选 OpenCV 加速（仅用于同 CRS 仿射对齐，存在 NaN/异常时自动回退 GDAL reproject）
 try:
@@ -73,8 +75,11 @@ SEG_WATER = 5
 SEG_NODATA = 255
 
 # 融合阈值（本项目实测标定，见模块 docstring）
-CORE_CHM = 5.2      # CHM >= 此值 → 无条件判为树冠
-VETO_CHM = 1.2      # CHM <  此值 → 无条件否决
+CORE_CHM = 5.2      # CHM >= 此值 → 无条件判为树冠（成熟林基准）
+VETO_CHM = 1.2      # CHM <  此值 → 无条件否决（成熟林基准）
+AUTO_YOUNG_CORE_CHM = 2.0
+AUTO_YOUNG_VETO_CHM = 0.45
+FROND_MIN_CHM = 0.35
 
 
 @dataclass
@@ -82,10 +87,107 @@ class ElevationParams:
     """融合参数。桌面端（Tauri）可全部暴露给用户。"""
 
     enabled: bool = True
-    core_chm: float = CORE_CHM      # 高度救援阈值（米）
-    veto_chm: float = VETO_CHM      # 高度否决阈值（米）
+    auto_chm: bool = True           # Layer 0：按局部冠层高度自动适配（幼林/混龄/成熟）
+    core_chm: float = CORE_CHM      # 高度救援阈值（米，auto_chm=False 时固定使用）
+    veto_chm: float = VETO_CHM      # 高度否决阈值（米，auto_chm=False 时固定使用）
     use_segment: bool = True        # 是否使用 DJI 语义分割
     tree_class: int = SEG_TREE      # 语义分割中"树"的类别值
+
+
+class ChmThresholdField:
+    """混龄/幼林自适应 CHM 阈值场（Layer 0，定义在世界坐标上，零瓦片接缝）。
+
+    思路
+    ----
+    不同区块（甚至同一区块内并存的成熟区 vs 新种植区）树高差异极大：
+      · WGR17 成熟林局部 62 m P85 ≥ 6.0 m 占 94.6% → 维持基准 5.2 m / 1.2 m；
+      · WGR15 新种区局部 62 m P85 < 3.5 m 占 33.7% → 需自动下探到 2.0 m / 0.45 m，
+        避免整棵幼苗或树冠外缘低垂枝叶被固定 1.2 m 否决线砍掉。
+
+    实现：构造时读取一次 CHM 降采样到 ~2 m/px，算局部 ~62 m 窗口 85 分位并用高斯平滑，
+    再按 [3.0 m, 6.0 m] 线性平滑过渡到 [幼林阈值, 成熟林阈值]。只存轻量化 float32 网格，
+    可安全序列化传给多进程 worker；每个瓦片按世界坐标双向映射对齐采样。
+    """
+
+    def __init__(self, chm_path: str | Path, ortho_ds=None,
+                 *, target_res_m: float = 2.0, window_m: float = 62.0):
+        from scipy import ndimage as _ndi
+
+        self.ortho_transform = getattr(ortho_ds, "transform", None)
+        self.ortho_crs = str(getattr(ortho_ds, "crs", None) or "EPSG:4326")
+        with rasterio.open(chm_path) as cds:
+            self.chm_crs = str(cds.crs or self.ortho_crs)
+            src_tr = cds.transform
+            # 估算 CHM 像素地面尺寸（若为地理经纬度则按赤道近似 1° ≈ 111 km）
+            deg_unit = abs(src_tr.a) < 0.01
+            px_approx_m = abs(src_tr.a) * (111_000.0 if deg_unit else 1.0)
+            factor = max(1, int(round(target_res_m / max(px_approx_m, 1e-6))))
+            h = max(16, min(750, int(math.ceil(cds.height / factor))))
+            w = max(16, min(750, int(math.ceil(cds.width / factor))))
+            arr = cds.read(1, out_shape=(h, w), resampling=Resampling.nearest).astype(np.float32)
+            self.grid_transform = src_tr * Affine.scale(cds.width / w, cds.height / h)
+            step_m = max(0.5, px_approx_m * (cds.width / w))
+
+        valid = np.isfinite(arr) & (arr > -9000.0)
+        if valid.mean() < 0.01:
+            loc_p85 = np.full((h, w), 6.0, dtype=np.float32)
+        else:
+            pos = np.where(valid, np.maximum(arr, 0.0), 0.0)
+            win_px = max(7, min(45, int(round(window_m / step_m)) | 1))
+            loc_p85 = _ndi.percentile_filter(pos, percentile=85, size=win_px).astype(np.float32)
+            if not valid.all():
+                idx = _ndi.distance_transform_edt(~valid, return_distances=False, return_indices=True)
+                loc_p85 = loc_p85[tuple(idx)]
+            loc_p85 = _ndi.gaussian_filter(loc_p85, sigma=2.0).astype(np.float32)
+
+        t = np.clip((loc_p85 - 3.0) / 3.0, 0.0, 1.0).astype(np.float32)
+        self.core_grid = (AUTO_YOUNG_CORE_CHM + t * (CORE_CHM - AUTO_YOUNG_CORE_CHM)).astype(np.float32)
+        self.veto_grid = (AUTO_YOUNG_VETO_CHM + t * (VETO_CHM - AUTO_YOUNG_VETO_CHM)).astype(np.float32)
+
+        sample = loc_p85[valid] if valid.any() else loc_p85.ravel()
+        self._summary = {
+            "young_share_pct": round(float((sample < 3.5).mean() * 100.0), 1),
+            "mid_share_pct": round(float(((sample >= 3.5) & (sample < 6.0)).mean() * 100.0), 1),
+            "mature_share_pct": round(float((sample >= 6.0).mean() * 100.0), 1),
+            "core_range_m": [round(float(self.core_grid.min()), 2), round(float(self.core_grid.max()), 2)],
+            "veto_range_m": [round(float(self.veto_grid.min()), 2), round(float(self.veto_grid.max()), 2)],
+        }
+
+    def summary(self) -> dict:
+        return dict(self._summary)
+
+    def window(self, win: Window, shape: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
+        """返回覆盖正射窗口 ``win`` 的逐像素 (core_map, veto_map)。"""
+        from scipy import ndimage as _ndi
+
+        if self.ortho_transform is None:
+            raise ValueError("ChmThresholdField 需要 ortho_transform 才能采样窗口")
+        h_d, w_d = shape
+        dst_tr = win_transform(win, self.ortho_transform)
+        if _cv2 is not None and self.chm_crs == self.ortho_crs:
+            A = (~self.grid_transform) * dst_tr
+            M = np.array([
+                [A.a, A.b, A.a * 0.5 + A.b * 0.5 + A.c - 0.5],
+                [A.d, A.e, A.d * 0.5 + A.e * 0.5 + A.f - 0.5],
+            ], dtype=np.float64)
+            flags = _cv2.INTER_LINEAR | _cv2.WARP_INVERSE_MAP
+            core_map = _cv2.warpAffine(self.core_grid, M, (w_d, h_d), flags=flags, borderMode=_cv2.BORDER_REPLICATE)
+            veto_map = _cv2.warpAffine(self.veto_grid, M, (w_d, h_d), flags=flags, borderMode=_cv2.BORDER_REPLICATE)
+            return core_map.astype(np.float32, copy=False), veto_map.astype(np.float32, copy=False)
+
+        b = win_bounds(win, self.ortho_transform)
+        if self.chm_crs != self.ortho_crs:
+            from pyproj import Transformer
+            b = Transformer.from_crs(self.ortho_crs, self.chm_crs, always_xy=True).transform_bounds(*b)
+        inv = ~self.grid_transform
+        c0, r0 = inv * (b[0], b[3])
+        c1, r1 = inv * (b[2], b[1])
+        rows = np.linspace(r0 - 0.5, r1 - 0.5, h_d, dtype=np.float32)
+        cols = np.linspace(c0 - 0.5, c1 - 0.5, w_d, dtype=np.float32)
+        rr, cc = np.meshgrid(rows, cols, indexing="ij")
+        core_map = _ndi.map_coordinates(self.core_grid, [rr, cc], order=1, mode="nearest").astype(np.float32)
+        veto_map = _ndi.map_coordinates(self.veto_grid, [rr, cc], order=1, mode="nearest").astype(np.float32)
+        return core_map, veto_map
 
 
 class ElevationEvidence:
@@ -253,23 +355,42 @@ class ElevationEvidence:
                     pass
 
 
+def _dilate_mask(mask: np.ndarray, radius_px: int) -> np.ndarray:
+    """用圆形核膨胀二值掩膜（优先 OpenCV，无则退回 SciPy）。"""
+    if radius_px <= 0 or not mask.any():
+        return mask.copy()
+    ksize = 2 * radius_px + 1
+    if _cv2 is not None:
+        k = _cv2.getStructuringElement(_cv2.MORPH_ELLIPSE, (ksize, ksize))
+        return _cv2.dilate(np.ascontiguousarray(mask, dtype=np.uint8), k) > 0
+    from scipy import ndimage as _ndi
+    yy, xx = np.ogrid[-radius_px:radius_px + 1, -radius_px:radius_px + 1]
+    k = (xx * xx + yy * yy) <= (radius_px * radius_px)
+    return _ndi.binary_dilation(mask, structure=k)
+
+
+def _upsample_bool(small_mask: np.ndarray, target_shape: tuple[int, int]) -> np.ndarray:
+    H, W = target_shape
+    if small_mask.shape == (H, W):
+        return small_mask
+    if _cv2 is not None:
+        return _cv2.resize(small_mask.astype(np.uint8), (W, H), interpolation=_cv2.INTER_NEAREST) > 0
+    sh, sw = small_mask.shape
+    rows = np.minimum((np.arange(H) * sh) // H, sh - 1)
+    cols = np.minimum((np.arange(W) * sw) // W, sw - 1)
+    return small_mask[np.ix_(rows, cols)]
+
+
 def fuse_canopy(base_canopy: np.ndarray | None,
                 chm: np.ndarray | None,
                 seg: np.ndarray | None,
-                p: ElevationParams | None = None) -> tuple[np.ndarray, dict]:
-    """把基础树冠掩膜与海拔证据融合。
-
-    参数
-    ----
-    base_canopy : 基础判据产出的树冠掩膜（无 seg 时的回退；有 seg 时可传 None 跳过冗余计算）
-    chm         : 冠层高度（米），可为 None
-    seg         : DJI 语义分割类别，可为 None
-    p           : 融合参数
-
-    返回
-    ----
-    (canopy, stats) —— stats 记录各证据的贡献，便于诊断
-    """
+                p: ElevationParams | None = None,
+                *,
+                core_map: np.ndarray | None = None,
+                veto_map: np.ndarray | None = None,
+                rgb: np.ndarray | None = None,
+                px_m: float | None = None) -> tuple[np.ndarray, dict]:
+    """把基础树冠掩膜与海拔证据融合（含 Layer 0 自动混龄 CHM、树心护叶与绿色幼苗补抓）。"""
     p = p or ElevationParams()
     has_chm = chm is not None
     has_seg = seg is not None and p.use_segment
@@ -283,9 +404,12 @@ def fuse_canopy(base_canopy: np.ndarray | None,
         shape = base_canopy.shape
         n = base_canopy.size
 
+    auto_active = bool(p.auto_chm and has_chm and core_map is not None and veto_map is not None)
     stats = {"total_px": int(n),
+             "auto_chm": auto_active,
              "rescue_core": 0, "rescue_seg": 0,
-             "veto_chm": 0, "seg_replaces_base": 0}
+             "veto_chm": 0, "seg_replaces_base": 0,
+             "rescue_frond_px": 0, "rescue_seedling_px": 0}
 
     if not p.enabled or (not has_chm and not has_seg):
         stats["enabled"] = False
@@ -299,25 +423,70 @@ def fuse_canopy(base_canopy: np.ndarray | None,
     else:
         optical = base_canopy.copy()
 
-    # --- 高度救援：CHM 足够高 → 无条件判树冠 ---
+    # --- 高度救援与否决（支持 Layer 0 逐像素自适应阈值场 + 树心护叶 + 幼苗补抓） ---
     if has_chm:
-        hi = np.nan_to_num(chm, nan=-1e9) >= p.core_chm
+        core_eff = core_map if auto_active else p.core_chm
+        veto_eff = veto_map if auto_active else p.veto_chm
+        finite_chm = np.isfinite(chm)
+        hi = np.nan_to_num(chm, nan=-1e9) >= core_eff
         stats["rescue_core"] = int((hi & ~optical).sum())
         if base_canopy is not None:
             stats["rescue_seg"] = int((hi & ~base_canopy).sum())
         canopy = optical | hi
-        # --- 高度否决：CHM 过低 → 无条件非树冠 ---
-        lo = np.isfinite(chm) & (chm < p.veto_chm)
+
+        lo = finite_chm & (chm < veto_eff)
+        if auto_active:
+            # 1) 树心种子护叶：只保护「光学已判为树 + 离确认树心 <= 2.0 m + CHM >= 0.35 m」的幼树外缘枝叶
+            core_seed = (optical & (~finite_chm | (chm >= veto_eff))) | hi
+            eff_px_m = float(px_m) if px_m is not None and px_m > 0 else 0.033
+            ds_f = 4 if min(shape) >= 128 else 1
+            seed_s = core_seed[::ds_f, ::ds_f]
+            r_px = max(1, int(round(2.0 / (eff_px_m * ds_f))))
+            near_core = _upsample_bool(_dilate_mask(seed_s, r_px), shape)
+            protected_frond = optical & near_core & lo & (chm >= FROND_MIN_CHM)
+            stats["rescue_frond_px"] = int(protected_frond.sum())
+            lo = lo & ~protected_frond
+
         stats["veto_chm"] = int((lo & canopy).sum())
         canopy = canopy & ~lo
+
+        # 2) 幼林区绿色幼苗峰补抓：只在局部自适应阈值已下探至幼林区（core_eff < 3.6 m）时激活
+        if auto_active and rgb is not None and px_m is not None and px_m > 0 and bool((core_eff < 3.6).any()):
+            from scipy import ndimage as _ndi
+
+            f_s = max(1, int(round(0.5 / px_m)))
+            if shape[0] // f_s >= 12 and shape[1] // f_s >= 12:
+                rgb_s = rgb[::f_s, ::f_s].astype(np.float32)
+                chm_s = chm[::f_s, ::f_s].astype(np.float32)
+                core_s = core_eff[::f_s, ::f_s]
+                canopy_s = canopy[::f_s, ::f_s]
+                px_s = px_m * f_s
+
+                r_c, g_c, b_c = rgb_s[..., 0], rgb_s[..., 1], rgb_s[..., 2]
+                mx_c = rgb_s.max(axis=2)
+                mn_c = rgb_s.min(axis=2)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    sat_s = np.where(mx_c > 1e-6, (mx_c - mn_c) / np.maximum(mx_c, 1e-6), 0.0)
+                exg_s = 2.0 * g_c - r_c - b_c
+                chm_clean = np.nan_to_num(chm_s, nan=-1.0)
+                win_sz = max(5, int(round(5.0 / px_s)) | 1)
+                seed_peaks = (
+                    (chm_clean == _ndi.maximum_filter(chm_clean, size=win_sz))
+                    & (chm_clean >= 0.80)
+                    & (exg_s >= 15.0)
+                    & (sat_s >= 0.15)
+                    & (core_s < 3.6)
+                    & ~canopy_s
+                )
+                if seed_peaks.any():
+                    r_grow = max(1, int(round(1.8 / px_s)))
+                    grown = _dilate_mask(seed_peaks, r_grow) & (chm_clean >= FROND_MIN_CHM) & (exg_s >= 12.0)
+                    rescued_full = _upsample_bool(grown, shape) & ~canopy & finite_chm & (chm >= FROND_MIN_CHM)
+                    stats["rescue_seedling_px"] = int(rescued_full.sum())
+                    canopy = canopy | rescued_full
     else:
         canopy = optical
 
-    # 无有效高度处 = **缺证据**，不是"非树"（2026-11-04 改，评审文档 10-29 缺陷 D）。
-    # 旧做法 `canopy &= isfinite(chm)` 是单边先验：DSM 空洞、去尖刺留下的 NaN、阴影处
-    # 一律被推成"非树" → 变成空地候选。现在 NaN 处既不救援也不否决，交给光学证据
-    # （有分割用分割，否则用 RGB）。水面不受影响：build_chm 把水面置 NaN，而分割在那里
-    # 本来就不是"树"，水体另由 detect_water（含 seg==water）按像素扣除。
     if has_chm:
         stats["chm_missing_px"] = int((~np.isfinite(chm)).sum())
 
@@ -328,8 +497,8 @@ def fuse_canopy(base_canopy: np.ndarray | None,
 
 
 __all__ = [
-    "ElevationEvidence", "ElevationParams", "fuse_canopy",
-    "CORE_CHM", "VETO_CHM",
+    "ElevationEvidence", "ElevationParams", "ChmThresholdField", "fuse_canopy",
+    "CORE_CHM", "VETO_CHM", "AUTO_YOUNG_CORE_CHM", "AUTO_YOUNG_VETO_CHM", "FROND_MIN_CHM",
     "SEG_OTHER", "SEG_TREE", "SEG_BUILDING", "SEG_POLE",
     "SEG_GROUND", "SEG_WATER", "SEG_NODATA",
 ]

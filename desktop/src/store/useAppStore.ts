@@ -32,7 +32,7 @@ import {
 import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2 } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
-import { CHM_PRESETS, matchPreset, type ChmPreset } from '../lib/chm'
+import { CHM_PRESETS, isDefaultChm, matchPreset, type ChmPreset } from '../lib/chm'
 import {
   applySimplifiedReview,
   type ReviewKind,
@@ -229,7 +229,8 @@ export const DEFAULT_DETECT_PARAMS: DetectParams = {
   workers: recommendWorkers(),
   targetDensity: 150,
   useRoi: true,
-  // Stage 14 基线（成熟林）。改这两个值会改变瓦片缓存的参数指纹 → 需要重算。
+  // Layer 0（2026-12-04）：默认自动识别幼龄/混龄/成熟 CHM 阈值，免去人工手选；关闭才按下方固定阈值运行。
+  chmAuto: true,
   chmCore: 5.2,
   chmVeto: 1.2,
   chmPreset: 'mature',
@@ -249,9 +250,15 @@ function loadDetectParams(): DetectParams {
     const raw = localStorage.getItem(DETECT_PARAMS_KEY)
     if (!raw) return { ...DEFAULT_DETECT_PARAMS }
     const o = JSON.parse(raw) as Partial<DetectParams>
+    const mergedCore = typeof o.chmCore === 'number' ? o.chmCore : DEFAULT_DETECT_PARAMS.chmCore
+    const mergedVeto = typeof o.chmVeto === 'number' ? o.chmVeto : DEFAULT_DETECT_PARAMS.chmVeto
+    // 旧版未存 chmAuto：若仍是默认 5.2/1.2 则平滑升格为自动模式；若曾自定义非默认阈值则保留手动覆写
+    const migratedChmAuto =
+      typeof o.chmAuto === 'boolean' ? o.chmAuto : isDefaultChm(mergedCore, mergedVeto)
     return {
       ...DEFAULT_DETECT_PARAMS,
       ...o,
+      chmAuto: migratedChmAuto,
       workers: clampWorkers(o.workers),
       autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
       allowOffRow: typeof o.allowOffRow === 'boolean' ? o.allowOffRow : false,
@@ -2199,6 +2206,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
       if (!spec) return {}
       const next: DetectParams = {
         ...s.detectParams,
+        chmAuto: false,
         chmCore: spec.core,
         chmVeto: spec.veto,
         chmPreset: preset,
@@ -2216,6 +2224,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
         typeof dp.workers === 'number' && Number.isFinite(dp.workers)
           ? Math.min(32, Math.max(1, Math.round(dp.workers)))
           : s.detectParams.workers,
+      chmAuto: dp.chmAuto !== false,
       targetDensity: clampDensity(dp.targetDensity),
       minGapWidthM: clampMinGapWidthM(dp.minGapWidthM),
       minAreaSqm: clampMinAreaSqm(dp.minAreaSqm),

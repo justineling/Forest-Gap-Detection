@@ -94,6 +94,7 @@ export default function HomePage({
 
   // 单任务独立参数弹窗（支持混跑幼龄林/成熟林及控制是否启用该任务已存 ROI）
   const [cfgTask, setCfgTask] = useState<TaskView | null>(null)
+  const [cfgChmAuto, setCfgChmAuto] = useState(true)
   const [cfgPreset, setCfgPreset] = useState<ChmPreset>('mature')
   const [cfgDensity, setCfgDensity] = useState('150')
   const [cfgUseRoi, setCfgUseRoi] = useState(true)
@@ -126,6 +127,7 @@ export default function HomePage({
     const dp = t.detect_params
     const core = dp?.chmCore ?? detectParams.chmCore
     const veto = dp?.chmVeto ?? detectParams.chmVeto
+    setCfgChmAuto(dp?.chmAuto ?? detectParams.chmAuto)
     setCfgPreset(dp?.chmPreset ?? matchPreset(core, veto))
     setCfgDensity(String(dp?.targetDensity ?? detectParams.targetDensity))
     setCfgUseRoi(dp?.useRoi ?? true)
@@ -162,6 +164,7 @@ export default function HomePage({
           task_id: cfgTask.id,
           detect_params: {
             ...(cfgTask.detect_params ?? {}),
+            chmAuto: cfgChmAuto,
             chmPreset: cfgPreset,
             chmCore: spec ? spec.core : (cfgTask.detect_params?.chmCore ?? detectParams.chmCore),
             chmVeto: spec ? spec.veto : (cfgTask.detect_params?.chmVeto ?? detectParams.chmVeto),
@@ -253,6 +256,7 @@ export default function HomePage({
     return {
       workers: dp.workers,
       target_density_per_ha: dp.targetDensity,
+      elevation_auto_chm: dp.chmAuto,
       elevation_core_chm: dp.chmCore,
       elevation_veto_chm: dp.chmVeto,
       allow_off_row: dp.allowOffRow,
@@ -646,9 +650,11 @@ export default function HomePage({
             {activeSelectedIds.length > 0 && (
               <>
                 <span className="dim mono home-batch-params">
-                  {detectParams.workers}W · {detectParams.targetDensity} /ha · CHM{' '}
-                  {detectParams.chmCore.toFixed(1)}/{detectParams.chmVeto.toFixed(1)} ·{' '}
-                  {detectParams.allowOffRow ? '可离行≤2.2m' : '严格对行'}
+                  {detectParams.workers}W · {detectParams.targetDensity} /ha ·{' '}
+                  {detectParams.chmAuto
+                    ? 'CHM 自动'
+                    : `CHM ${detectParams.chmCore.toFixed(1)}/${detectParams.chmVeto.toFixed(1)}`}{' '}
+                  · {detectParams.allowOffRow ? '可离行≤2.2m' : '严格对行'}
                 </span>
                 <button
                   type="button"
@@ -859,13 +865,17 @@ export default function HomePage({
                         className="tc-tag signal"
                         title={isEn ? 'Task-specific detection parameters configured' : '已配置该任务专属参数（批量运行时优先使用）'}
                       >
-                        {presetByKey(
-                          t.detect_params.chmPreset ??
-                            matchPreset(
-                              t.detect_params.chmCore ?? detectParams.chmCore,
-                              t.detect_params.chmVeto ?? detectParams.chmVeto,
-                            ),
-                        )?.label ?? (isEn ? 'Custom' : '自定义')}
+                        {t.detect_params.chmAuto === false
+                          ? (presetByKey(
+                              t.detect_params.chmPreset ??
+                                matchPreset(
+                                  t.detect_params.chmCore ?? detectParams.chmCore,
+                                  t.detect_params.chmVeto ?? detectParams.chmVeto,
+                                ),
+                            )?.label ?? (isEn ? 'Custom CHM' : '手动CHM'))
+                          : isEn
+                            ? 'Auto CHM'
+                            : 'CHM自动'}
                         {t.detect_params.targetDensity
                           ? ` · ${t.detect_params.targetDensity}/ha`
                           : ''}
@@ -1038,30 +1048,46 @@ export default function HomePage({
 
             <div className="hm-body">
               <div className="hm-field">
-                <span>{isEn ? 'Palm Age Preset (CHM Threshold)' : '林龄档位（决定多高才算树）'}</span>
-                <div className="seg">
-                  {CHM_PRESETS.map((spec) => (
-                    <button
-                      key={spec.key}
-                      type="button"
-                      className={cfgPreset === spec.key ? 'seg-btn active' : 'seg-btn'}
-                      onClick={() => setCfgPreset(spec.key as ChmPreset)}
-                      title={`${spec.realHeight}｜救援 ${spec.core}m / 否决 ${spec.veto}m`}
-                    >
-                      {spec.label}
-                    </button>
-                  ))}
+                <span>{isEn ? 'CHM Canopy Adaptation' : '林龄与 CHM 树高判定'}</span>
+                <div className="home-banner info">
+                  {cfgChmAuto
+                    ? isEn
+                      ? '✨ Auto Mixed-Age Adaptation enabled (automatically fits seedlings, young & mature palms).'
+                      : '✨ 默认「自动混龄适配」：同一张影像内自动区分幼苗与成熟油棕，无需手动选档。'
+                    : isEn
+                      ? `⚙️ Manual override active (${presetByKey(cfgPreset)?.label ?? 'Custom'}).`
+                      : `⚙️ 当前已手动覆写为固定档位：${presetByKey(cfgPreset)?.label ?? '自定义'}。`}
                 </div>
-                <span className="dim">
-                  {(() => {
-                    const sp = presetByKey(cfgPreset)
-                    return sp
-                      ? `${sp.realHeight} · CHM ${sp.core}m / ${sp.veto}m`
-                      : isEn
-                        ? 'Custom CHM threshold'
-                        : '自定义高度图阈值'
-                  })()}
-                </span>
+                <details open={!cfgChmAuto}>
+                  <summary className="dim" style={{ cursor: 'pointer', fontSize: 12 }}>
+                    {isEn ? 'Advanced: manual CHM override (troubleshooting)' : '高级：手动覆写林龄档位（仅排障用）'}
+                  </summary>
+                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <label className="chk" style={{ marginBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={!cfgChmAuto}
+                        onChange={(e) => setCfgChmAuto(!e.target.checked)}
+                      />
+                      <span>{isEn ? 'Override auto CHM with fixed age preset' : '覆盖自动模式，固定使用以下林龄档位'}</span>
+                    </label>
+                    {!cfgChmAuto && (
+                      <div className="seg">
+                        {CHM_PRESETS.map((spec) => (
+                          <button
+                            key={spec.key}
+                            type="button"
+                            className={cfgPreset === spec.key ? 'seg-btn active' : 'seg-btn'}
+                            onClick={() => setCfgPreset(spec.key as ChmPreset)}
+                            title={`${spec.realHeight}｜救援 ${spec.core}m / 否决 ${spec.veto}m`}
+                          >
+                            {spec.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </details>
               </div>
 
               <label className="hm-field">

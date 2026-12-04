@@ -14,6 +14,7 @@
 
 /** 结果文件里与界面参数一一对应的那几项（缺的项 = 旧结果没记，不参与比较） */
 export interface ResultParams {
+  chmAuto?: boolean
   chmCore?: number
   chmVeto?: number
   minGapWidthM?: number
@@ -24,6 +25,7 @@ export interface ResultParams {
 
 /** 参与比较的界面参数（`DetectParams` 的子集，避免反向依赖 store） */
 export interface DriftInput {
+  chmAuto?: boolean
   chmCore: number
   chmVeto: number
   minGapWidthM: number
@@ -57,6 +59,7 @@ export function parseResultParams(raw: unknown): ResultParams | null {
   if (!raw || typeof raw !== 'object') return null
   const p = raw as Record<string, unknown>
   const out: ResultParams = {}
+  if (typeof p.elevation_auto_chm === 'boolean') out.chmAuto = p.elevation_auto_chm
   const core = num(p.elevation_core_chm)
   const veto = num(p.elevation_veto_chm)
   const width = num(p.min_gap_width_m)
@@ -82,18 +85,36 @@ const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= 
 export function detectParamDrift(result: ResultParams | null, cur: DriftInput): ParamDrift[] {
   if (!result) return []
   const out: ParamDrift[] = []
-  if (
-    result.chmCore !== undefined &&
-    result.chmVeto !== undefined &&
-    (!near(result.chmCore, cur.chmCore, 0.05) || !near(result.chmVeto, cur.chmVeto, 0.05))
-  ) {
-    out.push({
-      key: 'chm',
-      label: 'CHM 高度阈值',
-      result: `${result.chmCore.toFixed(1)} / ${result.chmVeto.toFixed(1)} m`,
-      current: `${cur.chmCore.toFixed(1)} / ${cur.chmVeto.toFixed(1)} m`,
-      effect: 'rerun',
-    })
+  const curAuto = cur.chmAuto ?? false
+  const fmtChmVal = (core: number, veto: number) => `${core.toFixed(1)} / ${veto.toFixed(1)} m`
+  if (result.chmAuto === true) {
+    if (!curAuto) {
+      out.push({
+        key: 'chm',
+        label: 'CHM 高度阈值',
+        result: '自动混龄适配',
+        current: `手动 ${fmtChmVal(cur.chmCore, cur.chmVeto)}`,
+        effect: 'rerun',
+      })
+    }
+  } else if (result.chmCore !== undefined && result.chmVeto !== undefined) {
+    if (curAuto) {
+      out.push({
+        key: 'chm',
+        label: 'CHM 高度阈值',
+        result: `手动 ${fmtChmVal(result.chmCore, result.chmVeto)}`,
+        current: '自动混龄适配',
+        effect: 'rerun',
+      })
+    } else if (!near(result.chmCore, cur.chmCore, 0.05) || !near(result.chmVeto, cur.chmVeto, 0.05)) {
+      out.push({
+        key: 'chm',
+        label: 'CHM 高度阈值',
+        result: fmtChmVal(result.chmCore, result.chmVeto),
+        current: fmtChmVal(cur.chmCore, cur.chmVeto),
+        effect: 'rerun',
+      })
+    }
   }
   if (result.minGapWidthM !== undefined && !near(result.minGapWidthM, cur.minGapWidthM, 0.05)) {
     out.push({
@@ -147,6 +168,12 @@ export function driftSignature(drift: ParamDrift[]): string {
 export function revertPatch(result: ResultParams | null): Partial<DriftInput> {
   if (!result) return {}
   const patch: Partial<DriftInput> = {}
+  if (result.chmAuto !== undefined) {
+    patch.chmAuto = result.chmAuto
+  } else if (result.chmCore !== undefined && result.chmVeto !== undefined) {
+    // 历史结果未写 elevation_auto_chm，均由固定阈值算出
+    patch.chmAuto = false
+  }
   if (result.chmCore !== undefined && result.chmVeto !== undefined) {
     patch.chmCore = result.chmCore
     patch.chmVeto = result.chmVeto

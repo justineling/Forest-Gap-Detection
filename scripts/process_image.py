@@ -119,7 +119,7 @@ from grid_prior import (  # noqa: E402
 )
 from landcover import (detect_unplantable, detect_grass,  # noqa: E402
                        LandcoverParams)
-from elevation import (ElevationEvidence, ElevationParams,  # noqa: E402
+from elevation import (ElevationEvidence, ElevationParams, ChmThresholdField,  # noqa: E402
                        fuse_canopy)
 
 
@@ -1159,7 +1159,13 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
         canopy = None
 
     if use_elev:
-        canopy, elev_stats = fuse_canopy(canopy, chm_w, seg_w, elev_params)
+        core_map = veto_map = None
+        if elev_params.auto_chm and getattr(args, "chm_field", None) is not None and chm_w is not None:
+            core_map, veto_map = args.chm_field.window(win_buf, valid.shape)
+        canopy, elev_stats = fuse_canopy(
+            canopy, chm_w, seg_w, elev_params,
+            core_map=core_map, veto_map=veto_map, rgb=rgb, px_m=px_m,
+        )
         canopy = canopy & valid
         elev_stats["chm_used"] = chm_w is not None
         elev_stats["seg_used"] = seg_w is not None
@@ -1227,7 +1233,7 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
         # 让水面必然落进空地候选。实测 5,691 m² 真水塘因此被算成需补种。
         lc_params = LandcoverParams(
             water_use_segment=not bool(getattr(args, "no_water_segment", False)))
-        masks = detect_unplantable(rgb, valid, px_m, lc_params, seg=seg_w)
+        masks = detect_unplantable(rgb, valid, px_m, lc_params, seg=seg_w, chm=chm_w)
         union = masks["road"] | masks["water"] | masks["office"]
         gap_units = gap_units & ~union        # ← 关键：按像素扣除，不整块改判
     else:
@@ -1630,6 +1636,8 @@ def build_argparser() -> argparse.ArgumentParser:
                     help="DJI Terra 语义分割栅格（segment.tif）。留空则不使用语义证据")
     ap.add_argument("--no-elevation", action="store_true",
                     help="关闭海拔证据融合，退化为纯 RGB + 草地回检")
+    ap.add_argument("--no-auto-chm", action="store_true",
+                    help="关闭 Layer 0 混龄自动 CHM 适配与幼树护叶（退回固定 core/veto 阈值）")
     ap.add_argument("--core-chm", type=float, default=5.2,
                     help="高度救援阈值（米）：CHM ≥ 此值无条件判为树冠。本项目实测标定值 5.2，默认 %(default)s")
     ap.add_argument("--veto-chm", type=float, default=1.2,
@@ -1662,6 +1670,7 @@ def main() -> int:
     # 让下游代码只认 args.use_saturation / args.no_separate 两个名字。
     args.use_saturation = not args.no_saturation
     args.no_separate = bool(args.no_separate)
+    args.auto_chm = not bool(getattr(args, "no_auto_chm", False))
     # --exg-threshold 传负数 = 显式回退到混合判据（保留给对比实验用）
     if args.exg_threshold is not None and args.exg_threshold < 0:
         args.exg_threshold = None
@@ -1714,8 +1723,10 @@ def main() -> int:
             args.chm, args.segment, enabled=not args.no_elevation,
         ),
         "elevation_enabled": not args.no_elevation,
+        "elevation_auto_chm": bool(getattr(args, "auto_chm", True)),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
+        "water_muddy_chm": True,
         "forest_mask": args.forest_mask or "",
         "no_grass_recheck": args.no_grass_recheck,
         "no_grass_grid": args.no_grass_grid,
@@ -1852,12 +1863,14 @@ def main() -> int:
         log(f"⚠ 全局网格质量 {grid.quality:.3f} < 0.15，本次所有空地都会被标为"
             f"「不确定」并交人工复核。建议检查影像是否确为规整种植园。")
 
-    # --- 海拔证据（CHM + 语义分割，2026-10-15）---
+    # --- 海拔证据（CHM + 语义分割，2026-10-15；2026-12-04 升级 Layer 0 混龄自动场）---
     elev_params = ElevationParams(
         enabled=not args.no_elevation,
+        auto_chm=bool(getattr(args, "auto_chm", True)),
         core_chm=args.core_chm,
         veto_chm=args.veto_chm,
     )
+    args.chm_field = None
     elevation = None
     if elev_params.enabled:
         chm_p = args.chm if args.chm else None
@@ -1868,10 +1881,18 @@ def main() -> int:
             if not elevation.available:
                 elevation = None
             else:
-                log(f"海拔证据：CHM={'有' if elevation.has_chm() else '无'}  "
-                    f"语义分割={'有' if elevation.has_segment() else '无'}  "
-                    f"救援阈值 {elev_params.core_chm:g} m / "
-                    f"否决阈值 {elev_params.veto_chm:g} m")
+                if elev_params.auto_chm and elevation.has_chm() and chm_p:
+                    args.chm_field = ChmThresholdField(chm_p, ds)
+                    cs = args.chm_field.summary()
+                    log(f"海拔证据：CHM=有  语义分割={'有' if elevation.has_segment() else '无'}  "
+                        f"Layer 0 自动混龄适配（幼林 {cs['young_share_pct']}% · "
+                        f"中龄 {cs['mid_share_pct']}% · 成熟 {cs['mature_share_pct']}%，"
+                        f"救援 {cs['core_range_m'][0]}~{cs['core_range_m'][1]} m）")
+                else:
+                    log(f"海拔证据：CHM={'有' if elevation.has_chm() else '无'}  "
+                        f"语义分割={'有' if elevation.has_segment() else '无'}  "
+                        f"固定阈值 救援 {elev_params.core_chm:g} m / "
+                        f"否决 {elev_params.veto_chm:g} m")
                 if elevation.available and not args.no_grass_recheck:
                     log("  （已启用海拔证据 → 自动跳过草地回检）")
 
@@ -3218,6 +3239,12 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "target_density_per_ha": args.target_density,
             "chm_path": args.chm or None,
             "segment_path": args.segment or None,
+            "elevation_auto_chm": bool(getattr(args, "auto_chm", True)),
+            "elevation_auto_summary": (
+                args.chm_field.summary()
+                if getattr(args, "chm_field", None) is not None
+                else None
+            ),
             "elevation_core_chm": args.core_chm,
             "elevation_veto_chm": args.veto_chm,
             "forest_mask_path": args.forest_mask or None,

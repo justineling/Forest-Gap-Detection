@@ -907,6 +907,7 @@ console.log('\n起种门槛换算依据：默认按检测格网实测密度（20
   const applied = S.getState().applySettingsDraft({
     detectParams: {
       ...st().detectParams,
+      chmAuto: false,
       chmCore: 3.5,
       chmVeto: 0.8,
       chmPreset: 'mid',

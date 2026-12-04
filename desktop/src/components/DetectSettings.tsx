@@ -11,13 +11,11 @@ import { useI18n } from '../lib/useI18n'
 import {
   CHM_CORE_MAX,
   CHM_CORE_MIN,
-  CHM_DEFAULT,
   CHM_MIN_VETO,
   CHM_PRESETS,
   CHM_STEP,
   chmError,
   clampChm,
-  isDefaultChm,
   matchPreset,
   presetByKey,
 } from '../lib/chm'
@@ -308,8 +306,8 @@ export default function DetectSettings({
 
   const activePreset = matchPreset(p.chmCore, p.chmVeto)
   const activeSpec = presetByKey(activePreset)
-  const err = chmError(p.chmCore, p.chmVeto)
-  const nonDefault = !isDefaultChm(p.chmCore, p.chmVeto)
+  const err = !p.chmAuto ? chmError(p.chmCore, p.chmVeto) : null
+  const nonDefaultChm = !p.chmAuto
   const nonDefaultGeom =
     Math.abs(p.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6 ||
     Math.abs(p.minAreaSqm - DEFAULT_MIN_AREA_SQM) > 1e-6
@@ -384,7 +382,7 @@ export default function DetectSettings({
           <div className={`ds-chip${hasChange('chm') ? ' is-dirty' : ''}`}>
             <span className="ds-chip-k">林龄 CHM</span>
             <b className="mono">
-              {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)} m
+              {p.chmAuto ? '自动混龄适配' : `手动 ${p.chmCore.toFixed(1)}/${p.chmVeto.toFixed(1)} m`}
             </b>
           </div>
           <div className={`ds-chip${ruleDirty ? ' is-dirty' : ''}`}>
@@ -460,37 +458,46 @@ export default function DetectSettings({
           </span>
         </div>
 
-        {/* ---------- 林龄档位 ---------- */}
+        {/* ---------- 林龄与 CHM 判定（Layer 0 默认自动识别，高级区可手动覆写） ---------- */}
         <div className="ds-row ds-row-first">
           <div className="ds-label-row">
             <span className="ds-label">
-              林龄档位 <EffectTag kind="rerun" />
-              <span className="ds-sub">决定多高才算树</span>
+              CHM 树高判定 <EffectTag kind="rerun" />
+              <span className="ds-sub">
+                {p.chmAuto ? '自动识别幼/混龄/成熟林' : '已启用手动覆写'}
+              </span>
             </span>
-            <HelpTip text="决定冠层高度模型（CHM）判定树与非树的高度阈值。不确定就保持「成熟林」；换到中龄或幼龄园区时切换。" />
+            <HelpTip text="默认启用 Layer 0 自动混龄适配：按局部 62 m 冠层高度平滑调节树/非树门槛（幼林下探 2.0 m、成熟保持 5.2 m），同时保护幼树外缘低叶，无需手选。仅在极端异常 DSM 排障或复核历史固定阈值结果时，才需展开下方高级参数手动覆写。" />
           </div>
-          <div className="seg">
-            {CHM_PRESETS.map((spec) => (
+          {p.chmAuto ? (
+            <div className="ds-note" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span>✨ 自动混龄适配已开启（幼林 2.0 / 0.45 m ↔ 成熟 5.2 / 1.2 m 平滑过渡，免手调）</span>
+            </div>
+          ) : (
+            <div className="ds-note" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <span>
+                ⚙️ 手动覆写中：{activeSpec ? `${activeSpec.label}（${activeSpec.realHeight}）` : '自定义'} · 救援{' '}
+                {p.chmCore.toFixed(1)} m / 否决 {p.chmVeto.toFixed(1)} m
+              </span>
               <button
-                key={spec.key}
                 type="button"
-                className={activePreset === spec.key ? 'seg-btn active' : 'seg-btn'}
+                className="btn tiny"
                 disabled={!editable}
-                onClick={() => setDraftChmPreset(spec.key as ChmPreset)}
-                title={`${spec.realHeight}｜救援 ${spec.core} m / 否决 ${spec.veto} m`}
+                onClick={() => patchDraftDetect({ chmAuto: true })}
               >
-                {spec.label}
+                切回自动混龄适配
               </button>
-            ))}
-          </div>
-          <div className="ds-hint">
-            {activeSpec
-              ? `${activeSpec.realHeight} · ${activeSpec.hint}`
-              : `自定义：救援 ${p.chmCore.toFixed(1)} m / 否决 ${p.chmVeto.toFixed(1)} m`}
-          </div>
-          {rp?.chmCore !== undefined && rp.chmVeto !== undefined && (unlocked || changedVsResult('chm')) && (
+            </div>
+          )}
+          {rp && (unlocked || changedVsResult('chm')) && (
             <ResultMark
-              value={`${rp.chmCore.toFixed(1)} / ${rp.chmVeto.toFixed(1)} m`}
+              value={
+                rp.chmAuto
+                  ? '自动混龄适配'
+                  : rp.chmCore !== undefined && rp.chmVeto !== undefined
+                    ? `手动 ${rp.chmCore.toFixed(1)} / ${rp.chmVeto.toFixed(1)} m`
+                    : '手动阈值'
+              }
               changed={changedVsResult('chm')}
             />
           )}
@@ -516,64 +523,87 @@ export default function DetectSettings({
         </div>
 
         {/* ---------- 高级参数手风琴 ---------- */}
-        <details className="ds-advanced" open={nonDefault || nonDefaultGeom || nonDefaultWorkers || !!err}>
+        <details className="ds-advanced" open={nonDefaultChm || nonDefaultGeom || nonDefaultWorkers || !!err}>
           <summary className="ds-adv-summary">
             <span className="ds-adv-title">
               <span className="ds-adv-chevron" aria-hidden>▸</span>
-              <span>高级参数（CHM · 形状 · 进程 · 自动前处理）</span>
+              <span>高级参数（手动覆写 CHM · 形状 · 进程 · 自动前处理）</span>
             </span>
             <span className="ds-adv-meta mono">
-              {p.chmCore.toFixed(1)}/{p.chmVeto.toFixed(1)}m · {p.minGapWidthM.toFixed(1)}m/{p.minAreaSqm}m² ·{' '}
-              {p.workers}进程
+              {p.chmAuto ? 'CHM自动' : `手动${p.chmCore.toFixed(1)}/${p.chmVeto.toFixed(1)}m`} ·{' '}
+              {p.minGapWidthM.toFixed(1)}m/{p.minAreaSqm}m² · {p.workers}进程
             </span>
           </summary>
 
           <div className="ds-row">
             <div className="ds-label-row">
-              <span className="ds-slider-label">
-                CHM 阈值微调 <EffectTag kind="rerun" />
-                <span className="ds-sub">
-                  默认 {CHM_DEFAULT.core.toFixed(1)} / {CHM_DEFAULT.veto.toFixed(1)} m
-                </span>
-              </span>
-              <HelpTip text="救援线（≥此高度判为树）与否决线（<此高度判为非树）。不确定就保持 5.2 / 1.2 m；改动会让旧分块缓存失效需重跑。" />
+              <label className="chk" style={{ marginBottom: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={!p.chmAuto}
+                  disabled={!editable}
+                  onChange={(e) => patchDraftDetect({ chmAuto: !e.target.checked })}
+                />
+                <span>手动覆写 CHM 高度阈值（排障 / 复核旧基线用）</span>
+              </label>
+              <EffectTag kind="rerun" />
+              <HelpTip text="正常作业保持不勾选即可。只有在对比老版本固定阈值（如成熟林 5.2 / 1.2 m）或局部 DSM 严重畸变时，才启用固定手动覆写。" />
             </div>
-            <div className="ds-slider-head">
-              <span className="ds-slider-label">救援线（≥ 判为树）</span>
-              <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
-            </div>
-            <input
-              type="range"
-              className="ds-range"
-              min={CHM_CORE_MIN}
-              max={CHM_CORE_MAX}
-              step={CHM_STEP}
-              value={p.chmCore}
-              onChange={(e) => onCore(Number(e.target.value))}
-              aria-label="CHM 救援线（米）"
-              disabled={!editable}
-            />
 
-            <div className="ds-slider-head" style={{ marginTop: 10 }}>
-              <span className="ds-slider-label">否决线（&lt; 判为非树）</span>
-              <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
-            </div>
-            <input
-              type="range"
-              className="ds-range"
-              min={CHM_MIN_VETO}
-              max={Math.max(CHM_MIN_VETO, p.chmCore - 0.5)}
-              step={CHM_STEP}
-              value={p.chmVeto}
-              onChange={(e) => onVeto(Number(e.target.value))}
-              aria-label="CHM 否决线（米）"
-              disabled={!editable}
-            />
+            {!p.chmAuto && (
+              <div style={{ marginTop: 10 }}>
+                <div className="seg" style={{ marginBottom: 10 }}>
+                  {CHM_PRESETS.map((spec) => (
+                    <button
+                      key={spec.key}
+                      type="button"
+                      className={activePreset === spec.key ? 'seg-btn active' : 'seg-btn'}
+                      disabled={!editable}
+                      onClick={() => setDraftChmPreset(spec.key as ChmPreset)}
+                      title={`${spec.realHeight}｜救援 ${spec.core} m / 否决 ${spec.veto} m`}
+                    >
+                      {spec.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="ds-slider-head">
+                  <span className="ds-slider-label">救援线（≥ 判为树）</span>
+                  <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
+                </div>
+                <input
+                  type="range"
+                  className="ds-range"
+                  min={CHM_CORE_MIN}
+                  max={CHM_CORE_MAX}
+                  step={CHM_STEP}
+                  value={p.chmCore}
+                  onChange={(e) => onCore(Number(e.target.value))}
+                  aria-label="CHM 救援线（米）"
+                  disabled={!editable}
+                />
 
-            {err && <div className="ds-err">{err}</div>}
-            {nonDefault && !err && (
-              <div className="ds-note">
-                已自定义 CHM 阈值，确认后重新检测生效（旧分块缓存不复用）。
+                <div className="ds-slider-head" style={{ marginTop: 10 }}>
+                  <span className="ds-slider-label">否决线（&lt; 判为非树）</span>
+                  <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
+                </div>
+                <input
+                  type="range"
+                  className="ds-range"
+                  min={CHM_MIN_VETO}
+                  max={Math.max(CHM_MIN_VETO, p.chmCore - 0.5)}
+                  step={CHM_STEP}
+                  value={p.chmVeto}
+                  onChange={(e) => onVeto(Number(e.target.value))}
+                  aria-label="CHM 否决线（米）"
+                  disabled={!editable}
+                />
+
+                {err && <div className="ds-err">{err}</div>}
+                {!err && (
+                  <div className="ds-note">
+                    已切换为固定 CHM 阈值，确认并重跑后按 {p.chmCore.toFixed(1)} / {p.chmVeto.toFixed(1)} m 判定。
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -362,6 +362,12 @@ def main() -> int:
                  "test_p2_fixes（R5 / R6 / R7 / R15 / R16 / O1）")
     rec("p2-fixes", ok, dt)
 
+    # ---- 12k. Phase 1 混龄自动 CHM + 护叶/幼苗恢复 & Layer 3 平坦光滑泥水补检 ----
+    print("\n[12k] Phase 1 Layer 0 自动混龄 CHM + Layer 3 泥水补检回归")
+    ok, dt = run([str(PY), "scripts/test_phase1_layer0_3.py"], ROOT,
+                 "test_phase1_layer0_3（ChmThresholdField / 护叶与幼苗 / 泥水补检）")
+    rec("phase1-layer0-3", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

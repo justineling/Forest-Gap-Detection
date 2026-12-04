@@ -141,6 +141,17 @@ class LandcoverParams:
     # **必然**落进空地候选 → 实测 5,691 m² 真水塘被算成「需补种」。
     # 故并入语义分割的水体掩码（再过同一最小面积门槛）。
     water_use_segment: bool = True
+    # --- Layer 3：灰褐/泥沙平滑低洼水体（2026-12-04 新增）---
+    # 实测 WGR15 许多浅灰褐色泥水塘亮度 95~155、S<0.16、ExG<10、tex<4.2，
+    # 不满足 B≥G>R 也未落入 L<90 深水区，且 segment.tif 仅标出部分水体。
+    # 用「CHM 近零平坦(<0.35 m 或 NaN) + 极平滑表面 + 低饱和低绿 + 中等亮度」补齐，
+    # 在 WGR17 / WGR15 全图抽样仅占 0.002% / 0.014%，不误伤粗糙裸土与白路。
+    water_muddy_chm: bool = True
+    water_muddy_chm_max: float = 0.35
+    water_muddy_sat_max: float = 0.16
+    water_muddy_exg_max: float = 10.0
+    water_muddy_tex_max: float = 4.2
+    water_muddy_lum_max: float = 155.0
 
     # --- 通用 ---
     min_blob_px: int = 200          # 连通域最小像素数，滤除孤立噪点
@@ -410,9 +421,10 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                  p: LandcoverParams | None = None,
                  seg: np.ndarray | None = None,
                  seg_water_class: int = 5,
-                 feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+                 feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+                 chm: np.ndarray | None = None
                  ) -> np.ndarray:
-    """河流 / 水塘。
+    """河流 / 水塘（含灰褐泥水第四判据）。
 
     用户描述："河流颜色各异，不过看得出来是水"。因此不押注单一颜色，
     用三条互补规则：
@@ -434,7 +446,7 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     r = rgb[..., 0]
     g = rgb[..., 1]
     b = rgb[..., 2]
-    lum, _, exg = feat if feat is not None else _features(rgb)
+    lum, sat, exg = feat if feat is not None else _features(rgb)
 
     if p.water_blue_margin == 0.0:
         w1 = (b >= g) & (g > r) & valid & (lum < p.water_lum_max)
@@ -443,12 +455,24 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
               & (g > r) & valid & (lum < p.water_lum_max))
 
     dark = (lum < p.water_dark_lum) & valid & (exg < p.water_dark_exg)
+    mud_cand = np.zeros_like(dark)
+    if chm is not None and p.water_muddy_chm:
+        flat_chm = (~np.isfinite(chm)) | (chm < p.water_muddy_chm_max)
+        mud_cand = (
+            valid & flat_chm
+            & (lum >= p.water_dark_lum) & (lum < p.water_muddy_lum_max)
+            & (sat < p.water_muddy_sat_max) & (exg < p.water_muddy_exg_max)
+        )
+
     w2 = np.zeros_like(dark)
-    if dark.any():
+    w4 = np.zeros_like(dark)
+    if dark.any() or mud_cand.any():
         tex = _texture_std(lum, size=5)
         w2 = dark & (tex < p.water_texture_max)
+        if mud_cand.any():
+            w4 = mud_cand & (tex < p.water_muddy_tex_max)
 
-    out = w1 | w2
+    out = w1 | w2 | w4
 
     # 第三条证据：语义分割水体（唯一能覆盖「含藻类灰绿色水塘」的判据）
     if seg is not None and p.water_use_segment:
@@ -702,7 +726,8 @@ def _grid_period_filter(opened: np.ndarray, raw: np.ndarray, rgb: np.ndarray,
 def detect_unplantable(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                        p: LandcoverParams | None = None,
                        seg: np.ndarray | None = None,
-                       seg_water_class: int = 5
+                       seg_water_class: int = 5,
+                       chm: np.ndarray | None = None
                        ) -> dict[str, np.ndarray]:
     """三类不可种植地物掩膜汇总。
 
@@ -710,8 +735,7 @@ def detect_unplantable(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     三者互不重叠：water 优先，然后 road，最后 office（按此优先级赋值），
     避免同一个亮斑同时被判成道路和办公区。
 
-    ``seg`` 为可选的 DJI 语义分割栅格（与 rgb 同形状），
-    其水体类别作为水体的第三条证据（见 ``detect_water``）。
+    ``seg`` 与 ``chm`` 为可选辅助证据：分别支撑第三（分割水体）与第四（泥水平坦水体）证据。
     """
     p = p or LandcoverParams()
     shape = rgb.shape[:2]
@@ -719,7 +743,7 @@ def detect_unplantable(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     feat = _features(rgb)
     bright = _bright_mask(feat[0], feat[1], valid, p) & valid
     water = detect_water(rgb, valid, px_m, p, seg=seg,
-                         seg_water_class=seg_water_class, feat=feat)
+                         seg_water_class=seg_water_class, feat=feat, chm=chm)
     road = detect_roads(rgb, valid, px_m, p, feat=feat, bright=bright)
     office = detect_office(rgb, valid, px_m, p, feat=feat, bright=bright)
 
@@ -826,6 +850,23 @@ def _selftest(verbose: bool = True) -> int:
                                LandcoverParams(water_use_segment=False), seg=seg)
     check("绿色浑浊水塘：water_use_segment=False 时退回旧行为",
           m_off["water"], False)
+
+    # Layer 3：灰褐色中等亮度平坦泥水沟（L=122, S≈0.12, ExG≈-1, 平滑+CHM=0.05m），不应漏检；
+    #          而高纹理粗糙裸土（std≈14）即使低饱和也不能误判为水体
+    muddy = np.dstack([np.full((H, W), 130, np.uint8),
+                       np.full((H, W), 120, np.uint8),
+                       np.full((H, W), 115, np.uint8)])
+    noise_soil = rng.integers(-24, 25, size=(H, W, 3), dtype=np.int16)
+    rough_bare = np.clip(muddy.astype(np.int16) + noise_soil, 0, 255).astype(np.uint8)
+    rough_bare[420:520, 60:220] = muddy[420:520, 60:220]
+    flat_chm = np.full((H, W), 0.05, dtype=np.float32)
+    m_mud = detect_unplantable(rough_bare, allv, px_m, chm=flat_chm)
+    check("灰褐平坦泥水区（Layer 3）被准确检出且不误伤粗糙裸土", m_mud["water"], True)
+    bare_hits = int(m_mud["water"][:380, :].sum())
+    if bare_hits != 0:
+        ok = False
+    if verbose:
+        print(f"  [{'OK ' if bare_hits == 0 else 'FAIL'}] 粗糙裸土误检像素 = {bare_hits}")
 
     if verbose:
         print(f"自测结果：{'全部通过' if ok else '存在失败项'}")

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不用再手选“幼林/成熟林”，软件自己分区认树苗还学会认泥水沟 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#c2410c; --accent-soft:#fff1e6;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--analogy);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout>b{color:var(--c)}
+.callout>b::before{content:"🎭 ";margin-right:4px}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>不用再手选“幼林/成熟林”，软件自己分区认树苗还学会认泥水沟</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · Phase 1 落地：Layer 0 自动混龄 CHM + Layer 3 泥水补检 + 界面自动精简</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🎯 一句话先看懂</h2>
+  <div class="tldr">
+    <div><b>去掉手选三档</b><p>打开检测参数再也不用纠结“选成熟林还是幼龄林”，软件默认自动混龄适配</p></div>
+    <div><b>护住小幼苗与低枝叶</b><p>大树旁下垂的低枝叶不再被砍，幼苗区的绿色小油棕苗也能找回来</p></div>
+    <div><b>灰褐泥水沟不再种树</b><p>加了一道专门认“平平的灰褐色水面”的规则，泥水沟里不会再出现种植点</p></div>
+    <div><b>老结果依然纹丝不动</b><p>真要核对以前用固定高度跑过的 WGR17 老结果时，折叠的高级菜单里照样能手动锁定</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🎭 故事类比：从“全场一把尺子”换成“带着变焦镜片看园子”</h2>
+  <div class="callout">
+    <b>以前的尴尬：</b>
+    <p>同一块 WGR15 园区里，边上站着一批 10 多米的老油棕，中间却种着刚长到 1~2 米的新幼苗。以前只有“老林一把尺子（5.2 m / 1.2 m）”或“幼林一把尺子”，不管你选哪一把，总是要么把老林当碎草、要么把幼苗和低垂叶片全当空气，顺手把绿点放到了人家叶子头上。</p>
+  </div>
+  <div class="svg-box">
+    <svg viewBox="0 0 740 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="混合林自动变焦示意">
+      <rect x="12" y="16" width="340" height="156" rx="10" fill="#fff7ed" stroke="#c2410c"/>
+      <text x="182" y="44" text-anchor="middle" font-size="14" font-weight="700" fill="#c2410c">幼林核心区（周围 62 m 普遍较矮）</text>
+      <circle cx="100" cy="110" r="24" fill="#86efac" stroke="#15803d"/>
+      <circle cx="185" cy="112" r="20" fill="#bbf7d0" stroke="#15803d"/>
+      <circle cx="265" cy="108" r="14" fill="#86efac" stroke="#15803d"/>
+      <text x="182" y="156" text-anchor="middle" font-size="12" fill="#1f1d1a">自动下探尺子（2.0 / 0.45 m）＋护住贴地低叶＋捞回绿色小苗</text>
+
+      <rect x="388" y="16" width="340" height="156" rx="10" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="558" y="44" text-anchor="middle" font-size="14" font-weight="700" fill="#4338ca">老树边界区（周围大树高耸）</text>
+      <circle cx="470" cy="105" r="34" fill="#4ade80" stroke="#15803d"/>
+      <circle cx="565" cy="105" r="36" fill="#4ade80" stroke="#15803d"/>
+      <circle cx="655" cy="105" r="32" fill="#4ade80" stroke="#15803d"/>
+      <text x="558" y="156" text-anchor="middle" font-size="12" fill="#1f1d1a">自动保持高门槛（5.2 / 1.2 m）· 守住老园区 94.2% 稳态不漂</text>
+    </svg>
+  </div>
+  <ul>
+    <li><b>带变焦的眼睛（Layer 0 混龄平滑场）</b>：软件把全园切成约 2 米的小格子，在每格子周围 62 米“抬头看看周围的树有多高”。老树堆里按老树规矩量，刚进幼苗区尺子就平滑缩短到 2.0 米，接缝处一点不突兀。</li>
+    <li><b>只要挨着大树，下垂叶片也算数（树心护叶）</b>：只要离大树心在 2 米内、高度至少 0.35 米的绿色叶片，再也不会被一刀砍掉；而在大空地上 0.5 米高的野草离树心很远，照样被挡在外面。</li>
+    <li><b>认识泥水沟的“镜面特征”（Layer 3）</b>：混浊的灰褐色泥水虽然不蓝，但它又平（高度几乎为 0）又光滑（不像土壤颗粒那样麻麻赖赖）。加上这一条后，WGR15 里 100 多平方米的泥水沟一下就被标成水体禁种区。</li>
+    <li><b>菜单变清爽了</b>：参数弹窗和任务小齿轮主画面里不再让你三选一，直接写着「自动混龄适配」。只有排障或者打开以前老成果时，才会在最底下折叠区看到手动档。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📖 词典 &amp; 快速自测</h2>
+  <details class="quiz">
+    <summary>Q1：为什么软件不是算全园一张图片里的总平均身高来选档？</summary>
+    <p>因为像 WGR15 这种地块，四周长着一圈老油棕，把整张图的高分位数拉得甚至比真·成熟林还要高！只有“看每片小邻域 62 米周围的树高”，才能同一张图里老树按老树量、幼树按幼树量。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q2：现在泥水沟也会被识出来，那干裂粗糙的灰褐裸土会不会被误当成水沟？</summary>
+    <p>不会。新规则同时要求高度贴近地面（&le; 0.35 m）、颜色不鲜艳，并且<b>表面纹理非常平滑</b>（粗糙土块纹理值高得多）。实测 100% 识别泥水沟的同时，粗糙裸土误报为 0。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q3：做完 Phase 1 就彻底不出现那块 60.52 公顷大空地了吗？</summary>
+    <p>Phase 1 解决了“泥水里放点”和“幼树被砍导致压树放点”，还把幼苗区找回了好多活树。接下来 <b>Phase 2</b> 会给每棵健康幼树撑起“成年树位占用圈”，把幼树之间还没合拢的行间彻底切断，那时超大空地才会真正解体成清晰的小块。</p>
+  </details>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

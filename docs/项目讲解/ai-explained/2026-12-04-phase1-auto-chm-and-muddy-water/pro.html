@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 落地：混龄自动 CHM、树心护叶/幼苗补抓、泥水补检与参数窗精简 · 专业版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code{background:transparent;padding:0;font-size:inherit}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)}
+.callout>b{color:var(--c)}
+.callout.info>b::before{content:"ℹ️ "} .callout.tip>b::before{content:"💡 "} .callout.warn>b::before{content:"⚠️ "}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>Phase 1 落地：混龄自动 CHM、树心护叶/幼苗补抓、泥水补检与参数窗精简</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · 执行单 §15.15 Phase 1（Layer 0 + Layer 3 + UI 自动化）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🧭 核心变化一图看懂</h2>
+  <div class="tldr">
+    <div><b>Layer 0 混龄平滑场</b><p><code>ChmThresholdField</code> 以 ~2.0 m/px 算 62 m 局域 P85，在同一块混龄图内平滑过渡 <code>2.0/0.45 m</code> 与 <code>5.2/1.2 m</code></p></div>
+    <div><b>护叶 + 绿苗补抓</b><p>距确认树心 &le; 2.0 m 的低垂绿叶免受否决；幼林区用 <code>CHM &ge; 0.80 m + ExG &ge; 15</code> 挽回矮小幼苗</p></div>
+    <div><b>Layer 3 泥水判据</b><p><code>landcover.py</code> 新增 <code>w4</code>（平坦近零 CHM + 低饱和 + 低纹理 + 中亮度），精准拦截灰褐泥水沟</p></div>
+    <div><b>UI 精简与旧基线兼容</b><p>主界面默认「自动混龄适配」隐藏三档开关；手动覆写折叠保存，载入 WGR17 v2 等旧结果 0 漂移</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>📐 为什么整幅统计会翻车：世界坐标局域场设计</h2>
+  <p>WGR15 实测全幅有效 CHM P85 高达 <code>13.06 m</code>（甚至高于成熟林 WGR17 的 <code>9.38 m</code>），因为区块四周存在一圈成熟大树拉高了全局分位数；而中心大片区域却是刚定植不久的幼棕林。如果按全幅单一均值/分位数选档，整块地仍会被误判为“成熟林”。</p>
+  <div class="svg-box">
+    <svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ChmThresholdField 工作流程">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/>
+        </marker>
+      </defs>
+      <rect x="10" y="30" width="160" height="72" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="90" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#1f1d1a">1. 粗栅格重采样</text>
+      <text x="90" y="78" text-anchor="middle" font-size="11" fill="#625d55">CHM 缩至 ~2.0 m/px</text>
+      <text x="90" y="94" text-anchor="middle" font-size="11" fill="#625d55">&le; 750×750（可 pickle）</text>
+
+      <line x1="170" y1="66" x2="205" y2="66" stroke="#4338ca" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="208" y="30" width="175" height="72" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="295" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#1f1d1a">2. 62 m 局域 P85</text>
+      <text x="295" y="78" text-anchor="middle" font-size="11" fill="#625d55">percentile_filter(85)</text>
+      <text x="295" y="94" text-anchor="middle" font-size="11" fill="#625d55">+ 高斯平滑 &sigma;=2</text>
+
+      <line x1="383" y1="66" x2="418" y2="66" stroke="#4338ca" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="421" y="30" width="165" height="72" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="503" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#1f1d1a">3. 双线连续斜坡映射</text>
+      <text x="503" y="78" text-anchor="middle" font-size="11" fill="#625d55">P85 &isin; [3.0, 6.0] m</text>
+      <text x="503" y="94" text-anchor="middle" font-size="11" fill="#625d55">core [2.0→5.2] / veto [0.45→1.2]</text>
+
+      <line x1="586" y1="66" x2="621" y2="66" stroke="#4338ca" stroke-width="2" marker-end="url(#arr)"/>
+
+      <rect x="624" y="30" width="126" height="72" rx="8" fill="#ecfdf5" stroke="#15803d"/>
+      <text x="687" y="58" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">4. 世界坐标双线性</text>
+      <text x="687" y="78" text-anchor="middle" font-size="11" fill="#1f1d1a">field.window(win)</text>
+      <text x="687" y="94" text-anchor="middle" font-size="11" fill="#15803d">跨瓦片 0.00 接缝</text>
+
+      <rect x="10" y="128" width="740" height="64" rx="8" fill="#f3f1ec" stroke="#e5e1da"/>
+      <text x="26" y="153" font-size="12" font-weight="700" fill="#1f1d1a">实景分区识别结果（2026-12-04 54BJ862 探针）：</text>
+      <text x="26" y="175" font-size="12" fill="#625d55">· WGR15 混龄块：young 33.7% · mid 22.1% · mature 44.2%　｜　· WGR17 成熟块：mature 94.2% · mid 3.0% · young 2.8%</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>🔬 Layer 0 护叶与幼苗补抓 + Layer 3 泥水第四判据</h2>
+  <h3>1. <code>fuse_canopy</code> 两阶段增强（仅在 <code>auto_chm=True</code> 开启）</h3>
+  <ul>
+    <li><b>树心护叶（解决幼树压点）</b>：计算已确认硬核 <code>core_seed</code> 到光学树冠的距离变换；距离 <code>&le; 2.0 m</code> 且高度 <code>&ge; 0.35 m</code> 的光学树冠像元豁免 <code>veto_eff</code>，避免下垂外叶被 1.2 m 线削平；远离树心的孤立草斑仍受 <code>veto_eff</code> 严格拦截。</li>
+    <li><b>幼龄区绿苗峰补抓</b>：只在局部救援阈值 <code>core_eff &lt; 3.6 m</code> 的幼林地带且有 <code>rgb</code> 时激活，查找 5 m 局部最大值 <code>CHM &ge; 0.80 m &amp; ExG &ge; 15 &amp; sat &ge; 0.15</code> 的活苗中心，向周围 <code>1.8 m</code> 连通的 <code>CHM &ge; 0.35 m &amp; ExG &ge; 12</code> 叶片扩张，同时拒绝非绿色土堆。</li>
+  </ul>
+  <h3>2. Layer 3 平坦光滑泥水体判据 <code>w4</code></h3>
+  <p><code>landcover.py::detect_water</code> 保留原有蓝水/深黑水/语义 water-5 判据，当管线传入 <code>chm</code> 时额外开启 <code>w4</code>：</p>
+  <pre><code>w4 = valid &amp; (chm &lt;= 0.35) &amp; (sat &lt;= 0.16) &amp; (exg &lt;= 10.0) &amp; (tex &lt;= 4.2) &amp; (lum &lt;= 155.0)</code></pre>
+  <p>通过 <code>chm &lt;= 0.35</code> 过滤低丘/土堆，再以 <code>tex &lt;= 4.2</code> 与粗糙裸土拉出清晰边界（实测 WGR15 2048×2048 瓦片水体掩膜从 <code>0 px</code> 增至 <code>100,444 px</code> ≈ <code>109 m²</code>，合成粗糙裸土 <code>0 px</code> 误报）。</p>
+</section>
+
+<section>
+  <h2>📁 改动文件与实测数据对照</h2>
+  <div class="table-wrap"><table>
+    <tr><th>模块 / 文件</th><th>关键改动</th></tr>
+    <tr><td><code>scripts/elevation.py</code></td><td>新增 <code>ChmThresholdField</code>（世界坐标、多进程可 pickle、零接缝采样）与 <code>ElevationParams.auto_chm=True</code>；升级 <code>fuse_canopy</code> 护叶与幼苗补抓；<code>auto_chm=False</code> 完整保留旧版行为</td></tr>
+    <tr><td><code>scripts/landcover.py</code></td><td>新增 <code>water_muddy_chm</code> 参数群与 <code>detect_water(..., chm=None)</code> 的 <code>w4</code> 泥水体判据（不传 <code>chm</code> 时行为 100% 不变）</td></tr>
+    <tr><td><code>scripts/process_image.py</code> · <code>sidecar.py</code></td><td>新增 <code>--no-auto-chm</code>、<code>PARAM_SPEC['elevation_auto_chm']</code>、<code>fp_params</code> 缓存指纹与 GeoJSON <code>params.elevation_auto_summary</code> 回写</td></tr>
+    <tr><td><code>desktop/src/*</code> · <code>desktop/src-tauri/src/tasks.rs</code></td><td><code>DetectParams.chmAuto=true</code>；<code>DetectSettings.tsx</code> 与 <code>HomePage.tsx</code> 隐藏三档切为自动状态卡，折叠「手动覆写 CHM」兼容旧基线；<code>paramDrift.ts</code> 让无 <code>elevation_auto_chm</code> 的历史结果锁定为手动模式（0 漂移）</td></tr>
+    <tr><td><code>scripts/test_phase1_layer0_3.py</code> · <code>check_all.py</code></td><td>覆盖混龄映射、跨瓦片零接缝、护叶、绿苗防土堆误判、泥水防裸土误报与 WGR15/WGR17 实景瓦片探针，并接入 <code>check_all.py</code></td></tr>
+  </table></div>
+
+  <div class="callout tip">
+    <b>54BJ862 2048×2048 实景瓦片对比（未改任何冻结基线）：</b>
+    <p>· <b>WGR15 中部幼林瓦片</b>：冠层覆盖由 <code>1.9%</code> 恢复至 <code>6.3%</code>（护叶 <code>1,016 px</code> + 幼苗 <code>57,231 px</code>），泥水掩膜从 <code>0 px</code> 补全至 <code>100,444 px</code>（约 <code>109 m²</code>）。<br>
+       · <b>WGR17 中部成熟林瓦片</b>：冠层覆盖 <code>81.79% → 82.33%</code>（<code>Δ = +0.54 pp</code>，幼苗补抓 <code>0 px</code>），成熟林基线极度稳定。</p>
+  </div>
+</section>
+
+<section>
+  <h2>🚀 下一步：Phase 2 与 Phase 3 衔接</h2>
+  <p>Phase 1 已止住“泥水沟放点”和“幼树低叶被削引发压点”两个出血口。接下来 Phase 2 将在 <code>process_image.py</code> 接入 <b>Layer 1 树位占领半径封缝</b>（只把等效半径小于 <code>0.48 × pitch</code> 的幼树占领到成年树位，彻底打碎 60.52 ha 瑞士奶酪），随后 Phase 3 用 <b>Layer 2 点锚定矢量裁剪</b> 把面积估株与实际补种点数对齐至 ~1:1。</p>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

@@ -84,6 +84,7 @@ export function useDetectController(job: string | null) {
       ...(job ? { job } : {}),
       workers: dp.workers,
       target_density_per_ha: dp.targetDensity,
+      elevation_auto_chm: dp.chmAuto,
       elevation_core_chm: dp.chmCore,
       elevation_veto_chm: dp.chmVeto,
       min_gap_width_m: dp.minGapWidthM,
@@ -122,9 +123,12 @@ export function useDetectController(job: string | null) {
             ? ` · 断颈 ${dp.minGapWidthM.toFixed(1)}m / 底层去噪 ${dp.minAreaSqm}m²`
             : ''
         const rowModeLabel = dp.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'
+        const chmLabel = dp.chmAuto
+          ? 'CHM 自动混龄适配'
+          : `CHM ${presetLabel} ${dp.chmCore.toFixed(1)}/${dp.chmVeto.toFixed(1)} m`
         pushLog(
           `检测已启动（${dp.workers} 进程 · 目标密度 ${dp.targetDensity}` +
-            ` · CHM ${presetLabel} ${dp.chmCore.toFixed(1)}/${dp.chmVeto.toFixed(1)} m` +
+            ` · ${chmLabel}` +
             ` · ${rowModeLabel}` +
             `${geomSuffix}` +
             ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}）`,

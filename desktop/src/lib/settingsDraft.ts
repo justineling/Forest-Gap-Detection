@@ -176,12 +176,16 @@ export function diffSettings(
   const cp = current.detectParams
   const dp = draft.detectParams
 
-  if (!near(cp.chmCore, dp.chmCore, 0.05) || !near(cp.chmVeto, dp.chmVeto, 0.05)) {
+  const cpAuto = cp.chmAuto === true
+  const dpAuto = dp.chmAuto === true
+  const fmtChm = (p: typeof cp) =>
+    p.chmAuto ? '自动混龄适配' : `手动 ${p.chmCore.toFixed(1)}/${p.chmVeto.toFixed(1)} m`
+  if (cpAuto !== dpAuto || (!dpAuto && (!near(cp.chmCore, dp.chmCore, 0.05) || !near(cp.chmVeto, dp.chmVeto, 0.05)))) {
     out.push({
       key: 'chm',
       label: 'CHM 高度阈值',
-      from: `${cp.chmCore.toFixed(1)}/${cp.chmVeto.toFixed(1)} m`,
-      to: `${dp.chmCore.toFixed(1)}/${dp.chmVeto.toFixed(1)} m`,
+      from: fmtChm(cp),
+      to: fmtChm(dp),
       affectsResult: true,
     })
   }

@@ -349,6 +349,13 @@ pub fn merge_task_detect_params(
             out.insert("target_density_per_ha".into(), v.clone());
         }
         if let Some(v) = tp
+            .get("elevation_auto_chm")
+            .or_else(|| tp.get("chmAuto"))
+            .and_then(|v| v.as_bool())
+        {
+            out.insert("elevation_auto_chm".into(), serde_json::Value::Bool(v));
+        }
+        if let Some(v) = tp
             .get("elevation_core_chm")
             .or_else(|| tp.get("chmCore"))
         {
@@ -495,6 +502,7 @@ mod tests {
             "elevation_veto_chm": 1.2
         });
         let task_params = serde_json::json!({
+            "chmAuto": false,
             "targetDensity": 136,
             "chmCore": 3.0,
             "chmVeto": 0.8,
@@ -513,6 +521,7 @@ mod tests {
         assert_eq!(merged["input"], "D:/young.tif");
         assert_eq!(merged["workers"], 2);
         assert_eq!(merged["target_density_per_ha"], 136);
+        assert_eq!(merged["elevation_auto_chm"], false);
         assert_eq!(merged["elevation_core_chm"], 3.0);
         assert_eq!(merged["elevation_veto_chm"], 0.8);
         assert_eq!(merged["min_gap_width_m"], 2.0);

@@ -79,6 +79,24 @@ console.log('\nB. 漂移判定')
   check(sigA !== sigB && sigA !== '', '签名随当前值变化（关窗提示据此判断「这次又改了」）')
   const patch = revertPatch(rp)
   check(patch.chmCore === 5.2 && patch.targetDensity === 148 && patch.allowOffRow === false, 'revertPatch 回填结果值')
+  // Layer 0 自动模式测试（2026-12-04）
+  const rpAuto = parseResultParams({ ...RAW_PARAMS, elevation_auto_chm: true })
+  check(rpAuto?.chmAuto === true, 'parseResultParams 正确解析 elevation_auto_chm')
+  check(
+    detectParamDrift(rpAuto, { ...CUR, chmAuto: true, chmCore: 2.0, chmVeto: 0.5 }).length === 0,
+    '★ 自动模式下相同，不因隐藏的 chmCore/Veto 误报漂移',
+  )
+  const driftAutoVsManual = detectParamDrift(rpAuto, { ...CUR, chmAuto: false })
+  check(
+    driftAutoVsManual.length === 1 &&
+      driftAutoVsManual[0].key === 'chm' &&
+      driftAutoVsManual[0].result === '自动混龄适配',
+    '★ 自动结果 vs 手动界面 → 准确提示 CHM 漂移',
+  )
+  const revertAuto = revertPatch(rpAuto)
+  check(revertAuto.chmAuto === true, 'revertPatch 对自动结果回填 chmAuto=true')
+  const revertLegacy = revertPatch(parseResultParams(RAW_PARAMS))
+  check(revertLegacy.chmAuto === false && revertLegacy.chmCore === 5.2, '旧结果缺 elevation_auto_chm 时回填 chmAuto=false 锁定历史参数')
 }
 
 console.log('\nC. 起种门槛换算依据')

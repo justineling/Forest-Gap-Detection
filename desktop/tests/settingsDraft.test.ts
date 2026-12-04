@@ -34,19 +34,20 @@ console.log('A. diffSettings 全字段与容差校验')
   const copy = cloneSettingsDraft(base)
   check(diffSettings(base, copy, SAMPLE_GRID).length === 0, '未修改时 diff 为空')
 
-  // 容差边界内不误报
+  // 自动模式下未关闭 chmAuto 时，未生效的 chmCore 微调不报；开启手动后全 11 项触发
   copy.detectParams.chmCore += 0.02
   copy.detectParams.minGapWidthM += 0.02
   copy.detectParams.minAreaSqm += 0.3
   copy.clearanceM += 0.004
   check(diffSettings(base, copy, SAMPLE_GRID).length === 0, '浮点微调（容差内）不误报改动')
 
-  // 全 11 项逐一触发
+  // 全 11 项逐一触发（含关闭 chmAuto 切入手动覆写）
   const edited = cloneSettingsDraft(base)
   edited.detectParams = {
     workers: 6,
     targetDensity: 148,
     useRoi: false,
+    chmAuto: false,
     chmCore: 3.5,
     chmVeto: 0.8,
     chmPreset: 'mid',

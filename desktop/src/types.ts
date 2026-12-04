@@ -275,9 +275,11 @@ export interface DetectParams {
   targetDensity: number
   /** 只检测圈选范围（没圈选时忽略） */
   useRoi: boolean
+  /** Layer 0：自动识别幼/混龄/成熟林 CHM 阈值（默认 true；关闭才使用下方固定 core/veto） */
+  chmAuto: boolean
   /**
    * CHM 救援线（m）：冠层高度 ≥ 它 → 一定判为树（从"空地"里救回来）。
-   * 三档预设与互锁约束见 `lib/chm.ts`。
+   * 仅在关闭 `chmAuto` 手动覆写时直接作为全局固定值；三档预设与互锁约束见 `lib/chm.ts`。
    */
   chmCore: number
   /** CHM 否决线（m）：冠层高度 < 它 → 一定判为非树 */

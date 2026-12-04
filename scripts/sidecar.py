@@ -145,6 +145,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "chm_path": (str, ""),
     "segment_path": (str, ""),
     "elevation_enabled": (bool, True),
+    "elevation_auto_chm": (bool, True),
     "elevation_core_chm": (float, 5.2),
     "elevation_veto_chm": (float, 1.2),
     "forest_mask_path": (str, ""),
@@ -312,6 +313,7 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.chm = values["chm_path"]
     args.segment = values["segment_path"]
     args.no_elevation = not bool(values["elevation_enabled"])
+    args.auto_chm = bool(values["elevation_auto_chm"])
     args.core_chm = values["elevation_core_chm"]
     args.veto_chm = values["elevation_veto_chm"]
     # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped
@@ -371,6 +373,7 @@ def params_echo(args: SimpleNamespace) -> dict:
         "chm_path": args.chm or None,
         "segment_path": args.segment or None,
         "elevation_enabled": not args.no_elevation,
+        "elevation_auto_chm": bool(args.auto_chm),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
         "forest_mask_path": args.forest_mask or None,
@@ -502,8 +505,10 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             args.chm, args.segment, enabled=not args.no_elevation,
         ),
         "elevation_enabled": not args.no_elevation,
+        "elevation_auto_chm": bool(args.auto_chm),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
+        "water_muddy_chm": True,
         "forest_mask_path": args.forest_mask or None,
         "no_grass_recheck": args.no_grass_recheck,
         "no_grass_grid": args.no_grass_grid,
@@ -668,9 +673,11 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
         #    未提供 chm/segment 时 elevation 仍为 None，行为与旧版一致（向后兼容）。
         elev_params = PI.ElevationParams(
             enabled=not args.no_elevation,
+            auto_chm=bool(args.auto_chm),
             core_chm=args.core_chm,
             veto_chm=args.veto_chm,
         )
+        args.chm_field = None
         elevation = None
         if elev_params.enabled:
             chm_p = args.chm or None
@@ -681,11 +688,19 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
                 if not elevation.available:
                     elevation = None
                 else:
-                    emit("log", level="info", stage="elevation",
-                         message=f"海拔证据：CHM={'有' if elevation.has_chm() else '无'}  "
-                                 f"语义分割={'有' if elevation.has_segment() else '无'}  "
-                                 f"救援阈值 {elev_params.core_chm:g} m / "
-                                 f"否决阈值 {elev_params.veto_chm:g} m")
+                    if elev_params.auto_chm and elevation.has_chm() and chm_p:
+                        args.chm_field = PI.ChmThresholdField(chm_p, ds)
+                        cs = args.chm_field.summary()
+                        emit("log", level="info", stage="elevation",
+                             message=f"海拔证据：CHM=有  语义分割={'有' if elevation.has_segment() else '无'}  "
+                                     f"Layer 0 自动混龄适配（幼林 {cs['young_share_pct']}% · "
+                                     f"中龄 {cs['mid_share_pct']}% · 成熟 {cs['mature_share_pct']}%）")
+                    else:
+                        emit("log", level="info", stage="elevation",
+                             message=f"海拔证据：CHM={'有' if elevation.has_chm() else '无'}  "
+                                     f"语义分割={'有' if elevation.has_segment() else '无'}  "
+                                     f"固定阈值 救援 {elev_params.core_chm:g} m / "
+                                     f"否决 {elev_params.veto_chm:g} m")
 
         # --- 纯 RGB 回退时的 ExG 阈值场（与 CLI 同一个函数）---
         args.exg_field = PI.build_exg_field(
