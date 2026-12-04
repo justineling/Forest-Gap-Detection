@@ -196,6 +196,7 @@ const ZH = {
   'rp.nodeDist': '距最近格点',
   'rp.confidence': '置信度',
   'rp.method': '判据来源',
+  'rp.splitPoly': '切分此多边形',
   'rp.deletePoly': '删除此多边形',
   'rp.fullEst': '全园估算',
   'rp.byArea': '面积口径',
@@ -246,6 +247,7 @@ const ZH = {
   'map.ctxExclude': '设为不可种（排除）',
   'map.ctxUncertain': '设为不确定',
   'map.ctxZoom': '缩放到此块',
+  'map.ctxSplit': '切分此块',
   'map.ctxDelete': '删除此块',
 
   // StatusBar
@@ -377,6 +379,7 @@ const EN: Record<MsgKey, string> = {
   'rp.nodeDist': 'Grid Dist',
   'rp.confidence': 'Confidence',
   'rp.method': 'Method',
+  'rp.splitPoly': 'Split Polygon',
   'rp.deletePoly': 'Delete Polygon',
   'rp.fullEst': 'Plantation Estimate',
   'rp.byArea': 'By Area',
@@ -427,6 +430,7 @@ const EN: Record<MsgKey, string> = {
   'map.ctxExclude': 'Mark Excluded',
   'map.ctxUncertain': 'Mark Uncertain',
   'map.ctxZoom': 'Zoom to Gap',
+  'map.ctxSplit': 'Split Gap',
   'map.ctxDelete': 'Delete Gap',
 
   // StatusBar

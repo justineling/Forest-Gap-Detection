@@ -1018,6 +1018,69 @@ console.log('\n起种门槛换算依据：默认按检测格网实测密度（20
   }
 }
 
+// ---------- 地图点选信号 selectionNonce 与画线切分 splitGap ----------
+console.log('\n⑯ 地图点选信号 selectionNonce（#1）与多边形切分 splitGap（#3）')
+{
+  const S = useAppStore
+  const g1 = feat('SP_1', 'open_patch', 111.20, 1.19) // ~85m × 85m: [111.20..111.20077, 1.19..1.19077]
+  const g2 = feat('SP_2', 'open_patch', 111.21, 1.19)
+  S.getState().setGaps([g1, g2], null)
+
+  // #1：select / toggleSelect / selectMany 递增 selectionNonce；focusGap 不递增
+  const n0 = S.getState().selectionNonce
+  S.getState().select('SP_1')
+  check(S.getState().selectionNonce === n0 + 1, 'select(id) 递增 selectionNonce')
+  S.getState().select('SP_1')
+  check(S.getState().selectionNonce === n0 + 2, '再次点选同一块仍递增 selectionNonce（支持切回属性页）')
+  S.getState().focusGap('SP_2')
+  check(
+    S.getState().selectionNonce === n0 + 2 && S.getState().selectedId === 'SP_2',
+    '★ focusGap（清单/键盘复核）不递增 selectionNonce',
+  )
+  S.getState().selectMany(['SP_1', 'SP_2'])
+  check(S.getState().selectionNonce === n0 + 3, 'selectMany 框选递增 selectionNonce')
+
+  // #3：splitGap 一分为二 + 实时同步估算 + undo() 完整恢复
+  S.getState().runEstimate()
+  const ptsBefore = S.getState().estimateResult?.by_grid ?? 0
+  // 未穿透的短线 → 返回 null 且不改 gaps 与历史栈
+  const pastBefore = S.getState().past.length
+  const bad = S.getState().splitGap('SP_1', [
+    [111.1995, 1.19038],
+    [111.2003, 1.19038],
+  ])
+  check(
+    bad === null && S.getState().gaps.length === 2 && S.getState().past.length === pastBefore,
+    '未穿透边界的切线返回 null 且不污染历史栈',
+  )
+
+  // 水平横穿 SP_1（[111.20..111.20077, 1.19..1.19077]）
+  const created = S.getState().splitGap('SP_1', [
+    [111.199, 1.19038],
+    [111.202, 1.19038],
+  ])
+  check(
+    created !== null && created.length === 2 && S.getState().gaps.length === 3,
+    '★ splitGap 成功将 SP_1 切为 2 块（总块数 2 → 3）',
+    created?.join(', ') ?? 'null',
+  )
+  check(
+    S.getState().gaps.filter((f) => created?.includes(f.properties.gap_id)).every((f) => f.properties.edited === true),
+    '切分后的子块均标 edited=true 并保留原类别',
+  )
+  check(S.getState().past.length === pastBefore + 1, '切分只压入 1 步撤销历史')
+
+  S.getState().undo()
+  check(
+    S.getState().gaps.length === 2 &&
+      S.getState().gaps.some((f) => f.properties.gap_id === 'SP_1') &&
+      (S.getState().estimateResult?.by_grid ?? 0) === ptsBefore,
+    '★ Ctrl+Z 撤销后精确还原原始 SP_1 与放样点数',
+    `pts=${S.getState().estimateResult?.by_grid} vs ${ptsBefore}`,
+  )
+  S.getState().setGaps([], null)
+}
+
 // ---------- 汇总 ----------
 console.log(`\n${failures === 0 ? '✅ 全部通过' : `❌ ${failures} 项失败`}`)
 process.exit(failures === 0 ? 0 : 1)

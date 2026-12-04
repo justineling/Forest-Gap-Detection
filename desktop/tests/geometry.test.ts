@@ -7,7 +7,15 @@
  *
  * 跑法：npm test（见 package.json）
  */
-import { centroid, insidePoint, interiorPoint, metersPerDeg, pointInGeometry } from '../src/lib/geometry'
+import {
+  centroid,
+  insidePoint,
+  interiorPoint,
+  metersPerDeg,
+  pointInGeometry,
+  polygonAreaM2,
+  splitGeometryByLine,
+} from '../src/lib/geometry'
 import { estimate } from '../src/lib/estimate'
 import type { GapFeature, GapGeometry, Position } from '../src/types'
 
@@ -167,6 +175,90 @@ console.log('\nE. 有 lattice_origin_lonlat 时按空地自己的格网排坑 / 
   const s2 = feat('S2', slot, 'vacant_slot')
   const r2 = estimate([s2], opts)
   check(distM([r2.points[0].lon, r2.points[0].lat], n0) > 0.3, '对照：没有局部相位时仍取面内点（不吸附到不可信的全局格网）')
+}
+
+// ---------- F. 多边形画线切分（splitGeometryByLine） ----------
+console.log('\nF. 多边形画线切分（凸形 / 凹 U 形 / 带洞 / 折线 / MultiPolygon）')
+{
+  // 1) 凸矩形被水平直线一分为二
+  const rect: GapGeometry = {
+    type: 'Polygon',
+    coordinates: [ring([[0, 0], [40, 0], [40, 20], [0, 20]])],
+  }
+  const p1 = splitGeometryByLine(rect, [ll(-5, 8), ll(45, 8)])
+  check(p1 !== null && p1.length === 2, '★ 40×20 m 矩形水平一刀切出 2 块', `实际 ${p1?.length}`)
+  if (p1 && p1.length === 2) {
+    const a0 = polygonAreaM2(p1[0])
+    const a1 = polygonAreaM2(p1[1])
+    check(
+      Math.abs(a0 - 480) < 0.5 && Math.abs(a1 - 320) < 0.5,
+      '切分后面积精确守恒（480 + 320 = 800 m²）',
+      `${a0.toFixed(1)} + ${a1.toFixed(1)} = ${(a0 + a1).toFixed(1)} m²`,
+    )
+  }
+
+  // 2) 凹 U 形被水平线切成 3 块（外部凹湾绝不生成假块）
+  const u: GapGeometry = {
+    type: 'Polygon',
+    coordinates: [ring([[0, 0], [24, 0], [24, 24], [16, 24], [16, 8], [8, 8], [8, 24], [0, 24]])],
+  }
+  const uOrig = polygonAreaM2(u)
+  const p2 = splitGeometryByLine(u, [ll(-4, 16), ll(28, 16)])
+  check(p2 !== null && p2.length === 3, '★ 凹 U 形水平穿过两臂切出 3 块（不把中间凹湾当成块）', `实际 ${p2?.length}`)
+  if (p2) {
+    const sum = p2.reduce((acc, g) => acc + polygonAreaM2(g), 0)
+    check(Math.abs(sum - uOrig) < 0.5, 'U 形 3 块总面积与原多边形守恒', `${sum.toFixed(1)} vs ${uOrig.toFixed(1)}`)
+  }
+
+  // 3) 带树冠内洞的多边形：切线不碰洞 → 洞归属正确子块
+  const holed: GapGeometry = {
+    type: 'Polygon',
+    coordinates: [
+      ring([[0, 0], [30, 0], [30, 20], [0, 20]]),
+      ring([[20, 6], [26, 6], [26, 14], [20, 14]]).reverse(),
+    ],
+  }
+  const hOrig = polygonAreaM2(holed) // 600 - 48 = 552
+  const p3 = splitGeometryByLine(holed, [ll(15, -4), ll(15, 24)])
+  check(p3 !== null && p3.length === 2, '★ 带洞多边形（切线不碰洞）切出 2 块', `实际 ${p3?.length}`)
+  if (p3 && p3.length === 2) {
+    const sum = p3.reduce((acc, g) => acc + polygonAreaM2(g), 0)
+    const holesTotal = p3.reduce((acc, g) => acc + (g.coordinates.length - 1), 0)
+    check(
+      Math.abs(sum - hOrig) < 0.5 && holesTotal === 1,
+      '未碰到的树冠内洞完整保留在右侧子块中',
+      `sum=${sum.toFixed(1)} vs ${hOrig.toFixed(1)}, holes=${holesTotal}`,
+    )
+  }
+
+  // 4) 带洞多边形：切线直接穿过内洞 → 洞被剖成外凹口，仍得合法 2 块
+  const p4 = splitGeometryByLine(holed, [ll(23, -4), ll(23, 24)])
+  check(p4 !== null && p4.length === 2, '★ 切线直接穿过树冠内洞仍切出合法 2 块', `实际 ${p4?.length}`)
+  if (p4) {
+    const sum = p4.reduce((acc, g) => acc + polygonAreaM2(g), 0)
+    check(Math.abs(sum - hOrig) < 0.5, '穿洞切分面积守恒', `${sum.toFixed(1)} vs ${hOrig.toFixed(1)}`)
+  }
+
+  // 5) 多折点弯曲切线 + 未穿透边界返回 null
+  const p5 = splitGeometryByLine(rect, [ll(-4, 10), ll(15, 14), ll(25, 6), ll(44, 10)])
+  check(p5 !== null && p5.length === 2, '多折点弯曲切线正常一分为二', `实际 ${p5?.length}`)
+  if (p5) {
+    const sum = p5.reduce((acc, g) => acc + polygonAreaM2(g), 0)
+    check(Math.abs(sum - 800) < 0.5, '折线切分面积守恒', `${sum.toFixed(1)} m²`)
+  }
+  const pFail = splitGeometryByLine(rect, [ll(-4, 10), ll(20, 10)])
+  check(pFail === null, '未穿透另一侧边界的半截线返回 null（不破坏原块）')
+
+  // 6) MultiPolygon 仅切其中一块，另一块原样保留
+  const multi: GapGeometry = {
+    type: 'MultiPolygon',
+    coordinates: [
+      [ring([[0, 0], [20, 0], [20, 20], [0, 20]])],
+      [ring([[50, 0], [70, 0], [70, 20], [50, 20]])],
+    ],
+  }
+  const p6 = splitGeometryByLine(multi, [ll(10, -5), ll(10, 25)])
+  check(p6 !== null && p6.length === 3, '★ MultiPolygon 切其中一块 → 产出 3 块', `实际 ${p6?.length}`)
 }
 
 console.log(failures === 0 ? '\n✅ 全部通过' : `\n❌ ${failures} 项失败`)

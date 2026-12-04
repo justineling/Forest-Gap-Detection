@@ -5,6 +5,7 @@ import type {
   GapFeature,
   PlantingGrid,
   PolygonGeometry,
+  Position,
   PriorityGroup,
   RasterMeta,
   DetectParams,
@@ -30,7 +31,7 @@ import {
   type ThresholdBasis,
 } from '../lib/estimate'
 import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
-import { centroid, polygonAreaM2 } from '../lib/geometry'
+import { centroid, polygonAreaM2, splitGeometryByLine } from '../lib/geometry'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, isDefaultChm, matchPreset, type ChmPreset } from '../lib/chm'
 import {
@@ -523,6 +524,8 @@ export interface AppState {
    */
   selectedIds: string[]
   selectedId: string | null
+  /** 地图点选/框选/新增触发的单调信号（清单 focusGap 不递增，供右栏稳定切到「属性」页） */
+  selectionNonce: number
   /**
    * 算法侧种植网格（含 `/gaps` 补算的 WGS84 锚点）。
    * 有它 → 前端估算的格点相位与 Python 侧一致（3,912 株口径）；
@@ -716,6 +719,8 @@ export interface AppState {
   focusGap: (id: string) => void
   addGap: (geom: PolygonGeometry) => string
   deleteGap: (id: string) => void
+  /** 用地图手绘折线切分指定多边形为 ≥2 块（支持 Ctrl+Z 一键撤销） */
+  splitGap: (id: string, cutLine: Position[]) => string[] | null
   updateGapGeometry: (id: string, geom: PolygonGeometry) => void
   setGapClass: (id: string, cls: GapClass) => void
   /**
@@ -1035,6 +1040,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   visibleClasses: initialVisibility(),
   selectedIds: [],
   selectedId: null,
+  selectionNonce: 0,
   plantingGrid: null,
   deletedFeatures: [],
   baseGaps: [],
@@ -1345,15 +1351,27 @@ export const useAppStore = create<AppState>()((set, get) => ({
       return { visibleClasses: next }
     }),
 
-  select: (id) => set(sel(id ? [id] : [])),
+  select: (id) =>
+    set((s) => ({
+      ...sel(id ? [id] : []),
+      ...(id ? { selectionNonce: s.selectionNonce + 1 } : {}),
+    })),
 
   toggleSelect: (id) =>
     set((s) => {
       const has = s.selectedIds.includes(id)
-      return sel(has ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id])
+      const next = has ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id]
+      return {
+        ...sel(next),
+        ...(next.length > 0 ? { selectionNonce: s.selectionNonce + 1 } : {}),
+      }
     }),
 
-  selectMany: (ids) => set(sel(ids)),
+  selectMany: (ids) =>
+    set((s) => ({
+      ...sel(ids),
+      ...(ids.length > 0 ? { selectionNonce: s.selectionNonce + 1 } : {}),
+    })),
 
   clearSelection: () => set(sel([])),
 
@@ -1571,6 +1589,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
           gaps: [feat, ...s.gaps],
           manualAdded: s.manualAdded + 1,
           ...sel([id]),
+          selectionNonce: s.selectionNonce + 1,
           logs: appendLog(
             s.logs,
             `人工新增 ${id}（${formatHa(feat.properties.area_sqm)} / ${feat.properties.area_sqm} m²）${belowNote}`,
@@ -1609,6 +1628,79 @@ export const useAppStore = create<AppState>()((set, get) => ({
         [id],
       )
     }),
+
+  splitGap: (id, cutLine) => {
+    let createdIds: string[] | null = null
+    set((s) => {
+      const idx = s.gaps.findIndex((f) => f.properties.gap_id === id)
+      if (idx < 0) return {}
+      const feat = s.gaps[idx]
+      const pieces = splitGeometryByLine(feat.geometry, cutLine)
+      if (!pieces || pieces.length < 2) {
+        return {
+          toast: {
+            id: ++toastSeq,
+            text: '未能切分：请画一条完全穿过多边形边界的折线',
+            canUndo: false,
+          },
+        }
+      }
+      const existing = new Set(s.gaps.map((g) => g.properties.gap_id))
+      const newFeats: GapFeature[] = []
+      const newIds: string[] = []
+      let seq = 1
+      for (const geom of pieces) {
+        let nid = `${id}-S${seq}`
+        while (existing.has(nid)) {
+          seq += 1
+          nid = `${id}-S${seq}`
+        }
+        existing.add(nid)
+        seq += 1
+        newIds.push(nid)
+        const area = Math.round(polygonAreaM2(geom) * 10) / 10
+        const c = centroid(geom)
+        newFeats.push({
+          type: 'Feature',
+          geometry: geom,
+          properties: {
+            ...feat.properties,
+            gap_id: nid,
+            area_sqm: area,
+            centroid_utm: [c[0], c[1]],
+            original_class: feat.properties.original_class ?? feat.properties.class,
+            class_reason: '用户画线切分',
+            edited: true,
+            edited_by: 'user',
+          },
+        })
+      }
+      createdIds = newIds
+      const nextGaps = [...s.gaps.slice(0, idx), ...newFeats, ...s.gaps.slice(idx + 1)]
+      const sizes = newFeats.map((f) => formatHa(f.properties.area_sqm)).join(' / ')
+      return commit(
+        s,
+        `切分 ${id} 为 ${newFeats.length} 块`,
+        {
+          gaps: nextGaps,
+          deletedFeatures: [...s.deletedFeatures, feat],
+          ...sel([]),
+          manualEdited: s.manualEdited + 1,
+          toast: {
+            id: ++toastSeq,
+            text: `已切分为 ${newFeats.length} 块（${sizes}）· 点选不需要的那块即可删除`,
+            canUndo: true,
+          },
+          logs: appendLog(
+            s.logs,
+            `切分 ${id}（原 ${formatHa(feat.properties.area_sqm ?? 0)}）→ ${newFeats.length} 块（${sizes}）`,
+          ),
+        },
+        [id, ...newIds],
+      )
+    })
+    return createdIds
+  },
 
   updateGapGeometry: (id, geom) =>
     set((s) => {

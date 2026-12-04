@@ -44,7 +44,11 @@ import { shouldShowOverviewNotice } from './lib/overview'
 export default function App() {
   const { locale } = useI18n()
   const [drawIntent, setDrawIntent] = useState<DrawIntent>('none')
-  const onDrawDone = useCallback(() => setDrawIntent('none'), [])
+  const [splitTargetId, setSplitTargetId] = useState<string | null>(null)
+  const onDrawDone = useCallback(() => {
+    setDrawIntent('none')
+    setSplitTargetId(null)
+  }, [])
   const [showExport, setShowExport] = useState(false)
   const [showDerived, setShowDerived] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
@@ -89,6 +93,7 @@ export default function App() {
 
   // —— 商店状态订阅 ——
   const pushLog = useAppStore((s) => s.pushLog)
+  const selectGap = useAppStore((s) => s.select)
   const meta = useAppStore((s) => s.meta)
   const roi = useAppStore((s) => s.roi)
   const setRoi = useAppStore((s) => s.setRoi)
@@ -203,6 +208,16 @@ export default function App() {
       }
     },
     [ws.appStatus, ws.setWizard, ws.onImportRoi, det.onDetect, markWorkflow, outputDir, pushLog, setRoi, workflowInput],
+  )
+
+  /** 进入多边形画线切分模式（右侧属性栏 / 地图右键菜单触发） */
+  const onStartSplit = useCallback(
+    (gapId: string) => {
+      selectGap(gapId)
+      setSplitTargetId(gapId)
+      setDrawIntent('split_gap')
+    },
+    [selectGap],
   )
 
   /** 点步进器上已完成的步骤 = 回看 / 重做这一步 */
@@ -355,7 +370,12 @@ export default function App() {
         />
         <div className="map-cell">
           <ErrorBoundary area="地图">
-            <MapCanvas drawIntent={drawIntent} onDrawDone={onDrawDone} />
+            <MapCanvas
+              drawIntent={drawIntent}
+              onDrawDone={onDrawDone}
+              splitTargetId={splitTargetId}
+              onStartSplit={onStartSplit}
+            />
           </ErrorBoundary>
           {showOvrNotice && (
             <ErrorBoundary area="加速结构提示">
@@ -393,7 +413,12 @@ export default function App() {
           hidden={!rightOpen}
         />
         <ErrorBoundary area="属性面板">
-          <RightPanel peekReview={reviewPeek} collapsed={!rightOpen} onToggle={toggleRight} />
+          <RightPanel
+            peekReview={reviewPeek}
+            collapsed={!rightOpen}
+            onToggle={toggleRight}
+            onSplitGap={onStartSplit}
+          />
         </ErrorBoundary>
       </main>
 

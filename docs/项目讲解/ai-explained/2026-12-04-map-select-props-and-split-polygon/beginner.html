@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>点地图立刻弹属性改类别，还能拿“小剪刀”把粘在一起的空地一刀剪开 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#c2410c; --accent-soft:#fff1e6;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--analogy);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout>b{color:var(--c)}
+.callout>b::before{content:"🎭 ";margin-right:4px}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>点地图立刻弹属性改类别，还能拿“小剪刀”把粘在一起的空地一刀剪开</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · 桌面端地图复核体验升级</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🎯 一句话先看懂</h2>
+  <div class="tldr">
+    <div><b>点地图秒跳属性</b><p>以前右侧停在「清单」时再点地图经常不跳；现在地图上点哪块，右边立刻切到「属性」方便改类别</p></div>
+    <div><b>新增「✂ 切分」工具</b><p>遇到上下两片不该粘在一起的大空地，点「✂ 切分」画一条线划过去，瞬间一分为二</p></div>
+    <div><b>想删哪半删哪半</b><p>剪开后两块各自重算面积和补种点位，选中不要的那一半按 <code>Delete</code> 就能单独删掉</p></div>
+    <div><b>手滑也能反悔</b><p>剪错了直接按 <code>Ctrl+Z</code>，立刻完好无损拼回原来的那一整块</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>✂️ 为什么以前剪不开？现在怎么一刀两断？</h2>
+  <div class="callout">
+    <b>就像给一张异形剪纸画一刀虚线</b>
+    <p>以前遇到「上面是真要补种的空地、下面是刚种的幼树，却粘成一整块 1.30 ha」时，你只有两个无奈选项：要么整块全删再自己手画，要么一个顶点一个顶点慢慢拽。现在软件内置了「平面剪刀」：你只要像拿剪刀剪纸一样，从多边形外面点一下、沿着分界线穿过、点到另一侧外面，软件会自动认出所有路口和树冠洞口，把一整块干干净净剪成两块或多块！</p>
+  </div>
+  <div class="svg-box">
+    <svg viewBox="0 0 740 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="画线切分跨路粘连空地示意图">
+      <rect x="10" y="10" width="320" height="170" rx="8" fill="#fff1e6" stroke="#fdba74"/>
+      <text x="170" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#c2410c">第 1 步：点「✂ 切分」沿分界线划过</text>
+      <path d="M55 54 L285 54 L285 96 L195 96 L195 112 L255 112 L255 148 L85 148 L85 112 L145 112 L145 96 L55 96 Z" fill="#fed7aa" stroke="#ea580c" stroke-width="2"/>
+      <line x1="36" y1="104" x2="304" y2="104" stroke="#0284c7" stroke-width="3" stroke-dasharray="8 4"/>
+      <circle cx="36" cy="104" r="4" fill="#eab308" stroke="#1f1d1a"/>
+      <circle cx="304" cy="104" r="4" fill="#eab308" stroke="#1f1d1a"/>
+      <text x="170" y="168" text-anchor="middle" font-size="11.5" fill="#625d55">再次点击末点或按回车完成切割（Esc / 右键取消）</text>
+
+      <path d="M342 95 L386 95" stroke="#15803d" stroke-width="3"/>
+      <polygon points="386,89 398,95 386,101" fill="#15803d"/>
+
+      <rect x="410" y="10" width="320" height="170" rx="8" fill="#ecfdf5" stroke="#86efac"/>
+      <text x="570" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">第 2 步：独立成两块，单选下方按 Delete</text>
+      <rect x="455" y="54" width="230" height="44" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+      <text x="570" y="80" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">上方真空地（保留，自动重算点数）</text>
+      <rect x="485" y="114" width="170" height="34" fill="#fee2e2" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="570" y="136" text-anchor="middle" font-size="12" fill="#dc2626">下方误连块（点选 → Delete 删掉）</text>
+      <text x="570" y="168" text-anchor="middle" font-size="11.5" fill="#625d55">剪错了？按 Ctrl+Z 瞬间复原！</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>🧭 两个新习惯，操作更顺手</h2>
+  <ul>
+    <li><b>改类别少点一下</b>：现在只要你在地图上点中任意多边形，右边就会自动切到「属性」标签，直接改类别下拉框就行；但如果你是在右侧「清单」里用键盘 <code>↑ / ↓</code> 逐块过审，页面依然稳稳停在「清单」不会乱跳。</li>
+    <li><b>切分有两个入口</b>：① 地图上右键点多边形 →「✂ 切分此块」；② 选中多边形后在右侧「属性」底部点「✂ 切分此多边形」。如果画的线没完全穿出边界，软件会轻提示提醒重画，绝不破坏原图形。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📖 快速自测</h2>
+  <details class="quiz">
+    <summary>Q1：我在右侧「清单」里用键盘 ↓ 连续看下一块时，会突然跳到「属性」打断节奏吗？</summary>
+    <p>不会！只有你在<b>地图上直接点击</b>（或框选、新增）多边形时才会自动跳「属性」；清单里点行或按 <code>↑/↓</code> 走的是独立定位通道，照样流畅连审。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q2：如果一块大空地中间有树冠挖出的“内洞”，拿剪刀线直接穿过这个洞会报错吗？</summary>
+    <p>不会！无论切线绕过树洞还是直接从树洞中间穿过去，算法都会自动把没碰到的洞归还给对应的那半块，把穿过的洞变成平滑的凹边，面积和放样点都会准确重算。</p>
+  </details>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

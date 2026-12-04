@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
+import {
+  TerraDraw,
+  TerraDrawLineStringMode,
+  TerraDrawPolygonMode,
+  TerraDrawSelectMode,
+} from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 import { useAppStore, selectVisibleGaps } from '../store/useAppStore'
 import { useI18n } from '../lib/useI18n'
@@ -17,22 +22,37 @@ import {
   selectGapsInBox,
 } from '../lib/selection'
 import type { GapGeometry, PolygonGeometry, Position } from '../types'
-export type DrawIntent = 'none' | 'roi' | 'add_gap' | 'box_select'
+export type DrawIntent = 'none' | 'roi' | 'add_gap' | 'box_select' | 'split_gap'
 
 interface Props {
   drawIntent: DrawIntent
   onDrawDone: () => void
+  splitTargetId?: string | null
+  onStartSplit?: (gapId: string) => void
 }
 
 /** 默认视野：园区大致范围（实测影像位于马来西亚砂拉越，经度 111.2 / 纬度 1.19） */
 const FALLBACK_CENTER: Position = [111.2039, 1.1838]
 const FALLBACK_ZOOM = 13.5
 
-export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
+export default function MapCanvas({
+  drawIntent,
+  onDrawDone,
+  splitTargetId = null,
+  onStartSplit,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const drawRef = useRef<TerraDraw | null>(null)
   const loadedGapIdRef = useRef<string | null>(null)
+  const drawIntentRef = useRef<DrawIntent>(drawIntent)
+  const splitTargetRef = useRef<string | null>(splitTargetId)
+  useEffect(() => {
+    drawIntentRef.current = drawIntent
+  }, [drawIntent])
+  useEffect(() => {
+    splitTargetRef.current = splitTargetId
+  }, [splitTargetId])
   /** 框选时画的那个虚线矩形（纯 DOM，不进地图样式） */
   const boxRef = useRef<HTMLDivElement>(null)
   const [mapReady, setMapReady] = useState(false)
@@ -92,6 +112,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
   const estimateResult = useAppStore((s) => s.estimateResult)
   const select = useAppStore((s) => s.select)
   const addGap = useAppStore((s) => s.addGap)
+  const splitGap = useAppStore((s) => s.splitGap)
   const setRoi = useAppStore((s) => s.setRoi)
   const updateGapGeometry = useAppStore((s) => s.updateGapGeometry)
 
@@ -343,6 +364,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
 
       // —— 交互 ——
       map.on('click', 'gaps-fill', (e) => {
+        if (drawIntentRef.current !== 'none') return
         const id = e.features?.[0]?.properties?.gap_id
         if (typeof id !== 'string') return
         // Shift / Ctrl / Cmd + 点击 = 加选 / 减选（框选之外的精细多选方式）
@@ -352,6 +374,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
         else st.select(id)
       })
       map.on('click', (e) => {
+        if (drawIntentRef.current !== 'none') return
         const hits = map.queryRenderedFeatures(e.point, { layers: ['gaps-fill'] })
         // 点空白处才清空选择；多选状态下点空白也清空（符合直觉）
         if (hits.length === 0) useAppStore.getState().clearSelection()
@@ -376,6 +399,16 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
           adapter: new TerraDrawMapLibreGLAdapter<maplibregl.Map>({ map }),
           modes: [
             new TerraDrawPolygonMode(),
+            new TerraDrawLineStringMode({
+              styles: {
+                lineStringColor: '#18d1ff',
+                lineStringWidth: 2.5,
+                closingPointColor: '#ffd166',
+                closingPointWidth: 5,
+                closingPointOutlineColor: '#060a0e',
+                closingPointOutlineWidth: 2,
+              },
+            }),
             new TerraDrawSelectMode({
               flags: {
                 polygon: {
@@ -692,12 +725,18 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     const draw = drawRef.current
     if (!draw || !mapReady) return
     if (drawIntent === 'none') {
+      loadedGapIdRef.current = null
       draw.setMode('static')
       return
     }
     // 清空上一次的临时图形，避免残留
+    loadedGapIdRef.current = null
     draw.clear()
-    draw.setMode('polygon')
+    if (drawIntent === 'box_select') {
+      draw.setMode('static')
+      return
+    }
+    draw.setMode(drawIntent === 'split_gap' ? 'linestring' : 'polygon')
   }, [drawIntent, mapReady])
 
   // ---------- 8. 绘制完成 → 交给 store，并清空 Terra Draw 的临时图形 ----------
@@ -707,10 +746,15 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
 
     const handleFinish = (id: string | number) => {
       const feat = draw.getSnapshotFeature(id)
-      const geom = feat?.geometry as GapGeometry | undefined
-      if (geom && geom.type === 'Polygon') {
-        if (drawIntent === 'roi') setRoi(geom)
-        else if (drawIntent === 'add_gap') addGap(geom)
+      const geom = feat?.geometry as { type?: string; coordinates?: unknown } | undefined
+      if (drawIntent === 'split_gap') {
+        if (geom?.type === 'LineString' && Array.isArray(geom.coordinates)) {
+          const target = splitTargetRef.current ?? useAppStore.getState().selectedId
+          if (target) splitGap(target, geom.coordinates as Position[])
+        }
+      } else if (geom && geom.type === 'Polygon') {
+        if (drawIntent === 'roi') setRoi(geom as PolygonGeometry)
+        else if (drawIntent === 'add_gap') addGap(geom as PolygonGeometry)
       }
       draw.clear()
       onDrawDone()
@@ -720,12 +764,13 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
     return () => {
       draw.off('finish', handleFinish)
     }
-  }, [drawIntent, mapReady, setRoi, addGap, onDrawDone])
+  }, [drawIntent, mapReady, setRoi, addGap, splitGap, onDrawDone])
 
   // ---------- 9. 选中要素 → 载入 Terra Draw 供拖拽/改点 ----------
   useEffect(() => {
     const draw = drawRef.current
     if (!draw || !mapReady) return
+    if (drawIntent !== 'none') return
     if (loadedGapIdRef.current === singleId) return
     loadedGapIdRef.current = singleId
 
@@ -742,7 +787,7 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
       } as never,
     ])
     draw.setMode('select')
-  }, [singleId, gaps, mapReady])
+  }, [singleId, gaps, mapReady, drawIntent])
 
   // ---------- 10. Terra Draw 改完 → 回写 store ----------
   useEffect(() => {
@@ -963,6 +1008,18 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
           >
             {t('map.ctxZoom')}
           </button>
+          {onStartSplit && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onStartSplit(ctxMenu.gapId)
+                setCtxMenu(null)
+              }}
+            >
+              ✂ {t('map.ctxSplit')}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -1013,7 +1070,9 @@ export default function MapCanvas({ drawIntent, onDrawDone }: Props) {
             ? '正在圈选 Target Block：依次点击顶点，双击 / 回车闭合'
             : drawIntent === 'add_gap'
               ? '正在新增空地：依次点击顶点，双击 / 回车闭合'
-              : '框选模式：拖一个矩形选中空地（只命中当前勾选可见的类别）'}
+              : drawIntent === 'split_gap'
+                ? '正在切分多边形：沿切割路径依次点击穿过边界，再次点击末点或回车完成'
+                : '框选模式：拖一个矩形选中空地（只命中当前勾选可见的类别）'}
           <span className="dim">右键 / Esc 取消</span>
         </div>
       )}

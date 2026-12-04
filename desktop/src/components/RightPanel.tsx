@@ -24,9 +24,16 @@ interface Props {
   /** 折叠成 28px 竖轨（窄窗自动折叠 / 用户手点） */
   collapsed?: boolean
   onToggle?: () => void
+  /** 点击「✂ 切分此多边形」进入地图画线切分模式 */
+  onSplitGap?: (id: string) => void
 }
 
-export default function RightPanel({ peekReview = 0, collapsed = false, onToggle }: Props) {
+export default function RightPanel({
+  peekReview = 0,
+  collapsed = false,
+  onToggle,
+  onSplitGap,
+}: Props) {
   const gaps = useAppStore((s) => s.gaps)
   const meta = useAppStore((s) => s.meta)
   const selectedId = useAppStore((s) => s.selectedId)
@@ -42,14 +49,11 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   const { locale, t, clsLabel } = useI18n()
   const [help, setHelp] = useState(false)
   /**
-   * 选中是不是**从清单里来的**（2026-10-25）。
-   *
-   * `focusGap` 是清单/键盘的定位入口，它会推一个 `focus.nonce`；
-   * 地图点击走 `select`，不推 nonce。用这一个信号区分"我想看属性"和
-   * "我正在清单里连着过块"。
+   * 地图点选 / 框选 / 新增都会递增 `selectionNonce`，而清单鼠标/键盘 `focusGap` 不递增。
+   * 用该信号精确区分“在地图上点选某块 → 立刻跳「属性」改类别”和“在清单里按 ↓ 连审”。
    */
-  const focusNonce = useAppStore((s) => s.focus?.nonce ?? 0)
-  const lastFocusNonce = useRef(focusNonce)
+  const selectionNonce = useAppStore((s) => s.selectionNonce)
+  const lastSelNonce = useRef(selectionNonce)
 
   // 一旦载入检测结果，就自动抽样/恢复 150 块验证集进度 —— 不等用户点进「验证集」页签，
   // 避免页签徽标一直误显示「未抽样」。
@@ -67,21 +71,12 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
   /** 有选中项才显示「属性」标签 —— 没选中时它是一块空面板，不如不出现 */
   const hasSelection = selectedIds.length > 0
 
-  // 一旦选中要素，自动切到属性 —— 这是用户**在地图上点它**的意图。
-  //
-  // ⚠️ 但从清单/键盘选中的不切（2026-10-25 实测出来的 bug）：
-  //    键盘 `↓` 选下一块 → `focusGap` → 选中 → 自动切到「属性」→ **清单被卸载** →
-  //    再按 `↓` 时 `shownRef` 已空，键盘流一步都走不了。
-  //    鼠标点行也一样：点一行，列表消失，得再点回「清单」才能点下一行 ——
-  //    而复核恰恰是"在清单里连着过"。所以清单来源的选中不切页签。
+  // 地图点选 / 框选 / 新增（selectionNonce 递增）→ 无论之前是否已有选中项、是否在清单页，一律切到「属性」。
   useEffect(() => {
-    if (!hasSelection) return
-    if (focusNonce !== lastFocusNonce.current) {
-      lastFocusNonce.current = focusNonce
-      return
-    }
-    setTab('props')
-  }, [hasSelection, focusNonce, setTab])
+    if (selectionNonce === lastSelNonce.current) return
+    lastSelNonce.current = selectionNonce
+    if (hasSelection) setTab('props')
+  }, [selectionNonce, hasSelection, setTab])
 
   // 选中被清空（点空白 / 删除 / Esc）→ 属性标签已经不存在了，必须切走，
   // 否则会停在一个渲染不出来的空标签上（白面板）。
@@ -349,7 +344,21 @@ export default function RightPanel({ peekReview = 0, collapsed = false, onToggle
           )}
 
           <div className="prop-actions">
-            <button className="btn danger" onClick={() => deleteGap(feat.properties.gap_id)}>
+            {onSplitGap && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onSplitGap(feat.properties.gap_id)}
+                title="在地图上画一条折线穿过此多边形，将其一分为二以便单独删除不需要的部分"
+              >
+                ✂ {t('rp.splitPoly')}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => deleteGap(feat.properties.gap_id)}
+            >
               {t('rp.deletePoly')}
             </button>
           </div>

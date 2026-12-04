@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地图点选直跳属性页与「✂ 画线切分多边形」工具 · 专业版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)}
+.callout>b{color:var(--c)}
+.callout.info>b::before{content:"ℹ️ "} .callout.tip>b::before{content:"💡 "} .callout.warn>b::before{content:"⚠️ "}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>地图点选直跳属性页（selectionNonce）与「✂ 画线切分多边形」平面半边算法</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · 桌面端交互批次 1（<code>geometry.ts</code> · <code>useAppStore.ts</code> · <code>RightPanel.tsx</code> · <code>MapCanvas.tsx</code>）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>📋 改动速览</h2>
+  <div class="tldr">
+    <div><b>#1 自动跳属性页</b><p>新增单调信号 <code>selectionNonce</code>，修复“已有选中项后再从地图点选不跳属性页”的缺陷，且不干扰清单键盘流</p></div>
+    <div><b>#3 画线切分算法</b><p>在 <code>geometry.ts</code> 实现零依赖平面半边切分 <code>splitGeometryByLine()</code>，通吃凹多边形、带洞、折线与 MultiPolygon</p></div>
+    <div><b>交互与撤销</b><p>基于 <code>TerraDrawLineStringMode</code>，属性栏与地图右键菜单双入口，切分后自动重算面积/放样点并支持 <code>Ctrl+Z</code> 一键还原</p></div>
+    <div><b>自动化验证</b><p><code>geometry.test.ts</code> F 组（6 类几何场景）与 <code>store.test.ts</code> ⑯ 组全部通过，全量 <code>check_all.py</code> 校验通过</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🎯 #1 修复：为什么以前在地图上点多边形经常不跳「属性」页？</h2>
+  <p>旧版 <code>RightPanel.tsx</code> 的切页逻辑为 <code>useEffect(() =&gt; { if (!hasSelection) return; ... setTab('props') }, [hasSelection, focusNonce])</code>。由于依赖的是布尔值 <code>hasSelection = selectedIds.length &gt; 0</code>：</p>
+  <ul>
+    <li>只要你之前选中过地块 A（<code>hasSelection === true</code>），随后手动点回「清单」页（或在清单里点过某行，让 <code>hasSelection</code> 保持 <code>true</code>），再去地图上点地块 B（或重新点地块 A）时，<code>hasSelection</code> 始终从 <code>true</code> 变为 <code>true</code>，React Effect 根本不会重新执行。</li>
+    <li><b>本次修法</b>：在 <code>useAppStore.ts</code> 引入单调递增的 <code>selectionNonce</code>——只在地图交互动作（<code>select(id)</code> 非空、<code>toggleSelect</code> 非空、<code>selectMany</code> 非空、<code>addGap</code>）时自增，而清单点击/键盘 <code>↑/↓</code> 走的 <code>focusGap(id)</code> 保持不自增。<code>RightPanel</code> 仅监听 <code>selectionNonce</code> 变化并在 <code>hasSelection</code> 为真时立刻调用 <code>setTab('props')</code>，两套工作流彻底解耦。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>✂️ #3 实现：零依赖平面半边多边形切分（Half-Edge Planar Face Extraction）</h2>
+  <p>真实航拍空地（如 WGR15 的 1.30 ha 跨路连片块）往往同时具备<b>复杂凹瓣、内部树冠空洞与弯曲边界</b>，简单的凸多边形直线裁剪无法胜任。我们在 <code>desktop/src/lib/geometry.ts</code> 实现了与 Shapely/GEOS 同源的平面图半边面提取管线：</p>
+  <div class="svg-box">
+    <svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="平面半边多边形切分 5 步管线">
+      <rect x="6" y="16" width="136" height="90" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="74" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#4338ca">1. 局部米制投影</text>
+      <text x="74" y="64" text-anchor="middle" font-size="11" fill="#1f1d1a">toLocalM + 区分</text>
+      <text x="74" y="82" text-anchor="middle" font-size="11" fill="#1f1d1a">碰洞 vs 未碰洞</text>
+
+      <path d="M142 61 L158 61" stroke="#625d55" stroke-width="2"/>
+      <rect x="158" y="16" width="138" height="90" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="227" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#4338ca">2. 交点切段与吸附</text>
+      <text x="227" y="64" text-anchor="middle" font-size="11" fill="#1f1d1a">t/u 参数切分</text>
+      <text x="227" y="82" text-anchor="middle" font-size="11" fill="#1f1d1a">2mm 空间哈希合点</text>
+
+      <path d="M296 61 L312 61" stroke="#625d55" stroke-width="2"/>
+      <rect x="312" y="16" width="136" height="90" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="380" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#4338ca">3. 剪除悬挂毛刺</text>
+      <text x="380" y="64" text-anchor="middle" font-size="11" fill="#1f1d1a">迭代删度=1节点</text>
+      <text x="380" y="82" text-anchor="middle" font-size="11" fill="#1f1d1a">去界外切线两头</text>
+
+      <path d="M448 61 L464 61" stroke="#625d55" stroke-width="2"/>
+      <rect x="464" y="16" width="138" height="90" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="533" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#4338ca">4. 最小左转面提取</text>
+      <text x="533" y="64" text-anchor="middle" font-size="11" fill="#1f1d1a">atan2 出边排序</text>
+      <text x="533" y="82" text-anchor="middle" font-size="11" fill="#1f1d1a">筛正面积 CCW 环</text>
+
+      <path d="M602 61 L618 61" stroke="#625d55" stroke-width="2"/>
+      <rect x="618" y="16" width="136" height="90" rx="8" fill="#ecfdf5" stroke="#15803d"/>
+      <text x="686" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">5. 挂洞与面内验真</text>
+      <text x="686" y="64" text-anchor="middle" font-size="11" fill="#1f1d1a">挂回未碰内洞</text>
+      <text x="686" y="82" text-anchor="middle" font-size="11" fill="#15803d">pointInGeometry</text>
+
+      <rect x="6" y="122" width="748" height="56" rx="8" fill="#f3f1ec" stroke="#e5e1da"/>
+      <text x="20" y="144" font-size="12" font-weight="700" fill="#1f1d1a">为什么“先挂回未碰内洞，再用 interiorPoint 校验原几何”？</text>
+      <text x="20" y="164" font-size="12" fill="#625d55">若切割线横穿凹形 U 字两臂，中间外部凹湾也会闭合成一个 CCW 环；用面内点验证原几何可 100% 剔除外部假面与被切穿的内洞空腔，同时保证挂回未碰内洞后的子块不会误取到洞内测试点。</text>
+    </svg>
+  </div>
+
+  <h3>TerraDraw 集成与防误触保护</h3>
+  <ul>
+    <li>在 <code>MapCanvas.tsx</code> 注册内置 <code>TerraDrawLineStringMode</code>（青色切割线 + 琥珀闭合点），扩展 <code>DrawIntent</code> 增加 <code>'split_gap'</code>。</li>
+    <li>维护 <code>drawIntentRef</code> 拦截地图点击事件：在切分/圈选/新增绘制态下，点击多边形内部或空白区域均不会清空或切换选中目标；同时暂停第 9 节的 <code>select</code> 顶点拖拽载入，防止鼠标事件抢占。</li>
+    <li>切分在 <code>useAppStore.ts</code> 的 <code>splitGap(id, cutLine)</code> 统一经由 <code>commit(...)</code> 入栈：原多边形记入 <code>deletedFeatures</code>（确保重跑合并识别），新子块生成 <code>-S1/-S2</code> 唯一编号、继承类别与 <code>lattice_cells</code>，自动重算面积与网格放样点，按 <code>Ctrl+Z</code> 一键完整还原。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📁 改动清单与验证结果</h2>
+  <div class="table-wrap"><table>
+    <tr><th>文件</th><th>核心改动</th></tr>
+    <tr><td><code>desktop/src/lib/geometry.ts</code></td><td>新增 <code>fromLocalM()</code> 与 <code>splitGeometryByLine()</code> 平面半边多边形切分器</td></tr>
+    <tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>新增 <code>selectionNonce</code>（仅地图选/框选/新增递增）与 <code>splitGap()</code> 撤销栈动作</td></tr>
+    <tr><td><code>desktop/src/components/RightPanel.tsx</code></td><td>监听 <code>selectionNonce</code> 稳定跳转「属性」页；属性操作栏新增「✂ 切分此多边形」按钮</td></tr>
+    <tr><td><code>desktop/src/components/MapCanvas.tsx</code> · <code>App.tsx</code> · <code>i18n.ts</code> · <code>ark.css</code></td><td>接入 <code>TerraDrawLineStringMode</code>、右键菜单「✂ 切分此块」、绘制态点击防冲突及双语词条</td></tr>
+    <tr><td><code>desktop/tests/geometry.test.ts</code> · <code>store.test.ts</code></td><td>新增 F 组 6 类几何切分断言与 ⑯ 组 <code>selectionNonce</code> / <code>splitGap</code> / <code>undo</code> 回归</td></tr>
+  </table></div>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

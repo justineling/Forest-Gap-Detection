@@ -3458,3 +3458,13 @@ summary:focus-visible {
   padding: 10px 20px 12px;
   border-top: 1px solid var(--ark-line);
 }
+
+/* 右栏属性操作按钮并排换行适配（「✂ 切分此多边形」+「删除此多边形」） */
+.prop-actions {
+  flex-wrap: wrap;
+}
+.prop-actions .btn {
+  flex: 1 1 0;
+  justify-content: center;
+  white-space: nowrap;
+}
