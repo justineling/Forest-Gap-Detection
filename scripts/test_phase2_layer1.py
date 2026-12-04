@@ -5,9 +5,7 @@
 """
 from __future__ import annotations
 
-import json
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -21,6 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import detect as dt  # noqa: E402
 import elevation as el  # noqa: E402
+from data_paths import find_block_inputs  # noqa: E402
 
 failures = 0
 
@@ -203,35 +202,19 @@ def _synthetic_tests() -> None:
 
 
 def _find_wgr15_inputs() -> tuple[Path | None, Path | None]:
-    env_tif = os.environ.get("FGD_WGR15_TIF")
-    candidates: list[Path] = [Path(env_tif)] if env_tif else []
-    candidates.append(ROOT / "drone data" / "WGR15.tif")
-    tasks_file = ROOT / "tasks.json"
-    if tasks_file.exists():
-        try:
-            raw = json.loads(tasks_file.read_text(encoding="utf-8"))
-            items = raw.get("tasks", raw) if isinstance(raw, dict) else raw
-            if isinstance(items, list):
-                for it in items:
-                    if isinstance(it, dict) and str(it.get("job", "")).lower().startswith("wgr15"):
-                        t = it.get("image") or it.get("tif_path") or it.get("ortho")
-                        if t:
-                            candidates.append(Path(t))
-        except Exception:
-            pass
-    for tif_p in candidates:
-        if tif_p.exists():
-            seg_p = tif_p.parent / "segment.tif"
-            return tif_p, (seg_p if seg_p.exists() else None)
-    return None, None
+    """WGR15 影像与语义图：统一走 data_paths（环境变量 / drone data/WGR15/ / 旧平铺 / tasks.json），不写死单机盘符。"""
+    inp = find_block_inputs("WGR15")
+    return inp.tif, inp.segment
 
 
 def _real_tile_probes() -> None:
     print("\n6. 真实区块 Layer 1 封缝对比（WGR15 幼林 vs WGR17 成熟林）")
     wgr15_tif, wgr15_seg = _find_wgr15_inputs()
     wgr15_chm = ROOT / "output" / "wgr15" / "wgr15-chm.tif"
-    wgr17_tif = ROOT / "drone data" / "WGR17.tif"
-    wgr17_seg = ROOT / "drone data" / "segment.tif"
+    # 2026-12-04 起原始数据按区块分子文件夹（drone data/WGR17/），旧平铺放法也认
+    _w17 = find_block_inputs("WGR17")
+    wgr17_tif = _w17.tif or (ROOT / "drone data" / "WGR17" / "WGR17.tif")
+    wgr17_seg = _w17.segment or (ROOT / "drone data" / "WGR17" / "segment.tif")
     wgr17_chm = ROOT / "output" / "wgr17" / "wgr17-chm.tif"
 
     if wgr15_tif is not None and wgr15_chm.exists():

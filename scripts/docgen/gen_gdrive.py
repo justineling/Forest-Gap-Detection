@@ -34,7 +34,7 @@ sizes = {
 # drone data/。逐个探测取第一个存在的目录。
 # ⚠️ 2026-10-17 修：原来硬编码 D:/WGR，在家里机上探不到就把所有体积写成
 #    "0 KB"，把一份正确的文档改成了错的 —— 自动重生成文档时务必让路径可移植。
-EXT_CANDIDATES = [Path(r"D:/WGR"), ROOT/"drone data", ROOT/"WGR"]
+EXT_CANDIDATES = [Path(r"D:/WGR"), ROOT/"drone data"/"WGR17", ROOT/"drone data", ROOT/"WGR"]
 EXT = next((d for d in EXT_CANDIDATES if d.is_dir()), EXT_CANDIDATES[0])
 EXT_LABEL = str(EXT).replace("\\", "/")
 

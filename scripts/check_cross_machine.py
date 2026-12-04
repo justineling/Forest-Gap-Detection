@@ -19,7 +19,7 @@
 
 用法：
   .venv/Scripts/python.exe scripts/check_cross_machine.py
-  .venv/Scripts/python.exe scripts/check_cross_machine.py --inputs "drone data"
+  .venv/Scripts/python.exe scripts/check_cross_machine.py --inputs "drone data/WGR17"
   .venv/Scripts/python.exe scripts/check_cross_machine.py --result output/wgr17/wgr17-gaps.geojson
 退出码：0 = 正常（① 还要求点数与 reference_totals 一致）；1 = ① 点数不一致；2 = 缺文件。
 已知结果（写进执行单 15.13，换基线 / 换数据后作废）：
@@ -40,6 +40,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+from data_paths import find_block_inputs  # noqa: E402
+
+
+def _default_inputs_dir() -> Path:
+    """`--inputs` 不带值时核对的目录：本机找到的 WGR17 原始数据目录（2026-12-04 起是 drone data/WGR17/）。"""
+    inp = find_block_inputs("WGR17")
+    return inp.dir or (ROOT / "drone data" / "WGR17")
+
 
 # ② 原始数据：按文件名找（每台电脑放的位置不同，目录由 --inputs 指定）
 RASTER_INPUTS = ("WGR17.tif", "dsm.tif", "segment.tif")
@@ -218,8 +226,8 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--inputs", nargs="?", const=str(ROOT / "drone data"), default=None,
-                   help="核对原始数据目录（默认仓库的 drone data/）")
+    g.add_argument("--inputs", nargs="?", const=str(_default_inputs_dir()), default=None,
+                   help="核对原始数据目录（默认按 data_paths 找 WGR17：drone data/WGR17/，旧平铺放法也认）")
     g.add_argument("--result", default=None, help="核对一次检测结果（*-gaps.geojson）")
     a = ap.parse_args()
 

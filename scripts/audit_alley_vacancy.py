@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import grid_prior as GP
 from check_baseline import resolve_baseline_gaps
 from eval_validation import resolve_gt
+from data_paths import default_ortho, default_tree_info  # noqa: E402
 
 EMPTY_M = 1.5        # ① 空格点：1.5 m 内无树心（与 eval_class 一致）
 VACANT_M = 3.0       # ② 真空位：3 m 内无树心（≈ node_tol 0.35 × 8.55 m）
@@ -127,9 +128,9 @@ def main() -> int:
     ap.add_argument("result", help="新算法的检测结果 *-gaps.geojson")
     ap.add_argument("--baseline", default=None, help="对照的旧结果（默认冻结基线），用来标注每块原来是什么类")
     ap.add_argument("--gt", default=str(ROOT / "output" / "_baseline" / "validation-gt-150.json"))
-    ap.add_argument("--tree-info", default=str(ROOT / "drone data" / "tree_info.json"))
+    ap.add_argument("--tree-info", default=str(default_tree_info("WGR17")))
     ap.add_argument("--sheet", default=None, help="输出抽样影像拼图的目录（PNG + index.html）")
-    ap.add_argument("--image", default=str(ROOT / "drone data" / "WGR17.tif"), help="拼图用的正射影像")
+    ap.add_argument("--image", default=str(default_ortho("WGR17")), help="拼图用的正射影像")
     ap.add_argument("--n", type=int, default=24, help="拼图块数")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--json", default=None, help="把逐块结果写成 JSON（给后续分析用）")

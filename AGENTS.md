@@ -19,7 +19,8 @@
 4. **放样点有两份实现**：交付走 Python `scripts/planting_points.py`，地图预览走 `desktop/src/lib/estimate.ts`。改一边必须同步另一边，
    并用共用夹具 `scripts/test_shared_points.py`（`--verify`）和 `desktop/tests/sharedPoints.test.ts` 逐点对账。
 5. **分类规则、放样算法的改动要有客观证据**：没有真值时，用大疆树心 `tree_info.json` 作独立裁判（方法见执行单 15.4、第 8 节），把改动前后的表格写进执行单。
-   - **路径以仓库相对路径为准**：`drone data/tree_info.json`、`output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`。原始数据在每台电脑上的位置不同（例如 54BJ862 上在 `D:\WGR\drone original data\WGR17\`），需要时以本机实际位置为准，不要把某台机器的绝对路径当成通用约定。
+   - **路径以仓库相对路径为准**：`drone data/WGR17/tree_info.json`、`output/_baseline/FROZEN-BASELINE-wgr17-gaps.geojson`。原始数据在每台电脑上的位置不同（例如 54BJ862 上在 `D:\WGR\drone original data\WGR17\`），需要时以本机实际位置为准，不要把某台机器的绝对路径当成通用约定。
+   - **原始数据按区块分子文件夹**（2026-12-04 起）：`drone data/WGR15/`、`drone data/WGR17/`，每个里面是 `<区块>.tif`、`dsm.tif`、`segment.tif`、`tree_info.json`。新代码找原始数据一律用 `scripts/data_paths.py::find_block_inputs("WGR17")`（依次认 `FGD_<区块>_DIR` / `FGD_<区块>_TIF` 环境变量、`drone data/<区块>/`、旧的平铺 `drone data/`、`tasks.json`），**不要再写死 `drone data/WGR17.tif`**——实景探针找不到文件会 `[SKIP]` 而整体仍报通过，漏测没人发现。
    - **考试集只评估、不调参**：`validation-gt-exam-*.json` 的结果只能拿来报成绩，**禁止**照着它改阈值或规则；要调参只能用练习集（`validation-gt-150.json`）或大疆树心，调完再用考试集考一次。否则考试集就变成第二份练习题，分数又会虚高（执行单 15.13 C 类）。
    - **写进文档的数字必须注明是哪台机器、哪个文件**（至少写块数，最好写哈希前缀）。`output/` 不进版本库，两台机器的`_baseline` 曾经是两份不同的文件（MSI 1,258 块 / 54BJ862 1,655 块），同名不代表同一份数据。
 6. 用 Python 一律用项目虚拟环境 `.venv/Scripts/python.exe`（系统 Python 缺 pyproj / shapely）。

@@ -207,8 +207,10 @@ R_EARTH = 6378137.0
 # 两边算法不一致会出现"预检说够、点下去立刻被拦"的错位。
 OVR_SPACE_FACTOR = 1.5
 
-# 原始数据可能在不同机器的不同目录（公司机 D:/WGR、家里机仓库内 drone data/）
+# 原始数据可能在不同机器的不同目录（公司机 D:/WGR、家里机仓库内 drone data/）。
+# 2026-12-04 起仓库内按区块分子文件夹（drone data/WGR17/），排在最前；旧平铺放法保留兼容。
 SOURCE_CANDIDATES = [
+    ROOT / "drone data" / "WGR17" / "WGR17.tif",
     ROOT / "drone data" / "WGR17-002.tif",
     ROOT / "drone data" / "WGR17.tif",
     Path(r"D:/WGR/WGR17.tif"),

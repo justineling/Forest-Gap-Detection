@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原始数据按区块分子文件夹 · 统一查找原图 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>原始数据按区块分子文件夹 · 统一查找原图</h1>
+    <p class="meta">2026-12-04 · Forest-Gap-Detection · ✅ 已验证：data_paths --selftest 8 项、实景探针不再跳过、check_cross_machine 指纹一致（MSI）；⚠️ 暴露 Phase 2 成熟林探针失败（已有问题）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>📋 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>原始数据从平铺的 <code>drone data/</code> 改成按区块分子文件夹后，8 处代码 / 配置还写死 <code>drone data/WGR17.tif</code>；实景探针找不到文件只会 <code>[SKIP]</code>，整体仍报"通过"。</p></div>
+  <div><b>方案</b><p>文件夹改名为 <code>WGR15</code> / <code>WGR17</code>（不带空格）；新增 <code>scripts/data_paths.py</code> 统一找原始数据，新旧放法都认；各脚本改用它。</p></div>
+  <div><b>改动规模</b><p>代码 10 个文件（新增 1 个 + <code>check_all.py</code> 接入自测），另改 AGENTS.md、README、跨机文档、批次 2 交接文档；本机 <code>tasks.json</code> 与 <code>.claude/launch.json</code>（不进 git）。</p></div>
+  <div><b>验证</b><p><code>data_paths --selftest</code> 8 项全过；两份实景探针不再跳过；<code>check_cross_machine --inputs</code> 四项指纹与 15.13 记录一致。顺带暴露 1 个已有问题（见"风险"）。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与根因</h2>
+<ol class="steps">
+  <li><b>原始数据不进 git，每台电脑放的位置不同。</b>MSI 以前平铺在仓库 <code>drone data/</code>（只有 WGR17 一套），54BJ862 在 <code>D:\WGR\drone original data\WGR17\</code>。</li>
+  <li><b>12-04 起多了 WGR15。</b>用户把两套数据放进 <code>drone data/WGR 15/</code>、<code>drone data/WGR 17/</code>，再按决定改名为不带空格的 <code>WGR15</code> / <code>WGR17</code>，与 54BJ862 的 <code>drone original data\WGR15\</code> 一致。</li>
+  <li><b>各脚本各自写死路径。</b><code>test_phase1_layer0_3.py</code>、<code>test_phase2_layer1.py</code> 写 <code>ROOT / "drone data" / "WGR17.tif"</code>，<code>audit_alley_vacancy.py</code> / <code>build_exam_sample.py</code> 的默认树心表写 <code>drone data/tree_info.json</code>，还有影像服务、跨机核对、安装包冒烟测试、文档生成器。</li>
+  <li><b>找不到文件时测试"静默通过"。</b>实景探针的写法是"文件不在就打印 <code>[SKIP]</code>"，<code>check_all.py</code> 只看退出码，于是目录一改，用真实影像做的那部分检查就没人跑了，而结果还是绿的。</li>
+</ol>
+</section>
+
+<section>
+<h2>🧭 方案设计</h2>
+<pre class="mermaid">flowchart LR
+  A["调用方<br/>测试 / 工具 / 默认参数"] --> F["find_block_inputs(区块)"]
+  F --> E1["① FGD_区块_TIF / FGD_区块_DIR"]
+  F --> E2["② drone data/区块/"]
+  F --> E3["③ 旧平铺 drone data/"]
+  F --> E4["④ tasks.json 里该区块任务的影像目录"]
+  E1 & E2 & E3 & E4 --> D["第一个有影像的目录"]
+  D --> R["同目录取 dsm / segment / tree_info<br/>没有就是 None"]</pre>
+<p>只按"找到正射影像的目录"定位，其余三项只在同目录里找，不跨目录拼凑：平铺的 <code>drone data/</code> 里如果只有 WGR17，绝不会把它当成 WGR15 的数据。</p>
+</section>
+
+<section>
+<h2>🗂️ 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/data_paths.py</code></td><td>新增</td><td><code>find_block_inputs</code> / <code>block_dir_candidates</code> / <code>default_tree_info</code> / <code>default_ortho</code>；<code>--selftest</code> 8 项（临时目录合成）；不带参数时列出本机找到的区块数据</td><td>★★★</td></tr>
+<tr><td><code>scripts/test_phase1_layer0_3.py</code> / <code>test_phase2_layer1.py</code></td><td>修改</td><td>实景探针改用 <code>find_block_inputs</code>；去掉各自重复的 tasks.json 解析与未用的 import</td><td>★★★</td></tr>
+<tr><td><code>scripts/check_all.py</code></td><td>修改</td><td>第 [7] 层加 <code>data_paths --selftest</code></td><td>★★</td></tr>
+<tr><td><code>scripts/audit_alley_vacancy.py</code> / <code>build_exam_sample.py</code></td><td>修改</td><td>默认树心表 / 影像改为 <code>default_tree_info("WGR17")</code> / <code>default_ortho("WGR17")</code></td><td>★</td></tr>
+<tr><td><code>scripts/check_cross_machine.py</code></td><td>修改</td><td><code>--inputs</code> 不带值时核对本机找到的 WGR17 目录</td><td>★</td></tr>
+<tr><td><code>scripts/tile_server.py</code> / <code>build_desktop_runtime.ps1</code> / <code>docgen/gen_gdrive.py</code></td><td>修改</td><td>候选列表最前面加 <code>drone data/WGR17/</code>，旧位置保留。这三处没有导入 <code>data_paths</code>：影像服务会被打包进运行时，少一个依赖更稳</td><td>★</td></tr>
+<tr><td><code>AGENTS.md</code> / <code>desktop/README.md</code> / <code>跨机器协同工作流.md</code> / 批次 2 交接文档</td><td>修改</td><td>写明新目录约定与 <code>data_paths</code> 用法；交接文档新增"〇、MSI 接手记录"和 MSI 版命令</td><td>★★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔧 核心代码讲解</h2>
+<h3>按优先级找"有影像的目录"，其余只在同目录取</h3>
+<p class="code-cap"><code>scripts/data_paths.py:129-160</code></p>
+<pre><code class="language-python">def find_block_inputs(block: str, root: Path | None = None,
+                      env: dict[str, str] | None = None) -&gt; BlockInputs:
+    root = root or ROOT
+    env = os.environ if env is None else env
+    key = block.upper().replace(" ", "")
+    explicit = env.get(f"FGD_{key}_TIF")
+    if explicit and Path(explicit).is_file():
+        tif: Path | None = Path(explicit)
+        d: Path | None = tif.parent
+    else:
+        tif, d = None, None
+        for c in block_dir_candidates(block, root, env):
+            hit = _first_existing(c, _ortho_names(block))
+            if hit is not None:
+                tif, d = hit, c
+                break
+    if d is None:
+        return BlockInputs(block, None, None, None, None, None)
+    return BlockInputs(
+        block=block, dir=d, tif=tif,
+        dsm=_first_existing(d, ("dsm.tif",)),
+        segment=_first_existing(d, ("segment.tif",)),
+        tree_info=_first_existing(d, ("tree_info.json",)),
+    )</code></pre>
+<ul>
+  <li><b><code>root</code> 和 <code>env</code> 可注入</b>：自测在临时目录里造"子文件夹 / 旧平铺 / 只有别的区块 / 环境变量 / tasks.json"五种场景，不碰真实数据，也不受本机环境变量影响。</li>
+  <li><b><code>FGD_&lt;区块&gt;_TIF</code> 不要求文件名是 <code>&lt;区块&gt;.tif</code></b>：沿用 <code>test_phase1_layer0_3.py</code> 早就认的 <code>FGD_WGR15_TIF</code>，指到哪就用哪个文件。</li>
+  <li><b><code>_ortho_names</code> 同时认 <code>WGR17.tif</code> 和 <code>WGR17-002.tif</code></b>：后者是 12-01 改名前的旧名。</li>
+  <li>不写任何一台电脑的绝对盘符（执行单 15.16 第 4 条）；54BJ862 那种外挂目录用环境变量或 tasks.json 接上。</li>
+</ul>
+<h3>调用方变成一行</h3>
+<p class="code-cap"><code>scripts/test_phase2_layer1.py:204-207</code></p>
+<pre><code class="language-python">def _find_wgr15_inputs() -&gt; tuple[Path | None, Path | None]:
+    """WGR15 影像与语义图：统一走 data_paths（环境变量 / drone data/WGR15/ / 旧平铺 / tasks.json），不写死单机盘符。"""
+    inp = find_block_inputs("WGR15")
+    return inp.tif, inp.segment</code></pre>
+<p>原来两份测试各有一段 20 多行几乎相同的 tasks.json 解析，现在都交给 <code>data_paths</code>。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>各处把 <code>drone data/WGR17.tif</code> 改成 <code>drone data/WGR17/WGR17.tif</code></td><td>改动最小</td><td>下次再换目录还要逐个找；旧平铺放法的机器全部失效</td><td>不采用</td></tr>
+<tr><td>只认环境变量</td><td>最灵活</td><td>每台机器都得配；没配时测试又是静默跳过</td><td>作为第一优先级保留</td></tr>
+<tr><td><b>统一查找函数 + 多级回退</b></td><td>新旧放法、外挂目录都能找到；一处修改全体生效；可单测</td><td>多一个模块；影像服务等打包组件没用它，候选列表要手工同步</td><td><b>采用</b></td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<div class="table-wrap"><table>
+<tr><th>命令</th><th>结果（MSI）</th></tr>
+<tr><td><code>python scripts/data_paths.py --selftest</code></td><td>8 项全过</td></tr>
+<tr><td><code>python scripts/data_paths.py</code></td><td>WGR15 / WGR17 各找到 4 个文件，目录为 <code>drone data/WGR15</code>、<code>drone data/WGR17</code></td></tr>
+<tr><td><code>python scripts/check_cross_machine.py --inputs</code></td><td>默认核对 <code>drone data/WGR17</code>；<code>WGR17.tif</code> <code>8e3a8188742d</code>、<code>dsm.tif</code> <code>df03adc4c109</code>、<code>segment.tif</code> <code>9e4abdda3ea4</code> / <code>e66e5df5aaa9</code>、<code>tree_info.json</code> <code>83ef2d54259f</code>，与执行单 15.13 逐字一致</td></tr>
+<tr><td><code>test_phase1_layer0_3.py</code></td><td>实景探针不再跳过，全部通过（WGR17 中心瓦片冠层 80.80% → 81.36%）</td></tr>
+<tr><td><code>test_phase2_layer1.py</code></td><td>实景探针不再跳过；<b>WGR17 成熟林探针失败</b>（见下）</td></tr>
+</table></div>
+<div class="callout warn"><b>修路径暴露的已有问题</b><p>
+WGR17 中心瓦片上，Layer 1 规则 1（孤立小树扩到 <code>R_occ = 4.10 m</code>）扩张了 3 个斑块：一个 21.5 m²、CHM 约 5 m；两个 2~3 m²、CHM 约 1.5 m。空地率 18.64% → 16.24%（漂移 2.40 pp，探针阈值 1.5 pp）。54BJ862 当时记录的是 17.67% → 17.67%、0 像素改动。<br>
+用 <code>git archive</code> 取 Phase 2 提交 <code>2f70b42</code>、<code>3014e6b</code>、<code>20057a9</code> 三个版本的 <code>scripts/</code> 跑同一探针，结果都一样，所以不是这次改动或批次 2 引起的。要改规则 1，还是改探针预期，<b>由用户定</b>，详见批次 2 交接文档"〇"节。在那之前，<code>check_all.py</code> 的 <code>[12l]</code> 在 MSI 上会失败。<br>另外，MSI 上 <code>check_all.py</code> 全量还有一项 <code>accel-equiv</code> 失败（道路掩膜 OpenCV 与 SciPy 差 4 像素），已用 <code>git archive</code> 确认由批次 2 的 WIP 提交 <code>4c57e89</code> 引入（<code>main</code> 上通过），同样与本次路径修改无关。
+</p></div>
+<div class="callout warn"><b>其他限制</b><p>
+1. <code>tile_server.py</code>、<code>build_desktop_runtime.ps1</code>、<code>gen_gdrive.py</code> 只加了 WGR17 子文件夹候选，没有通用到任意区块。<br>
+2. 本机 <code>tasks.json</code> 和 <code>.claude/launch.json</code> 不进 git，另一台电脑要各自改。
+</p></div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+  <li><b>接入新区块（如 WGR18）</b> → 数据放进 <code>drone data/WGR18/</code>，文件名用 <code>WGR18.tif</code>；代码里 <code>find_block_inputs("WGR18")</code> 即可，不用改 <code>data_paths.py</code>（<code>KNOWN_BLOCKS</code> 只影响列表输出）</li>
+  <li><b>数据在仓库外</b> → 设 <code>FGD_WGR18_DIR</code> 指向目录，或 <code>FGD_WGR18_TIF</code> 指向影像文件</li>
+  <li><b>确认本机能找到哪些数据</b> → <code>.venv\Scripts\python.exe scripts\data_paths.py</code></li>
+  <li><b>想让实景探针缺数据时直接报错而不是跳过</b> → 在探针里把 <code>[SKIP]</code> 分支改成 <code>check(False, ...)</code>，最好只在设了某个环境变量（例如要求实景）时这样做，免得没有原图的电脑跑不过</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<div class="table-wrap"><table>
+<tr><th>概念</th><th>一句话</th><th>这里为什么用到</th><th>延伸</th></tr>
+<tr><td>依赖注入（为可测性注入 <code>root</code> / <code>env</code>）</td><td>把函数依赖的外部状态作为参数传进来，测试时换成假的</td><td>自测不碰真实目录和本机环境变量</td><td>搜索关键词：dependency injection for testability</td></tr>
+<tr><td>静默跳过（silent skip）</td><td>测试缺条件时跳过却不让整体失败，前提一变就悄悄漏测</td><td>本次正是靠修路径才发现 Phase 2 探针其实不过</td><td>pytest 文档中关于 skip / xfail 的章节</td></tr>
+<tr><td>多级回退查找（fallback chain）</td><td>按优先级逐个尝试候选位置，第一个命中即用</td><td>同时兼容新旧目录、外挂目录、环境变量</td><td>—</td></tr>
+</table></div>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

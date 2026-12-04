@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+from data_paths import default_tree_info  # noqa: E402
 
 # 层定义：键 → (标签, 配额)。键名以 X_ 开头，和练习集的 L1/L2/L3 区分开
 STRATA: dict[str, tuple[str, int]] = {
@@ -177,7 +178,7 @@ def main() -> int:
     ap.add_argument("result", nargs="?", default=str(ROOT / "output" / "wgr17" / "wgr17-gaps.geojson"))
     ap.add_argument("--exclude", action="append", default=None,
                     help="已有真值文件（可重复）；默认 output/_baseline/validation-gt-150.json")
-    ap.add_argument("--tree-info", default=str(ROOT / "drone data" / "tree_info.json"))
+    ap.add_argument("--tree-info", default=str(default_tree_info("WGR17")))
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--out", default=None, help="默认 output/_baseline/validation-sample-exam-<样本数>.json")
     ap.add_argument("--force", action="store_true", help="覆盖已有输出（会让已开始的标注对不上）")

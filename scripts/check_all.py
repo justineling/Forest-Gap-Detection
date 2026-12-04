@@ -216,6 +216,12 @@ def main() -> int:
         ROOT, "build_exam_sample --selftest（考试集抽样）",
     )
     rec("build_exam_sample", ok, dt)
+    # 原始数据位置发现（2026-12-04 起按区块分子文件夹；临时目录合成，不碰真实数据）
+    ok, dt = run(
+        [str(PY), "scripts/data_paths.py", "--selftest"],
+        ROOT, "data_paths --selftest（drone data/<区块>/ 与旧平铺放法都能找到）",
+    )
+    rec("data_paths", ok, dt)
 
     # ---- 8. 导入期金字塔体检（迷你 tif 真跑一遍 --overviews-only 转发链路）----
     # 为什么放在这里而不是并进契约测试：它验的是**进程边界上的参数转发**

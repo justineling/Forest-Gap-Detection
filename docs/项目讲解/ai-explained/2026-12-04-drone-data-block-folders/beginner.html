@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原始数据按区块分子文件夹 · 统一查找原图 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>原始数据按区块分子文件夹 · 统一查找原图</h1>
+    <p class="meta">2026-12-04 · Forest-Gap-Detection · ✅ 已验证：data_paths --selftest 8 项、实景探针不再跳过、check_cross_machine 指纹一致（MSI）；⚠️ 暴露 Phase 2 成熟林探针失败（已有问题）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>⚡ 一句话版本</h2>
+<p>之前程序认定原图只放在一个固定位置；数据按区块分文件夹以后，好几个地方找不到原图，测试还假装一切正常。现在改成由一个"找文件助手"按顺序去几个地方找，新旧两种放法都能找到。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方：游戏的资源包搬家</h2>
+<div class="callout analogy"><b>故事</b><p>
+你玩的游戏把每张地图的资源包都放在 <code>Maps/</code> 文件夹里。后来地图多了，你把它们整理成 <code>Maps/沙漠/</code>、<code>Maps/雪山/</code> 一图一个文件夹。
+游戏里有好几处写死了"去 <code>Maps/沙漠.pak</code> 拿资源"，现在都找不到了。更糟的是"成就检测"这一步找不到资源时，不报错，直接跳过，然后告诉你"全部成就检测通过"。
+这次做的事：给游戏加了一个"资源查找器"，大家都问它要资源；它先看你有没有手动指定位置，再看新的分文件夹，再看旧的平铺位置，最后翻存档记录。
+修好以后，被跳过的成就检测终于真正跑起来了，结果发现其中一个其实一直没过。
+</p></div>
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th><th>在这次改动中的作用</th></tr>
+<tr><td>每张地图一个文件夹</td><td><code>drone data/WGR15/</code>、<code>drone data/WGR17/</code></td><td>新的原始数据放法</td></tr>
+<tr><td>资源查找器</td><td><code>scripts/data_paths.py</code> 的 <code>find_block_inputs</code></td><td>大家统一问它要原图、高度图、语义图、树心表</td></tr>
+<tr><td>手动指定的资源位置</td><td>环境变量 <code>FGD_WGR15_TIF</code> 等</td><td>第一优先</td></tr>
+<tr><td>存档记录</td><td>仓库根的 <code>tasks.json</code></td><td>最后的兜底</td></tr>
+<tr><td>找不到就跳过的成就检测</td><td>实景探针的 <code>[SKIP]</code></td><td>以前悄悄漏测，现在真正跑了</td></tr>
+</table></div>
+<div class="callout warn"><b>这个比喻不准确的地方</b><p>游戏找不到资源一般会直接报错；本项目的测试是故意设计成"没有原图就跳过"的，因为不是每台电脑都有几 GB 的原图。问题不在"会跳过"，而在"跳过了也没人发现"。</p></div>
+</section>
+
+<section>
+<h2>👣 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>文件夹改名。</b><code>WGR 15</code>、<code>WGR 17</code> 改成不带空格的 <code>WGR15</code>、<code>WGR17</code>，和另一台电脑的命名一致。</li>
+  <li><b>新增资源查找器。</b>按"环境变量 → <code>drone data/区块/</code> → 旧位置 <code>drone data/</code> → tasks.json"的顺序找。</li>
+  <li><b>测试和工具都改成问它。</b>两个实景测试、两个工具的默认树心表、跨机核对的默认目录。</li>
+  <li><b>本机配置一起改。</b>桌面端任务记录和浏览器预览配置里的原图路径。</li>
+  <li><b>重跑测试。</b>实景探针不再跳过；Phase 1 通过，Phase 2 的成熟林探针没过，这是早就存在、只是以前没被跑到的问题。</li>
+</ol>
+<pre class="mermaid">flowchart TD
+  A["测试要 WGR17 原图"] --> B["问 find_block_inputs"]
+  B --> C{"环境变量指定了吗"}
+  C -- "是" --> Z["用指定的"]
+  C -- "否" --> D{"drone data/WGR17/ 有吗"}
+  D -- "有" --> Z2["用子文件夹里的"]
+  D -- "没有" --> E{"旧位置 drone data/ 有吗"}
+  E -- "有" --> Z3["用旧位置的"]
+  E -- "没有" --> F["翻 tasks.json，还没有就跳过"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>在比喻里是</th><th>负责什么</th></tr>
+<tr><td><code>scripts/data_paths.py</code></td><td>资源查找器</td><td>按顺序找一个区块的 4 个原始文件</td></tr>
+<tr><td><code>scripts/test_phase1_layer0_3.py</code>、<code>test_phase2_layer1.py</code></td><td>成就检测</td><td>用真实影像抽一块检查算法，现在会真正运行</td></tr>
+<tr><td><code>scripts/check_all.py</code></td><td>每日体检清单</td><td>把查找器的自测加了进去</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>👀 看一小段真代码</h2>
+<p>测试里原来二十多行的找文件代码，现在只剩这几行（<code>scripts/test_phase2_layer1.py:204-207</code>）：</p>
+<div class="line-explain">
+  <div><code>def _find_wgr15_inputs():</code><span>测试里"找 WGR15 原图"的小函数</span></div>
+  <div><code>    inp = find_block_inputs("WGR15")</code><span>直接问查找器要 WGR15 的数据</span></div>
+  <div><code>    return inp.tif, inp.segment</code><span>拿回原图和语义图；找不到的是 None，测试会据此跳过</span></div>
+</div>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>原始数据 <small>raw survey data</small></dt><dd>无人机航拍直接得到的文件：正射影像、高程、语义分割、树心表。<br>🎮 游戏的原始美术资源包。<br>📌 本项目里：<code>drone data/区块/</code> 下的 4 个文件，不进 git。</dd></div>
+  <div><dt>环境变量 <small>environment variable</small></dt><dd>在电脑上设置、程序运行时可以读到的一个"名字 = 值"。<br>🎮 游戏启动器里填的"资源路径"选项。<br>📌 本项目里：<code>FGD_WGR15_TIF</code> 可以直接告诉程序 WGR15 原图在哪。</dd></div>
+  <div><dt>回退 <small>fallback</small></dt><dd>第一种办法不行就换第二种，依次往下试。<br>🎮 主线任务失败后切到备用路线。<br>📌 本项目里：查找器的四级查找顺序。</dd></div>
+  <div><dt>静默跳过 <small>silent skip</small></dt><dd>条件不满足时跳过检查，却不让整体结果变红。<br>🎮 成就检测找不到资源就当通过。<br>📌 本项目里：实景探针以前一直显示 <code>[SKIP]</code>，总结果却是"通过"。</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+  <li><b>看本机找到了哪些数据。</b>在仓库根目录运行 <code>.venv\Scripts\python.exe scripts\data_paths.py</code>，会列出 WGR15、WGR17 各自 4 个文件的位置。只读，不改任何东西。</li>
+  <li><b>体验"手动指定"优先。</b>在同一个 PowerShell 里先设 <code>$env:FGD_WGR15_TIF = "不存在的路径.tif"</code> 再运行上面的命令：因为文件不存在，查找器会忽略它，继续用 <code>drone data/WGR15/</code>。关掉这个 PowerShell 窗口，设置就没了。</li>
+  <li><b>跑一次查找器的自测。</b><code>.venv\Scripts\python.exe scripts\data_paths.py --selftest</code>，看 8 项检查分别模拟了哪些放法。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 为什么"找不到原图就跳过"会变成问题？</summary><p>跳过本身是合理的（不是每台电脑都有原图），问题是跳过后整体仍显示"通过"。目录一改，所有电脑都跳过了，却没有任何红色提示，大家以为这部分一直在检查。这次修好路径后，才发现 Phase 2 的成熟林探针其实不过。</p></details>
+<details class="quiz"><summary>2. 查找器为什么只在"找到原图的那个文件夹"里找树心表，而不去别处找？</summary><p>如果去别的文件夹拼凑，可能拿到另一个区块的树心表：比如旧位置 <code>drone data/</code> 里只有 WGR17 的文件，拼到 WGR15 头上就全错了。宁可返回"没有"，也不拼错。</p></details>
+<details class="quiz"><summary>3. 为什么把文件夹改成 <code>WGR15</code> 而不是保留 <code>WGR 15</code>？</summary><p>另一台电脑用的是 <code>WGR15</code>，交接文档里的命令也是这样写的；名字里有空格，命令行里每次都要加引号，容易出错。统一以后，两台电脑和文档的写法一致。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol class="steps">
+  <li><b>测试的跳过与失败。</b>了解什么时候该跳过、什么时候该失败，以及怎么让"跳过"也能被看见。</li>
+  <li><b>Layer 1 活树占领半径。</b>这次暴露的问题出在它的"孤立小树"规则上，可以读 Phase 2 的讲解，理解为什么成熟林里的小斑会被扩张。</li>
+</ol>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

@@ -466,8 +466,8 @@ Rust: spawn python sidecar.py --params-json <json>
 ```bash
 # 全量重算，4~6 个进程（8 核机器推荐 4；本机实测见下表）
 .venv/Scripts/python.exe scripts/process_image.py \
-  --input "drone data/WGR17-002.tif" --chm output/chm.tif \
-  --segment "drone data/segment.tif" --workers 4 --force
+  --input "drone data/WGR17/WGR17.tif" --chm output/wgr17/wgr17-chm.tif \
+  --segment "drone data/WGR17/segment.tif" --workers 4 --force
 
 # 桌面端 / sidecar 调用时传 workers 参数（契约参数，不进指纹）
 # 只跑圈选范围时 ROI 已经能省 60%+，两者叠加效果最好

@@ -325,8 +325,9 @@ if ($Smoke) {
     # 冻结态的"自动探测影像"只看运行时目录与 D:\WGR\，仓库里的影像必须用 --source 显式传入，
     # 否则服务找不到影像直接退出，/meta 报"无法连接"（2026-12-02 在 MSI 上踩到）。
     # 影像 12-01 由 WGR17-002.tif 改名为 WGR17.tif，两个名字都认。
+    # 2026-12-04 起原始数据按区块分子文件夹（drone data\WGR17\），先找子文件夹，再找旧的平铺放法。
     $DataRoot = Join-Path $Root 'drone data'
-    $Img = @('WGR17.tif', 'WGR17-002.tif') | ForEach-Object { Join-Path $DataRoot $_ } |
+    $Img = @('WGR17\WGR17.tif', 'WGR17.tif', 'WGR17-002.tif') | ForEach-Object { Join-Path $DataRoot $_ } |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     # ②③ 都在临时目录里跑：冻结态的数据根 = **当前目录**，sidecar 的相对路径（output/<job>/、
     # 缓存）也按当前目录解析。只设 FGD_DATA_ROOT 不够 —— 12-02 第一次修时就因此把
@@ -336,7 +337,7 @@ if ($Smoke) {
     $prevRoot = $env:FGD_DATA_ROOT
     $env:FGD_DATA_ROOT = $SmokeRoot
     if (-not $Img) {
-        Say '  [跳过] drone data 下找不到 WGR17.tif / WGR17-002.tif' '  [skip] WGR17.tif / WGR17-002.tif not found under drone data'
+        Say '  [跳过] drone data\WGR17\ 与 drone data 下都找不到 WGR17.tif / WGR17-002.tif' '  [skip] WGR17.tif / WGR17-002.tif not found under drone data\WGR17\ or drone data'
     } else {
         $srvArgs = @('--run-tile-server', '--port', '8799', '--source', ('"' + $Img + '"'))
         $srv = Start-Process -FilePath $OutExe -ArgumentList $srvArgs -WorkingDirectory $SmokeRoot -PassThru -WindowStyle Hidden
@@ -384,7 +385,7 @@ if ($Smoke) {
         }
     } else {
         $env:FGD_DATA_ROOT = $prevRoot
-        Say ('  [跳过] drone data 下找不到 WGR17.tif / WGR17-002.tif') ('  [skip] WGR17.tif / WGR17-002.tif not found under drone data')
+        Say ('  [跳过] drone data\WGR17\ 与 drone data 下都找不到 WGR17.tif / WGR17-002.tif') ('  [skip] WGR17.tif / WGR17-002.tif not found under drone data\WGR17\ or drone data')
     }
 }
 
