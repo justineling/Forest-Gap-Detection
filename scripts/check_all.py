@@ -374,6 +374,12 @@ def main() -> int:
                  "test_phase2_layer1（孤立幼树 / 成串中轴 / 成熟零膨胀 / 跨瓦片零接缝）")
     rec("phase2-layer1", ok, dt)
 
+    # ---- 12m. Phase 3 Layer 2 点锚定矢量裁剪与多单元预计算加速 ----
+    print("\n[12m] Phase 3 Layer 2 点锚定矢量裁剪回归")
+    ok, dt = run([str(PY), "scripts/test_phase3_layer2.py"], ROOT,
+                 "test_phase3_layer2（哑铃拆块 / 剪余翼 / 幂等 / 多单元 / 基线保点）")
+    rec("phase3-layer2", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

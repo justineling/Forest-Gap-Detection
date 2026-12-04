@@ -389,16 +389,23 @@ def _openness_ratio(prep_outer, x: float, y: float) -> float:
 
 
 def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
-                    point_filter=None, allow_off_row: bool = False) -> list[tuple[float, float, str]]:
+                    point_filter=None, allow_off_row: bool = False,
+                    precomputed: tuple | None = None) -> list[tuple[float, float, str]]:
     """在一个多边形内枚举落在「退让后且足够开阔」区域里的格点，并对边缘错位空腔做有限弹性吸附。
 
     R13：`clip_box` 把**枚举范围**限制到某个 80 m 单元（省掉 N 个单元各扫全图），
     但点包含判断与局部开阔度仍用完整多边形 `inner`/`poly_utm` —— 否则单元交界会凭空多出一条"退让带"，
     每个单元都在边界砍掉一圈点。交界处两套相位的点都生成，交给 R3a 邻近去重。
     """
-    inner = poly_utm.buffer(-clearance_m) if clearance_m > 0 else poly_utm
-    if inner.is_empty or inner.area <= 0:
-        return []
+    if precomputed is not None:
+        inner, prepared, prep_outer, boundary = precomputed
+    else:
+        inner = poly_utm.buffer(-clearance_m) if clearance_m > 0 else poly_utm
+        if inner.is_empty or inner.area <= 0:
+            return []
+        prepared = prep(inner)
+        prep_outer = prep(poly_utm)
+        boundary = poly_utm.boundary
     sub = inner if clip_box is None else inner.intersection(clip_box)
     if sub.is_empty or sub.area <= 0:
         return []
@@ -435,9 +442,10 @@ def _grid_points_in(poly_utm, grid, clearance_m: float, clip_box=None,
     if (iy_hi - iy_lo + 1) * span > MAX_CANDIDATES:
         return []
 
-    prepared = prep(inner)
-    prep_outer = prep(poly_utm)
-    boundary = poly_utm.boundary
+    if precomputed is None:
+        prepared = prep(inner)
+        prep_outer = prep(poly_utm)
+        boundary = poly_utm.boundary
     exact_pts: list[tuple[float, float, str]] = []
     snap_cands: list[tuple[float, float, str]] = []
 
@@ -656,11 +664,18 @@ def generate_planting_points(
         elif cell_grids:
             # 逐单元排坑：每个单元用自己的相位、只枚举落在本单元的格点。
             # 单元交界处两套相位的点都会生成，交给下面统一的空间邻近去重（R3a）。
-            cand = []
-            for cb, g_cell, filt in cell_grids:
-                cand.extend(_grid_points_in(poly_utm, g_cell, clearance_m,
-                                            clip_box=cb, point_filter=filt,
-                                            allow_off_row=allow_off_row))
+            # 多单元大块先在循环外只做一次 buffer(-clearance_m) 与 prep，避免 N 个单元重复缓冲。
+            inner = poly_utm.buffer(-clearance_m) if clearance_m > 0 else poly_utm
+            if inner.is_empty or inner.area <= 0:
+                cand = []
+            else:
+                pre = (inner, prep(inner), prep(poly_utm), poly_utm.boundary)
+                cand = []
+                for cb, g_cell, filt in cell_grids:
+                    cand.extend(_grid_points_in(poly_utm, g_cell, clearance_m,
+                                                clip_box=cb, point_filter=filt,
+                                                allow_off_row=allow_off_row,
+                                                precomputed=pre))
         else:
             cand = _grid_points_in(poly_utm, g_here, clearance_m,
                                    allow_off_row=allow_off_row)

@@ -66,6 +66,11 @@ export interface GapProps {
    * 前端（没有 UTM 变换）据此判断放样点属于哪个单元。
    */
   lattice_cells?: LatticeCell[]
+  /** Phase 3（Layer 2 点锚定裁剪）产出的实排点数与追溯字段 */
+  gap_point_count?: number
+  point_anchored?: boolean
+  orig_area_sqm?: number
+  orig_gap_id?: string
 }
 
 /** R13 分单元相位的单元记录（与 Python `_lattice_cells_for_gap` 对应） */

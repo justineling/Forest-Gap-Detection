@@ -150,6 +150,8 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "elevation_veto_chm": (float, 1.2),
     "canopy_occupancy": (bool, True),
     "occupancy_ratio": (float, 0.48),
+    "point_anchor": (bool, True),
+    "anchor_slot_ratio": (float, 0.60),
     "forest_mask_path": (str, ""),
     "unplantable_overlap": (float, 0.5),
     # 草地回检：把「过于鲜绿且连片」的区域从树冠中剔除（修正草地被误判成油棕）
@@ -257,6 +259,10 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     if not (0.0 <= occ_r <= 0.65):
         raise ParamError(f"occupancy_ratio 应在 [0, 0.65] 区间，收到 {occ_r}")
 
+    anch_r = float(values["anchor_slot_ratio"])
+    if not (0.35 <= anch_r <= 0.85):
+        raise ParamError(f"anchor_slot_ratio 应在 [0.35, 0.85] 区间，收到 {anch_r}")
+
     # KML 裁剪已由 roi 取代（契约 W1002）
     if values.get("kml") and not values.get("roi"):
         warnings.append({
@@ -324,6 +330,8 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.veto_chm = values["elevation_veto_chm"]
     args.no_canopy_occupancy = not bool(values["canopy_occupancy"])
     args.occupancy_ratio = float(values["occupancy_ratio"])
+    args.point_anchor = bool(values["point_anchor"])
+    args.anchor_slot_ratio = float(values["anchor_slot_ratio"])
     # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped
     args.forest_mask = values["forest_mask_path"]
     args.no_grass_recheck = not bool(values["grass_recheck"])
@@ -386,6 +394,8 @@ def params_echo(args: SimpleNamespace) -> dict:
         "elevation_veto_chm": args.veto_chm,
         "canopy_occupancy": not bool(args.no_canopy_occupancy),
         "occupancy_ratio": float(args.occupancy_ratio),
+        "point_anchor": bool(args.point_anchor),
+        "anchor_slot_ratio": float(args.anchor_slot_ratio),
         "forest_mask_path": args.forest_mask or None,
         "grass_recheck": not args.no_grass_recheck,
         "grass_grid": not args.no_grass_grid,

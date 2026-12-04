@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>照着有效种植点给大空地“修边分块”，面积估算和实际株数终于 1:1 对齐 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#c2410c; --accent-soft:#fff1e6;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--analogy);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout>b{color:var(--c)}
+.callout>b::before{content:"🎭 ";margin-right:4px}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>照着有效种植点给大空地“修边分块”，面积估算和实际株数终于 1:1 对齐</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · Phase 3 收官：Layer 2 点锚定裁剪与多单元排坑加速</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🎯 一句话先看懂</h2>
+  <div class="tldr">
+    <div><b>没有点的长尾巴全剪掉</b><p>大空地边上伸出去却排不下任何一棵树的细边角，用实际放样点的“个人领地”一把修整齐</p></div>
+    <div><b>两堆点中间若没路就拆成两块</b><p>哑铃形大空地如果中间走廊排不下树，自然干脆地剪断成两块紧凑作业区</p></div>
+    <div><b>面积估株从 1.30× 缩到 1.02×</b><p>以前看总面积会比实际能挖出的坑多 30%，现在几乎 1:1 对齐，WGR17 点位还保留了 99.97%</p></div>
+    <div><b>算得快还不跑偏</b><p>跨多块地网格的大多边形不用反复做内缩计算，Python 交付导出与地图预览坐标完全零偏差</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🎭 故事类比：先看人坐在哪，再按座位圈出房间边界</h2>
+  <div class="callout">
+    <b>为什么要走到这最后一环？</b>
+    <p>Phase 1 + Phase 2 已经把树苗认全、把泥水沟挡住、把 60.52 公顷巨网拆开了。但大块连片空地（<code>open_patch</code>）边缘常常还挂着几条细长“小尾巴”或者两个团块之间细窄的走廊——那些地方宽度只够 1~2 米，实际上 1 棵树也放不下。如果把这些没用的小尾巴都算在多边形面积里，看面积觉得能种 13 棵，真放样只放得下 10 棵。</p>
+  </div>
+  <div class="svg-box">
+    <svg viewBox="0 0 740 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="点锚定修边与拆块示意">
+      <rect x="12" y="16" width="340" height="158" rx="10" fill="#fff7ed" stroke="#c2410c"/>
+      <text x="182" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#c2410c">修剪前：带长尾巴与无点走廊的连片空地</text>
+      <path d="M 48 80 L 145 80 L 145 100 L 220 100 L 220 76 L 312 76 L 312 138 L 220 138 L 220 112 L 145 112 L 145 140 L 48 140 Z" fill="#fde68a" stroke="#b45309" stroke-width="2"/>
+      <circle cx="80" cy="98" r="5" fill="#15803d"/>
+      <circle cx="115" cy="98" r="5" fill="#15803d"/>
+      <circle cx="96" cy="122" r="5" fill="#15803d"/>
+      <circle cx="255" cy="96" r="5" fill="#15803d"/>
+      <circle cx="288" cy="96" r="5" fill="#15803d"/>
+      <circle cx="272" cy="120" r="5" fill="#15803d"/>
+      <text x="182" y="162" text-anchor="middle" font-size="12" fill="#1f1d1a">中间细走廊里没有点，却把左右拉成一大块</text>
+
+      <rect x="388" y="16" width="340" height="158" rx="10" fill="#ecfdf5" stroke="#15803d"/>
+      <text x="558" y="42" text-anchor="middle" font-size="14" font-weight="700" fill="#15803d">修剪后：只留实打实包着点的两块干净作业区</text>
+      <rect x="424" y="76" width="102" height="66" rx="18" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+      <rect x="598" y="74" width="96" height="66" rx="18" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+      <circle cx="456" cy="98" r="5" fill="#15803d"/>
+      <circle cx="491" cy="98" r="5" fill="#15803d"/>
+      <circle cx="472" cy="122" r="5" fill="#15803d"/>
+      <circle cx="631" cy="96" r="5" fill="#15803d"/>
+      <circle cx="664" cy="96" r="5" fill="#15803d"/>
+      <circle cx="648" cy="120" r="5" fill="#15803d"/>
+      <text x="558" y="162" text-anchor="middle" font-size="12" fill="#1f1d1a">拆成 -P1 / -P2 两块，面积和株数几乎 1:1</text>
+    </svg>
+  </div>
+  <ul>
+    <li><b>用“个人工位圆”取交集</b>：给每个实实在在放进去的种植点画一个大约 5 米（<code>0.60 &times; 株距</code>）的活动圆，只留下“原本合法空地”和“所有点位圆圈合集”重合的那部分——靠近邻近树的紧挨块自然还连着，无点的小尾巴和细过道则一刀剪净。</li>
+    <li><b>单棵缺株绝不乱剪</b>：<code>vacant_slot</code>（原本就只缺 1 棵的小坑）和 <code>uncertain</code>（待复核块）一个字不动，只乖乖把里面算出来的点数记在标签上。</li>
+    <li><b>顺便提速了大块排坑</b>：以前大块空地如果跨好几个 80 米格网单元，程序傻傻地把整块空地内缩做几十遍；现在提前算好一份共用，既一模一样准又快出许多倍。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📖 词典 &amp; 快速自测</h2>
+  <details class="quiz">
+    <summary>Q1：为什么不能直接用每个种植点圆盘的并集当最终空地，而必须跟原来的空地多边形“求交集”？</summary>
+    <p>如果直接拿圆形并集当空地，圆形边缘可能会越过旁边真实的树冠或泥水沟边界！跟原空地求交集，就能保证切出来的每一块都<b>绝对在合法空地内部</b>，既修掉无点余翼，又绝不侵占活树或道路水体。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q2：剪完之后如果再用同样参数重新排一次放样点，点数会变少吗？</summary>
+    <p>几乎完全不变！在 WGR17 冻结基线上实测，剪掉 5.65 公顷无点余翼后，全园 3,142 个点里保留了 3,141 个（<b>99.97%</b>），而在合成测试里更是 100% 逐点完全一模一样。</p>
+  </details>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 3 落地：Layer 2 点锚定矢量裁剪（est/pts 1.02× · 保点 99.97%）与多单元排坑加速 · 专业版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code{background:transparent;padding:0;font-size:inherit}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)}
+.callout>b{color:var(--c)}
+.callout.info>b::before{content:"ℹ️ "} .callout.tip>b::before{content:"💡 "} .callout.warn>b::before{content:"⚠️ "}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>Phase 3 落地：Layer 2 点锚定矢量裁剪（est/pts 1.02× · 保点 99.97%）与多单元排坑加速</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · 执行单 §15.15 Phase 3 收官（Layer 2 纯矢量交集 + 多单元 buffer 预计算）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🧭 四层重构最终一块拼图</h2>
+  <div class="tldr">
+    <div><b>1:1 紧凑作业区</b><p>以单株占领圆 <code>R_slot = clip(0.60 &times; pitch, 3.8, 6.5 m)</code> 并集与 <code>open_patch</code> 纯矢量求交，WGR17 估株/实排由 <code>1.30&times;</code> 收敛至 <b><code>1.02&times;</code></b></p></div>
+    <div><b>点位 99.97% 无损保真</b><p>不做破坏性 post-simplify，保住 0.5 m 退让与 2.0 m 开阔度；WGR17 保留 <code>3,141 / 3,142</code> 株，合成测试 100% 幂等</p></div>
+    <div><b>多单元 buffer 预计算</b><p><code>planting_points.py</code> 对跨 N 单元大块只算一次 <code>buffer(-clearance_m)</code> 与 <code>prep</code>，共享夹具 <code>0.0000 m</code> 零漂移</p></div>
+    <div><b>只裁连片、护住单株</b><p><code>vacant_slot</code> / <code>uncertain</code> / 不可种植地物几何原样保留；同步写回 <code>gap_point_count</code> 供后端与桌面端筛选</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>📐 Layer 2 纯矢量点锚定裁剪流水线</h2>
+  <p>在 <code>finalize_features(...)</code> 中，为了避免先对多边形降级 0 点块再算一次全图放样点，新版管线把 <code>generate_planting_points</code> 的调用次数<b>合并为 1 次</b>，供降级兜底与 Layer 2 点锚定共用：</p>
+  <div class="svg-box">
+    <svg viewBox="0 0 760 215" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Layer 2 纯矢量点锚定裁剪">
+      <defs>
+        <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/>
+        </marker>
+      </defs>
+      <rect x="10" y="24" width="160" height="72" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="90" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#1f1d1a">1. 单次排坑计算</text>
+      <text x="90" y="72" text-anchor="middle" font-size="11" fill="#625d55">generate_planting_points</text>
+      <text x="90" y="88" text-anchor="middle" font-size="11" fill="#625d55">预计算 buffer(-0.5)</text>
+
+      <line x1="170" y1="60" x2="205" y2="60" stroke="#4338ca" stroke-width="2" marker-end="url(#arr3)"/>
+
+      <rect x="208" y="24" width="168" height="72" rx="8" fill="#fff7ed" stroke="#c2410c"/>
+      <text x="292" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#c2410c">2. 降级 0 点连片块</text>
+      <text x="292" y="72" text-anchor="middle" font-size="11" fill="#1f1d1a">demote_zero_point_patches</text>
+      <text x="292" y="88" text-anchor="middle" font-size="11" fill="#625d55">含局部相位可信的 WGR15</text>
+
+      <line x1="376" y1="60" x2="411" y2="60" stroke="#4338ca" stroke-width="2" marker-end="url(#arr3)"/>
+
+      <rect x="414" y="24" width="170" height="72" rx="8" fill="#eef0ff" stroke="#4338ca"/>
+      <text x="499" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#1f1d1a">3. 纯矢量交集裁剪</text>
+      <text x="499" y="72" text-anchor="middle" font-size="11" fill="#625d55">g_utm &cap; Union(Circle(p, R_slot))</text>
+      <text x="499" y="88" text-anchor="middle" font-size="11" fill="#625d55">仅保留 contains(pts) &ge; 1</text>
+
+      <line x1="584" y1="60" x2="619" y2="60" stroke="#4338ca" stroke-width="2" marker-end="url(#arr3)"/>
+
+      <rect x="622" y="24" width="128" height="72" rx="8" fill="#ecfdf5" stroke="#15803d"/>
+      <text x="686" y="52" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">4. 子块拆分与写属性</text>
+      <text x="686" y="72" text-anchor="middle" font-size="11" fill="#1f1d1a">多瓣命名 -P1 / -P2</text>
+      <text x="686" y="88" text-anchor="middle" font-size="11" fill="#15803d">裁剪 lattice_cells</text>
+
+      <rect x="10" y="124" width="740" height="72" rx="8" fill="#f3f1ec" stroke="#e5e1da"/>
+      <text x="26" y="148" font-size="12" font-weight="700" fill="#1f1d1a">为什么不做二阶段边界再简化（post-simplify）？</text>
+      <text x="26" y="170" font-size="12" fill="#625d55">点锚定后的圆弧交界紧贴 0.5 m 退让圈与 2.0 m 开阔半径外缘；如果叠加 simplify(0.3 m) 拉直线，可能把个别刚好贴线</text>
+      <text x="26" y="186" font-size="12" fill="#625d55">边缘的合法格点切到线外（破坏幂等性）。直接输出矢量交集让 WGR17 保留率实测达 99.97%（3,142 &rarr; 3,141）。</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>📁 改动文件清单与 WGR17 基线只读验证</h2>
+  <div class="table-wrap"><table>
+    <tr><th>文件</th><th>主要改动</th></tr>
+    <tr><td><code>scripts/planting_points.py</code></td><td><code>_grid_points_in</code> 新增 <code>precomputed</code> 参数；<code>generate_planting_points</code> 对跨多单元大块循环外预计算一次 <code>buffer(-clearance_m)</code> 与 <code>prep</code></td></tr>
+    <tr><td><code>scripts/process_image.py</code></td><td>新增 <code>resolve_anchor_radius</code>（<code>0.60 &times; pitch</code>，<code>[3.8, 6.5] m</code>）、<code>_can_use_grid_for_points</code>、<code>point_anchored_clip_features</code>、<code>--no-point-anchor</code> / <code>--anchor-slot-ratio</code>；合并单次排坑调用；更新 GeoJSON <code>params</code></td></tr>
+    <tr><td><code>scripts/sidecar.py</code></td><td><code>PARAM_SPEC</code> 新增 <code>point_anchor</code>（默认 <code>True</code>）与 <code>anchor_slot_ratio</code>（<code>[0.35, 0.85]</code>，默认 <code>0.60</code>），同步 <code>params_echo</code></td></tr>
+    <tr><td><code>desktop/src/types.ts</code></td><td><code>GapProps</code> 补齐可选属性 <code>gap_point_count</code>、<code>point_anchored</code>、<code>orig_area_sqm</code>、<code>orig_gap_id</code></td></tr>
+    <tr><td><code>scripts/test_phase3_layer2.py</code> · <code>check_all.py</code></td><td>哑铃拆分、剪余翼幂等、非 <code>open_patch</code> 保护、多单元 <code>lattice_cells</code> 裁剪、开关直通及 WGR17 基线只读验证，挂接至 <code>check_all.py</code> <code>[12m]</code></td></tr>
+  </table></div>
+
+  <div class="callout tip">
+    <b>54BJ862 在 <code>FROZEN-BASELINE-wgr17-gaps.geojson</code>（<code>1b256d30e504</code>）上的只读对照（未修改基线文件）：</b>
+    <p>· <b>几何与点位</b>：连片空地 <code>300 &rarr; 527</code> 块，面积 <code>24.14 &rarr; 18.49 ha</code>（剪除 <code>5.65 ha</code> 无点余翼）；放样点数 <code>3,142 &rarr; 3,141</code>（<b><code>99.97%</code></b> 保留率），<code>est/pts</code> 从 <code>1.30&times;</code> 收敛至 <b><code>1.02&times;</code></b>。<br>
+       · <b>150 + 90 人工验证集</b>：150 练习集全园无偏准确率 <b><code>85.4%</code></b>（面积加权 <b><code>99.0%</code></b>，<code>L1 最大连片空地</code> <code>35/35 = 100.0%</code>）；90 考试集 <code>79.4%</code>，合并全园 <code>80.2%</code>（与原基线同处误差等价带内）。<br>
+       · <b>Python &harr; TS 共享夹具对账</b>：<code>test_shared_points.py --verify</code> 与前端 <code>sharedPoints.test.ts</code> 全数逐点一致（最大偏差 <code>0.0000 m</code>）。</p>
+  </div>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

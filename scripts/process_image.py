@@ -1661,6 +1661,10 @@ def build_argparser() -> argparse.ArgumentParser:
                     help="关闭 Layer 1 幼龄活树占领半径封缝（退回仅按实测小树冠取补集）")
     ap.add_argument("--occupancy-ratio", type=float, default=DEFAULT_OCC_RATIO,
                     help="Layer 1 成年树位占领半径系数（乘以种植株距并夹紧在 3.2~5.2 m，默认 %(default)s）")
+    ap.add_argument("--no-point-anchor", action="store_true",
+                    help="关闭 Layer 2 连片空地点锚定矢量裁剪（保留完整无点边缘余翼）")
+    ap.add_argument("--anchor-slot-ratio", type=float, default=DEFAULT_ANCHOR_SLOT_RATIO,
+                    help="Layer 2 单株占领圆裁剪半径系数（乘以种植株距并夹紧在 3.8~6.5 m，默认 %(default)s）")
     ap.add_argument("--core-chm", type=float, default=5.2,
                     help="高度救援阈值（米）：CHM ≥ 此值无条件判为树冠。本项目实测标定值 5.2，默认 %(default)s")
     ap.add_argument("--veto-chm", type=float, default=1.2,
@@ -1694,6 +1698,7 @@ def main() -> int:
     args.use_saturation = not args.no_saturation
     args.no_separate = bool(args.no_separate)
     args.auto_chm = not bool(getattr(args, "no_auto_chm", False))
+    args.point_anchor = not bool(getattr(args, "no_point_anchor", False))
     # --exg-threshold 传负数 = 显式回退到混合判据（保留给对比实验用）
     if args.exg_threshold is not None and args.exg_threshold < 0:
         args.exg_threshold = None
@@ -2914,28 +2919,63 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
     return out
 
 
+DEFAULT_ANCHOR_SLOT_RATIO = 0.60
+ANCHOR_SLOT_MIN_M = 3.8
+ANCHOR_SLOT_MAX_M = 6.5
+
+
+def resolve_anchor_radius(grid: GridModel | None, args) -> float:
+    """Layer 2 点锚定单株占领半径（m），CLI 与 sidecar 共用。"""
+    if not bool(getattr(args, "point_anchor", False)):
+        return 0.0
+    ratio = float(getattr(args, "anchor_slot_ratio", DEFAULT_ANCHOR_SLOT_RATIO) or 0.0)
+    if ratio <= 0.0:
+        return 0.0
+    pitch = float(getattr(grid, "plant_pitch_m", 0.0) or 0.0) if grid is not None else 0.0
+    if not (5.0 <= pitch <= 13.0):
+        pitch = lattice_prior_pitch(args)
+    return float(np.clip(ratio * pitch, ANCHOR_SLOT_MIN_M, ANCHOR_SLOT_MAX_M))
+
+
+def _can_use_grid_for_points(features: list[dict], grid: GridModel | None) -> bool:
+    """全局格网可用，或者（非先验回退且部分连片空地具备可信局部/分单元相位）时返回 True。"""
+    if grid is None:
+        return False
+    if getattr(grid, "is_usable", False):
+        return True
+    if getattr(grid, "method", "") == METHOD_PRIOR_FALLBACK:
+        return False
+    return any(
+        (f.get("properties") or {}).get("class") == CLASS_OPEN_PATCH
+        and (f.get("properties") or {}).get("lattice_phase") in LOCAL_PHASE_VALUES
+        for f in features
+    )
+
+
 def demote_zero_point_patches(features: list[dict], grid: GridModel,
-                              say=None, allow_off_row: bool = False) -> list[dict]:
+                              say=None, allow_off_row: bool = False,
+                              pts_res: dict | None = None) -> list[dict]:
     """对分类仍为 `open_patch` 的地块做排坑校验：若 0 株可种则降级为 `alley_gap`。"""
-    if not features or not getattr(grid, "is_usable", False):
+    if not features or not _can_use_grid_for_points(features, grid):
         return features
     open_Feats = [f for f in features if (f.get("properties") or {}).get("class") == CLASS_OPEN_PATCH]
     if not open_Feats:
         return features
-    try:
-        from planting_points import generate_planting_points
-        res = generate_planting_points(
-            features, grid, clearance_m=0.5, target_crs=work_crs(),
-            allow_off_row=allow_off_row,
-        )
-    except Exception:
-        return features
-    raw_counts = res.get("raw_poly_counts")
+    if pts_res is None:
+        try:
+            from planting_points import generate_planting_points
+            pts_res = generate_planting_points(
+                features, grid, clearance_m=0.5, target_crs=work_crs(),
+                allow_off_row=allow_off_row,
+            )
+        except Exception:
+            return features
+    raw_counts = pts_res.get("raw_poly_counts")
     if isinstance(raw_counts, dict):
         counts = raw_counts
     else:
         counts = {}
-        for pt in res.get("points") or []:
+        for pt in pts_res.get("points") or []:
             gid = str(pt.get("gap_id") or "")
             if gid:
                 counts[gid] = counts.get(gid, 0) + 1
@@ -2963,6 +3003,156 @@ def demote_zero_point_patches(features: list[dict], grid: GridModel,
     return out
 
 
+def point_anchored_clip_features(
+    features: list[dict],
+    grid: GridModel | None,
+    args,
+    src_crs,
+    say=None,
+    pts_res: dict | None = None,
+) -> list[dict]:
+    """Layer 2（点锚定矢量裁剪）：用有效补种点的占领圆盘交集修剪连片空地无点余翼与孤岛走廊。
+
+    仅在 ``getattr(args, "point_anchor", False)`` 为 True 且格网可用时触发；
+    非 ``open_patch`` 要素（``vacant_slot`` / ``uncertain`` / ``alley_gap`` / 不可种植地物）几何原样保留，
+    并对可种要素写入实排点数 ``gap_point_count`` 供桌面端与后续统计使用。
+    """
+    if not features or not _can_use_grid_for_points(features, grid):
+        return features
+    r_slot_m = resolve_anchor_radius(grid, args)
+    if r_slot_m <= 0.0:
+        return features
+
+    say = say or log
+    if pts_res is None:
+        try:
+            from planting_points import generate_planting_points
+            pts_res = generate_planting_points(
+                features, grid, clearance_m=0.5, target_crs=work_crs(),
+                allow_off_row=bool(getattr(args, "allow_off_row", False)),
+            )
+        except Exception:
+            return features
+
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    from shapely.prepared import prep
+
+    pts_by_gid: dict[str, list[Point]] = {}
+    for pt in pts_res.get("points") or []:
+        gid = str(pt.get("gap_id") or "")
+        if gid:
+            pts_by_gid.setdefault(gid, []).append(Point(float(pt["utm_x"]), float(pt["utm_y"])))
+    raw_counts = pts_res.get("raw_poly_counts") or {}
+
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
+    from_utm = Transformer.from_crs(work_crs(), src_crs, always_xy=True)
+
+    def _fwd(x, y, z=None):
+        return to_utm.transform(x, y)
+
+    def _bwd(x, y, z=None):
+        return from_utm.transform(x, y)
+
+    out: list[dict] = []
+    n_in = n_out = 0
+    area_in = area_out = 0.0
+
+    for f in features:
+        pr = f.get("properties") or {}
+        gid = str(pr.get("gap_id") or "")
+        cls = pr.get("class")
+        if cls != CLASS_OPEN_PATCH:
+            if cls in (CLASS_VACANT_SLOT, CLASS_UNCERTAIN):
+                nf = dict(f)
+                npr = dict(pr)
+                npr["gap_point_count"] = int(len(pts_by_gid.get(gid, [])) or raw_counts.get(gid, 0))
+                nf["properties"] = npr
+                out.append(nf)
+            else:
+                out.append(f)
+            continue
+
+        n_in += 1
+        orig_area = float(pr.get("area_sqm") or 0.0)
+        area_in += orig_area
+        pts = pts_by_gid.get(gid, [])
+        if not pts:
+            nf = dict(f)
+            npr = dict(pr)
+            npr["gap_point_count"] = int(raw_counts.get(gid, 0))
+            nf["properties"] = npr
+            out.append(nf)
+            n_out += 1
+            area_out += orig_area
+            continue
+
+        try:
+            g_utm = shp_transform(_fwd, shape(f["geometry"]))
+        except Exception:
+            out.append(f)
+            n_out += 1
+            area_out += orig_area
+            continue
+
+        anchor_u = unary_union([p.buffer(r_slot_m, quad_segs=12) for p in pts])
+        inter = g_utm.intersection(anchor_u)
+        parts = _polygon_parts(inter)
+        kept_parts: list[tuple] = []
+        for part in parts:
+            if part.is_empty or float(part.area) <= 0.0:
+                continue
+            pp_part = prep(part)
+            cnt = sum(1 for p in pts if pp_part.contains(p))
+            if cnt > 0:
+                kept_parts.append((part, cnt))
+
+        if not kept_parts:
+            nf = dict(f)
+            npr = dict(pr)
+            npr["gap_point_count"] = len(pts)
+            nf["properties"] = npr
+            out.append(nf)
+            n_out += 1
+            area_out += orig_area
+            continue
+
+        kept_parts.sort(key=lambda t: (-float(t[0].area), t[0].centroid.x, t[0].centroid.y))
+        parent_cells = pr.get("lattice_cells")
+        for idx, (part, cnt) in enumerate(kept_parts, 1):
+            p_area = float(part.area)
+            c_utm = part.centroid
+            npr = dict(pr)
+            if len(kept_parts) > 1:
+                npr["gap_id"] = f"{gid}-P{idx}"
+                npr["orig_gap_id"] = gid
+            npr["area_sqm"] = round(p_area, 2)
+            npr["centroid_utm"] = [round(c_utm.x, 2), round(c_utm.y, 2)]
+            npr["gap_point_count"] = int(cnt)
+            npr["point_anchored"] = True
+            npr["orig_area_sqm"] = round(orig_area, 2)
+            if parent_cells and len(kept_parts) > 1:
+                bx0, by0, bx1, by1 = part.bounds
+                sub_cells = [
+                    cc for cc in parent_cells
+                    if (cc["cell"][0] * LATTICE_CELL_M <= bx1 + 2.5
+                        and (cc["cell"][0] + 1) * LATTICE_CELL_M >= bx0 - 2.5
+                        and cc["cell"][1] * LATTICE_CELL_M <= by1 + 2.5
+                        and (cc["cell"][1] + 1) * LATTICE_CELL_M >= by0 - 2.5)
+                ]
+                npr["lattice_cells"] = sub_cells if sub_cells else parent_cells
+            g_wgs = shp_transform(_bwd, part)
+            out.append({"type": "Feature", "properties": npr, "geometry": mapping(g_wgs)})
+            n_out += 1
+            area_out += p_area
+
+    if n_in:
+        trim_m2 = max(0.0, area_in - area_out)
+        say(f"Layer 2 点锚定裁剪（R_slot={r_slot_m:.2f} m）：连片空地 {n_in} → {n_out} 块，"
+            f"面积 {area_in / 1e4:.2f} → {area_out / 1e4:.2f} ha（剪除无点余翼 {trim_m2 / 1e4:.2f} ha）")
+    return out
+
+
 def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
                       say=None) -> tuple[list[dict], dict, float]:
     """瓦片结果 → 交付要素的**唯一**后处理入口（CLI 与桌面端 sidecar 共用）。
@@ -2986,9 +3176,24 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
             src_crs=src_crs)
     # 最后一步：每块空地按自己周围的树定格网相位并重新分类（没有 CHM 格网时原样返回）
     features = relabel_with_local_lattice(features, grid, args, src_crs, say=say)
+    allow_off = bool(getattr(args, "allow_off_row", False))
+    pts_res = None
+    if _can_use_grid_for_points(features, grid) and any(
+        (f.get("properties") or {}).get("class") == CLASS_OPEN_PATCH for f in features
+    ):
+        try:
+            from planting_points import generate_planting_points
+            pts_res = generate_planting_points(
+                features, grid, clearance_m=0.5, target_crs=work_crs(),
+                allow_off_row=allow_off,
+            )
+        except Exception:
+            pts_res = None
     features = demote_zero_point_patches(
-        features, grid, say=say,
-        allow_off_row=bool(getattr(args, "allow_off_row", False)),
+        features, grid, say=say, allow_off_row=allow_off, pts_res=pts_res,
+    )
+    features = point_anchored_clip_features(
+        features, grid, args, src_crs, say=say, pts_res=pts_res,
     )
     class_totals = {c: 0 for c in CLASS_LABEL_CN}
     for f in features:
@@ -3308,6 +3513,9 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "canopy_occupancy": not bool(getattr(args, "no_canopy_occupancy", False)),
             "occupancy_ratio": float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO)),
             "occupancy_radius_m": round(resolve_occupancy_radius(grid, args), 3),
+            "point_anchor": bool(getattr(args, "point_anchor", False)),
+            "anchor_slot_ratio": float(getattr(args, "anchor_slot_ratio", DEFAULT_ANCHOR_SLOT_RATIO)),
+            "anchor_slot_radius_m": round(resolve_anchor_radius(grid, args), 3),
             "forest_mask_path": args.forest_mask or None,
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
