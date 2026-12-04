@@ -323,6 +323,151 @@ OCC_RADIUS_MIN_M = 3.2
 OCC_RADIUS_MAX_M = 5.2
 
 
+def strip_young_zone_windrows(
+    canopy: np.ndarray,
+    valid: np.ndarray,
+    px_m: float,
+    *,
+    chm: np.ndarray | None = None,
+    core_map: np.ndarray | None = None,
+    work_res_m: float = 0.25,
+    young_core_max_m: float = 4.6,
+    low_weed_rel_max_m: float = 0.65,
+    low_weed_max_area_sqm: float = 40.0,
+    windrow_min_area_sqm: float = 18.0,
+    windrow_elong_min: float = 2.8,
+    windrow_max_width_m: float = 5.0,
+    windrow_chm_p90_max_m: float = 4.5,
+    use_cv2: bool | None = None,
+) -> tuple[np.ndarray, dict]:
+    """剔除清场/幼林区中的低矮贴地杂草斑与长条状残枝杂草带（windrow），防止 Layer 1 误当幼树膨胀。
+
+    物理依据（WGR15 清场区 vs 真幼林实测，2026-12-04）：
+      - 成熟林区（``core_map >= young_core_max_m``，如 WGR17 全园）：完全跳过，0 像素变动；
+      - 清场区排水沟会拉低局部 DTM 基线，平地 CHM 中位常达 0.45~0.60 m，导致贴地杂草
+        （相对局部平地 15 分位高度 < 0.65 m）躲过绝对 0.45 m 否决；
+      - 零焚烧翻种堆积的残枝杂草带（windrow）呈 15~100 m 细长条状（PCA 伸长率 ≥ 2.8、
+        宽度 ≤ 5.0 m、CHM 90 分位 < 4.5 m），而真幼树是紧凑圆形小斑（伸长率 1.2~1.8、
+        面积 2~14 m²、相对平地凸起 0.9~1.8 m），二者形态完全分离。
+    """
+    stats_out = {"windrow_comps": 0, "low_weed_comps": 0, "stripped_px": 0}
+    H, W = canopy.shape
+    if chm is None or core_map is None or H < 4 or W < 4 or not canopy.any():
+        return canopy, stats_out
+    if not bool((core_map < young_core_max_m).any()):
+        return canopy, stats_out
+
+    cv = _cv2 if use_cv2 is None else (_cv2 if use_cv2 else None)
+    from scipy import ndimage as ndi
+
+    scale = min(1.0, px_m / work_res_m)
+    if scale < 0.99:
+        sh, sw = max(8, int(round(H * scale))), max(8, int(round(W * scale)))
+        res = (px_m * H / sh + px_m * W / sw) / 2.0
+        if cv is not None:
+            c_sm = (cv.resize(canopy.astype(np.uint8) * 255, (sw, sh), interpolation=cv.INTER_AREA) >= 90).astype(np.uint8)
+            chm_sm = cv.resize(np.nan_to_num(chm, nan=-1.0).astype(np.float32), (sw, sh), interpolation=cv.INTER_AREA)
+            cm_sm = cv.resize(core_map.astype(np.float32), (sw, sh), interpolation=cv.INTER_LINEAR)
+        else:
+            zy, zx = sh / H, sw / W
+            c_sm = (ndi.zoom(canopy.astype(np.float32), (zy, zx), order=1) >= 0.35).astype(np.uint8)
+            chm_sm = ndi.zoom(np.nan_to_num(chm, nan=-1.0).astype(np.float32), (zy, zx), order=1)
+            cm_sm = ndi.zoom(core_map.astype(np.float32), (zy, zx), order=1)
+    else:
+        sh, sw, res = H, W, px_m
+        c_sm = canopy.astype(np.uint8)
+        chm_sm = np.nan_to_num(chm, nan=-1.0).astype(np.float32)
+        cm_sm = core_map.astype(np.float32)
+
+    fin = chm_sm[chm_sm >= 0.0]
+    g_p15 = float(np.percentile(fin, 15)) if fin.size else 0.0
+
+    strip_sm = np.zeros((sh, sw), dtype=bool)
+    windrow_n = low_weed_n = 0
+
+    if cv is not None:
+        n_cc, lab, st, _ = cv.connectedComponentsWithStats(c_sm, connectivity=8)
+        for cid in range(1, n_cc):
+            a_sqm = float(st[cid, cv.CC_STAT_AREA]) * res * res
+            if a_sqm < 1.0:
+                continue
+            x0, y0 = int(st[cid, cv.CC_STAT_LEFT]), int(st[cid, cv.CC_STAT_TOP])
+            bw, bh = int(st[cid, cv.CC_STAT_WIDTH]), int(st[cid, cv.CC_STAT_HEIGHT])
+            sub = lab[y0:y0 + bh, x0:x0 + bw] == cid
+            if float(np.median(cm_sm[y0:y0 + bh, x0:x0 + bw][sub])) >= young_core_max_m:
+                continue
+            cvals = chm_sm[y0:y0 + bh, x0:x0 + bw][sub]
+            c_fin = cvals[cvals >= 0.0]
+            if c_fin.size == 0:
+                continue
+            chm_p90 = float(np.percentile(c_fin, 90))
+            if (chm_p90 - g_p15) < low_weed_rel_max_m and a_sqm < low_weed_max_area_sqm:
+                strip_sm[y0:y0 + bh, x0:x0 + bw] |= sub
+                low_weed_n += 1
+                continue
+            if a_sqm >= windrow_min_area_sqm and chm_p90 < windrow_chm_p90_max_m:
+                ys, xs = np.where(sub)
+                if xs.size >= 12:
+                    pts = np.column_stack([xs, ys]).astype(np.float64) * res
+                    pts -= pts.mean(axis=0)
+                    evals = np.linalg.eigvalsh(np.cov(pts.T))
+                    elong = float(np.sqrt(max(evals[1], 1e-6) / max(evals[0], 1e-6)))
+                    minor_w = float(4.0 * np.sqrt(max(evals[0], 1e-6)))
+                    if elong >= windrow_elong_min and minor_w <= windrow_max_width_m:
+                        strip_sm[y0:y0 + bh, x0:x0 + bw] |= sub
+                        windrow_n += 1
+    else:
+        lab, n_cc = ndi.label(c_sm > 0, structure=np.ones((3, 3), dtype=np.uint8))
+        objs = ndi.find_objects(lab)
+        for cid, sl in enumerate(objs, 1):
+            if sl is None:
+                continue
+            sub = lab[sl] == cid
+            a_sqm = float(sub.sum()) * res * res
+            if a_sqm < 1.0:
+                continue
+            if float(np.median(cm_sm[sl][sub])) >= young_core_max_m:
+                continue
+            cvals = chm_sm[sl][sub]
+            c_fin = cvals[cvals >= 0.0]
+            if c_fin.size == 0:
+                continue
+            chm_p90 = float(np.percentile(c_fin, 90))
+            if (chm_p90 - g_p15) < low_weed_rel_max_m and a_sqm < low_weed_max_area_sqm:
+                strip_sm[sl] |= sub
+                low_weed_n += 1
+                continue
+            if a_sqm >= windrow_min_area_sqm and chm_p90 < windrow_chm_p90_max_m:
+                ys, xs = np.where(sub)
+                if xs.size >= 12:
+                    pts = np.column_stack([xs, ys]).astype(np.float64) * res
+                    pts -= pts.mean(axis=0)
+                    evals = np.linalg.eigvalsh(np.cov(pts.T))
+                    elong = float(np.sqrt(max(evals[1], 1e-6) / max(evals[0], 1e-6)))
+                    minor_w = float(4.0 * np.sqrt(max(evals[0], 1e-6)))
+                    if elong >= windrow_elong_min and minor_w <= windrow_max_width_m:
+                        strip_sm[sl] |= sub
+                        windrow_n += 1
+
+    if not strip_sm.any():
+        return canopy, stats_out
+
+    if scale < 0.99:
+        if cv is not None:
+            strip_full = cv.resize(strip_sm.astype(np.uint8), (W, H), interpolation=cv.INTER_NEAREST) > 0
+        else:
+            strip_full = ndi.zoom(strip_sm.astype(np.float32), (H / sh, W / sw), order=0) > 0.5
+    else:
+        strip_full = strip_sm
+
+    out = canopy & (~strip_full) & valid
+    return out, {
+        "windrow_comps": windrow_n,
+        "low_weed_comps": low_weed_n,
+        "stripped_px": int((canopy & ~out).sum()),
+    }
+
+
 def expand_young_canopy_occupancy(
     canopy: np.ndarray,
     valid: np.ndarray,

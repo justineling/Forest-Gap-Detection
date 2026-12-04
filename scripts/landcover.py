@@ -152,6 +152,22 @@ class LandcoverParams:
     water_muddy_exg_max: float = 10.0
     water_muddy_tex_max: float = 4.2
     water_muddy_lum_max: float = 155.0
+    # --- 高堤平滑水渠补检（2026-12-04 新增，针对 WGR15 堤岸抬高 CHM 至 1~2 m 的纯灰平滑水渠）---
+    # 实测 WGR15 图 1 水渠核心 L=111、S=0.009、ExG=0.0、tex=1.15、CHM=1.6m；
+    # 用极严格镜面纹理(<2.5) + 近无彩度(S<0.08) + 非绿(ExG<6) 补回，WGR17 成熟林实测误检 0%。
+    water_banked_canal: bool = True
+    water_banked_chm_max: float = 2.5
+    water_banked_lum_min: float = 85.0
+    water_banked_lum_max: float = 150.0
+    water_banked_sat_max: float = 0.08
+    water_banked_exg_max: float = 6.0
+    water_banked_tex_max: float = 2.5
+    # --- 道路带状判据与瓦片级规整（2026-12-04 新增，修复直路被 fill 误剔与锯齿千疮百孔）---
+    road_ribbon_aspect_min: float = 3.0
+    road_ribbon_max_width_m: float = 11.0
+    road_close_m: float = 1.0
+    road_open_m: float = 0.35
+    road_fill_hole_sqm: float = 40.0
 
     # --- 通用 ---
     min_blob_px: int = 200          # 连通域最小像素数，滤除孤立噪点
@@ -333,43 +349,141 @@ def _filter_by_fill(cand: np.ndarray, px_m: float, min_px: int,
     return out
 
 
+def _filter_road_components(cand: np.ndarray, px_m: float, min_px: int,
+                            p: LandcoverParams) -> np.ndarray:
+    """筛选道路连通域：支持低填充路网（fill < 0.30）与轴对齐细长直路（aspect ≥ 3.0 且均宽 ≤ 11 m）。"""
+    px2 = px_m * px_m
+    if _cv2 is not None:
+        n_cc, lab, stats, _ = _cv2.connectedComponentsWithStats(
+            np.ascontiguousarray(cand, dtype=np.uint8), connectivity=8)
+        if n_cc <= 1:
+            return np.zeros(cand.shape, dtype=bool)
+        areas_px = stats[1:, _cv2.CC_STAT_AREA].astype(np.float64)
+        w_m = stats[1:, _cv2.CC_STAT_WIDTH].astype(np.float64) * px_m
+        h_m = stats[1:, _cv2.CC_STAT_HEIGHT].astype(np.float64) * px_m
+        areas_sqm = areas_px * px2
+        fills = areas_sqm / np.maximum(w_m * h_m, 1e-9)
+        major = np.maximum(w_m, h_m)
+        minor = np.maximum(np.minimum(w_m, h_m), 1e-6)
+        aspect = major / minor
+        mean_w = areas_sqm / np.maximum(major, 1e-6)
+        is_ribbon = (aspect >= p.road_ribbon_aspect_min) & (mean_w <= p.road_ribbon_max_width_m)
+        ok = (areas_px >= min_px) & (areas_sqm >= p.road_min_area_sqm) & ((fills < p.road_fill_max) | is_ribbon)
+        if not ok.any():
+            return np.zeros(cand.shape, dtype=bool)
+        keep = np.zeros(n_cc, dtype=bool)
+        keep[1:] = ok
+        return keep[lab]
+
+    lab, n = ndi.label(cand, structure=_STRUCT8)
+    if n == 0:
+        return np.zeros(cand.shape, dtype=bool)
+    counts = np.bincount(lab.ravel(), minlength=n + 1)
+    objs = ndi.find_objects(lab)
+    out = np.zeros(cand.shape, dtype=bool)
+    for i in range(1, n + 1):
+        if int(counts[i]) < min_px:
+            continue
+        sl = objs[i - 1]
+        sub = lab[sl] == i
+        area_sqm, w_m, h_m, fill = _component_metrics(sub, sl, px_m)
+        if area_sqm < p.road_min_area_sqm:
+            continue
+        major = max(w_m, h_m)
+        minor = max(min(w_m, h_m), 1e-6)
+        is_ribbon = (major / minor >= p.road_ribbon_aspect_min) and (area_sqm / max(major, 1e-6) <= p.road_ribbon_max_width_m)
+        if fill < p.road_fill_max or is_ribbon:
+            out[sl] |= sub
+    return out
+
+
+def _regularize_road_mask(road: np.ndarray, valid: np.ndarray, px_m: float,
+                          p: LandcoverParams) -> np.ndarray:
+    """在已确诊的道路掩膜上做米级闭运算 + 填内部小洞 + 轻量开运算去毛刺（绝不向裸土外溢）。"""
+    if not road.any() or p.road_close_m <= 0:
+        return road
+    H, W = road.shape
+    work_res = 0.25
+    scale = min(1.0, px_m / work_res)
+    if scale < 0.99 and min(H, W) >= 32:
+        sh, sw = max(8, int(round(H * scale))), max(8, int(round(W * scale)))
+        res = (px_m * H / sh + px_m * W / sw) / 2.0
+        if _cv2 is not None:
+            r_sm = (_cv2.resize(road.astype(np.uint8) * 255, (sw, sh), interpolation=_cv2.INTER_AREA) >= 64).astype(np.uint8)
+        else:
+            r_sm = (ndi.zoom(road.astype(np.float32), (sh / H, sw / W), order=1) >= 0.25).astype(np.uint8)
+    else:
+        sh, sw, res = H, W, px_m
+        r_sm = road.astype(np.uint8)
+
+    r_cl = max(1, int(round(p.road_close_m / max(res, 1e-6))))
+    if _cv2 is not None:
+        k_cl = _cv2.getStructuringElement(_cv2.MORPH_ELLIPSE, (2 * r_cl + 1, 2 * r_cl + 1))
+        closed = _cv2.morphologyEx(r_sm, _cv2.MORPH_CLOSE, k_cl)
+        if p.road_fill_hole_sqm > 0:
+            inv = (1 - closed).astype(np.uint8)
+            nh, hlab, hst, _ = _cv2.connectedComponentsWithStats(inv, connectivity=4)
+            if nh > 1:
+                bset = (set(np.unique(hlab[0, :])) | set(np.unique(hlab[-1, :]))
+                        | set(np.unique(hlab[:, 0])) | set(np.unique(hlab[:, -1])))
+                fill_ok = np.zeros(nh, dtype=bool)
+                for hid in range(1, nh):
+                    if hid not in bset and hst[hid, _cv2.CC_STAT_AREA] * res * res < p.road_fill_hole_sqm:
+                        fill_ok[hid] = True
+                if fill_ok.any():
+                    closed[fill_ok[hlab]] = 1
+        r_op = int(round(p.road_open_m / max(res, 1e-6)))
+        if r_op >= 1 and px_m < 0.25:
+            k_op = _cv2.getStructuringElement(_cv2.MORPH_ELLIPSE, (2 * r_op + 1, 2 * r_op + 1))
+            cleaned = _cv2.morphologyEx(closed, _cv2.MORPH_OPEN, k_op)
+        else:
+            cleaned = closed
+        if scale < 0.99 and min(H, W) >= 32:
+            out = _cv2.resize(cleaned, (W, H), interpolation=_cv2.INTER_NEAREST) > 0
+        else:
+            out = cleaned > 0
+    else:
+        yy, xx = np.ogrid[-r_cl:r_cl + 1, -r_cl:r_cl + 1]
+        k_cl = (xx * xx + yy * yy) <= (r_cl * r_cl)
+        closed = ndi.binary_closing(r_sm > 0, structure=k_cl)
+        if p.road_fill_hole_sqm > 0:
+            filled = ndi.binary_fill_holes(closed)
+            holes = filled & ~closed
+            if holes.any():
+                hlab, nh = ndi.label(holes)
+                cnts = np.bincount(hlab.ravel(), minlength=nh + 1)
+                small_h = (cnts * res * res) < p.road_fill_hole_sqm
+                small_h[0] = False
+                closed |= small_h[hlab]
+        cleaned = closed
+        if scale < 0.99 and min(H, W) >= 32:
+            out = ndi.zoom(cleaned.astype(np.float32), (H / sh, W / sw), order=0) > 0.5
+        else:
+            out = cleaned
+    return out & valid
+
+
 def detect_roads(rgb: np.ndarray, valid: np.ndarray, px_m: float,
                  p: LandcoverParams | None = None,
                  feat: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
-                 bright: np.ndarray | None = None
+                 bright: np.ndarray | None = None,
+                 chm: np.ndarray | None = None
                  ) -> np.ndarray:
-    """白色道路网（含零散路段）。
-
-    判据链：
-      1. 亮 + 低饱和（实测固定锚点 L>170 & S<0.18，暗航带才按比例下调）
-      2. 形态学开运算去毛刺
-      3. 面积 ≥ road_min_area_sqm，且 ``fill < road_fill_max`` → 线状 → 道路
-
-    实测依据（全图 top10 亮白域 + 瓦片级验证）：
-        路网碎片 fill = 0.013 / 0.028 / 0.050 / 0.056 / 0.065 / 0.131 / 0.164 /
-                       0.168 / 0.171 / 0.184 / 0.191 / 0.028   → 全部 < 0.30
-        办公场地 fill = 0.317 / 0.328 / 0.445 / 0.454 / 0.478 / 0.491 / 0.546 / 0.548
-                                                            → 全部 ≥ 0.30
-    两组样本在 0.30 处**完全分离**，因此不需要灰带或长宽比补救。
-
-    ⚠️ 已知局限：若办公区与路网直接相连（用户描述 office"周围都是白色的土地"，
-    现实中很可能相连），两者会合成一个连通域，fill 被摊薄 → 整体判为道路。
-    退一步说仍归入"不可种植"，不影响补种统计，只是 ArcGIS 里少一个独立类别。
-    """
+    """白色道路网（含轴对齐直路保留与瓦片级填洞平滑）。"""
     p = p or LandcoverParams()
     if bright is not None:
         cand = bright
     else:
         lum, sat, _ = feat if feat is not None else _features(rgb)
         cand = _bright_mask(lum, sat, valid, p) & valid
+    if chm is not None:
+        cand = cand & ((~np.isfinite(chm)) | (chm < 2.2))
     if not cand.any():
         return np.zeros(rgb.shape[:2], dtype=bool)
 
     cand = _morph_open8(cand)
-    return _filter_by_fill(
-        cand, px_m, max(1, p.min_blob_px), p.road_min_area_sqm,
-        fill_max=p.road_fill_max,
-    )
+    road = _filter_road_components(cand, px_m, max(1, p.min_blob_px), p)
+    return _regularize_road_mask(road, valid, px_m, p)
 
 
 # ----------------------------------------------------------------------------
@@ -456,6 +570,7 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
 
     dark = (lum < p.water_dark_lum) & valid & (exg < p.water_dark_exg)
     mud_cand = np.zeros_like(dark)
+    banked_cand = np.zeros_like(dark)
     if chm is not None and p.water_muddy_chm:
         flat_chm = (~np.isfinite(chm)) | (chm < p.water_muddy_chm_max)
         mud_cand = (
@@ -463,16 +578,26 @@ def detect_water(rgb: np.ndarray, valid: np.ndarray, px_m: float,
             & (lum >= p.water_dark_lum) & (lum < p.water_muddy_lum_max)
             & (sat < p.water_muddy_sat_max) & (exg < p.water_muddy_exg_max)
         )
+    if chm is not None and p.water_banked_canal:
+        bank_chm = (~np.isfinite(chm)) | (chm < p.water_banked_chm_max)
+        banked_cand = (
+            valid & bank_chm
+            & (lum >= p.water_banked_lum_min) & (lum < p.water_banked_lum_max)
+            & (sat < p.water_banked_sat_max) & (exg < p.water_banked_exg_max)
+        )
 
     w2 = np.zeros_like(dark)
     w4 = np.zeros_like(dark)
-    if dark.any() or mud_cand.any():
+    w5 = np.zeros_like(dark)
+    if dark.any() or mud_cand.any() or banked_cand.any():
         tex = _texture_std(lum, size=5)
         w2 = dark & (tex < p.water_texture_max)
         if mud_cand.any():
             w4 = mud_cand & (tex < p.water_muddy_tex_max)
+        if banked_cand.any():
+            w5 = banked_cand & (tex < p.water_banked_tex_max)
 
-    out = w1 | w2 | w4
+    out = w1 | w2 | w4 | w5
 
     # 第三条证据：语义分割水体（唯一能覆盖「含藻类灰绿色水塘」的判据）
     if seg is not None and p.water_use_segment:
@@ -744,7 +869,7 @@ def detect_unplantable(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     bright = _bright_mask(feat[0], feat[1], valid, p) & valid
     water = detect_water(rgb, valid, px_m, p, seg=seg,
                          seg_water_class=seg_water_class, feat=feat, chm=chm)
-    road = detect_roads(rgb, valid, px_m, p, feat=feat, bright=bright)
+    road = detect_roads(rgb, valid, px_m, p, feat=feat, bright=bright, chm=chm)
     office = detect_office(rgb, valid, px_m, p, feat=feat, bright=bright)
 
     # 去重叠：water 最可信，其次 road，最后 office

@@ -102,7 +102,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from detect import (  # noqa: E402
     canopy_structural, complement, separate_gap_units, TARGET_CRS, log,
     work_crs, set_work_crs_from_raster,
-    expand_young_canopy_occupancy, DEFAULT_OCC_RATIO,
+    expand_young_canopy_occupancy, strip_young_zone_windrows, DEFAULT_OCC_RATIO,
     OCC_RADIUS_MIN_M, OCC_RADIUS_MAX_M,
     DEFAULT_EXG_THRESHOLD, DEFAULT_USE_SATURATION, DEFAULT_SAT_LEVEL,
     DEFAULT_EXG_PCT, DEFAULT_EXG_LO, DEFAULT_EXG_HI,
@@ -1186,6 +1186,14 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
         grass = detect_grass(rgb, valid, px_m, grass_params)
         canopy = canopy & ~grass
 
+    # --- Layer 0.5：清场/幼林区残枝杂草带（windrow）与贴地低草剔除（2026-12-04）---
+    # 成熟林区（core_map >= 4.6 m，如 WGR17 全园）0 像素改动；仅在幼龄/清场区剔除细长残枝堆带
+    # 与相对平地高度 < 0.65 m 的贴地杂草，避免 Layer 1 把杂草带吹成 9 m 宽“假树墙”吞掉整片空地。
+    if core_map is not None and chm_w is not None:
+        canopy, _wr_stats = strip_young_zone_windrows(
+            canopy, valid, px_m, chm=chm_w, core_map=core_map,
+        )
+
     # --- Layer 1：幼龄/混龄树位占领半径封缝（2026-12-04 Phase 2）------------
     occ_stats: dict = {"iso_trees": 0, "chain_spine_px": 0, "added_px": 0, "r_occ_m": 0.0}
     r_occ_m = resolve_occupancy_radius(grid, args)
@@ -1757,6 +1765,9 @@ def main() -> int:
         "canopy_occupancy": not bool(getattr(args, "no_canopy_occupancy", False)),
         "occupancy_ratio": float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO)),
         "water_muddy_chm": True,
+        "water_banked_canal": True,
+        "road_regularize_v2": True,
+        "windrow_filter_v1": True,
         "forest_mask": args.forest_mask or "",
         "no_grass_recheck": args.no_grass_recheck,
         "no_grass_grid": args.no_grass_grid,
@@ -2822,7 +2833,7 @@ def relabel_with_local_lattice(features: list[dict], grid: GridModel, args, src_
         lab = downgrade_borrowed_slot(lab0, slot_trusted)
         if lab is not lab0:
             n_demoted += 1
-        keep = {kk: pr[kk] for kk in ("seam_pieces", "mask_split") if kk in pr}
+        keep = {kk: pr[kk] for kk in ("seam_pieces", "mask_split", "road_split") if kk in pr}
         feat = _gap_feature(pr["gap_id"], g_utm, area, lab,
                             _shp.geometry.shape(f["geometry"]),
                             lattice_phase=extra.get("lattice_phase"))
@@ -3153,6 +3164,213 @@ def point_anchored_clip_features(
     return out
 
 
+def _local_road_tangent(poly, pt_xy: tuple[float, float], radius_m: float = 25.0) -> tuple[np.ndarray | None, float]:
+    """估算道路多边形在某端点附近的局部切向单位向量及局部伸长率（用于共线断口桥接）。"""
+    coords = np.asarray(poly.exterior.coords, dtype=np.float64)
+    if coords.shape[0] < 3:
+        return None, 0.0
+    d = np.hypot(coords[:, 0] - pt_xy[0], coords[:, 1] - pt_xy[1])
+    sub = coords[d <= radius_m]
+    if sub.shape[0] < 3:
+        sub = coords
+    if sub.shape[0] < 3:
+        return None, 0.0
+    sub_c = sub - sub.mean(axis=0)
+    cov = np.cov(sub_c.T)
+    if cov.shape != (2, 2):
+        return None, 0.0
+    evals, evecs = np.linalg.eigh(cov)
+    elong = float(np.sqrt(max(evals[1], 1e-6) / max(evals[0], 1e-6)))
+    vec = evecs[:, 1]
+    nrm = float(np.hypot(vec[0], vec[1]))
+    if nrm < 1e-9:
+        return None, 0.0
+    return vec / nrm, elong
+
+
+def regularize_roads_and_enforce_priority(
+    features: list[dict],
+    grid: GridModel,
+    args,
+    src_crs,
+    say=None,
+    *,
+    close_m: float = 1.5,
+    bridge_max_m: float = 25.0,
+    bridge_half_w_m: float = 2.2,
+    road_simplify_m: float = 0.8,
+    min_hole_sqm: float = 60.0,
+    barrier_margin_m: float = 0.25,
+) -> list[dict]:
+    """道路几何优美平滑 + 共线断口桥接 + 道路最高优先级强制切分空地（2026-12-04）。"""
+    if not features or bool(getattr(args, "no_landcover", False)):
+        return features
+    road_feats = [f for f in features if (f.get("properties") or {}).get("class") == "road"]
+    if not road_feats:
+        return features
+
+    from shapely.geometry import LineString, Polygon
+    from shapely.ops import nearest_points, unary_union
+    from shapely.strtree import STRtree
+
+    say = say or log
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
+    from_utm = Transformer.from_crs(work_crs(), src_crs, always_xy=True)
+
+    def fwd(x, y, z=None):
+        return to_utm.transform(x, y)
+
+    def bwd(x, y, z=None):
+        return from_utm.transform(x, y)
+
+    raw_utm = []
+    for f in road_feats:
+        g = shp_transform(fwd, shape(f["geometry"]))
+        if not g.is_empty:
+            raw_utm.append(g.simplify(0.25, preserve_topology=True))
+    if not raw_utm:
+        return features
+
+    # 1) 全局轻闭运算合并相近碎段（桥接 ≤ 3 m 断口）
+    merged = unary_union(raw_utm)
+    if close_m > 0:
+        merged = merged.buffer(close_m, quad_segs=6).buffer(-close_m, quad_segs=6)
+    parts = [p for p in _polygon_parts(merged) if float(p.area) >= 15.0]
+
+    # 2) 共线直路断口桥接（≤ bridge_max_m 且夹角 ≤ 23° 的同轴路端或 T 字路口）
+    bridges = []
+    if len(parts) >= 2 and bridge_max_m > 0:
+        tree = STRtree(parts)
+        seen_pairs: set[tuple[int, int]] = set()
+        cos_lim = float(np.cos(np.radians(23.0)))
+        for i, pi in enumerate(parts):
+            cand_idx = tree.query(pi.buffer(bridge_max_m))
+            for j in cand_idx:
+                j = int(j)
+                if j <= i or (i, j) in seen_pairs:
+                    continue
+                seen_pairs.add((i, j))
+                pj = parts[j]
+                d = float(pi.distance(pj))
+                if d <= 0.1 or d > bridge_max_m:
+                    continue
+                pa, pb = nearest_points(pi, pj)
+                ux = pb.x - pa.x
+                uy = pb.y - pa.y
+                u_len = float(np.hypot(ux, uy))
+                if u_len < 1e-6:
+                    continue
+                u = np.array([ux / u_len, uy / u_len], dtype=np.float64)
+                ti, ei = _local_road_tangent(pi, (pa.x, pa.y))
+                tj, ej = _local_road_tangent(pj, (pb.x, pb.y))
+                ai = float(abs(np.dot(ti, u))) if (ti is not None and ei >= 2.0) else 0.0
+                aj = float(abs(np.dot(tj, u))) if (tj is not None and ej >= 2.0) else 0.0
+                both_aligned = (ai >= cos_lim and aj >= cos_lim)
+                t_junction = (
+                    (ai >= cos_lim and float(pj.area) >= 400.0)
+                    or (aj >= cos_lim and float(pi.area) >= 400.0)
+                )
+                if both_aligned or t_junction:
+                    bridges.append(LineString([(pa.x, pa.y), (pb.x, pb.y)]).buffer(
+                        bridge_half_w_m, cap_style=2, quad_segs=4))
+
+    if bridges:
+        merged = unary_union(parts + bridges).buffer(0.6, quad_segs=6).buffer(-0.6, quad_segs=6)
+        parts = _polygon_parts(merged)
+
+    # 3) 清理内部小洞 + 优美简化（0.8 m）
+    min_a = float(getattr(args, "min_area", 30.0))
+    smooth_roads: list[Polygon] = []
+    for p in parts:
+        if float(p.area) < min_a:
+            continue
+        kept_holes = [r for r in p.interiors if Polygon(r).area >= min_hole_sqm]
+        p2 = Polygon(p.exterior, kept_holes).simplify(road_simplify_m, preserve_topology=True)
+        for sp in _polygon_parts(p2):
+            if float(sp.area) >= min_a:
+                smooth_roads.append(sp)
+    if not smooth_roads:
+        return features
+
+    smooth_roads.sort(key=lambda p: (-float(p.area), p.centroid.x, p.centroid.y))
+    road_union = unary_union(smooth_roads)
+    road_barrier = road_union.buffer(barrier_margin_m, quad_segs=6)
+    road_tree = STRtree(smooth_roads)
+
+    # 4) 道路最高优先级硬切分：所有空地绝不能越过道路，且水体/办公区不与平滑道路重叠
+    out: list[dict] = []
+    n_cut_gaps = 0
+    n_split_created = 0
+    reclass_items: list[tuple[int, dict, object, float]] = []
+
+    for f in features:
+        pr = f.get("properties") or {}
+        cls = pr.get("class")
+        if cls == "road":
+            continue
+        g_utm = shp_transform(fwd, shape(f["geometry"]))
+        if g_utm.is_empty:
+            continue
+        if not len(road_tree.query(g_utm.buffer(barrier_margin_m + 0.1))):
+            out.append(f)
+            continue
+
+        if cls in PLANTABLE_GAP_CLASSES:
+            if not g_utm.intersects(road_barrier):
+                out.append(f)
+                continue
+            rem = g_utm.difference(road_barrier)
+            rem_parts = [p for p in _polygon_parts(rem) if float(p.area) >= min_a]
+            if not rem_parts:
+                n_cut_gaps += 1
+                continue
+            rem_parts.sort(key=lambda p: (-float(p.area), p.centroid.x, p.centroid.y))
+            n_cut_gaps += 1
+            if len(rem_parts) > 1:
+                n_split_created += len(rem_parts) - 1
+            for idx, rp in enumerate(rem_parts, 1):
+                npr = dict(pr)
+                if len(rem_parts) > 1:
+                    npr["gap_id"] = f"{pr['gap_id']}-R{idx}"
+                npr["road_split"] = True
+                pos = len(out)
+                out.append(None)
+                reclass_items.append((pos, npr, rp, float(rp.area)))
+        else:
+            if not g_utm.intersects(road_union):
+                out.append(f)
+                continue
+            rem = g_utm.difference(road_union)
+            rem_parts = [p for p in _polygon_parts(rem) if float(p.area) >= min_a]
+            for idx, rp in enumerate(rem_parts, 1):
+                gid = pr["gap_id"] if len(rem_parts) == 1 else f"{pr['gap_id']}-R{idx}"
+                out.append(_unplantable_feature(gid, rp, float(rp.area), cls, shp_transform(bwd, rp)))
+
+    if reclass_items:
+        labels = classify_gaps(
+            [gap_geometry(rp, npr["gap_id"], area) for _pos, npr, rp, area in reclass_items],
+            grid, **classify_kwargs(args),
+        )
+        lab_by = {lab["gap_id"]: lab for lab in labels}
+        for pos, npr, rp, area in reclass_items:
+            feat = _gap_feature(npr["gap_id"], rp, area, lab_by[npr["gap_id"]], shp_transform(bwd, rp))
+            for k in ("seam_pieces", "mask_split", "road_split"):
+                if k in npr:
+                    feat["properties"][k] = npr[k]
+            out[pos] = feat
+
+    for idx, sp in enumerate(smooth_roads, 1):
+        out.append(_unplantable_feature(
+            f"ROAD-{idx:04d}", sp, float(sp.area), "road", shp_transform(bwd, sp),
+        ))
+
+    say(
+        f"道路规整与最高优先级切分：原始 {len(road_feats)} 块 → 优美路带 {len(smooth_roads)} 块"
+        f"（桥接 {len(bridges)} 处共线断口），切分/修正跨路空地 {n_cut_gaps} 块（新增独立块 +{n_split_created}）"
+    )
+    return out
+
+
 def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
                       say=None) -> tuple[list[dict], dict, float]:
     """瓦片结果 → 交付要素的**唯一**后处理入口（CLI 与桌面端 sidecar 共用）。
@@ -3170,6 +3388,7 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
     say(f"跨瓦片缝合：{info['seam_pieces']} 块跨缝碎块 → 合并出 {info['merged']} 块"
         f"（来自 {info['merged_from']} 块碎块），{info['dropped_small']} 块合并后仍"
         f" < {args.min_area:g} m² 已丢弃；{info.get('welded', 0)} 处点接触的多瓣焊成一块（R17）")
+    features = regularize_roads_and_enforce_priority(features, grid, args, src_crs, say=say)
     if getattr(args, "forest_mask", None):
         features, _a, n_msk, a_msk = _apply_forest_mask(
             features, args.forest_mask, 0.0, say=say, grid=grid, args=args,
