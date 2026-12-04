@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工分区第 1 片：多块检测范围 + 排除区 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>人工分区第 1 片：多块检测范围 + 排除区</h1>
+    <p class="meta">2026-12-05 · Forest Gap Detection · ✅ 已验证（MSI）：WGR15 / WGR17 不画分区几何指纹不变；WGR17 水塘排除区验收通过；check_all 51 项通过（仅已知 [12l] 失败）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🧭 一句话版本</h2>
+<p>之前只能在地图上圈<b>一块</b>"要检测的范围"，程序会把水塘、成熟林里的草地也当成"该补种的空地"报上来；现在你可以圈<b>好几块</b>检测范围，再画红框告诉程序"这里不种"，红框里的空地会被改判成"非种植区"，不算进补种面积。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<div class="callout analogy"><b>城建游戏里的"区划工具"</b>
+<p>玩过城建或种田类游戏的话，你一定用过区划工具：先用笔刷圈出"开发区"，系统只在开发区里派侦察兵找空地；再用红色笔刷画"禁建区"，系统就算在那里找到了空地，也会盖个章"这块不建"。</p>
+<p>游戏本身也会自动画一些"保护林地"，但它画得比较粗。玩家手画的禁建区和系统自动画的保护林，用的是<b>同一把剪地块的剪刀</b>：一块空地压在边界上时，要么整块留下、要么整块盖章、要么沿边界剪开。剪不剪，由一张"擦边判定规则卡"决定。</p>
+<p>还有一个省时间的地方：改禁建区不用让侦察兵重跑整张地图。侦察报告（瓦片缓存）还在，只需要重新盖一遍章。</p>
+</div>
+
+<div class="table-wrap"><table>
+<tr><th>游戏里</th><th>代码里</th><th>这次的作用</th></tr>
+<tr><td>开发区（可以圈好几块）</td><td>检测范围 <code>roi</code>（青框，一块存成 Polygon，多块存成 MultiPolygon）</td><td>只在青框里找空地</td></tr>
+<tr><td>玩家手画的禁建区</td><td>排除区 <code>zones</code>（红框，<code>kind="exclude"</code>）</td><td>红框里的空地改判为"非种植区"</td></tr>
+<tr><td>系统自动画的保护林</td><td>林区掩膜 <code>--forest-mask</code></td><td>原来就有，这次没改判断方式</td></tr>
+<tr><td>剪地块的剪刀</td><td><code>_cut_plantable_by_geoms()</code></td><td>掩膜和排除区共用这一把</td></tr>
+<tr><td>擦边判定规则卡</td><td><code>_exclusion_decision()</code> / <code>_forest_mask_decision()</code></td><td>决定"留下 / 整块改判 / 剪开"</td></tr>
+<tr><td>侦察报告</td><td>瓦片缓存（<code>caches/</code>）</td><td>改红框不用重算</td></tr>
+</table></div>
+
+<div class="callout warn"><b>这个比喻不准确的地方</b>
+<p>游戏里的禁建区会<b>阻止</b>你建东西；这里的红框不会阻止程序"看见"空地。程序照样把整片地分析一遍，只是在最后一步把红框里的空地<b>换个标签</b>。所以结果文件里这些地块还在，只是类别变成了"非种植区"，不计入补种面积和放样点。</p>
+</div>
+</section>
+
+<section>
+<h2>👣 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>你在地图上画框。</b>在第 ② 步点"圈定范围"画青框，点"画排除区"画红框；地图左上角会出现一张分区清单，每块都能单独删。</li>
+  <li><b>框被存进任务。</b>关掉软件再打开，框还在——它们写进了任务文件 <code>tasks.json</code>。</li>
+  <li><b>点"开始检测"时，框跟着一起交给 Python。</b>桌面端（Rust）把红框写成一个临时文件，告诉 Python 文件在哪。</li>
+  <li><b>Python 照常找空地。</b>只在青框里切瓦片、找空地、分类；这一步和以前完全一样。</li>
+  <li><b>最后一步盖章。</b>先按自动林区掩膜盖一次，再按你画的红框盖一次。压在红框边上的空地，按"擦边判定规则"决定留、改判还是剪开。</li>
+  <li><b>出结果。</b>红框里的空地变成"非种植区"，理由一栏写着"落在用户圈定的排除区内"。</li>
+</ol>
+
+<pre class="mermaid">flowchart LR
+  A["在地图上画青框和红框"] --> B["存进任务文件"]
+  B --> C["点开始检测"]
+  C --> D["只在青框里找空地"]
+  D --> E["自动林区掩膜盖章"]
+  E --> F["红框盖章"]
+  F --> G["出结果"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>在项目里负责什么</th></tr>
+<tr><td><code>desktop/src/components/ZonePanel.tsx</code></td><td>新的"分区清单"面板——游戏里的区划列表，看得见、删得掉</td></tr>
+<tr><td><code>desktop/src/lib/zones.ts</code></td><td>把"好几块青框"拼成一份、拆回来，给红框编号（X1、X2……删掉的号不再用）</td></tr>
+<tr><td><code>desktop/src-tauri/src/detect_runner.rs</code></td><td>传话员：把红框写成临时文件交给 Python</td></tr>
+<tr><td><code>scripts/process_image.py</code></td><td>盖章的地方：读红框、用剪刀剪地块、按规则卡判定</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔍 看一小段真代码</h2>
+<p>这就是那张"擦边判定规则卡"。自动林区掩膜一直用它，这次你决定让红框也用同一张：</p>
+<p class="code-cap"><code>scripts/process_image.py:3728-3739</code></p>
+<div class="line-explain">
+  <div><code>def _forest_mask_decision(a_in, a_out, min_area):</code><span>输入三个数：框<b>里</b>的面积、框<b>外</b>的面积、最小空地门槛（默认 30 m²）</span></div>
+  <div><code>    if a_in &lt; min_area:</code><span>框里那一点不到 30 m²，说明只是擦了个边……</span></div>
+  <div><code>        return "keep"</code><span>……那就整块留着，不剪，免得把框外好好的空地削掉一条</span></div>
+  <div><code>    if a_out &lt; min_area:</code><span>框外剩下的不到 30 m²，说明几乎整块都在框里……</span></div>
+  <div><code>        return "all"</code><span>……那就整块改判成非种植区</span></div>
+  <div><code>    return "split"</code><span>两边都不小，就沿着框的边剪开：框里的改判，框外的留下重新分类</span></div>
+</div>
+<p>红框用的是一句话：<code>return _forest_mask_decision(a_in, a_out, min_area)</code>。以后如果想让红框更严格，只改这一处。</p>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>检测范围 <small>ROI, Region of Interest</small></dt><dd>只分析框住的那几块地。<br>🍱 游戏里的"开发区"<br>📌 本项目里：任务里的 <code>roi</code>，青色框</dd></div>
+  <div><dt>排除区 <small>Exclusion zone</small></dt><dd>用户明确说"这里不种"的地方。<br>🍱 禁建区<br>📌 本项目里：<code>zones</code> 里 <code>kind="exclude"</code> 的多边形，红色框</dd></div>
+  <div><dt>多边形 / 多块多边形 <small>Polygon / MultiPolygon</small></dt><dd>地图上一圈首尾相连的点围成的形状；好几块打包在一起就是 MultiPolygon。<br>🍱 一张地块卡 / 一叠地块卡<br>📌 本项目里：一块青框还存成 Polygon，旧任务不用改</dd></div>
+  <div><dt>FeatureCollection <small>GeoJSON</small></dt><dd>地图数据的通用格式：一个列表，每一项是"形状 + 属性"。<br>🍱 背包，每格放一件带说明的道具<br>📌 本项目里：红框存成它，每项带 <code>zone_id</code> 和 <code>kind</code></dd></div>
+  <div><dt>林区掩膜 <small>Forest mask</small></dt><dd>程序自动认出的"未开发林"范围，边界比较粗。<br>🍱 系统自动画的保护林<br>📌 本项目里：<code>--forest-mask</code> 参数指向的文件</dd></div>
+  <div><dt>瓦片缓存 <small>Tile cache</small></dt><dd>大图切成小块分析，每块的结果存起来，下次参数没变就直接用。<br>🍱 侦察报告存档<br>📌 本项目里：红框不参与缓存的"指纹"，所以改红框不会让缓存作废</dd></div>
+  <div><dt>几何指纹 <small>Geometry fingerprint</small></dt><dd>只根据地块形状和类别算出的一串短码；形状一样，码就一样。<br>🍱 存档的校验码<br>📌 本项目里：用来证明"不画红框时结果和以前一模一样"</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<p><b>实验：把规则卡换成"碰到就整块改判"，看擦边的空地会怎样。</b></p>
+<ol class="steps">
+  <li><b>打开 <code>scripts/process_image.py</code>，</b>找到 <code>_exclusion_decision</code>，把最后一行临时改成 <code>return "all"</code>。</li>
+  <li><b>在项目根目录运行：</b><code>.venv\Scripts\python.exe scripts\test_zones.py</code></li>
+  <li><b>看"擦边 1 m 宽"那一行：</b>原来是"改判 0 块 / 0 m²"（擦边不算），现在变成"改判 1 块 / 400 m²"——一块只擦到 20 m² 的空地被整块判成了不种。测试依然全过，因为测试只要求"红框里不留成片可种空地"，没禁止你更狠。</li>
+  <li><b>改回来：</b>恢复成 <code>return _forest_mask_decision(a_in, a_out, min_area)</code>，再跑一次确认"全部通过"。</li>
+</ol>
+<div class="callout tip"><b>从这个实验能看出什么</b><p>测试守住的是底线（红框里不能留可种空地），规则卡决定的是"宽容度"。这两件事分开，以后讨论"红框要不要更严"时，只是换一张规则卡，不用动剪刀。</p></div>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 你画了一个红框，然后又挪了一下位置重新检测。程序需要把整张大图重新分析一遍吗？</summary><p>不需要。红框只在最后一步"盖章"时用，不参与瓦片缓存的指纹。只要其它参数没变，瓦片结果都从缓存里取，只重新盖一次章。</p></details>
+<details class="quiz"><summary>2. 如果把 <code>_forest_mask_decision</code> 里 <code>if a_in &lt; min_area: return "keep"</code> 这两行删掉，红框边上会多出什么问题？</summary><p>只擦到一点边的空地也会被剪开。框里那一小条（不到 30 m²）会被当成碎片丢掉，框外的部分要重新分类——手画的红框边缘本来就有一两米误差，这样会把不该动的空地削掉一条。</p></details>
+<details class="quiz"><summary>3. 为什么"只检测青框内"的开关关掉以后，红框仍然生效？</summary><p>因为两者回答的是不同的问题：青框是"看哪里"，红框是"哪里不种"。关掉"只看青框"不等于"那里可以种了"。另外，批量排队检测和单独检测必须得到同样的结果，所以红框在两条路径上都无条件带上。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol class="steps">
+  <li><b>GeoJSON 与坐标系。</b>红框是用经纬度画的，算面积时要换成以米为单位的投影坐标（这里是 UTM）。弄懂这个，就明白为什么面积要"按工作投影算"。</li>
+  <li><b>空间索引（R-tree / STRtree）。</b>剪刀函数先用它快速找出"可能碰到红框的空地"，再精确计算。地块成千上万时，这一步决定速度。</li>
+  <li><b>策略模式（Strategy pattern）。</b>把"怎么剪"和"剪不剪"拆开、规则卡可替换，就是这个模式。下一片的"林龄分区"也会用同样的思路。</li>
+</ol>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工分区第 1 片：多块检测范围 + 排除区 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>人工分区第 1 片：多块检测范围 + 排除区</h1>
+    <p class="meta">2026-12-05 · Forest Gap Detection · ✅ 已验证（MSI）：WGR15 / WGR17 不画分区几何指纹不变；WGR17 水塘排除区验收通过；check_all 51 项通过（仅已知 [12l] 失败）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>📌 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>WGR17 的水塘、成熟林里的草地会被当成"需补种空地"。按区块调全局阈值会过拟合（ADR 0001），需要让用户在第 ② 步直接说"看哪里、哪里不种"。</p></div>
+  <div><b>方案</b><p>检测范围 <code>roi</code> 从单个 Polygon 扩成可多块；新增排除区 <code>zones</code>（<code>kind="exclude"</code>），在 <code>finalize_features</code> 里紧跟林区掩膜，把区内需补种空地改判为 <code>undeveloped</code>。</p></div>
+  <div><b>改动规模</b><p>25 个文件（21 改 + 4 新），+1,380 −55 行；Python / Rust / 前端三层</p></div>
+  <div><b>验证</b><p>不画分区时 WGR17 / WGR15 几何指纹都不变；WGR17 实景验收：水塘被改判，两块范围内需补种面积 10,925 → 9,323 m²，范围外 0 个要素；<code>check_all</code> 51 项通过，仅已知的 [12l] 失败。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🧱 背景与约束</h2>
+<p><b>需求</b>（12-05 用户确认，见 <code>docs/需求与架构/人工分区圈选MVP方案.md</code>）：第 1 片只做"多块检测范围 + 排除区"；排除区内的空地改判为"非种植区"（而不是删除）；检测范围外不处理。</p>
+<p><b>约束</b>，以及它们推出的设计：</p>
+<div class="table-wrap"><table>
+<tr><th>约束</th><th>推出的设计</th></tr>
+<tr><td>旧任务、KML 导入、Rust 预检、<code>process_image --roi</code> 都按 Polygon 写过</td><td>检测范围仍放在 <code>roi</code>；一块时仍存 Polygon，多块才变 MultiPolygon（<code>lib/zones.ts::roiFromParts</code>），旧数据不迁移</td></tr>
+<tr><td>瓦片计算是大头（WGR17 全幅 528 块），用户会反复改红框</td><td>排除区只在合并后处理里生效，<b>不进瓦片缓存指纹</b>；改红框只重跑合并</td></tr>
+<tr><td>算法改动必须对所有区块通用（AGENTS.md 第 7 条）</td><td>排除区不改任何阈值，只是"用户先验"；不画分区时输出必须逐块不变</td></tr>
+<tr><td>林区掩膜已经有一套"沿多边形切开 + 区外重新分类"的成熟逻辑</td><td>抽成 <code>_cut_plantable_by_geoms()</code> 两边共用，差异收敛到一个 <code>decide</code> 回调</td></tr>
+<tr><td>批量队列和单跑必须同结果</td><td>Rust 合参时排除区与 <code>useRoi</code> 无关，无条件带上</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🗺️ 方案设计</h2>
+<pre class="mermaid">flowchart LR
+  A["地图绘制 MapCanvas"] --> B["store roi + zones"]
+  B --> C["tasks.json zones_geojson"]
+  B --> D["runDetect payload"]
+  C --> E["批量合参 merge_task_detect_params"]
+  E --> D
+  D --> F["detect_runner 写临时文件"]
+  F --> G["sidecar 参数 zones"]
+  G --> H["瓦片计算 只认 roi"]
+  H --> I["finalize 林区掩膜"]
+  I --> J["finalize 排除区"]
+  J --> K["局部格网重分类 + 放样"]</pre>
+<p>H 之前，排除区只是被"携带"；真正起作用的只有 J 这一步。J 放在 I 之后、K 之前：两者都是"这里不种"，放样和相位重算要看到最终的可种范围。</p>
+</section>
+
+<section>
+<h2>📂 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/process_image.py</code></td><td>修改</td><td><code>--zones</code>、<code>load_zones()</code>、<code>_apply_exclusion_zones()</code>、<code>_exclusion_decision()</code>；林区掩膜抽出 <code>_cut_plantable_by_geoms()</code> + <code>_forest_mask_decision()</code>；输出元数据 <code>zones_source</code>；<code>load_roi()</code> 面积改按米算、块数按多边形数</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/lib/zones.ts</code></td><td>新增</td><td>多块检测范围拼拆、分区编号、FeatureCollection 互转（宽容解析）</td><td>★★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/tasks.rs</code></td><td>修改</td><td>任务字段 <code>zones_geojson</code>；合参无条件带分区；<code>zones_non_empty()</code></td><td>★★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/detect_runner.rs</code></td><td>修改</td><td>分区写临时文件，转成 sidecar 的 <code>zones</code> 路径参数</td><td>★★</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code></td><td>修改</td><td><code>roiRev</code>、<code>addRoiPart</code> / <code>removeRoiPart</code> / <code>addZone</code> / <code>removeZone</code> / <code>setZones</code></td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/MapCanvas.tsx</code></td><td>修改</td><td>排除区图层；绘制完成分派到 roi / exclude；视野只跟 <code>roiRev</code></td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/ZonePanel.tsx</code></td><td>新增</td><td>地图左上角分区清单：逐块删、继续画、有结果时默认折叠</td><td>★★</td></tr>
+<tr><td><code>desktop/src/hooks/useTaskCenter.ts</code></td><td>修改</td><td>打开任务恢复分区；分区变化防抖写回 <code>update_task</code></td><td>★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/task_commands.rs</code> / <code>preflight.rs</code></td><td>修改</td><td><code>update_task</code> 的 <code>zones_geojson</code> / <code>clear_zones</code>；预检列出"N 个排除区"</td><td>★</td></tr>
+<tr><td><code>scripts/sidecar.py</code> / <code>docs/需求与架构/推理服务契约.md</code></td><td>修改</td><td>参数表与契约加 <code>zones</code></td><td>★</td></tr>
+<tr><td><code>desktop/src/lib/workflow.ts</code> / <code>App.tsx</code> / <code>styles.css</code> / <code>types.ts</code> / 其余 hooks</td><td>修改</td><td>第 ② 步命令条加「画排除区」；类型与样式；任务切换清空分区；<code>?zones</code> 预览开关</td><td>★</td></tr>
+<tr><td><code>scripts/test_zones.py</code> + <code>check_all.py [12o]</code></td><td>新增</td><td>读分区宽容性、不画不变、五种相交形态、来源标注</td><td>★★</td></tr>
+<tr><td><code>desktop/tests/zones.test.ts</code> / <code>workflow.test.ts</code> / <code>tests.rs</code></td><td>新增 / 修改</td><td>前端纯函数与 store；Rust 合参与预检</td><td>★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔬 核心代码讲解</h2>
+
+<h3>① 一把剪刀，两张规则卡</h3>
+<p class="code-cap"><code>scripts/process_image.py:3738-3749</code>、<code>3620-3641</code></p>
+<pre><code class="language-python">def _forest_mask_decision(a_in: float, a_out: float, min_area: float) -&gt; str:
+    if a_in &lt; min_area:
+        return "keep"
+    if a_out &lt; min_area:
+        return "all"
+    return "split"
+
+def _exclusion_decision(a_in: float, a_out: float, min_area: float) -&gt; str:
+    # 2026-12-05 用户决定：先与自动林区掩膜同一口径。
+    # …
+    return _forest_mask_decision(a_in, a_out, min_area)</code></pre>
+<p class="code-cap"><code>scripts/process_image.py:3819-3833</code>（<code>_cut_plantable_by_geoms</code> 内）</p>
+<pre><code class="language-python">inside, outside = poly.intersection(m), poly.difference(m)
+a_in = float(shp_transform(fwd, inside).area) if not inside.is_empty else 0.0
+a_out = float(shp_transform(fwd, outside).area) if not outside.is_empty else 0.0
+frac = a_in / max(a_in + a_out, 1e-9)
+action = decide(a_in, a_out, min_area)
+if action not in ("keep", "all", "split"):
+    raise ValueError(f"decide() 只能返回 keep / all / split，收到 {action!r}")
+if action == "keep":
+    out.append(f)
+    continue
+if action == "all":
+    out.append(as_undeveloped(f, frac))
+    # …
+# —— 跨掩膜边界：切开 ——  区内块 &lt; min_area 丢弃，区外块重新分类</code></pre>
+<p><b>为什么这样拆</b>：林区掩膜原来的循环同时做了五件事——空间索引查候选、交差运算、面积换算到工作投影、改判打标、区外重新分类。只有"擦边怎么算"可能因来源不同而不同，其余必须一致，否则同一块地被掩膜切和被红框切会得到不同 ID 规则、不同的属性清理。所以把它做成策略回调，<code>method_tag</code> / <code>in_suffix</code> / <code>split_flag</code> / <code>reason</code> 只是标注差异。</p>
+<p><b>口径</b>：用户在 12-05 选择排除区与掩膜同口径，理由是手画的边同样有一两米误差。函数单独保留，是为了以后改严时只动一处。</p>
+<p><b>坑</b>：</p>
+<ul>
+<li>面积必须先 <code>shp_transform(fwd, …)</code> 到工作投影再算。要素坐标是经纬度，直接 <code>.area</code> 得到的是平方度。</li>
+<li><code>"split"</code> 时区内块小于 <code>min_area</code> 会被丢弃，<b>不计入</b>改判块数。所以"擦边改用 split"的策略在日志里会显示"改判 0 块"，但可种面积确实减少了。</li>
+<li><code>decide</code> 返回值做了白名单校验。拼错一个字符串会直接报错，而不是被静默当成 split。</li>
+</ul>
+
+<h3>② 排除区挂在 finalize 里，不进缓存指纹</h3>
+<p class="code-cap"><code>scripts/process_image.py:3493-3501</code>（<code>finalize_features</code>）</p>
+<pre><code class="language-python">if getattr(args, "forest_mask", None):
+    features, _a, n_msk, a_msk = _apply_forest_mask(
+        features, args.forest_mask, 0.0, say=say, grid=grid, args=args,
+        src_crs=src_crs)
+# 用户排除区（人工分区第 1 片）：放在林区掩膜之后 …
+if getattr(args, "zones", None):
+    features, _n_ex, _a_ex = _apply_exclusion_zones(
+        features, args.zones, say=say, grid=grid, args=args, src_crs=src_crs)
+# 最后一步：每块空地按自己周围的树定格网相位并重新分类
+features = relabel_with_local_lattice(features, grid, args, src_crs, say=say)</code></pre>
+<p><code>finalize_features</code> 在瓦片全部算完（或从缓存取回）、跨缝合并之后运行。<code>zones</code> 不在瓦片参数指纹里，所以改红框后所有瓦片仍命中缓存。<code>_apply_exclusion_zones</code> 读文件失败时只打日志并原样返回：分区是可选先验，坏文件不应让几十分钟的检测白跑。</p>
+
+<h3>③ 批量队列无条件带分区</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/tasks.rs:409-415</code></p>
+<pre><code class="language-rust">// 4) 人工分区（排除区等）：与 useRoi 无关 —— "这里不种"不随"只跑圈内"开关变化。
+//    批量队列也要带上，否则同一任务单跑和批跑的结果会不一样。空集合等于没画。
+if let Some(z) = task_zones {
+    if zones_non_empty(z) {
+        out.insert("zones_geojson".into(), z.clone());
+    }
+}</code></pre>
+<p>检测范围受 <code>useRoi</code> 开关控制（第 3 步）。排除区回答的是另一个问题，所以不受开关控制。<code>detect_runner.rs:188-208</code> 再把它写成 <code>fgd-zones-&lt;pid&gt;-&lt;ts&gt;.geojson</code> 临时文件，以路径交给 sidecar，与 <code>roi</code>、<code>forest_mask</code> 的传法一致：sidecar 的参数都是标量。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>排除区在 finalize 里改判（采用）</td><td>不碰缓存，改红框只重跑合并；结果里仍看得到被排除的地块和理由</td><td>瓦片阶段仍在红框里算了一遍（浪费一点计算）</td><td>采用</td></tr>
+<tr><td>排除区像 ROI 一样在像素级挖掉</td><td>省计算</td><td>改红框就要让缓存失效；结果里看不到"这里被排除过"；区边缘的空地形状会被像素化切断</td><td>不采用</td></tr>
+<tr><td>排除区内的空地直接删除</td><td>结果更干净</td><td>用户无法复核"程序原本在这里看到了什么"；MVP 方案已确认改判为非种植区</td><td>不采用</td></tr>
+<tr><td>排除区更严（擦边也切 / 按占比整块改判）</td><td>更贴近"红框里一点不种"的字面意思</td><td>手画边缘误差会削掉框外空地；用两种临时策略试过，<code>test_zones</code> 都能过，所以测试不足以决定口径</td><td>用户选同口径，留单点可改</td></tr>
+<tr><td>检测范围另起 <code>kind="detect"</code> 分区</td><td>分区模型统一</td><td>要迁移所有按 <code>roi</code> 写过的代码与旧任务</td><td>不采用；MVP 方案里 detect 行已划掉</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与风险</h2>
+<p>以下数字都在 <b>MSI</b> 上实测，2026-12-05：</p>
+<div class="table-wrap"><table>
+<tr><th>检查</th><th>命令 / 文件</th><th>结果</th></tr>
+<tr><td>不画分区时结果不变</td><td>WGR17 批次 2 缓存重新合并 → <code>output/_tmp_zones/wgr17-nozone-gaps.geojson</code></td><td>528 块全命中缓存；1,259 个要素；几何指纹 <code>326f8bddd431</code> = 重构前 <code>output/_tmp_batch2/wgr17-b2-gaps.geojson</code>；林区掩膜仍是"切开 12 块、划出 30 块 / 5,161 m²"</td></tr>
+<tr><td>不画分区时结果不变（WGR15）</td><td>WGR15 批次 2 缓存重新合并 → <code>output/_tmp_zones/wgr15-nozone-gaps.geojson</code></td><td>528 块全命中缓存；1,250 个要素；几何指纹 <code>dbe97e68c579</code> = <code>output/_tmp_batch2/wgr15-b2-gaps.geojson</code>；林区掩膜仍是"切开 3 块、划出 65 块 / 7,015 m²"</td></tr>
+<tr><td>WGR17 实景验收</td><td><code>--roi wgr17-accept-roi.geojson</code>（两块 300 m 方框）<code>--zones wgr17-accept-zones.geojson</code>（水塘外 70 m 方框）</td><td>瓦片 528 → 55；新算 55 块，共 55.1 s；林区掩膜划出 11 块 / 1,284 m²；排除区划出 1 块 / 1,852 m²（<code>r038912_c030720-S0001</code>，质心 UTM 522975.48, 130282.95，即交接文档里的水塘；原分类方法 <code>planting_grid_prior</code>，现为 <code>planting_grid_prior+zone</code>）</td></tr>
+<tr><td>同范围、去掉排除区对照</td><td>同一缓存重跑，不带 <code>--zones</code></td><td>55 块全命中缓存（改排除区不让瓦片失效）；水塘是 <code>open_patch</code> 1,602.7 m²，需补种合计 10,925.2 m²；带排除区时合计 9,322.5 m²，差值正好是这一块。面积不同（1,602.7 vs 1,852.4）是因为最后一步的 Layer 2 点锚定裁剪只修剪需补种类别，改判成非种植区的块保留裁剪前的形状</td></tr>
+<tr><td>验收脚本</td><td><code>output/_tmp_zones/check_accept.py</code></td><td>136 个要素；范围外 0 个；排除区内单块可种空地最大 0.0 m²；结果文件 sha256 前缀 <code>83e830526764</code>，几何指纹 <code>a534b2eea318</code></td></tr>
+<tr><td>单元测试</td><td><code>test_zones.py</code> / <code>npm test</code> / <code>cargo test</code> / <code>tsc --noEmit</code></td><td>全过；cargo 98 项</td></tr>
+<tr><td>全量回归</td><td><code>scripts/check_all.py</code></td><td>51 项通过；1 项失败：<code>[12l] test_phase2_layer1</code>（WGR17 成熟林瓦片空地率 18.64% → 16.24%，漂移超过 1.5 pp）。改动前就失败，与本片无关，等用户拍板（交接指引第五节第 3 条）。<code>[12o] test_zones</code> 通过</td></tr>
+</table></div>
+<p><b>已处理的边界</b>：</p>
+<ul>
+<li>分区文件里有不认识的 <code>kind</code>、点要素、自相交多边形（用 <code>buffer(0)</code> 修复）、带投影 crs：都已覆盖。</li>
+<li>文件读不了时不中断检测。</li>
+<li>已是非种植区的要素不再处理。</li>
+<li>前端删到 0 块检测范围时等于没圈（null），不是一个空 MultiPolygon。</li>
+<li>分区编号不复用。</li>
+<li>在地图上画或删一块不跳视野。</li>
+</ul>
+<div class="callout warn"><b>已知限制</b>
+<p>1. 排除区画好后不能拖动、不能改顶点，只能删掉重画（MVP 方案已列入后续切片）。</p>
+<p>2. 改了分区后，界面不会提示"结果已过期、需要重跑"（也列入后续）。</p>
+<p>3. 桌面端真机（<code>1. 启动桌面端.bat</code>）这一片只在浏览器预览里点测过绘制和删除，尚未在真机跑一次"画分区 → 重开任务 → 检测"的全链路。</p>
+<p>4. 顺手修了一个 10-17 起就有的日志问题：影像是经纬度时，<code>load_roi</code> 用 <code>geom.area</code> 算出的是平方度，日志和桌面端进度条都显示"ROI 圈选 0.00 公顷"。多块检测范围存成一个 MultiPolygon 要素时，块数也会被数成 1。现在面积换算到工作投影，块数按多边形数。修复后重跑验收：日志为"ROI 圈选：2 个多边形，面积 18.00 公顷"，结果几何指纹仍是 <code>a534b2eea318</code>，即修复只影响日志文字，不影响裁剪。</p>
+</div>
+</section>
+
+<section>
+<h2>🛠️ 掌控指南</h2>
+<ul class="howto">
+  <li><b>想让排除区比掩膜更严</b> → 改 <code>scripts/process_image.py:3620</code> 的 <code>_exclusion_decision</code>，例如 <code>return "split" if a_out &gt;= min_area else "all"</code>（擦边也切）；改完跑 <code>test_zones.py</code>，再重跑 WGR17 验收，对比 <code>check_accept.py</code> 的输出。</li>
+  <li><b>想加第二种分区（如林龄 <code>kind="age"</code>）</b> → 后端在 <code>ZONE_KINDS_SUPPORTED</code>（<code>process_image.py:3550</code>）登记，并在 <code>finalize_features</code> 里加对应处理；前端在 <code>lib/zones.ts</code> 的 <code>ZONE_KINDS</code> / <code>ZONE_ID_PREFIX</code> 和 <code>types.ts</code> 的 <code>ZoneKind</code> 加类型。林龄会影响分类阈值，很可能要进瓦片指纹，这一点和排除区不同。</li>
+  <li><b>想改红框样式</b> → <code>MapCanvas.tsx</code> 的 <code>zones-fill</code> / <code>zones-line</code> 图层；清单面板在 <code>styles.css</code> 的 <code>.zone-panel</code>。</li>
+  <li><b>排查"画了排除区但结果没变"</b> → 先看检测日志有没有"用户排除区：N 个多边形"。没有的话，看 sidecar 参数回显里的 <code>zones</code> 是否为 null：为 null 说明前端没带上，查 <code>useDetectController.ts:112-116</code>。有日志但"划出 0 块"，说明红框只擦到边，或者区内本来就没有需补种类别。</li>
+  <li><b>想在浏览器里快速看界面</b> → 开发模式 URL 加 <code>?zones</code>，会预置 2 块检测范围 + 1 个排除区（<code>useWorkspaceData.ts</code>）。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<div class="table-wrap"><table>
+<tr><th>概念</th><th>一句话</th><th>这里为什么用到</th><th>延伸</th></tr>
+<tr><td>策略模式（Strategy）</td><td>把算法里可变的一步做成可替换的函数参数</td><td><code>decide</code> 让掩膜和排除区共用剪切逻辑，只换擦边判定</td><td>搜索 "strategy pattern python callable"</td></tr>
+<tr><td>STRtree 空间索引</td><td>用包围盒的 R 树快速筛出可能相交的几何</td><td>上千块空地对若干多边形，先筛候选再精确求交</td><td>Shapely 文档 <code>shapely.STRtree</code></td></tr>
+<tr><td>面积与投影</td><td>经纬度不是等距坐标，面积要投影到米制坐标系再算</td><td>判定门槛 <code>min_area</code> 是 m²；<code>load_roi</code> 的日志问题就出在这里</td><td>搜索 "UTM projection area shapely pyproj"</td></tr>
+<tr><td>缓存键设计</td><td>只有影响该阶段输出的参数才进缓存键</td><td>排除区只影响合并后处理，不进瓦片指纹，改红框不失效</td><td>执行单中瓦片指纹相关小节</td></tr>
+</table></div>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
