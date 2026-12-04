@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { isTauri, preflightDetect, runDetect } from '../api/backend'
 import type { SettingsTab } from '../components/DetectSettings'
 import { useAppStore } from '../store/useAppStore'
+import { zonesToFeatureCollection } from '../lib/zones'
 import type { PreflightResult } from '../types'
 
 /**
@@ -107,7 +108,13 @@ export function useDetectController(job: string | null) {
           auto_build_derived: dp.autoBuildDerived,
           allow_off_row: dp.allowOffRow,
         }
-        const r = await runDetect({ params: launchParams, roi: withRoi && roi ? roi : undefined })
+        // 分区不受 useRoi 开关管：「这里不种」不随「只跑圈内」变化
+        const zones = useAppStore.getState().zones
+        const r = await runDetect({
+          params: launchParams,
+          roi: withRoi && roi ? roi : undefined,
+          zones: zonesToFeatureCollection(zones),
+        })
         if (!r.ok) {
           pushLog(r.message)
           detectFinish({ ok: false, elapsedS: 0, gaps: 0, areaSqm: 0, message: r.message })
@@ -133,7 +140,8 @@ export function useDetectController(job: string | null) {
             ` · ${chmLabel}` +
             ` · ${rowModeLabel}` +
             `${geomSuffix}` +
-            ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}）`,
+            ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}` +
+            `${zones.length ? ` · 排除区 ${zones.length} 个` : ''}）`,
         )
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
@@ -155,9 +163,11 @@ export function useDetectController(job: string | null) {
     const params = buildDetectParams()
     setStarting(true)
     try {
+      const zonesFc = zonesToFeatureCollection(useAppStore.getState().zones)
       const pf = await preflightDetect({
         ...params,
         ...(withRoi && roi ? { roi_geojson: roi } : {}),
+        ...(zonesFc ? { zones_geojson: zonesFc } : {}),
       })
       const hasWarn = pf.items.some((i) => i.status === 'warn')
       if (!pf.ok || hasWarn) {

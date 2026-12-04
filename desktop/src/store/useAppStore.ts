@@ -3,11 +3,14 @@ import type {
   EstimateResult,
   GapClass,
   GapFeature,
+  GapGeometry,
   PlantingGrid,
   PolygonGeometry,
   Position,
   PriorityGroup,
   RasterMeta,
+  Zone,
+  ZoneKind,
   DetectParams,
   DetectProgress,
   DetectRun,
@@ -32,6 +35,7 @@ import {
 } from '../lib/estimate'
 import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2, splitGeometryByLine } from '../lib/geometry'
+import { appendRoiPart, nextZoneId, removeRoiPart, roiParts } from '../lib/zones'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, isDefaultChm, matchPreset, type ChmPreset } from '../lib/chm'
 import {
@@ -575,7 +579,15 @@ export interface AppState {
   } | null
 
   // —— ROI（需求 2）——
-  roi: PolygonGeometry | null
+  /** 检测范围：一块是 Polygon，画了多块是 MultiPolygon（人工分区第 1 片） */
+  roi: GapGeometry | null
+  /**
+   * 「整体换了一份检测范围」的次数（导入 KML、打开任务、清除）。地图只在它变时把视野
+   * 跳到范围上 —— 在地图上多画 / 删一块不该把视野拉走（用户正盯着画的地方）。
+   */
+  roiRev: number
+  /** 人工分区（第 1 片只有排除区），见 types.ts 的 Zone */
+  zones: Zone[]
 
   // —— 估算（需求 5）——
   estimateResult: EstimateResult | null
@@ -729,7 +741,17 @@ export interface AppState {
    * 用户确认了算法判定，「已复核」却不加 1）。进撤销栈，按错了可以撤回。
    */
   confirmGapClass: (id: string) => void
-  setRoi: (geom: PolygonGeometry | null) => void
+  /** 整体换掉检测范围（导入 / 打开任务 / 清除）；会把视野跳过去 */
+  setRoi: (geom: GapGeometry | null) => void
+  /** 在地图上再画一块检测范围（不跳视野） */
+  addRoiPart: (geom: PolygonGeometry) => void
+  /** 删掉第 index 块检测范围 */
+  removeRoiPart: (index: number) => void
+  /** 画一个分区（第 1 片只有排除区） */
+  addZone: (kind: ZoneKind, geom: PolygonGeometry) => void
+  removeZone: (id: string) => void
+  /** 整体换掉分区（打开任务、切区块时用） */
+  setZones: (zones: Zone[]) => void
   setClearance: (m: number) => void
   /** U5：按最小株数设置起种门槛（<=1 视为不限、门槛面积 0） */
   setMinPlantTrees: (trees: number) => void
@@ -1051,6 +1073,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   exportSnap: null,
 
   roi: null,
+  roiRev: 0,
+  zones: [],
 
   estimateResult: null,
   estimating: false,
@@ -1847,6 +1871,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setRoi: (geom) =>
     set((s) => ({
       roi: geom,
+      roiRev: s.roiRev + 1,
       logs: appendLog(
         s.logs,
         geom
@@ -1854,6 +1879,56 @@ export const useAppStore = create<AppState>()((set, get) => ({
           : '已清除 Target Block 圈选',
       ),
     })),
+
+  addRoiPart: (geom) =>
+    set((s) => {
+      const roi = appendRoiPart(s.roi, geom)
+      const n = roiParts(roi).length
+      return {
+        roi,
+        logs: appendLog(
+          s.logs,
+          `已画检测范围 ${n}（${Math.round(polygonAreaM2(geom)).toLocaleString()} m²）` +
+            (n > 1 ? `，共 ${n} 块 —— 检测只处理这些范围内` : ' —— 检测将只处理圈内'),
+        ),
+      }
+    }),
+
+  removeRoiPart: (index) =>
+    set((s) => {
+      const roi = removeRoiPart(s.roi, index)
+      if (roi === s.roi) return {}
+      return {
+        roi,
+        logs: appendLog(
+          s.logs,
+          roi ? `已删除检测范围 ${index + 1}` : '已删除最后一块检测范围 —— 将处理整幅影像',
+        ),
+      }
+    }),
+
+  addZone: (kind, geom) =>
+    set((s) => {
+      const id = nextZoneId(s.zones, kind)
+      return {
+        zones: [...s.zones, { id, kind, geometry: geom }],
+        logs: appendLog(
+          s.logs,
+          `已画排除区 ${id}（${Math.round(polygonAreaM2(geom)).toLocaleString()} m²）—— 区内的空地会改判为非种植区`,
+        ),
+      }
+    }),
+
+  removeZone: (id) =>
+    set((s) => {
+      if (!s.zones.some((z) => z.id === id)) return {}
+      return {
+        zones: s.zones.filter((z) => z.id !== id),
+        logs: appendLog(s.logs, `已删除排除区 ${id}`),
+      }
+    }),
+
+  setZones: (zones) => set({ zones }),
 
   setClearance: (m) =>
     set((s) => {

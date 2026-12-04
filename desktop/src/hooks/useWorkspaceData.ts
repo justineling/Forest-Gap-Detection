@@ -88,6 +88,8 @@ export function useWorkspaceData({
   /** 切换任务/区块前清理暂存态与旧结果 */
   const resetForTaskSwitch = useCallback(() => {
     setGaps([])
+    // 分区属于某个任务 / 区块：换任务时先清掉，由打开任务的流程再按任务记录恢复
+    useAppStore.getState().setZones([])
     useAppStore.getState().setResultParams(null)
     setGapsError(null)
     skipNextLoad.current = false
@@ -324,6 +326,25 @@ export function useWorkspaceData({
           ],
         })
       }
+      if (!isTauri() && qs.has('zones')) {
+        const sq = (x0: number, y0: number, x1: number, y1: number) => ({
+          type: 'Polygon' as const,
+          coordinates: [
+            [
+              [x0, y0],
+              [x0, y1],
+              [x1, y1],
+              [x1, y0],
+              [x0, y0],
+            ] as [number, number][],
+          ],
+        })
+        const st = useAppStore.getState()
+        st.setRoi(sq(111.199, 1.18, 111.203, 1.184))
+        st.addRoiPart(sq(111.204, 1.181, 111.207, 1.185))
+        st.setZones([]) // dev 下 StrictMode 会把这段跑两遍，先清再画，保证只有一个
+        st.addZone('exclude', sq(111.2, 1.181, 111.2015, 1.1825))
+      }
       if (!isTauri() && qs.get('p2') === 'export') setShowExport(true)
       if (!isTauri() && qs.has('p1')) {
         if (qs.get('p1') === 'box') {
@@ -352,6 +373,7 @@ export function useWorkspaceData({
     setGaps([])
     setGapsError(null)
     setRoi(null)
+    useAppStore.getState().setZones([])
   }, [setGaps, setRoi])
 
   const onPickNewResume = useCallback(() => {
@@ -389,6 +411,7 @@ export function useWorkspaceData({
       setGaps([])
       setGapsError(null)
       setRoi(null)
+      useAppStore.getState().setZones([])
       skipNextLoad.current = true
       const sameImage = !!st.image && st.image === (appStatus?.image ?? null)
       pushLog(

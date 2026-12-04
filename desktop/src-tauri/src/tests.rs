@@ -543,6 +543,33 @@ fn roi_geojson_counts_as_roi() {
     fs::remove_dir_all(&base).ok();
 }
 
+#[test]
+fn zones_listed_only_when_drawn() {
+    let base = scratch("zones");
+    touch(&base.join("img.tif"), 2_000_000);
+    let drawn = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif", "work_dir": "output/jobs",
+            "zones_geojson": { "type": "FeatureCollection", "features": [
+                { "type": "Feature", "properties": { "kind": "exclude" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } },
+                { "type": "Feature", "properties": { "kind": "exclude" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } }
+            ] }
+        }),
+    );
+    let it = item(&drawn, "zones");
+    assert_eq!(it.status, "ok");
+    assert!(it.detail.contains("2 个排除区"), "{}", it.detail);
+    let none = preflight_core(
+        &base,
+        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+    );
+    assert!(none.items.iter().all(|i| i.key != "zones"), "没画分区不该多一行");
+    fs::remove_dir_all(&base).ok();
+}
+
 // ---- 结果文件发现（缺陷：界面说"没有空地"，其实检测成功了）----
 
 #[test]

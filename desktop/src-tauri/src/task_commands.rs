@@ -66,6 +66,7 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
                 updated_at: if blk.modified > 0 { blk.modified } else { tasks::now_unix() },
                 detect_params: None,
                 roi_geojson: None,
+                zones_geojson: None,
                 field_planted_count: 0,
                 field_total_count: 0,
                 field_checkin_path: None,
@@ -109,6 +110,7 @@ pub(crate) fn sync_tasks_with_disk(app: &tauri::AppHandle, state: &Services) -> 
                         updated_at: now,
                         detect_params: None,
                         roi_geojson: None,
+                        zones_geojson: None,
                         field_planted_count: 0,
                         field_total_count: 0,
                         field_checkin_path: None,
@@ -240,6 +242,7 @@ pub(crate) fn build_task_view(
         progress_stage,
         detect_params: rec.detect_params.clone(),
         roi_geojson: rec.roi_geojson.clone(),
+        zones_geojson: rec.zones_geojson.clone(),
         field_planted_count: rec.field_planted_count,
         field_total_count: rec.field_total_count,
         field_checkin_path: rec
@@ -377,6 +380,7 @@ pub(crate) fn create_task(
         updated_at: now,
         detect_params: None,
         roi_geojson: None,
+        zones_geojson: None,
         field_planted_count: 0,
         field_total_count: 0,
         field_checkin_path: None,
@@ -405,6 +409,8 @@ pub(crate) fn update_task(
     clear_detect_params: Option<bool>,
     roi_geojson: Option<serde_json::Value>,
     clear_roi: Option<bool>,
+    zones_geojson: Option<serde_json::Value>,
+    clear_zones: Option<bool>,
 ) -> Result<tasks::TaskView, String> {
     let _guard = state.tasks_lock.lock();
     let data = data_base(&app);
@@ -448,6 +454,12 @@ pub(crate) fn update_task(
         rec.roi_geojson = None;
     } else if let Some(roi) = roi_geojson {
         rec.roi_geojson = if roi.is_null() { None } else { Some(roi) };
+    }
+    // 人工分区：空集合等同于清掉，tasks.json 里不留一个空壳
+    if clear_zones == Some(true) {
+        rec.zones_geojson = None;
+    } else if let Some(z) = zones_geojson {
+        rec.zones_geojson = if tasks::zones_non_empty(&z) { Some(z) } else { None };
     }
     rec.updated_at = tasks::now_unix();
     let cloned = rec.clone();
@@ -659,6 +671,7 @@ pub(crate) fn enqueue_detect_tasks(
             &rec.image,
             rec.detect_params.as_ref(),
             rec.roi_geojson.as_ref(),
+            rec.zones_geojson.as_ref(),
             params_overrides.as_ref(),
         );
         to_add.push(tasks::QueuedJob {

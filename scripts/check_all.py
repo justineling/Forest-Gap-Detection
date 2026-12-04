@@ -386,6 +386,14 @@ def main() -> int:
                  "test_phase3_layer2（哑铃拆块 / 剪余翼 / 幂等 / 多单元 / 基线保点）")
     rec("phase3-layer2", ok, dt)
 
+    # ---- 12o. 人工分区 · 排除区（ADR 0001，MVP 第 1 片）----
+    # 守的是"不画分区结果逐字不变、排除区里不留成片可种空地、读分区文件不把不认识的类型当排除区"。
+    # （12n 留给批次 2 的道路 / 杂草带 / 水渠回归，见批次 2 交接 Step 3。）纯合成几何，秒级，进 --fast。
+    print("\n[12o] 人工分区 · 排除区回归")
+    ok, dt = run([str(PY), "scripts/test_zones.py"], ROOT,
+                 "test_zones（读分区 / 不画不变 / 区内不留可种空地 / 来源标注）")
+    rec("zones", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

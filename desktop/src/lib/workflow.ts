@@ -288,6 +288,8 @@ export type ActionKind =
   | 'openData'
   | 'pickRoi'
   | 'drawRoi'
+  /** 画排除区（人工分区第 1 片）：区内的空地改判为非种植区 */
+  | 'drawExclude'
   /** 清掉已圈的 Target Block，改回跑整幅（第 3 步的"反悔"入口） */
   | 'clearRoi'
   | 'detect'
@@ -376,8 +378,11 @@ export function nextAction(
       body: isEn
         ? 'Run on the full image (~6 min), or draw/import a target block first to run twice as fast.'
         : '直接跑整幅（约 6 分钟）。想快一倍就先圈出这次要检测的区块 —— 只会分析圈内，圈完再点开始检测。',
+      // 第三个次按钮「画排除区」（2026-12-05，人工分区第 1 片）：不圈范围、只扣掉几块
+      // （水塘、不打算种的地）也是常见用法，入口不能藏到画完检测范围之后。
       secondaries: [
         { label: isEn ? 'Draw Range' : '圈定范围', kind: 'drawRoi' },
+        { label: isEn ? 'Draw Exclusion' : '画排除区', kind: 'drawExclude' },
         { label: isEn ? 'Import KML' : '导入 KML', kind: 'pickRoi' },
       ],
     }

@@ -22,7 +22,8 @@ import {
   selectGapsInBox,
 } from '../lib/selection'
 import type { GapGeometry, PolygonGeometry, Position } from '../types'
-export type DrawIntent = 'none' | 'roi' | 'add_gap' | 'box_select' | 'split_gap'
+/** roi = 再画一块检测范围；exclude = 画一个排除区（人工分区第 1 片） */
+export type DrawIntent = 'none' | 'roi' | 'exclude' | 'add_gap' | 'box_select' | 'split_gap'
 
 interface Props {
   drawIntent: DrawIntent
@@ -87,6 +88,8 @@ export default function MapCanvas({
    */
   const singleId = selectedIds.length === 1 ? selectedIds[0] : null
   const roi = useAppStore((s) => s.roi)
+  const roiRev = useAppStore((s) => s.roiRev)
+  const zones = useAppStore((s) => s.zones)
   /**
    * 瓦片真值（'unknown' | 'ok' | 'failed'）。
    *
@@ -113,7 +116,8 @@ export default function MapCanvas({
   const select = useAppStore((s) => s.select)
   const addGap = useAppStore((s) => s.addGap)
   const splitGap = useAppStore((s) => s.splitGap)
-  const setRoi = useAppStore((s) => s.setRoi)
+  const addRoiPart = useAppStore((s) => s.addRoiPart)
+  const addZone = useAppStore((s) => s.addZone)
   const updateGapGeometry = useAppStore((s) => s.updateGapGeometry)
 
   // ---------- 1. 初始化地图（只做一次） ----------
@@ -311,6 +315,25 @@ export default function MapCanvas({
         type: 'line',
         source: 'roi',
         paint: { 'line-color': '#18d1ff', 'line-width': 2, 'line-dasharray': [6, 3] },
+      })
+
+      // 排除区（人工分区第 1 片）：红色，与检测范围的青色区分；
+      // 填充比检测范围稍深 —— 「这里不种」要一眼看出来
+      map.addSource('zones', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      })
+      map.addLayer({
+        id: 'zones-fill',
+        type: 'fill',
+        source: 'zones',
+        paint: { 'fill-color': '#ff5a5f', 'fill-opacity': 0.16 },
+      })
+      map.addLayer({
+        id: 'zones-line',
+        type: 'line',
+        source: 'zones',
+        paint: { 'line-color': '#ff5a5f', 'line-width': 2, 'line-dasharray': [2, 2] },
       })
 
       // 补种点位（需求 5）
@@ -527,6 +550,8 @@ export default function MapCanvas({
       'selected-target-dot',
       'roi-fill',
       'roi-line',
+      'zones-fill',
+      'zones-line',
       'planting-points',
     ]
     const vis = peepBase ? 'none' : 'visible'
@@ -669,12 +694,31 @@ export default function MapCanvas({
     } as never)
   }, [roi, mapReady])
 
-  // ---------- 5b. ROI 变化 → 视野跟过去 ----------
-  //
-  // 导入 KML / 圈选完成后必须让用户**亲眼看到边界框住了哪片地**，
-  // 否则"导进去了但界面上没反应"和"没导进去"长得一模一样。
+  // ---------- 5a. 排除区同步 ----------
   useEffect(() => {
     const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('zones') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    src.setData({
+      type: 'FeatureCollection',
+      features: zones.map((z) => ({
+        type: 'Feature',
+        geometry: z.geometry,
+        properties: { zone_id: z.id, kind: z.kind },
+      })),
+    } as never)
+  }, [zones, mapReady])
+
+  // ---------- 5b. 检测范围整体换掉 → 视野跟过去 ----------
+  //
+  // 导入 KML / 打开任务后必须让用户**亲眼看到边界框住了哪片地**，
+  // 否则"导进去了但界面上没反应"和"没导进去"长得一模一样。
+  // ⚠️ 只跟 `roiRev`（整体换掉的次数），不跟 `roi`：在地图上再画 / 删一块时用户正盯着
+  //    画的地方，视野被拉去框住所有范围会把人甩开（2026-12-05，人工分区第 1 片）。
+  useEffect(() => {
+    const map = mapRef.current
+    const roi = useAppStore.getState().roi
     if (!map || !mapReady || !roi) return
     let minLon = Infinity
     let minLat = Infinity
@@ -702,7 +746,7 @@ export default function MapCanvas({
       ],
       { padding: 80, maxZoom: 18, duration: 500 },
     )
-  }, [roi, mapReady])
+  }, [roiRev, mapReady])
 
   // ---------- 6. 补种点位同步 ----------
   useEffect(() => {
@@ -753,7 +797,8 @@ export default function MapCanvas({
           if (target) splitGap(target, geom.coordinates as Position[])
         }
       } else if (geom && geom.type === 'Polygon') {
-        if (drawIntent === 'roi') setRoi(geom as PolygonGeometry)
+        if (drawIntent === 'roi') addRoiPart(geom as PolygonGeometry)
+        else if (drawIntent === 'exclude') addZone('exclude', geom as PolygonGeometry)
         else if (drawIntent === 'add_gap') addGap(geom as PolygonGeometry)
       }
       draw.clear()
@@ -764,7 +809,7 @@ export default function MapCanvas({
     return () => {
       draw.off('finish', handleFinish)
     }
-  }, [drawIntent, mapReady, setRoi, addGap, splitGap, onDrawDone])
+  }, [drawIntent, mapReady, addRoiPart, addZone, addGap, splitGap, onDrawDone])
 
   // ---------- 9. 选中要素 → 载入 Terra Draw 供拖拽/改点 ----------
   useEffect(() => {
@@ -1067,7 +1112,11 @@ export default function MapCanvas({
       {drawIntent !== 'none' && (
         <div className="map-drawing">
           {drawIntent === 'roi'
-            ? '正在圈选 Target Block：依次点击顶点，双击 / 回车闭合'
+            ? roi
+              ? '正在再画一块检测范围：依次点击顶点，双击 / 回车闭合'
+              : '正在圈选 Target Block：依次点击顶点，双击 / 回车闭合'
+            : drawIntent === 'exclude'
+              ? '正在画排除区（区内的空地会改判为非种植区）：依次点击顶点，双击 / 回车闭合'
             : drawIntent === 'add_gap'
               ? '正在新增空地：依次点击顶点，双击 / 回车闭合'
               : drawIntent === 'split_gap'

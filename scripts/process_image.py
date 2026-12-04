@@ -1687,6 +1687,12 @@ def build_argparser() -> argparse.ArgumentParser:
                     "圈外瓦片**直接跳过不读盘**（提速主来源），圈外不产出任何要素。"
                     "与 --forest-mask 方向相反：ROI 是「只算这里」，掩膜是「这里不算」，"
                     "两者可同时使用。留空则不启用")
+    ap.add_argument("--zones", default="",
+                    help="用户在第 2 步画的分区（GeoJSON FeatureCollection，EPSG:4326，"
+                    "每个要素 properties.kind 标明类型）。目前只认 kind=exclude（排除区）："
+                    "落在其中的需补种空地按区域边界切开、改判为「非种植区」。"
+                    "只作用于合并后处理，不进瓦片缓存指纹（改分区不用重算瓦片）。"
+                    "检测范围请用 --roi。留空则不启用")
     ap.add_argument("--quiet", action="store_true", help="精简日志")
     ap.add_argument("--allow-off-row", action="store_true",
                     help="放样树行策略 2 选 1：默认 False（严格对行，仅落正格点，0 m 偏离）；"
@@ -2238,15 +2244,7 @@ def load_roi(path: str, dst_crs) -> tuple[object | None, dict]:
         # GeoJSON 可能带投影 crs 成员（旧规范）；认不出就按 4326。
         # ⚠️ 原来只认 3857 / 32649 / 32650 / 4326 四个写死的代码：别的 UTM 带
         #    （如马来半岛 32647）的 ROI 会被静默当成经纬度，裁出空区域（执行单 14.5）。
-        name = ((gj.get("crs") or {}).get("properties") or {}).get("name", "")
-        if name:
-            try:
-                from pyproj import CRS as _CRS
-                code = _CRS.from_user_input(str(name)).to_epsg()
-                if code:
-                    src_crs = f"EPSG:{code}"
-            except Exception:  # noqa: BLE001 —— 认不出的名字保持 4326，与旧行为一致
-                pass
+        src_crs = _geojson_src_crs(gj)
 
     if not polys:
         return None, {"ok": False, "reason": "文件中没有有效多边形"}
@@ -2258,12 +2256,22 @@ def load_roi(path: str, dst_crs) -> tuple[object | None, dict]:
     if not geom.is_valid:
         geom = geom.buffer(0)
 
+    # 面积按工作投影（米）算：影像是经纬度时 geom.area 是"平方度"，日志会显示 0.00 公顷。
+    # 块数数的是多边形块，不是要素数 —— 桌面端多块检测范围存成一个 MultiPolygon 要素。
+    area_m2 = float(geom.area)
+    try:
+        from pyproj import CRS as _CRS
+        if _CRS.from_user_input(dst_crs).is_geographic:
+            area_m2 = float(_shp_transform(
+                _Tr.from_crs(dst_crs, work_crs(), always_xy=True).transform, geom).area)
+    except Exception:  # noqa: BLE001 —— 只影响日志里的面积，不影响裁剪
+        pass
     return geom, {
         "ok": True,
         "source": str(p),
         "src_crs": src_crs,
-        "n_parts": len(polys),
-        "area_m2": float(geom.area),
+        "n_parts": sum(len(getattr(g, "geoms", [g])) for g in polys),
+        "area_m2": area_m2,
     }
 
 
@@ -3486,6 +3494,11 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
         features, _a, n_msk, a_msk = _apply_forest_mask(
             features, args.forest_mask, 0.0, say=say, grid=grid, args=args,
             src_crs=src_crs)
+    # 用户排除区（人工分区第 1 片）：放在林区掩膜之后 —— 两者都是"这里不种"，
+    # 掩膜先切掉自动认出的未开发林，排除区再按用户画的边界切一次；放样与相位重算在两者之后。
+    if getattr(args, "zones", None):
+        features, _n_ex, _a_ex = _apply_exclusion_zones(
+            features, args.zones, say=say, grid=grid, args=args, src_crs=src_crs)
     # 最后一步：每块空地按自己周围的树定格网相位并重新分类（没有 CHM 格网时原样返回）
     features = relabel_with_local_lattice(features, grid, args, src_crs, say=say)
     allow_off = bool(getattr(args, "allow_off_row", False))
@@ -3526,6 +3539,139 @@ def classify_kwargs(args) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# 人工分区（ADR 0001 / 人工分区圈选 MVP 第 1 片，2026-12-05）
+#
+# 分区文件是一个 GeoJSON FeatureCollection，每个要素 properties.kind 标明类型：
+#   · exclude —— 排除区：区内的需补种空地改判为「非种植区」（本片实现）
+#   · age / exclude+as=road|water —— 第 2、3 片再加；现在遇到会跳过并提示
+# 检测范围不走这里，沿用 --roi（瓦片级跳过、进指纹那一套）。
+# ---------------------------------------------------------------------------
+ZONE_KINDS_SUPPORTED = ("exclude",)
+
+
+def _geojson_src_crs(gj: dict) -> str:
+    """GeoJSON 的 crs 成员（旧规范）→ ``EPSG:xxxx``；没有或认不出按 4326。"""
+    name = ((gj.get("crs") or {}).get("properties") or {}).get("name", "")
+    if name:
+        try:
+            from pyproj import CRS as _CRS
+            code = _CRS.from_user_input(str(name)).to_epsg()
+            if code:
+                return f"EPSG:{code}"
+        except Exception:  # noqa: BLE001 —— 认不出的名字保持 4326
+            pass
+    return "EPSG:4326"
+
+
+def load_zones(path: str, dst_crs="EPSG:4326") -> tuple[dict[str, list], list[str]]:
+    """读分区文件，按 kind 分组返回 ``({kind: [shapely 多边形, ...]}, [提示, ...])``。
+
+    - 只收 Polygon / MultiPolygon；无效几何用 ``buffer(0)`` 修一次，修完仍为空的跳过；
+    - 没有 kind、或 kind 不在 :data:`ZONE_KINDS_SUPPORTED` 里的要素跳过并给出提示
+      （第 2、3 片的分区被老版本读到时不会被当成排除区误用）。
+    """
+    from shapely.geometry import shape as _shape
+    from shapely.ops import transform as _shp_transform
+
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"分区文件不存在：{p}")
+    gj = json.loads(p.read_text(encoding="utf-8"))
+    if gj.get("type") == "FeatureCollection":
+        feats = gj.get("features") or []
+    elif gj.get("type") == "Feature":
+        feats = [gj]
+    else:
+        raise ValueError("分区文件必须是 GeoJSON Feature 或 FeatureCollection（要带 properties.kind）")
+    src_crs = _geojson_src_crs(gj)
+    tr = None
+    if str(dst_crs) != src_crs:
+        tr = Transformer.from_crs(src_crs, dst_crs, always_xy=True).transform
+
+    zones: dict[str, list] = {}
+    notes: list[str] = []
+    for i, f in enumerate(feats, 1):
+        props = f.get("properties") or {}
+        kind = str(props.get("kind") or "").strip()
+        label = props.get("zone_id") or f"第 {i} 个"
+        if kind not in ZONE_KINDS_SUPPORTED:
+            notes.append(f"分区 {label}：类型「{kind or '未标注'}」本版本还不支持，已跳过")
+            continue
+        try:
+            g = _shape(f.get("geometry"))
+        except Exception:  # noqa: BLE001
+            notes.append(f"分区 {label}：几何读不出来，已跳过")
+            continue
+        if g.geom_type not in ("Polygon", "MultiPolygon"):
+            notes.append(f"分区 {label}：只支持多边形（收到 {g.geom_type}），已跳过")
+            continue
+        if not g.is_valid:
+            g = g.buffer(0)
+        if g.is_empty:
+            notes.append(f"分区 {label}：多边形为空（可能自相交），已跳过")
+            continue
+        if tr is not None:
+            g = _shp_transform(tr, g)
+        zones.setdefault(kind, []).append(g)
+    return zones, notes
+
+
+def _exclusion_decision(a_in: float, a_out: float, min_area: float) -> str:
+    """用户排除区与一块需补种空地相交时怎么处理。
+
+    参数（面积单位 m²，按工作投影算）：
+      a_in      —— 这块空地落在排除区**内**的面积
+      a_out     —— 落在排除区**外**的面积
+      min_area  —— 全管线的最小空地面积门槛（默认 30 m²，参数窗「底层去噪」）
+
+    返回三选一：
+      "keep"  —— 整块原样保留，仍是需补种空地（排除区内那部分也留着）
+      "all"   —— 整块改判为「非种植区」
+      "split" —— 沿排除区边界切开：区内部分改判为非种植区，区外部分保留并重新分类；
+                 切下来不到 min_area 的碎片直接丢弃（与全管线的面积门槛一致）
+
+    对照：自动林区掩膜用的是 :func:`_forest_mask_decision`
+    （区内 < min_area 当擦边保留，区外 < min_area 整块改判）。
+    """
+    # 2026-12-05 用户决定：先与自动林区掩膜同一口径。
+    # 手画的红框边缘同样有一两米误差，擦边不到门槛的不切，免得把框外空地削掉一条；
+    # 框外剩不到门槛的整块改判，与「切开后丢弃小碎片」相比面积仍留在非种植区统计里。
+    # 以后若要让人工排除区更严（如按区内占比整块改判），只改这一处。
+    return _forest_mask_decision(a_in, a_out, min_area)
+
+
+def _apply_exclusion_zones(features: list[dict], zones_path: str, say=None,
+                           grid: GridModel | None = None, args=None,
+                           src_crs="EPSG:4326") -> tuple[list[dict], int, float]:
+    """把落在用户排除区内的需补种空地改判为 `undeveloped`（非种植区），按区域边界切开。
+
+    切法与林区掩膜共用 :func:`_cut_plantable_by_geoms`，只是"擦边怎么算"由
+    :func:`_exclusion_decision` 决定，改判理由写明是用户圈定的。
+    返回 ``(要素, 改判块数, 改判面积 m²)``。分区文件读不了时原样返回并提示（不中断检测）。
+    """
+    say = say or log
+    try:
+        zones, notes = load_zones(zones_path, src_crs)
+    except Exception as e:  # noqa: BLE001
+        say(f"⚠️ 分区文件读取失败，已跳过排除区：{e}")
+        return features, 0, 0.0
+    for n in notes:
+        say(f"⚠️ {n}")
+    excl = zones.get("exclude") or []
+    if not excl:
+        say("分区文件里没有排除区，跳过")
+        return features, 0, 0.0
+    out, n_ex, a_ex, n_split = _cut_plantable_by_geoms(
+        features, excl, decide=_exclusion_decision,
+        method_tag="+zone", in_suffix="X", split_flag="zone_split",
+        reason=lambda frac: f"{frac*100:.0f}% 面积落在用户圈定的排除区内，不计入补种范围",
+        grid=grid, args=args, src_crs=src_crs)
+    say(f"用户排除区：{len(excl)} 个多边形；切开 {n_split} 块跨边界空地，"
+        f"划出 {n_ex} 块 / {a_ex:,.0f} m² 为「{CLASS_LABEL_CN[CLASS_UNDEVELOPED]}」（不计入需补种）")
+    return out, n_ex, a_ex
+
+
 def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
                        say=None, grid: GridModel | None = None, args=None,
                        src_crs="EPSG:4326") -> tuple[list[dict], float, int, float]:
@@ -3553,12 +3699,9 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
     结果与阈值无关，也与瓦片怎么切无关（掩膜内的面积就是几何交集的面积）。
     只处理需补种的 4 类；道路 / 水体 / 办公区不受影响。
     """
-    import copy as _copy
     import json as _json
 
     from shapely.geometry import shape as _shape
-    from shapely.ops import unary_union as _union
-    from shapely.strtree import STRtree
 
     say = say or log
     p = Path(mask_path)
@@ -3578,6 +3721,56 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
     if not geoms:
         say(f"⚠️ 非种植区掩膜无有效多边形，已跳过：{p}")
         return features, area_total, 0, 0.0
+
+    out, n_masked, a_masked, n_split = _cut_plantable_by_geoms(
+        features, geoms, decide=_forest_mask_decision,
+        method_tag="+mask", in_suffix="F", split_flag="mask_split",
+        reason=lambda frac: (f"{frac*100:.0f}% 面积落在非种植区掩膜内（未开发林等），"
+                             "不计入补种范围"),
+        grid=grid, args=args, src_crs=src_crs)
+
+    say(f"非种植区掩膜：{len(geoms)} 个多边形 ← {p.name}；"
+        f"切开 {n_split} 块跨边界空地，划出 {n_masked} 块 / {a_masked:,.0f} m² "
+        f"为「{CLASS_LABEL_CN[CLASS_UNDEVELOPED]}」（不计入需补种）")
+    return out, area_total - a_masked, n_masked, a_masked
+
+
+def _forest_mask_decision(a_in: float, a_out: float, min_area: float) -> str:
+    """林区掩膜（自动生成、边界粗）与一块可种空地相交时怎么处理。
+
+    - 掩膜内部分 < min_area（只是擦到边）→ ``"keep"`` 原样保留；
+    - 掩膜外部分 < min_area（几乎全在林里）→ ``"all"`` 整块改判；
+    - 否则 → ``"split"`` 沿掩膜切开。
+    """
+    if a_in < min_area:
+        return "keep"
+    if a_out < min_area:
+        return "all"
+    return "split"
+
+
+def _cut_plantable_by_geoms(features: list[dict], geoms: list, *, decide,
+                            method_tag: str, in_suffix: str, split_flag: str,
+                            reason, grid: GridModel | None = None, args=None,
+                            src_crs="EPSG:4326") -> tuple[list[dict], int, float, int]:
+    """把需补种的 4 类空地沿 ``geoms`` 切开，区内部分改判为 `undeveloped`。
+
+    林区掩膜（``_apply_forest_mask``）和用户排除区（``_apply_exclusion_zones``）共用这一份切法，
+    区别只在参数：
+
+    - ``decide(a_in, a_out, min_area) -> "keep" | "all" | "split"``：一块空地压到区域时整块留、
+      整块改判还是切开（面积单位 m²，按工作投影算）；
+    - ``method_tag`` / ``reason(frac)``：改判后 ``class_method`` 的后缀与 ``class_reason`` 文案；
+    - ``in_suffix``：区内切下的部分 ID 加的后缀（掩膜 ``F``、排除区 ``X``），区外多块时加 ``P`` 序号；
+    - ``split_flag``：切开后区外部分打的布尔标记（``mask_split`` / ``zone_split``）。
+
+    返回 ``(要素, 改判块数, 改判面积 m², 切开块数)``。道路 / 水体 / 办公区 / 已是非种植区的不处理。
+    """
+    import copy as _copy
+
+    from shapely.geometry import shape as _shape
+    from shapely.ops import unary_union as _union
+    from shapely.strtree import STRtree
 
     to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
 
@@ -3600,9 +3793,8 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
         pr["class_semantics"] = CLASS_SEMANTICS[CLASS_UNDEVELOPED]
         # 后缀保持短（dbf 的 class_method 字段宽 24 字节，
         # "planting_grid_prior+forest_mask" 会被静默截断）
-        pr["class_method"] = (pr.get("class_method", "") + "+mask").lstrip("+")
-        pr["class_reason"] = (f"{frac*100:.0f}% 面积落在非种植区掩膜内（未开发林等），"
-                              "不计入补种范围")
+        pr["class_method"] = (pr.get("class_method", "") + method_tag).lstrip("+")
+        pr["class_reason"] = reason(frac)
         return f
 
     out: list = []
@@ -3628,10 +3820,13 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
         a_in = float(shp_transform(fwd, inside).area) if not inside.is_empty else 0.0
         a_out = float(shp_transform(fwd, outside).area) if not outside.is_empty else 0.0
         frac = a_in / max(a_in + a_out, 1e-9)
-        if a_in < min_area:                 # 只擦到掩膜边：照旧
+        action = decide(a_in, a_out, min_area)
+        if action not in ("keep", "all", "split"):
+            raise ValueError(f"decide() 只能返回 keep / all / split，收到 {action!r}")
+        if action == "keep":
             out.append(f)
             continue
-        if a_out < min_area:                # 几乎全在林里：整块改判
+        if action == "all":
             out.append(as_undeveloped(f, frac))
             n_masked += 1
             a_masked += float(pr.get("area_sqm", 0.0))
@@ -3646,7 +3841,7 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
             g2 = _copy.deepcopy(f)
             g2["geometry"] = mapping(part)
             q = g2["properties"]
-            q["gap_id"] = f"{gid}F{k}"
+            q["gap_id"] = f"{gid}{in_suffix}{k}"
             q["area_sqm"] = round(float(pu.area), 2)
             q["centroid_utm"] = [round(pu.centroid.x, 2), round(pu.centroid.y, 2)]
             for key in ("grid_cell", "node_distance_m", "coverage_ratio", "elongation",
@@ -3725,14 +3920,11 @@ def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,
                         "lattice_support", "lattice_cells"):
                 if key in base:
                     feat["properties"][key] = base[key]
-            feat["properties"]["mask_split"] = True
+            feat["properties"][split_flag] = True
             made[gk] = feat
         out = [made[x] if isinstance(x, str) else x for x in out]
 
-    say(f"非种植区掩膜：{len(geoms)} 个多边形 ← {p.name}；"
-        f"切开 {n_split} 块跨边界空地，划出 {n_masked} 块 / {a_masked:,.0f} m² "
-        f"为「{CLASS_LABEL_CN[CLASS_UNDEVELOPED]}」（不计入需补种）")
-    return out, area_total - a_masked, n_masked, a_masked
+    return out, n_masked, a_masked, n_split
 
 
 def _density_check_payload(grid, args) -> dict:
@@ -3769,6 +3961,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
         "used_kml": False,
         "roi_source": (getattr(args, "roi", "") or None),
         "used_roi": bool(getattr(args, "roi", "")),
+        "zones_source": (getattr(args, "zones", "") or None),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "processing": {
             "mode": "tiled_resumable",

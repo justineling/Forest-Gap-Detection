@@ -10,6 +10,7 @@ import DetectSettings from './components/DetectSettings'
 import BatchBar from './components/BatchBar'
 import ToastBar from './components/ToastBar'
 import NextStepCard from './components/NextStepCard'
+import ZonePanel from './components/ZonePanel'
 import HelpDialog from './components/HelpDialog'
 import { getHelpDoc } from './lib/helpContent'
 import PreflightDialog from './components/PreflightDialog'
@@ -96,6 +97,7 @@ export default function App() {
   const selectGap = useAppStore((s) => s.select)
   const meta = useAppStore((s) => s.meta)
   const roi = useAppStore((s) => s.roi)
+  const zones = useAppStore((s) => s.zones)
   const setRoi = useAppStore((s) => s.setRoi)
   const detectParams = useAppStore((s) => s.detectParams)
   const detect = useAppStore((s) => s.detect)
@@ -176,6 +178,9 @@ export default function App() {
           break
         case 'drawRoi':
           setDrawIntent('roi')
+          break
+        case 'drawExclude':
+          setDrawIntent('exclude')
           break
         case 'pickRoi':
           void ws.onImportRoi()
@@ -317,9 +322,10 @@ export default function App() {
               initialTab={det.settingsTab}
               contextNote={
                 det.settingsIntent === 'detect'
-                  ? detectParams.useRoi && roi
-                    ? '范围：只检测当前圈选范围（ROI）'
-                    : '范围：整幅影像全量检测'
+                  ? (detectParams.useRoi && roi
+                      ? '范围：只检测当前圈选范围（ROI）'
+                      : '范围：整幅影像全量检测') +
+                    (zones.length ? `；排除区 ${zones.length} 个（区内空地改判为非种植区）` : '')
                   : undefined
               }
               onStart={
@@ -375,6 +381,13 @@ export default function App() {
               onDrawDone={onDrawDone}
               splitTargetId={splitTargetId}
               onStartSplit={onStartSplit}
+            />
+          </ErrorBoundary>
+          <ErrorBoundary area="分区清单">
+            <ZonePanel
+              drawing={drawIntent === 'roi' || drawIntent === 'exclude' ? drawIntent : null}
+              onDraw={setDrawIntent}
+              defaultCollapsed={wfFlags.loaded}
             />
           </ErrorBoundary>
           {showOvrNotice && (

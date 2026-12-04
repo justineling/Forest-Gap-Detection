@@ -96,6 +96,30 @@ export interface MultiPolygonGeometry {
 }
 export type GapGeometry = PolygonGeometry | MultiPolygonGeometry
 
+/**
+ * 人工分区（ADR 0001 / 人工分区圈选 MVP，2026-12-05）。
+ *
+ * 检测范围不在这里 —— 它沿用 `roi`（Polygon，画多块时是 MultiPolygon），整条 ROI 链路
+ * （任务保存、useRoi 开关、瓦片跳过、指纹）都现成。这里只放"范围内的先验"：
+ * 第 1 片只有 `exclude`（排除区：区内空地改判为非种植区）；第 2、3 片再加林龄、已知道路 / 水体。
+ */
+export type ZoneKind = 'exclude'
+export interface Zone {
+  /** 任务内唯一，`X1`、`X2`…（删掉中间的不复用编号，避免日志里同名指两块） */
+  id: string
+  kind: ZoneKind
+  geometry: PolygonGeometry
+}
+/** 分区在任务文件 / 检测参数里的形态（sidecar 的 `--zones` 读的就是它） */
+export interface ZoneFeatureCollection {
+  type: 'FeatureCollection'
+  features: {
+    type: 'Feature'
+    geometry: PolygonGeometry
+    properties: { zone_id: string; kind: ZoneKind }
+  }[]
+}
+
 export interface GapFeature {
   type: 'Feature'
   id?: string | number

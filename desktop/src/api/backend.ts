@@ -9,7 +9,14 @@
  */
 import type { OverviewPlan } from '../lib/overview'
 import { parseResultParams } from '../lib/paramDrift'
-import type { DetectParams, GapCollection, PolygonGeometry, PreflightResult, RasterMeta } from '../types'
+import type {
+  DetectParams,
+  GapCollection,
+  GapGeometry,
+  PreflightResult,
+  RasterMeta,
+  ZoneFeatureCollection,
+} from '../types'
 
 /**
  * 本地瓦片/辅助服务地址。
@@ -436,6 +443,7 @@ export type DetectStartResult =
  * 若传了 `roi`（前端画的 Target Block，经纬度 GeoJSON），会一起带过去 ——
  * Rust 侧把它写成临时 `.geojson` 再作为 `roi` 路径传给 sidecar
  * （sidecar 的 `roi` 参数是**文件路径**，不接受内联几何）。
+ * `zones`（人工分区 FeatureCollection）同理，Rust 写成临时文件后作为 `zones` 路径传入。
  */
 /**
  * 检测前预检：文件在不在、输出目录写不写得进、森林掩膜有没有。
@@ -470,6 +478,7 @@ export async function preflightDetect(
 export async function runDetect(opts: {
   params: Record<string, unknown>
   roi?: unknown
+  zones?: ZoneFeatureCollection | null
 }): Promise<DetectStartResult> {
   if (!isTauri()) {
     return {
@@ -482,6 +491,7 @@ export async function runDetect(opts: {
   }
   const payload: Record<string, unknown> = { ...opts.params }
   if (opts.roi) payload.roi_geojson = opts.roi
+  if (opts.zones && opts.zones.features.length > 0) payload.zones_geojson = opts.zones
   const msg = await tauriInvoke<string>('run_detect', { params: payload })
   return { ok: true, mode: 'tauri', message: msg }
 }
@@ -1046,8 +1056,10 @@ export interface TaskView {
   progress_stage: string | null
   /** 单任务独立保存的检测参数（林龄档位 / 密度 / CHM 阈值等） */
   detect_params: Partial<DetectParams> | null
-  /** 单任务独立保存的圈选 ROI */
-  roi_geojson: PolygonGeometry | null
+  /** 单任务独立保存的检测范围（一块是 Polygon，多块是 MultiPolygon） */
+  roi_geojson: GapGeometry | null
+  /** 单任务的人工分区（第 1 片只有排除区）；旧任务没有这个字段 */
+  zones_geojson?: ZoneFeatureCollection | null
   /** 外业补种回传验收统计（已补种数 / 总坑位数 / 落盘文件路径） */
   field_planted_count?: number
   field_total_count?: number
@@ -1205,8 +1217,10 @@ export async function updateTask(input: {
   total_area_sqm?: number
   detect_params?: Partial<DetectParams> | null
   clear_detect_params?: boolean
-  roi_geojson?: PolygonGeometry | null
+  roi_geojson?: GapGeometry | null
   clear_roi?: boolean
+  zones_geojson?: ZoneFeatureCollection | null
+  clear_zones?: boolean
 }): Promise<TaskView | null> {
   if (!isTauri()) return null
   try {
@@ -1223,6 +1237,8 @@ export async function updateTask(input: {
       clearDetectParams: input.clear_detect_params ?? null,
       roiGeojson: input.roi_geojson === undefined ? null : input.roi_geojson,
       clearRoi: input.clear_roi ?? null,
+      zonesGeojson: input.zones_geojson === undefined ? null : input.zones_geojson,
+      clearZones: input.clear_zones ?? null,
     })
   } catch {
     return null

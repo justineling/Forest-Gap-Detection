@@ -185,6 +185,28 @@ pub(crate) fn spawn_detect_process(
             );
         }
     }
+    // 人工分区（排除区等）：sidecar 的 `zones` 参数同样是文件路径。空集合等于没画，不传。
+    if let Some(zones) = payload.get("zones_geojson").cloned() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.remove("zones_geojson");
+        }
+        if tasks::zones_non_empty(&zones) {
+            let tmp = std::env::temp_dir().join(format!(
+                "fgd-zones-{}-{}.geojson",
+                std::process::id(),
+                tasks::now_unix()
+            ));
+            let text =
+                serde_json::to_string(&zones).map_err(|e| format!("分区序列化失败：{e}"))?;
+            std::fs::write(&tmp, text).map_err(|e| format!("写分区临时文件失败：{e}"))?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "zones".to_string(),
+                    serde_json::Value::String(tmp.to_string_lossy().to_string()),
+                );
+            }
+        }
+    }
     let base = data_base(app);
     let input_str = payload
         .get("input")

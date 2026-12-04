@@ -4636,3 +4636,144 @@ kbd {
   font-size: 11px;
   color: var(--dim);
 }
+
+/* ---------- 分区清单（人工分区圈选 MVP 第 1 片，2026-12-05） ----------
+   浮在地图左上角；青 = 检测范围（与地图 roi 图层同色），红 = 排除区（与 zones 图层同色）。
+   z-index 11：在地图之上、低于「下一步」命令条(12) 与各类横幅，不抢弹层。 */
+.zone-panel,
+.zone-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 11;
+  background: rgba(12, 17, 20, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+.zone-panel {
+  width: 248px;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.zone-pill:hover {
+  border-color: var(--accent);
+}
+.zp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.zp-title {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.zp-n {
+  color: var(--dim);
+}
+.zp-min {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.zp-min:hover {
+  color: var(--text);
+}
+.zp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.zp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 2px;
+}
+.zp-row:hover {
+  background: var(--panel-2);
+}
+.zp-sw {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1.5px dashed;
+}
+.zp-detect {
+  border-color: var(--accent);
+  background: rgba(24, 209, 255, 0.12);
+}
+.zp-exclude {
+  border-color: var(--danger);
+  background: rgba(255, 90, 95, 0.18);
+}
+.zp-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zp-area {
+  color: var(--dim);
+  font-size: 11px;
+}
+.zp-del {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--dim);
+  cursor: pointer;
+  width: 20px;
+  height: 20px;
+  line-height: 1;
+  padding: 0;
+}
+.zp-del:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.zp-del:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.zp-actions {
+  display: flex;
+  gap: 6px;
+}
+.zp-actions .btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.zp-actions .zp-add-exclude:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.zp-note {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.zp-warn {
+  color: var(--warn);
+}

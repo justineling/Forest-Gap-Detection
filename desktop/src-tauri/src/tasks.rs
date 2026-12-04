@@ -57,9 +57,13 @@ pub struct TaskRecord {
     /// 该任务独立的检测参数（如 targetDensity / chmCore / chmVeto / chmPreset / workers / useRoi）
     #[serde(default)]
     pub detect_params: Option<serde_json::Value>,
-    /// 该任务独立保存的圈选 ROI（GeoJSON Polygon / MultiPolygon 几何体）
+    /// 该任务独立保存的检测范围 ROI（GeoJSON Polygon / MultiPolygon 几何体；画多块时是 MultiPolygon）
     #[serde(default)]
     pub roi_geojson: Option<serde_json::Value>,
+    /// 该任务的人工分区（GeoJSON FeatureCollection，每个要素 `properties.kind`）。
+    /// 人工分区 MVP 第 1 片只有 `exclude`（排除区）；检测范围不在这里，沿用 `roi_geojson`。
+    #[serde(default)]
+    pub zones_geojson: Option<serde_json::Value>,
     /// 外业补种回传验收进度（已补种坑位数 / 总坑位数 / 落盘 JSON 路径）
     #[serde(default)]
     pub field_planted_count: u64,
@@ -157,6 +161,7 @@ pub struct TaskView {
     pub progress_stage: Option<String>,
     pub detect_params: Option<serde_json::Value>,
     pub roi_geojson: Option<serde_json::Value>,
+    pub zones_geojson: Option<serde_json::Value>,
     pub field_planted_count: u64,
     pub field_total_count: u64,
     pub field_checkin_path: Option<String>,
@@ -303,13 +308,14 @@ pub fn same_path_str(a: &str, b: &str) -> bool {
 /// 合并单任务独立参数 + 批量全局参数 + 默认值，产出可直接喂给 sidecar 的 payload。
 ///
 /// 优先级（高 → 低）：
-///   1. 单任务自己保存的 `detect_params` / `roi_geojson`（不同区块可混用幼龄林/成熟林及各自 ROI）
+///   1. 单任务自己保存的 `detect_params` / `roi_geojson` / `zones_geojson`（不同区块可混用幼龄林/成熟林及各自 ROI、分区）
 ///   2. 批量运行传入的 `overrides`（全局兜底）
 ///   3. 引擎安全默认值（workers=4, target_density_per_ha=150）
 pub fn merge_task_detect_params(
     image: &str,
     task_params: Option<&serde_json::Value>,
     task_roi: Option<&serde_json::Value>,
+    task_zones: Option<&serde_json::Value>,
     overrides: Option<&serde_json::Value>,
 ) -> serde_json::Value {
     let mut out = serde_json::Map::new();
@@ -400,9 +406,25 @@ pub fn merge_task_detect_params(
         }
     }
 
-    // 4) input 永远以任务自身影像为准，不可被覆盖
+    // 4) 人工分区（排除区等）：与 useRoi 无关 —— "这里不种"不随"只跑圈内"开关变化。
+    //    批量队列也要带上，否则同一任务单跑和批跑的结果会不一样。空集合等于没画。
+    if let Some(z) = task_zones {
+        if zones_non_empty(z) {
+            out.insert("zones_geojson".into(), z.clone());
+        }
+    }
+
+    // 5) input 永远以任务自身影像为准，不可被覆盖
     out.insert("input".into(), serde_json::Value::String(image.to_string()));
     serde_json::Value::Object(out)
+}
+
+/// 分区集合里有没有要素（`None`、非 FeatureCollection、空 `features` 都算没画）。
+pub fn zones_non_empty(v: &serde_json::Value) -> bool {
+    v.get("features")
+        .and_then(|f| f.as_array())
+        .map(|a| !a.is_empty())
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -433,6 +455,7 @@ mod tests {
             updated_at: 1,
             detect_params: None,
             roi_geojson: None,
+            zones_geojson: None,
             field_planted_count: 0,
             field_total_count: 0,
             field_checkin_path: None,
@@ -475,6 +498,11 @@ mod tests {
                 "type": "Polygon",
                 "coordinates": [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]
             })),
+            zones_geojson: Some(serde_json::json!({
+                "type": "FeatureCollection",
+                "features": [{ "type": "Feature", "properties": { "zone_id": "Z1", "kind": "exclude" },
+                               "geometry": { "type": "Polygon", "coordinates": [] } }]
+            })),
             field_planted_count: 0,
             field_total_count: 0,
             field_checkin_path: None,
@@ -489,6 +517,7 @@ mod tests {
             "young"
         );
         assert!(loaded.tasks[0].roi_geojson.is_some());
+        assert!(zones_non_empty(loaded.tasks[0].zones_geojson.as_ref().unwrap()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -516,6 +545,7 @@ mod tests {
             "D:/young.tif",
             Some(&task_params),
             Some(&roi),
+            None,
             Some(&overrides),
         );
         assert_eq!(merged["input"], "D:/young.tif");
@@ -534,9 +564,29 @@ mod tests {
             "D:/young.tif",
             Some(&no_roi_params),
             Some(&roi),
+            None,
             Some(&overrides),
         );
         assert!(merged_no_roi.get("roi_geojson").is_none());
+    }
+
+    #[test]
+    fn merge_task_params_carries_zones_regardless_of_use_roi() {
+        let zones = serde_json::json!({
+            "type": "FeatureCollection",
+            "features": [{ "type": "Feature", "properties": { "kind": "exclude" },
+                           "geometry": { "type": "Polygon", "coordinates": [] } }]
+        });
+        // useRoi=false 只关检测范围，排除区照样带上
+        let p = serde_json::json!({ "useRoi": false });
+        let merged = merge_task_detect_params("D:/a.tif", Some(&p), None, Some(&zones), None);
+        assert_eq!(merged["zones_geojson"], zones);
+        // 空集合 = 没画，不带
+        let empty = serde_json::json!({ "type": "FeatureCollection", "features": [] });
+        let merged_empty = merge_task_detect_params("D:/a.tif", None, None, Some(&empty), None);
+        assert!(merged_empty.get("zones_geojson").is_none());
+        let merged_none = merge_task_detect_params("D:/a.tif", None, None, None, None);
+        assert!(merged_none.get("zones_geojson").is_none());
     }
 
     #[test]

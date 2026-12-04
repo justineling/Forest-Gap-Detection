@@ -471,6 +471,20 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         }
     }
 
+    // ---- 6b. 人工分区（排除区）—— 只在画了时列出，没画不占一行 ----
+    let n_zones = params
+        .get("zones_geojson")
+        .and_then(|z| z.get("features"))
+        .and_then(|f| f.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    if n_zones > 0 {
+        items.push(pf_item(
+            "zones", "排除区", Path::new(""), "ok",
+            format!("{n_zones} 个排除区：区内的空地改判为非种植区，不计入补种"),
+        ));
+    }
+
     // ---- 7. 参数合法性 ----
     let workers = params.get("workers").and_then(|v| v.as_i64()).unwrap_or(1);
     if !(0..=32).contains(&workers) {

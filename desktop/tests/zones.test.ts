@@ -1,0 +1,132 @@
+/**
+ * 人工分区（MVP 第 1 片）：多块检测范围 + 排除区的纯函数与 store 行为。
+ *
+ * 要守住的性质：
+ * - 一块检测范围仍存成 Polygon（旧任务 / KML 导入 / Rust 预检都按 Polygon 写过）；
+ * - 删到 0 块 = 没圈（null），不是一个空 MultiPolygon；
+ * - 分区编号不复用（删掉 X2 再画是 X4）；
+ * - 任务文件里不认识的分区类型不会被当成排除区；
+ * - 在地图上多画 / 删一块不改 roiRev（不把视野拉走），整体换掉才改。
+ */
+import type { PolygonGeometry, Zone } from '../src/types'
+import {
+  appendRoiPart,
+  nextZoneId,
+  removeRoiPart,
+  roiFromParts,
+  roiParts,
+  zonesFromFeatureCollection,
+  zonesToFeatureCollection,
+} from '../src/lib/zones'
+import { useAppStore } from '../src/store/useAppStore'
+
+let failures = 0
+function check(ok: boolean, label: string, detail = ''): void {
+  console.log(`  [${ok ? 'OK  ' : 'FAIL'}] ${label}${detail ? '  ·  ' + detail : ''}`)
+  if (!ok) failures++
+}
+
+const sq = (x0: number, y0: number, d = 0.001): PolygonGeometry => ({
+  type: 'Polygon',
+  coordinates: [
+    [
+      [x0, y0],
+      [x0, y0 + d],
+      [x0 + d, y0 + d],
+      [x0 + d, y0],
+      [x0, y0],
+    ],
+  ],
+})
+const A = sq(111.2, 1.18)
+const B = sq(111.21, 1.18)
+const C = sq(111.22, 1.18)
+
+console.log('zones.ts 单元测试\n')
+
+console.log('[1] 检测范围：多块的拼与拆')
+const one = appendRoiPart(null, A)
+check(one.type === 'Polygon' && one === A, '第一块仍是 Polygon（旧数据形态不变）', one.type)
+const two = appendRoiPart(one, B)
+check(two.type === 'MultiPolygon' && roiParts(two).length === 2, '第二块变成 MultiPolygon', two.type)
+const three = appendRoiPart(two, C)
+check(roiParts(three).length === 3, '再画一块是 3 块')
+const backToTwo = removeRoiPart(three, 1)
+check(
+  JSON.stringify(roiParts(backToTwo)) === JSON.stringify([A, C]),
+  '删中间一块，剩下的顺序不变',
+)
+const backToOne = removeRoiPart(backToTwo, 0)
+check(backToOne?.type === 'Polygon', '删到只剩一块时退回 Polygon', backToOne?.type)
+check(removeRoiPart(backToOne, 0) === null, '删到 0 块 = null（没圈），不是空 MultiPolygon')
+check(removeRoiPart(two, 5) === two, '下标越界原样返回')
+check(roiFromParts([]) === null && roiParts(null).length === 0, '空的来回转换')
+
+console.log('\n[2] 分区编号与序列化')
+const zs: Zone[] = [
+  { id: 'X1', kind: 'exclude', geometry: A },
+  { id: 'X3', kind: 'exclude', geometry: B },
+]
+check(nextZoneId(zs, 'exclude') === 'X4', '编号取最大 + 1（不复用删掉的 X2）', nextZoneId(zs, 'exclude'))
+check(nextZoneId([], 'exclude') === 'X1', '第一个是 X1')
+check(zonesToFeatureCollection([]) === null, '没有分区 → null（表示没画）')
+const fc = zonesToFeatureCollection(zs)
+check(
+  fc?.features.length === 2 &&
+    fc.features[0].properties.kind === 'exclude' &&
+    fc.features[1].properties.zone_id === 'X3',
+  '转成 FeatureCollection，kind 与编号都在',
+)
+const round = zonesFromFeatureCollection(JSON.parse(JSON.stringify(fc)))
+check(JSON.stringify(round) === JSON.stringify(zs), '存进任务再读回来逐字一致')
+
+console.log('\n[3] 读任务文件要宽容')
+const mixed = {
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', geometry: A, properties: { zone_id: 'X1', kind: 'exclude' } },
+    { type: 'Feature', geometry: B, properties: { zone_id: 'A1', kind: 'age', age: 'mature' } },
+    { type: 'Feature', geometry: { type: 'Point', coordinates: [111.2, 1.18] }, properties: { kind: 'exclude' } },
+    { type: 'Feature', geometry: C, properties: { kind: 'exclude' } },
+  ],
+}
+const got = zonesFromFeatureCollection(mixed)
+check(got.length === 2, '只收认识的类型 + 多边形（age 分区、点要素跳过）', String(got.length))
+check(got[1]?.id === 'X2', '没带编号的补一个不撞车的编号', got[1]?.id ?? '')
+check(
+  zonesFromFeatureCollection(null).length === 0 &&
+    zonesFromFeatureCollection({ type: 'Polygon' }).length === 0,
+  'null / 不是 FeatureCollection → 空',
+)
+
+console.log('\n[4] store：画 / 删 与视野跳转')
+const st = useAppStore.getState()
+st.setRoi(null)
+st.setZones([])
+const rev0 = useAppStore.getState().roiRev
+st.addRoiPart(A)
+st.addRoiPart(B)
+check(roiParts(useAppStore.getState().roi).length === 2, 'addRoiPart 两次 → 两块')
+check(useAppStore.getState().roiRev === rev0, '在地图上多画不改 roiRev（视野不被拉走）')
+st.removeRoiPart(0)
+check(
+  JSON.stringify(useAppStore.getState().roi) === JSON.stringify(B),
+  'removeRoiPart 删第一块，剩 B',
+)
+check(useAppStore.getState().roiRev === rev0, '删一块也不改 roiRev')
+st.setRoi(A)
+check(useAppStore.getState().roiRev === rev0 + 1, '整体换掉（导入 / 打开任务）才改 roiRev')
+st.addZone('exclude', A)
+st.addZone('exclude', B)
+st.removeZone('X1')
+st.addZone('exclude', C)
+const ids = useAppStore.getState().zones.map((z) => z.id).join(',')
+check(ids === 'X2,X3', '删掉 X1 后再画是 X3（编号不回退）', ids)
+st.setZones([])
+st.setRoi(null)
+
+if (failures > 0) {
+  console.error(`\n❌ zones.test.ts: ${failures} 项失败`)
+  process.exit(1)
+}
+console.log('\n✅ zones.test.ts: 全部通过')

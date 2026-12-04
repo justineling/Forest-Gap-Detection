@@ -14,6 +14,7 @@ import {
   type TaskView,
 } from '../api/backend'
 import { isUnreviewed } from '../lib/selection'
+import { zonesFromFeatureCollection, zonesToFeatureCollection } from '../lib/zones'
 import { useAppStore } from '../store/useAppStore'
 
 interface UseTaskCenterOptions {
@@ -51,6 +52,7 @@ export function useTaskCenter({
       'detect',
       'settings',
       'roi',
+      'zones',
       'wizard',
       'pf',
       'val',
@@ -78,11 +80,14 @@ export function useTaskCenter({
 
   const hydratedTaskJob = useRef<string | null>(null)
   const lastSyncedRoi = useRef<typeof roi>(null)
+  const lastSyncedZones = useRef<typeof zones | null>(null)
   const lastSyncedDetectParams = useRef<typeof detectParams | null>(null)
 
   const pushLog = useAppStore((s) => s.pushLog)
   const setRoi = useAppStore((s) => s.setRoi)
   const roi = useAppStore((s) => s.roi)
+  const setZones = useAppStore((s) => s.setZones)
+  const zones = useAppStore((s) => s.zones)
   const detectParams = useAppStore((s) => s.detectParams)
   const gaps = useAppStore((s) => s.gaps)
   const editRev = useAppStore((s) => s.editRev)
@@ -138,6 +143,7 @@ export function useTaskCenter({
       setSwitchingBlock(true)
       hydratedTaskJob.current = null
       lastSyncedRoi.current = null
+      lastSyncedZones.current = null
       lastSyncedDetectParams.current = null
       try {
         const pickedTask = tasks.find((t) => t.id === taskId || t.job === taskId) ?? null
@@ -150,6 +156,7 @@ export function useTaskCenter({
           useAppStore.getState().setDetectParam(taskOnlyParams)
         }
         setRoi(pickedTask?.roi_geojson ?? null)
+        setZones(zonesFromFeatureCollection(pickedTask?.zones_geojson))
         setView('workspace')
         if (isTauri()) {
           const ok = await waitBackend(60_000)
@@ -163,13 +170,14 @@ export function useTaskCenter({
         hydratedTaskJob.current = st.job ?? pickedTask?.job ?? null
         const curState = useAppStore.getState()
         lastSyncedRoi.current = curState.roi
+        lastSyncedZones.current = curState.zones
         lastSyncedDetectParams.current = curState.detectParams
         void refreshTasks()
       } finally {
         setSwitchingBlock(false)
       }
     },
-    [absorbStatus, probeAndLoad, pushNotice, refreshTasks, resetForTaskSwitch, setRoi, setSwitchingBlock, tasks],
+    [absorbStatus, probeAndLoad, pushNotice, refreshTasks, resetForTaskSwitch, setRoi, setZones, setSwitchingBlock, tasks],
   )
 
   // 工作区内编辑 ROI 时，只回写 ROI（避免把未运行的全局/工作区参数覆盖到单任务专属预设上）
@@ -187,6 +195,23 @@ export function useTaskCenter({
     }, 500)
     return () => window.clearTimeout(timer)
   }, [job, view, roi])
+
+  // 工作区内画 / 删分区时，只回写分区（与 ROI 分开存：ROI 受 useRoi 开关管，分区不受）
+  useEffect(() => {
+    if (!isTauri() || !job || view !== 'workspace') return
+    if (hydratedTaskJob.current !== job) return
+    if (zones === lastSyncedZones.current) return
+    const timer = window.setTimeout(() => {
+      lastSyncedZones.current = zones
+      const fc = zonesToFeatureCollection(zones)
+      void apiUpdateTask({
+        task_id: job,
+        zones_geojson: fc ?? undefined,
+        clear_zones: fc == null,
+      })
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [job, view, zones])
 
   // 工作区内调整检测参数时，只回写 detect_params（避免把旧 ROI 状态带回写）
   useEffect(() => {

@@ -106,6 +106,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "out_json":         (str,   None),
     "kml":              (str,   None),   # 已废弃，请用 roi（保留兼容）
     "roi":              (str,   ""),     # ROI 圈选：只检测该多边形内（.geojson/.kml）
+    "zones":            (str,   ""),     # 人工分区（FeatureCollection，kind=exclude 排除区），只作用于合并后处理
     "workers":          (int,   1),      # 并行进程数：1=串行；0=自动 min(6, cpu//2)
     "tile_size":        (int,   2048),
     "overlap":          (int,   128),
@@ -280,6 +281,8 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.out_json = values["out_json"]
     # ROI 圈选（2026-10-17）：只检测该多边形内；圈外瓦片跳过不读盘
     args.roi = values["roi"]
+    # 人工分区（2026-12-05，MVP 第 1 片）：排除区只在合并后处理生效，不进瓦片指纹
+    args.zones = values["zones"]
     # 并行进程数（2026-10-17）。⚠️ 刻意**不**加入参数指纹：
     # 进程数不影响单瓦片结果，改它不该让 528 个瓦片缓存全部失效。
     args.workers = int(values["workers"])
@@ -356,6 +359,7 @@ def params_echo(args: SimpleNamespace) -> dict:
         "work_dir": args.work_dir,
         "out_json": args.out_json,
         "roi": args.roi,
+        "zones": args.zones or None,
         "workers": args.workers,
         "tile_size": args.tile_size,
         "overlap": args.overlap,
