@@ -368,6 +368,12 @@ def main() -> int:
                  "test_phase1_layer0_3（ChmThresholdField / 护叶与幼苗 / 泥水补检）")
     rec("phase1-layer0-3", ok, dt)
 
+    # ---- 12l. Phase 2 Layer 1 幼龄/混龄树位占领半径封缝 ----
+    print("\n[12l] Phase 2 Layer 1 活树占领半径封缝回归")
+    ok, dt = run([str(PY), "scripts/test_phase2_layer1.py"], ROOT,
+                 "test_phase2_layer1（孤立幼树 / 成串中轴 / 成熟零膨胀 / 跨瓦片零接缝）")
+    rec("phase2-layer1", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

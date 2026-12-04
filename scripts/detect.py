@@ -310,6 +310,229 @@ def canopy_structural(rgb: np.ndarray, sigma: float = 5.0, pct: float = DEFAULT_
     return m
 
 
+# ----------------------------------------------------------------------------
+# 2b. Layer 1：幼龄/混龄树位占领半径封缝（2026-12-04 Phase 2）
+# ----------------------------------------------------------------------------
+# 为什么需要它（执行单 §15.15）：
+# 幼龄油棕（如 WGR15）冠幅半径仅 ~1.7 m，而株距 ~9.2 m，相邻健康活树间天然存在
+# ~5.8 m 裸土过道（> min_gap_width_m=1.6 m），取补集后会把整片幼林行间连成一块数十公顷的
+# 「瑞士奶酪」巨网。将已确认幼树扩张到成年树位占领半径 R_occ = 0.48 * pitch，可自然封死
+# 健康幼林行间通道，同时保持成熟大树与真缺株空地不被误吞。
+DEFAULT_OCC_RATIO = 0.48
+OCC_RADIUS_MIN_M = 3.2
+OCC_RADIUS_MAX_M = 5.2
+
+
+def expand_young_canopy_occupancy(
+    canopy: np.ndarray,
+    valid: np.ndarray,
+    px_m: float,
+    r_occ_m: float,
+    *,
+    chm: np.ndarray | None = None,
+    core_map: np.ndarray | None = None,
+    work_res_m: float = 0.25,
+    adult_ratio: float = 0.82,
+    guard_m: float = 1.6,
+    min_tree_area_sqm: float = 1.5,
+    min_core_radius_m: float = 0.50,
+    peak_window_m: float = 3.0,
+    young_core_max_m: float = 4.6,
+    young_chm_max_m: float = 5.5,
+    replicate_borders: tuple[bool, bool, bool, bool] = (True, True, True, True),
+    use_cv2: bool | None = None,
+) -> tuple[np.ndarray, dict]:
+    """Layer 1：只将幼树/补种小苗扩至成年占领半径 ``r_occ_m``，成熟大树零边缘膨胀。
+
+    两条互斥护栏确保「成熟林（如 WGR17）零副作用」：
+      1. 孤立树斑（无 CHM 亦生效）：仅对面积介于 [min_tree_area_sqm, π·r_occ_m²)、
+         不触碰内部瓦片裁切边、且内核半径 ≥ min_core_radius_m 的小型独立树斑以树心画盘；
+      2. 连片幼树串（仅当传入 CHM 自动场 ``core_map`` 时在 ``< young_core_max_m`` 幼龄区启用）：
+         先通过形态学开运算找出成熟大树核心（半径 ≥ r_occ_m * adult_ratio）及其 ``guard_m``
+         外伸羽叶护城河，仅对护城河外且非高大成熟树（``chm < young_chm_max_m``）的幼林树冠
+         提取局部中轴树心脊线，再扩张至 ``r_occ_m``。
+    """
+    H, W = canopy.shape
+    if r_occ_m <= 0 or H < 2 or W < 2 or not canopy.any():
+        return canopy, {"iso_trees": 0, "chain_spine_px": 0, "added_px": 0, "r_occ_m": 0.0}
+
+    cv = _cv2 if use_cv2 is None else (_cv2 if use_cv2 else None)
+    from scipy import ndimage as ndi
+
+    scale = min(1.0, px_m / work_res_m)
+    if scale < 0.99:
+        sh, sw = max(8, int(round(H * scale))), max(8, int(round(W * scale)))
+        res = (px_m * H / sh + px_m * W / sw) / 2.0
+        if cv is not None:
+            c_sm = (cv.resize(canopy.astype(np.uint8) * 255, (sw, sh),
+                              interpolation=cv.INTER_AREA) >= 90).astype(np.uint8)
+            cm_sm = (cv.resize(core_map.astype(np.float32), (sw, sh),
+                               interpolation=cv.INTER_LINEAR)
+                     if core_map is not None else None)
+            chm_sm = (cv.resize(np.nan_to_num(chm, nan=-1.0).astype(np.float32), (sw, sh),
+                                interpolation=cv.INTER_AREA)
+                      if chm is not None else None)
+        else:
+            zy, zx = sh / H, sw / W
+            c_sm = (ndi.zoom(canopy.astype(np.float32), (zy, zx), order=1) >= 0.35).astype(np.uint8)
+            cm_sm = (ndi.zoom(core_map.astype(np.float32), (zy, zx), order=1)
+                     if core_map is not None else None)
+            chm_sm = (ndi.zoom(np.nan_to_num(chm, nan=-1.0).astype(np.float32), (zy, zx), order=1)
+                      if chm is not None else None)
+    else:
+        sh, sw, res = H, W, px_m
+        c_sm = canopy.astype(np.uint8)
+        cm_sm = core_map
+        chm_sm = np.nan_to_num(chm, nan=-1.0) if chm is not None else None
+
+    r_adult = r_occ_m * adult_ratio
+    pad = max(2, int(np.ceil((r_adult + guard_m + 1.0) / res)))
+    top = pad if replicate_borders[0] else 0
+    bot = pad if replicate_borders[1] else 0
+    lef = pad if replicate_borders[2] else 0
+    rig = pad if replicate_borders[3] else 0
+
+    def _edt_fg(fg_u8: np.ndarray) -> np.ndarray:
+        if cv is not None:
+            return cv.distanceTransform(np.ascontiguousarray(fg_u8, dtype=np.uint8),
+                                        cv.DIST_L2, cv.DIST_MASK_PRECISE) * res
+        return ndi.distance_transform_edt(fg_u8 > 0).astype(np.float32) * res
+
+    if cv is not None and (top or bot or lef or rig):
+        c_pad = cv.copyMakeBorder(c_sm, top, bot, lef, rig, cv.BORDER_REPLICATE)
+    elif top or bot or lef or rig:
+        c_pad = np.pad(c_sm, ((top, bot), (lef, rig)), mode="edge")
+    else:
+        c_pad = c_sm
+
+    dist_pad = _edt_fg(c_pad)
+    dist_c = dist_pad[top:top + sh, lef:lef + sw]
+
+    # ---- 规则 1：孤立小型幼树 / 补种小苗（不依赖 CHM，且跳过被内部瓦片边截断的斑块）----
+    min_px = max(1, int(round(min_tree_area_sqm / (res * res))))
+    max_single_px = max(min_px + 1, int(round(np.pi * (r_occ_m ** 2) / (res * res))))
+    spine = np.zeros((sh, sw), dtype=bool)
+    iso_trees = 0
+
+    if cv is not None:
+        n_cc, lab, stats, centroids = cv.connectedComponentsWithStats(c_sm, connectivity=8)
+        for cid in range(1, n_cc):
+            area_px = int(stats[cid, cv.CC_STAT_AREA])
+            if area_px < min_px or area_px >= max_single_px:
+                continue
+            x0, y0 = int(stats[cid, cv.CC_STAT_LEFT]), int(stats[cid, cv.CC_STAT_TOP])
+            bw, bh = int(stats[cid, cv.CC_STAT_WIDTH]), int(stats[cid, cv.CC_STAT_HEIGHT])
+            if ((replicate_borders[0] and y0 == 0)
+                    or (replicate_borders[1] and y0 + bh >= sh)
+                    or (replicate_borders[2] and x0 == 0)
+                    or (replicate_borders[3] and x0 + bw >= sw)):
+                continue
+            sub_mask = lab[y0:y0 + bh, x0:x0 + bw] == cid
+            sub_d = dist_c[y0:y0 + bh, x0:x0 + bw]
+            if float(sub_d[sub_mask].max()) < min_core_radius_m:
+                continue
+            cx, cy = int(float(centroids[cid][0]) + 0.5), int(float(centroids[cid][1]) + 0.5)
+            if not (0 <= cy < sh and 0 <= cx < sw and lab[cy, cx] == cid):
+                dy, dx = np.unravel_index(np.argmax(np.where(sub_mask, sub_d, -1.0)), sub_mask.shape)
+                cy, cx = y0 + int(dy), x0 + int(dx)
+            spine[cy, cx] = True
+            iso_trees += 1
+    else:
+        lab, n_cc = ndi.label(c_sm > 0, structure=np.ones((3, 3), dtype=np.uint8))
+        objs = ndi.find_objects(lab)
+        for cid, sl in enumerate(objs, 1):
+            if sl is None:
+                continue
+            y0, y1 = sl[0].start, sl[0].stop
+            x0, x1 = sl[1].start, sl[1].stop
+            if ((replicate_borders[0] and y0 == 0)
+                    or (replicate_borders[1] and y1 >= sh)
+                    or (replicate_borders[2] and x0 == 0)
+                    or (replicate_borders[3] and x1 >= sw)):
+                continue
+            sub_mask = lab[sl] == cid
+            area_px = int(sub_mask.sum())
+            if area_px < min_px or area_px >= max_single_px:
+                continue
+            sub_d = dist_c[sl]
+            if float(sub_d[sub_mask].max()) < min_core_radius_m:
+                continue
+            ys_c, xs_c = np.where(sub_mask)
+            cy = y0 + int(float(ys_c.mean()) + 0.5)
+            cx = x0 + int(float(xs_c.mean()) + 0.5)
+            if not (0 <= cy < sh and 0 <= cx < sw and lab[cy, cx] == cid):
+                dy, dx = np.unravel_index(np.argmax(np.where(sub_mask, sub_d, -1.0)), sub_mask.shape)
+                cy, cx = y0 + int(dy), x0 + int(dx)
+            spine[cy, cx] = True
+            iso_trees += 1
+
+    # ---- 规则 2：幼林成串树冠脊线（仅在 CHM 确认幼/中龄区启用，保护成熟大树零膨胀）----
+    chain_spine_px = 0
+    if cm_sm is not None:
+        young_zone = cm_sm < young_core_max_m
+        if chm_sm is not None:
+            young_zone = young_zone & (chm_sm < young_chm_max_m)
+        if (young_zone & (c_sm > 0)).any():
+            adult_core = (dist_pad >= r_adult).astype(np.uint8)
+            if adult_core.any():
+                d_ac = _edt_fg(1 - adult_core)
+                c_adult_pad = ((d_ac <= r_adult) & (c_pad > 0)).astype(np.uint8)
+                d_ca = _edt_fg(1 - c_adult_pad)
+                guard = d_ca[top:top + sh, lef:lef + sw] <= guard_m
+            else:
+                guard = np.zeros((sh, sw), dtype=bool)
+            young_chain = (c_sm > 0) & young_zone & (~guard)
+            if young_chain.any():
+                if cv is not None:
+                    nc2, l2, st2, _ = cv.connectedComponentsWithStats(
+                        young_chain.astype(np.uint8), connectivity=8)
+                    k2 = np.zeros(nc2, dtype=bool)
+                    k2[1:] = st2[1:, cv.CC_STAT_AREA] >= min_px
+                    yc_val = k2[l2]
+                else:
+                    l2, nc2 = ndi.label(young_chain, structure=np.ones((3, 3), dtype=np.uint8))
+                    yc_val = np.zeros_like(young_chain)
+                    if nc2:
+                        sz2 = ndi.sum(young_chain, l2, range(1, nc2 + 1))
+                        yc_val = np.isin(l2, np.where(np.asarray(sz2) >= min_px)[0] + 1)
+
+                if yc_val.any():
+                    k_rad = max(1, int(round((peak_window_m / 2.0) / res)))
+                    d_y = np.where(yc_val, dist_c, 0.0).astype(np.float32)
+                    if cv is not None:
+                        ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, (2 * k_rad + 1, 2 * k_rad + 1))
+                        d_mx = cv.dilate(d_y, ker)
+                    else:
+                        oy, ox = np.ogrid[-k_rad:k_rad + 1, -k_rad:k_rad + 1]
+                        d_mx = ndi.maximum_filter(d_y, footprint=(oy * oy + ox * ox <= k_rad * k_rad))
+                    ch_sp = yc_val & (d_y >= min_core_radius_m) & (d_y >= d_mx - 0.05)
+                    chain_spine_px = int(ch_sp.sum())
+                    spine |= ch_sp
+
+    if not spine.any():
+        return canopy, {
+            "iso_trees": iso_trees, "chain_spine_px": 0,
+            "added_px": 0, "r_occ_m": round(float(r_occ_m), 3),
+        }
+
+    occ_sm = (_edt_fg((~spine).astype(np.uint8)) <= r_occ_m).astype(np.uint8)
+    if scale < 0.99:
+        if cv is not None:
+            occ_full = cv.resize(occ_sm, (W, H), interpolation=cv.INTER_NEAREST) > 0
+        else:
+            occ_full = ndi.zoom(occ_sm, (H / sh, W / sw), order=0) > 0
+    else:
+        occ_full = occ_sm > 0
+
+    out = (canopy | occ_full) & valid
+    return out, {
+        "iso_trees": iso_trees,
+        "chain_spine_px": chain_spine_px,
+        "added_px": int((out & ~canopy).sum()),
+        "r_occ_m": round(float(r_occ_m), 3),
+    }
+
+
 def complement(canopy: np.ndarray, valid: np.ndarray) -> np.ndarray:
     """空地 = 树冠掩膜的补集（且落在有效数据范围内）"""
     return (~canopy) & valid

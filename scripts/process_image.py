@@ -102,6 +102,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from detect import (  # noqa: E402
     canopy_structural, complement, separate_gap_units, TARGET_CRS, log,
     work_crs, set_work_crs_from_raster,
+    expand_young_canopy_occupancy, DEFAULT_OCC_RATIO,
+    OCC_RADIUS_MIN_M, OCC_RADIUS_MAX_M,
     DEFAULT_EXG_THRESHOLD, DEFAULT_USE_SATURATION, DEFAULT_SAT_LEVEL,
     DEFAULT_EXG_PCT, DEFAULT_EXG_LO, DEFAULT_EXG_HI,
 )
@@ -1141,6 +1143,8 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
     elev_stats: dict = {}
     seg_w = None                     # ← 供不可种植检测复用（水体第三条证据，见下）
     chm_w = None
+    core_map = None
+    veto_map = None
     if use_elev:
         chm_w, seg_w = elevation.read(win_buf, valid.shape)
 
@@ -1159,7 +1163,6 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
         canopy = None
 
     if use_elev:
-        core_map = veto_map = None
         if elev_params.auto_chm and getattr(args, "chm_field", None) is not None and chm_w is not None:
             core_map, veto_map = args.chm_field.window(win_buf, valid.shape)
         canopy, elev_stats = fuse_canopy(
@@ -1182,6 +1185,21 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
         grass_params = LandcoverParams(grass_grid=not args.no_grass_grid)
         grass = detect_grass(rgb, valid, px_m, grass_params)
         canopy = canopy & ~grass
+
+    # --- Layer 1：幼龄/混龄树位占领半径封缝（2026-12-04 Phase 2）------------
+    occ_stats: dict = {"iso_trees": 0, "chain_spine_px": 0, "added_px": 0, "r_occ_m": 0.0}
+    r_occ_m = resolve_occupancy_radius(grid, args)
+    if r_occ_m > 0:
+        rep_borders = (
+            win_buf.row_off > 0,
+            (win_buf.row_off + win_buf.height) < ds.height,
+            win_buf.col_off > 0,
+            (win_buf.col_off + win_buf.width) < ds.width,
+        )
+        canopy, occ_stats = expand_young_canopy_occupancy(
+            canopy, valid, px_m, r_occ_m,
+            chm=chm_w, core_map=core_map, replicate_borders=rep_borders,
+        )
 
     gap = complement(canopy, valid)
 
@@ -1342,6 +1360,7 @@ def process_tile(ds, tile: Tile, px_m: float, grid: GridModel,
             "by_class": counts,
             "unplantable": unplantable,
             "elevation": elev_stats,
+            "canopy_occupancy": occ_stats,
         },
     }
 
@@ -1638,6 +1657,10 @@ def build_argparser() -> argparse.ArgumentParser:
                     help="关闭海拔证据融合，退化为纯 RGB + 草地回检")
     ap.add_argument("--no-auto-chm", action="store_true",
                     help="关闭 Layer 0 混龄自动 CHM 适配与幼树护叶（退回固定 core/veto 阈值）")
+    ap.add_argument("--no-canopy-occupancy", action="store_true",
+                    help="关闭 Layer 1 幼龄活树占领半径封缝（退回仅按实测小树冠取补集）")
+    ap.add_argument("--occupancy-ratio", type=float, default=DEFAULT_OCC_RATIO,
+                    help="Layer 1 成年树位占领半径系数（乘以种植株距并夹紧在 3.2~5.2 m，默认 %(default)s）")
     ap.add_argument("--core-chm", type=float, default=5.2,
                     help="高度救援阈值（米）：CHM ≥ 此值无条件判为树冠。本项目实测标定值 5.2，默认 %(default)s")
     ap.add_argument("--veto-chm", type=float, default=1.2,
@@ -1726,6 +1749,8 @@ def main() -> int:
         "elevation_auto_chm": bool(getattr(args, "auto_chm", True)),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
+        "canopy_occupancy": not bool(getattr(args, "no_canopy_occupancy", False)),
+        "occupancy_ratio": float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO)),
         "water_muddy_chm": True,
         "forest_mask": args.forest_mask or "",
         "no_grass_recheck": args.no_grass_recheck,
@@ -1863,6 +1888,13 @@ def main() -> int:
         log(f"⚠ 全局网格质量 {grid.quality:.3f} < 0.15，本次所有空地都会被标为"
             f"「不确定」并交人工复核。建议检查影像是否确为规整种植园。")
 
+    r_occ_m = resolve_occupancy_radius(grid, args)
+    if r_occ_m > 0:
+        ov_used = ensure_occupancy_overlap(tiles, px_m, r_occ_m, args.tile_size)
+        log(f"Layer 1 树位占领半径 R_occ={r_occ_m:.2f} m"
+            f"（ratio={getattr(args, 'occupancy_ratio', DEFAULT_OCC_RATIO):g}），"
+            f"瓦片外扩 ≥ {ov_used} px（约 {ov_used * px_m:.1f} m）")
+
     # --- 海拔证据（CHM + 语义分割，2026-10-15；2026-12-04 升级 Layer 0 混龄自动场）---
     elev_params = ElevationParams(
         enabled=not args.no_elevation,
@@ -1936,7 +1968,8 @@ def main() -> int:
             continue
         pending.append((i, tile))
 
-    workers = resolve_workers(getattr(args, "workers", 1) or 1)
+    _raw_w = getattr(args, "workers", 1)
+    workers = resolve_workers(1 if _raw_w is None else _raw_w)
     # 瓦片太少时 spawn 开销不划算（Windows 每个子进程约 1 秒），直接串行
     use_pool = workers > 1 and len(pending) >= max(4, workers * 2)
 
@@ -2574,6 +2607,31 @@ def load_chm_tops(args, say=None, image_bounds_utm=None) -> np.ndarray | None:
 # 合成多块随机相位上 windowed 误差小一个量级，但真实园区要以全幅 A/B + 大疆树心为准，
 # 结论与数字见执行单 15.9。两种估计都会写进 grid-survey.json，便于日后在别的园区复核。
 LATTICE_ESTIMATOR = "coherent"
+
+
+def resolve_occupancy_radius(grid: GridModel | None, args) -> float:
+    """Layer 1 树位占领半径（m），CLI 与 sidecar 共用。"""
+    if getattr(args, "no_canopy_occupancy", False):
+        return 0.0
+    ratio = float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO) or 0.0)
+    if ratio <= 0.0:
+        return 0.0
+    pitch = float(getattr(grid, "plant_pitch_m", 0.0) or 0.0) if grid is not None else 0.0
+    if not (5.0 <= pitch <= 13.0):
+        pitch = lattice_prior_pitch(args)
+    return float(np.clip(ratio * pitch, OCC_RADIUS_MIN_M, OCC_RADIUS_MAX_M))
+
+
+def ensure_occupancy_overlap(tiles: list[Tile], px_m: float, r_occ_m: float,
+                             tile_size: int) -> int:
+    """保证每个瓦片读取外扩 ≥ R_occ + 3.0 m（防止瓦片边界裁断幼树导致占领圆盘缺失）。"""
+    if r_occ_m <= 0.0 or px_m <= 0.0:
+        return max((t.overlap for t in tiles), default=0)
+    need_px = min(max(1, tile_size // 4), int(np.ceil((r_occ_m + 3.0) / px_m)))
+    for t in tiles:
+        if t.overlap < need_px:
+            t.overlap = need_px
+    return max((t.overlap for t in tiles), default=need_px)
 
 
 def lattice_prior_pitch(args) -> float:
@@ -3247,6 +3305,9 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             ),
             "elevation_core_chm": args.core_chm,
             "elevation_veto_chm": args.veto_chm,
+            "canopy_occupancy": not bool(getattr(args, "no_canopy_occupancy", False)),
+            "occupancy_ratio": float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO)),
+            "occupancy_radius_m": round(resolve_occupancy_radius(grid, args), 3),
             "forest_mask_path": args.forest_mask or None,
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,

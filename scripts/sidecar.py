@@ -148,6 +148,8 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "elevation_auto_chm": (bool, True),
     "elevation_core_chm": (float, 5.2),
     "elevation_veto_chm": (float, 1.2),
+    "canopy_occupancy": (bool, True),
+    "occupancy_ratio": (float, 0.48),
     "forest_mask_path": (str, ""),
     "unplantable_overlap": (float, 0.5),
     # 草地回检：把「过于鲜绿且连片」的区域从树冠中剔除（修正草地被误判成油棕）
@@ -251,6 +253,10 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     if not (0 <= int(values["workers"]) <= 32):
         raise ParamError(f"workers 应在 0~32（0=自动），收到 {values['workers']}")
 
+    occ_r = float(values["occupancy_ratio"])
+    if not (0.0 <= occ_r <= 0.65):
+        raise ParamError(f"occupancy_ratio 应在 [0, 0.65] 区间，收到 {occ_r}")
+
     # KML 裁剪已由 roi 取代（契约 W1002）
     if values.get("kml") and not values.get("roi"):
         warnings.append({
@@ -316,6 +322,8 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.auto_chm = bool(values["elevation_auto_chm"])
     args.core_chm = values["elevation_core_chm"]
     args.veto_chm = values["elevation_veto_chm"]
+    args.no_canopy_occupancy = not bool(values["canopy_occupancy"])
+    args.occupancy_ratio = float(values["occupancy_ratio"])
     # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped
     args.forest_mask = values["forest_mask_path"]
     args.no_grass_recheck = not bool(values["grass_recheck"])
@@ -376,6 +384,8 @@ def params_echo(args: SimpleNamespace) -> dict:
         "elevation_auto_chm": bool(args.auto_chm),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
+        "canopy_occupancy": not bool(args.no_canopy_occupancy),
+        "occupancy_ratio": float(args.occupancy_ratio),
         "forest_mask_path": args.forest_mask or None,
         "grass_recheck": not args.no_grass_recheck,
         "grass_grid": not args.no_grass_grid,
@@ -508,6 +518,8 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
         "elevation_auto_chm": bool(args.auto_chm),
         "elevation_core_chm": args.core_chm,
         "elevation_veto_chm": args.veto_chm,
+        "canopy_occupancy": not bool(args.no_canopy_occupancy),
+        "occupancy_ratio": float(args.occupancy_ratio),
         "water_muddy_chm": True,
         "forest_mask_path": args.forest_mask or None,
         "no_grass_recheck": args.no_grass_recheck,
@@ -647,6 +659,14 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             emit("warn", code="W3001",
                  message=f"全局网格质量 {grid.quality:.3f} < 0.4，"
                          f"分类结果建议人工抽查")
+
+        r_occ_m = PI.resolve_occupancy_radius(grid, args)
+        if r_occ_m > 0:
+            ov_used = PI.ensure_occupancy_overlap(tiles, px_m, r_occ_m, args.tile_size)
+            emit("log", level="info", stage="tile_processing",
+                 message=f"Layer 1 树位占领半径 R_occ={r_occ_m:.2f} m"
+                         f"（ratio={args.occupancy_ratio:g}），瓦片外扩 ≥ {ov_used} px"
+                         f"（约 {ov_used * px_m:.1f} m）")
 
         # --- grid_only 提前返回 ---
         if args.grid_only:
