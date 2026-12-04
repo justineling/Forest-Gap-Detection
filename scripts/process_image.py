@@ -1766,7 +1766,8 @@ def main() -> int:
         "occupancy_ratio": float(getattr(args, "occupancy_ratio", DEFAULT_OCC_RATIO)),
         "water_muddy_chm": True,
         "water_banked_canal": True,
-        "road_regularize_v2": True,
+        # v3（12-04 晚 MSI）：道路规整改为距离变换、两个后端逐像素一致；CHM 门槛只管细长直路放行
+        "road_regularize_v3": True,
         "windrow_filter_v1": True,
         "forest_mask": args.forest_mask or "",
         "no_grass_recheck": args.no_grass_recheck,
@@ -3188,6 +3189,87 @@ def _local_road_tangent(poly, pt_xy: tuple[float, float], radius_m: float = 25.0
     return vec / nrm, elong
 
 
+def _parallel_overlap_bridge(pi, pj, pa, pb, ti, tj, cos_lim: float,
+                             chunk_r: float = 15.0, min_piece_sqm: float = 400.0,
+                             min_chunk_aspect: float = 2.5, max_chunk_width_m: float = 11.0,
+                             bridge_max_m: float = 25.0):
+    """同一条路被断成两截、且两截**横向错开**时的桥接（2026-12-04 晚 MSI，WGR15 实测）。
+
+    原判据要求"两段最近点连线"与路向对齐（≤ 23°）。但 WGR15 主干道中段 / 东段之间只断 6.1 m，
+    两截却横向错开 5.5 m，最近点连线与路向成约 65°，于是没桥上，北侧 6 ha 清场大块从断口漏到路南。
+
+    这里改看"两截是不是同一条带子"：两端局部切向平行（夹角 ≤ 23°），两端局部段都是细长带子，
+    且两截在**横向**（垂直路向）上的范围相互重叠 —— 并排的两条平行路横向不重叠，不会被误连。
+    桥是沿路向的矩形：纵向只覆盖两截之间的断口（各外延 1 m），横向取两截横向范围的并集。
+
+    ⚠️ 第一版用两端局部段的凸包作桥、也没有下面的闸，结果把成片误判成道路的亮沙斑
+    （每块 100~300 m²、形状不规则）连成 400~3,800 m² 的大三角，压住整排油棕（WGR15 实测）。所以：
+      - 两截都得是大块道路（≥ ``min_piece_sqm``，同 T 字路口判据的 400 m²）；
+      - 两端局部段（最近点 ``chunk_r`` 米内）最小外接矩形长宽比 ≥ ``min_chunk_aspect``、宽 ≤ ``max_chunk_width_m``；
+      - 桥只按断口长度 × 路宽画矩形，横向宽度不超过 1.5 × ``max_chunk_width_m``。
+    满足时返回桥多边形；否则返回 None。
+    """
+    from shapely.geometry import Polygon as _Poly
+    from shapely.ops import unary_union as _uu
+
+    if ti is None or tj is None or float(abs(np.dot(ti, tj))) < cos_lim:
+        return None
+    if float(pi.area) < min_piece_sqm or float(pj.area) < min_piece_sqm:
+        return None
+    ci = pi.intersection(pa.buffer(chunk_r))
+    cj = pj.intersection(pb.buffer(chunk_r))
+    if ci.is_empty or cj.is_empty:
+        return None
+
+    def ribbon_dims(g):
+        rr = np.asarray(g.minimum_rotated_rectangle.exterior.coords, dtype=np.float64)
+        if rr.shape[0] < 4:
+            return None
+        a, b = float(np.hypot(*(rr[1] - rr[0]))), float(np.hypot(*(rr[2] - rr[1])))
+        return max(a, b), max(min(a, b), 1e-6)
+
+    dims = [ribbon_dims(ci), ribbon_dims(cj)]
+    if any(dd is None or dd[0] / dd[1] < min_chunk_aspect or dd[1] > max_chunk_width_m for dd in dims):
+        return None
+
+    # 路向取两端局部段并集的最小外接矩形长边：_local_road_tangent 按顶点做 PCA，
+    # 端头附近顶点被路端形状带偏（WGR15 实测偏了约 17°），拿它算横向范围会把错开 5.5 m 的两截误判成不重叠
+    rc = np.asarray(_uu([ci, cj]).minimum_rotated_rectangle.exterior.coords, dtype=np.float64)
+    if rc.shape[0] < 4:
+        return None
+    e1, e2 = rc[1] - rc[0], rc[2] - rc[1]
+    t = e1 if float(np.hypot(*e1)) >= float(np.hypot(*e2)) else e2
+    t = t / max(float(np.hypot(*t)), 1e-9)
+    ci_c, cj_c = np.asarray(ci.centroid.coords[0]), np.asarray(cj.centroid.coords[0])
+    if float(np.dot(t, cj_c - ci_c)) < 0:
+        t = -t
+    n = np.array([-t[1], t[0]], dtype=np.float64)
+
+    def coords(g):
+        pts = []
+        for part in getattr(g, "geoms", [g]):
+            if hasattr(part, "exterior"):
+                pts.extend(part.exterior.coords)
+        return np.asarray(pts, dtype=np.float64)
+
+    pi_xy, pj_xy = coords(ci), coords(cj)
+    if pi_xy.size == 0 or pj_xy.size == 0:
+        return None
+    lat_i, lat_j = pi_xy @ n, pj_xy @ n
+    overlap = min(lat_i.max(), lat_j.max()) - max(lat_i.min(), lat_j.min())
+    if overlap <= 0.5:
+        return None
+    a_end, a_start = float((pi_xy @ t).max()), float((pj_xy @ t).min())
+    if a_start - a_end > bridge_max_m:
+        return None
+    a0, a1 = min(a_end, a_start) - 1.0, max(a_end, a_start) + 1.0
+    l0, l1 = float(min(lat_i.min(), lat_j.min())), float(max(lat_i.max(), lat_j.max()))
+    if l1 - l0 > 1.5 * max_chunk_width_m:
+        return None
+    corners = [a * t + b * n for a, b in ((a0, l0), (a1, l0), (a1, l1), (a0, l1))]
+    return _Poly([(float(c[0]), float(c[1])) for c in corners])
+
+
 def regularize_roads_and_enforce_priority(
     features: list[dict],
     grid: GridModel,
@@ -3238,44 +3320,55 @@ def regularize_roads_and_enforce_priority(
     parts = [p for p in _polygon_parts(merged) if float(p.area) >= 15.0]
 
     # 2) 共线直路断口桥接（≤ bridge_max_m 且夹角 ≤ 23° 的同轴路端或 T 字路口）
+    #    跑两遍（12-04 晚 MSI）：WGR15 主干道是"西段 —16.5 m— 中段 39 m² —5.7 m— 东段"，
+    #    第一遍中段太小、只能先和西段接上；接上后成了 5,390 m² 的大段，第二遍才能和东段按
+    #    "横向错开的同一条路"接上（_parallel_overlap_bridge 要求两截都 ≥ 400 m²）。
     bridges = []
-    if len(parts) >= 2 and bridge_max_m > 0:
-        tree = STRtree(parts)
-        seen_pairs: set[tuple[int, int]] = set()
-        cos_lim = float(np.cos(np.radians(23.0)))
-        for i, pi in enumerate(parts):
-            cand_idx = tree.query(pi.buffer(bridge_max_m))
-            for j in cand_idx:
-                j = int(j)
-                if j <= i or (i, j) in seen_pairs:
-                    continue
-                seen_pairs.add((i, j))
-                pj = parts[j]
-                d = float(pi.distance(pj))
-                if d <= 0.1 or d > bridge_max_m:
-                    continue
-                pa, pb = nearest_points(pi, pj)
-                ux = pb.x - pa.x
-                uy = pb.y - pa.y
-                u_len = float(np.hypot(ux, uy))
-                if u_len < 1e-6:
-                    continue
-                u = np.array([ux / u_len, uy / u_len], dtype=np.float64)
-                ti, ei = _local_road_tangent(pi, (pa.x, pa.y))
-                tj, ej = _local_road_tangent(pj, (pb.x, pb.y))
-                ai = float(abs(np.dot(ti, u))) if (ti is not None and ei >= 2.0) else 0.0
-                aj = float(abs(np.dot(tj, u))) if (tj is not None and ej >= 2.0) else 0.0
-                both_aligned = (ai >= cos_lim and aj >= cos_lim)
-                t_junction = (
-                    (ai >= cos_lim and float(pj.area) >= 400.0)
-                    or (aj >= cos_lim and float(pi.area) >= 400.0)
-                )
-                if both_aligned or t_junction:
-                    bridges.append(LineString([(pa.x, pa.y), (pb.x, pb.y)]).buffer(
-                        bridge_half_w_m, cap_style=2, quad_segs=4))
-
-    if bridges:
-        merged = unary_union(parts + bridges).buffer(0.6, quad_segs=6).buffer(-0.6, quad_segs=6)
+    cos_lim = float(np.cos(np.radians(23.0)))
+    for _pass in range(2):
+        pass_bridges = []
+        if len(parts) >= 2 and bridge_max_m > 0:
+            tree = STRtree(parts)
+            seen_pairs: set[tuple[int, int]] = set()
+            for i, pi in enumerate(parts):
+                cand_idx = tree.query(pi.buffer(bridge_max_m))
+                for j in cand_idx:
+                    j = int(j)
+                    if j <= i or (i, j) in seen_pairs:
+                        continue
+                    seen_pairs.add((i, j))
+                    pj = parts[j]
+                    d = float(pi.distance(pj))
+                    if d <= 0.1 or d > bridge_max_m:
+                        continue
+                    pa, pb = nearest_points(pi, pj)
+                    ux = pb.x - pa.x
+                    uy = pb.y - pa.y
+                    u_len = float(np.hypot(ux, uy))
+                    if u_len < 1e-6:
+                        continue
+                    u = np.array([ux / u_len, uy / u_len], dtype=np.float64)
+                    ti, ei = _local_road_tangent(pi, (pa.x, pa.y))
+                    tj, ej = _local_road_tangent(pj, (pb.x, pb.y))
+                    ai = float(abs(np.dot(ti, u))) if (ti is not None and ei >= 2.0) else 0.0
+                    aj = float(abs(np.dot(tj, u))) if (tj is not None and ej >= 2.0) else 0.0
+                    both_aligned = (ai >= cos_lim and aj >= cos_lim)
+                    t_junction = (
+                        (ai >= cos_lim and float(pj.area) >= 400.0)
+                        or (aj >= cos_lim and float(pi.area) >= 400.0)
+                    )
+                    if both_aligned or t_junction:
+                        pass_bridges.append(LineString([(pa.x, pa.y), (pb.x, pb.y)]).buffer(
+                            bridge_half_w_m, cap_style=2, quad_segs=4))
+                    elif ei >= 2.0 and ej >= 2.0:
+                        rect = _parallel_overlap_bridge(pi, pj, pa, pb, ti, tj, cos_lim,
+                                                        bridge_max_m=bridge_max_m)
+                        if rect is not None:
+                            pass_bridges.append(rect)
+        if not pass_bridges:
+            break
+        bridges.extend(pass_bridges)
+        merged = unary_union(parts + pass_bridges).buffer(0.6, quad_segs=6).buffer(-0.6, quad_segs=6)
         parts = _polygon_parts(merged)
 
     # 3) 清理内部小洞 + 优美简化（0.8 m）

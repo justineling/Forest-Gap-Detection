@@ -168,6 +168,12 @@ class LandcoverParams:
     road_close_m: float = 1.0
     road_open_m: float = 0.35
     road_fill_hole_sqm: float = 40.0
+    # 带状放行（fill ≥ road_fill_max 但细长）的连通域，要求其中 CHM < 此值的像素占比 ≥ road_ribbon_low_frac，
+    # 防止成排的亮色树冠被当成直路放行。只管这条**新放行路径**：老规则（fill < 0.30 的路网）不看 CHM ——
+    # 12-04 WIP 版对全部道路候选按像素卡 CHM < 2.2，WGR15 主干道路堤上 CHM 中位 2.3~4.3 m，
+    # 纵贯主路（7,214 m²）、T 字路口与渠边路整段丢失，道路总面积 4.00 → 2.60 ha。
+    road_ribbon_chm_max: float = 2.2
+    road_ribbon_low_frac: float = 0.5
 
     # --- 通用 ---
     min_blob_px: int = 200          # 连通域最小像素数，滤除孤立噪点
@@ -350,9 +356,14 @@ def _filter_by_fill(cand: np.ndarray, px_m: float, min_px: int,
 
 
 def _filter_road_components(cand: np.ndarray, px_m: float, min_px: int,
-                            p: LandcoverParams) -> np.ndarray:
-    """筛选道路连通域：支持低填充路网（fill < 0.30）与轴对齐细长直路（aspect ≥ 3.0 且均宽 ≤ 11 m）。"""
+                            p: LandcoverParams, chm: np.ndarray | None = None) -> np.ndarray:
+    """筛选道路连通域：支持低填充路网（fill < 0.30）与轴对齐细长直路（aspect ≥ 3.0 且均宽 ≤ 11 m）。
+
+    给了 ``chm`` 时，只有"细长直路"这条放行路径额外要求连通域内低矮像素
+    （CHM < road_ribbon_chm_max 或无高度）占比 ≥ road_ribbon_low_frac；低填充路网照旧不看 CHM。
+    """
     px2 = px_m * px_m
+    low = None if chm is None else ((~np.isfinite(chm)) | (chm < p.road_ribbon_chm_max))
     if _cv2 is not None:
         n_cc, lab, stats, _ = _cv2.connectedComponentsWithStats(
             np.ascontiguousarray(cand, dtype=np.uint8), connectivity=8)
@@ -368,6 +379,9 @@ def _filter_road_components(cand: np.ndarray, px_m: float, min_px: int,
         aspect = major / minor
         mean_w = areas_sqm / np.maximum(major, 1e-6)
         is_ribbon = (aspect >= p.road_ribbon_aspect_min) & (mean_w <= p.road_ribbon_max_width_m)
+        if low is not None:
+            low_px = np.bincount(lab[low & (lab > 0)], minlength=n_cc)[1:].astype(np.float64)
+            is_ribbon &= (low_px >= p.road_ribbon_low_frac * areas_px)
         ok = (areas_px >= min_px) & (areas_sqm >= p.road_min_area_sqm) & ((fills < p.road_fill_max) | is_ribbon)
         if not ok.any():
             return np.zeros(cand.shape, dtype=bool)
@@ -392,74 +406,107 @@ def _filter_road_components(cand: np.ndarray, px_m: float, min_px: int,
         major = max(w_m, h_m)
         minor = max(min(w_m, h_m), 1e-6)
         is_ribbon = (major / minor >= p.road_ribbon_aspect_min) and (area_sqm / max(major, 1e-6) <= p.road_ribbon_max_width_m)
+        if is_ribbon and low is not None:
+            is_ribbon = int((sub & low[sl]).sum()) >= p.road_ribbon_low_frac * int(counts[i])
         if fill < p.road_fill_max or is_ribbon:
             out[sl] |= sub
     return out
 
 
+def _edt(mask: np.ndarray) -> np.ndarray:
+    """mask 内每个像素到最近 False 像素的欧氏距离（False 处为 0；数组外不算背景）。
+
+    OpenCV 精确 L2（DIST_MASK_PRECISE）与 SciPy EDT 实测只差 float32 舍入（~1e-6），
+    与整数半径比较时结果一致 —— 同 detect.separate_gap_units 的做法。
+    调用方保证 mask 里既有 True 也有 False（全 True 时两个后端返回值不同）。
+    """
+    if _cv2 is not None:
+        return _cv2.distanceTransform(np.ascontiguousarray(mask, dtype=np.uint8),
+                                      _cv2.DIST_L2, _cv2.DIST_MASK_PRECISE)
+    return ndi.distance_transform_edt(mask)
+
+
+def _disk_dilate(mask: np.ndarray, r: int) -> np.ndarray:
+    """按半径 r 像素的圆盘膨胀：到最近前景像素的距离 ≤ r。数组外按背景处理。"""
+    if not mask.any() or mask.all():
+        return mask.copy()
+    return _edt(~mask) <= r
+
+
+def _disk_erode(mask: np.ndarray, r: int) -> np.ndarray:
+    """按半径 r 像素的圆盘腐蚀：到最近背景像素的距离 > r。数组外不算背景，瓦片边缘不被吃掉。"""
+    if not mask.any() or mask.all():
+        return mask.copy()
+    return _edt(mask) > r
+
+
+def _label4(mask: np.ndarray) -> tuple[np.ndarray, int]:
+    """4 邻域连通域标号（0 = mask 为 False 的像素）。两个后端得到同一组连通域，只是编号可能不同。"""
+    if _cv2 is not None:
+        n_cc, lab = _cv2.connectedComponents(np.ascontiguousarray(mask, dtype=np.uint8), connectivity=4)
+        return lab, int(n_cc) - 1
+    lab, n = ndi.label(mask)
+    return lab, int(n)
+
+
+def _grid_starts(n_src: int, n_dst: int) -> tuple[np.ndarray, np.ndarray]:
+    """源像素 → 工作网格的映射 idx[i] = floor(i·n_dst / n_src)，及每个工作格在源轴上的起点。
+
+    n_dst ≤ n_src 时每个工作格至少分到 1 个源像素，起点数组可直接给 np.add.reduceat。
+    """
+    idx = (np.arange(n_src, dtype=np.int64) * n_dst) // n_src
+    starts = np.searchsorted(idx, np.arange(n_dst, dtype=np.int64))
+    return idx, starts
+
+
 def _regularize_road_mask(road: np.ndarray, valid: np.ndarray, px_m: float,
                           p: LandcoverParams) -> np.ndarray:
-    """在已确诊的道路掩膜上做米级闭运算 + 填内部小洞 + 轻量开运算去毛刺（绝不向裸土外溢）。"""
+    """在已确诊的道路掩膜上做米级闭运算 + 填内部小洞 + 轻量开运算去毛刺（绝不向裸土外溢）。
+
+    ⚠️ OpenCV 与 SciPy 两个后端必须逐像素一致（test_accel_equiv）。所以这里不用
+    ``cv2.resize`` / ``ndi.zoom``、``MORPH_ELLIPSE`` / 手写圆盘这类两边各写一套、
+    细节对不上的实现（12-04 WIP 版因此差了 4 像素，且 SciPy 分支漏了开运算）：
+      - 降 / 升采样：纯 NumPy，同一张"源像素 → 工作格"映射，覆盖率 ≥ 25% 记为道路；
+      - 圆盘闭 / 开运算：距离变换实现，只有距离变换本身按后端切换；
+      - 填洞：4 邻域背景连通域，不碰边框、面积 < road_fill_hole_sqm 的填上。
+    """
     if not road.any() or p.road_close_m <= 0:
         return road
     H, W = road.shape
     work_res = 0.25
     scale = min(1.0, px_m / work_res)
-    if scale < 0.99 and min(H, W) >= 32:
+    resample = scale < 0.99 and min(H, W) >= 32
+    if resample:
         sh, sw = max(8, int(round(H * scale))), max(8, int(round(W * scale)))
         res = (px_m * H / sh + px_m * W / sw) / 2.0
-        if _cv2 is not None:
-            r_sm = (_cv2.resize(road.astype(np.uint8) * 255, (sw, sh), interpolation=_cv2.INTER_AREA) >= 64).astype(np.uint8)
-        else:
-            r_sm = (ndi.zoom(road.astype(np.float32), (sh / H, sw / W), order=1) >= 0.25).astype(np.uint8)
+        iy, sy = _grid_starts(H, sh)
+        ix, sx = _grid_starts(W, sw)
+        hit = np.add.reduceat(np.add.reduceat(road.astype(np.int32), sy, axis=0), sx, axis=1)
+        tot = np.diff(np.append(sy, H))[:, None] * np.diff(np.append(sx, W))[None, :]
+        work = hit * 4 >= tot                      # 覆盖率 ≥ 25%（整数运算，无舍入差）
     else:
-        sh, sw, res = H, W, px_m
-        r_sm = road.astype(np.uint8)
+        res = px_m
+        work = road.astype(bool)
 
     r_cl = max(1, int(round(p.road_close_m / max(res, 1e-6))))
-    if _cv2 is not None:
-        k_cl = _cv2.getStructuringElement(_cv2.MORPH_ELLIPSE, (2 * r_cl + 1, 2 * r_cl + 1))
-        closed = _cv2.morphologyEx(r_sm, _cv2.MORPH_CLOSE, k_cl)
-        if p.road_fill_hole_sqm > 0:
-            inv = (1 - closed).astype(np.uint8)
-            nh, hlab, hst, _ = _cv2.connectedComponentsWithStats(inv, connectivity=4)
-            if nh > 1:
-                bset = (set(np.unique(hlab[0, :])) | set(np.unique(hlab[-1, :]))
-                        | set(np.unique(hlab[:, 0])) | set(np.unique(hlab[:, -1])))
-                fill_ok = np.zeros(nh, dtype=bool)
-                for hid in range(1, nh):
-                    if hid not in bset and hst[hid, _cv2.CC_STAT_AREA] * res * res < p.road_fill_hole_sqm:
-                        fill_ok[hid] = True
-                if fill_ok.any():
-                    closed[fill_ok[hlab]] = 1
-        r_op = int(round(p.road_open_m / max(res, 1e-6)))
-        if r_op >= 1 and px_m < 0.25:
-            k_op = _cv2.getStructuringElement(_cv2.MORPH_ELLIPSE, (2 * r_op + 1, 2 * r_op + 1))
-            cleaned = _cv2.morphologyEx(closed, _cv2.MORPH_OPEN, k_op)
-        else:
-            cleaned = closed
-        if scale < 0.99 and min(H, W) >= 32:
-            out = _cv2.resize(cleaned, (W, H), interpolation=_cv2.INTER_NEAREST) > 0
-        else:
-            out = cleaned > 0
-    else:
-        yy, xx = np.ogrid[-r_cl:r_cl + 1, -r_cl:r_cl + 1]
-        k_cl = (xx * xx + yy * yy) <= (r_cl * r_cl)
-        closed = ndi.binary_closing(r_sm > 0, structure=k_cl)
-        if p.road_fill_hole_sqm > 0:
-            filled = ndi.binary_fill_holes(closed)
-            holes = filled & ~closed
-            if holes.any():
-                hlab, nh = ndi.label(holes)
-                cnts = np.bincount(hlab.ravel(), minlength=nh + 1)
-                small_h = (cnts * res * res) < p.road_fill_hole_sqm
-                small_h[0] = False
-                closed |= small_h[hlab]
-        cleaned = closed
-        if scale < 0.99 and min(H, W) >= 32:
-            out = ndi.zoom(cleaned.astype(np.float32), (H / sh, W / sw), order=0) > 0.5
-        else:
-            out = cleaned
+    closed = _disk_erode(_disk_dilate(work, r_cl), r_cl)
+
+    if p.road_fill_hole_sqm > 0:
+        lab, n = _label4(~closed)
+        if n > 0:
+            cnt = np.bincount(lab.ravel(), minlength=n + 1)
+            small = (cnt * res * res) < p.road_fill_hole_sqm
+            small[0] = False
+            border = np.unique(np.concatenate([lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]]))
+            small[border] = False
+            if small.any():
+                closed = closed | small[lab]
+
+    r_op = int(round(p.road_open_m / max(res, 1e-6)))
+    if r_op >= 1 and px_m < 0.25:
+        closed = _disk_dilate(_disk_erode(closed, r_op), r_op) & closed
+
+    out = closed[iy[:, None], ix[None, :]] if resample else closed
     return out & valid
 
 
@@ -476,13 +523,11 @@ def detect_roads(rgb: np.ndarray, valid: np.ndarray, px_m: float,
     else:
         lum, sat, _ = feat if feat is not None else _features(rgb)
         cand = _bright_mask(lum, sat, valid, p) & valid
-    if chm is not None:
-        cand = cand & ((~np.isfinite(chm)) | (chm < 2.2))
     if not cand.any():
         return np.zeros(rgb.shape[:2], dtype=bool)
 
     cand = _morph_open8(cand)
-    road = _filter_road_components(cand, px_m, max(1, p.min_blob_px), p)
+    road = _filter_road_components(cand, px_m, max(1, p.min_blob_px), p, chm=chm)
     return _regularize_road_mask(road, valid, px_m, p)
 
 
@@ -931,6 +976,15 @@ def _selftest(verbose: bool = True) -> int:
     check("道路（横向亮带）", masks["road"], True)
     check("水体（左下蓝块）", masks["water"], True)
     check("办公区（右上大片亮白）", masks["office"], True)
+
+    # 路堤上 CHM 偏高（WGR15 主干道中位 2.3~4.3 m）时，低填充路网不能因 CHM 丢失（12-04 晚 MSI 回归）
+    high_chm = np.full((H, W), 3.5, dtype=np.float32)
+    m_hi = detect_unplantable(base, valid, px_m, chm=high_chm)
+    n0, n1 = int(masks["road"].sum()), int(m_hi["road"].sum())
+    good = n0 > 0 and n1 >= 0.95 * n0
+    ok &= good
+    if verbose:
+        print(f"  [{'OK ' if good else 'FAIL'}] 路堤 CHM 3.5 m 时路网仍保留: {n1} px（无 CHM 时 {n0} px）")
 
     # 交叉验证：办公区内部（远离道路的一个点）不应被 road 命中
     probe = (75, 410)          # 位于办公团 (60:100, 380:460) 内部，周围 30 m 无路

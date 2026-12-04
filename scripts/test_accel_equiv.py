@@ -4,6 +4,7 @@
 确保加速优化不降低准确率：
   1. separate_gap_units：OpenCV 与 SciPy 逐像素 0 差异
   2. detect_unplantable（road / office / water）：OpenCV 与 SciPy 逐像素 0 差异
+     + 道路规整在 3.3 cm/px 真实分辨率下（降采样 / 开运算 / 升采样全流程）0 差异
   3. fuse_canopy(base_canopy=None, ...) 与传入 base_canopy 逐像素 0 差异
 """
 from __future__ import annotations
@@ -81,6 +82,37 @@ def test_landcover_equiv():
         assert diff == 0, f"landcover[{key}] OpenCV vs SciPy 存在 {diff} 像素差异"
 
 
+def test_road_regularize_fine_res_equiv():
+    """道路规整在真实分辨率（3.3 cm/px）下的后端等价：会走降采样 → 闭运算 → 填洞 → 开运算 → 升采样全流程。
+
+    test_landcover_equiv 用 0.5 m/px，不降采样也不做开运算，覆盖不到这几步
+    （批次 2 WIP 版两个后端的降采样、开运算实现不同，0.5 m 测试也只暴露了 4 像素）。
+    """
+    rng = np.random.default_rng(20261204)
+    h, w = 960, 900
+    road = np.zeros((h, w), dtype=bool)
+    road[300:420, :] = True                      # 约 4 m 宽横路
+    road[:, 500:590] = True                      # 约 3 m 宽竖路
+    road[340:360, 100:160] = False               # 路面内部泥坑（小洞）
+    road |= rng.random((h, w)) > 0.997           # 散点噪声
+    road[300:420, 700:705] = False               # 一道细断口
+    valid = np.ones((h, w), dtype=bool)
+    valid[:, :20] = False
+    p = landcover.LandcoverParams()
+    orig_cv2 = landcover._cv2
+    try:
+        landcover._cv2 = None
+        ref = landcover._regularize_road_mask(road, valid, 0.033, p)
+        landcover._cv2 = orig_cv2
+        acc = landcover._regularize_road_mask(road, valid, 0.033, p)
+    finally:
+        landcover._cv2 = orig_cv2
+    diff = int((ref != acc).sum())
+    assert diff == 0, f"_regularize_road_mask(0.033 m) OpenCV vs SciPy 存在 {diff} 像素差异"
+    assert ref[350, 130], "路面内部小洞应被填上"
+    assert not ref[100, 100], "远离道路的散点噪声不应变成道路"
+
+
 def test_fuse_canopy_skip_base_equiv():
     rgb, valid, _, seg, chm = _make_synthetic_tile()
     base = detect.canopy_structural(rgb, quiet=True, px_m=0.5) & valid
@@ -94,6 +126,7 @@ def test_fuse_canopy_skip_base_equiv():
 def main() -> int:
     test_separate_gap_units_equiv()
     test_landcover_equiv()
+    test_road_regularize_fine_res_equiv()
     test_fuse_canopy_skip_base_equiv()
     print(f"test_accel_equiv: ALL PASSED (cv2={'on' if detect._cv2 is not None else 'off'})")
     return 0
