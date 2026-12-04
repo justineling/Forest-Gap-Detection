@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -210,5 +211,7 @@ try:
 except NotImplementedError as e:
     check(False, "林区掩膜已改判的块不再加 +zone", str(e))
 
+# 夹具只在本次运行里用，跑完删掉（AGENTS.md 第 8 条：.tmp/ 里的东西用完即删）
+shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")
 sys.exit(1 if failures else 0)
