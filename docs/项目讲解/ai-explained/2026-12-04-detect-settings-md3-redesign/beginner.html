@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>把“参数长清单”拆成三只小抽屉，点开始检测一眼就能认出重点 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#c2410c; --accent-soft:#fff1e6;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--analogy);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout>b{color:var(--c)}
+.callout>b::before{content:"🎭 ";margin-right:4px}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>把“参数长清单”拆成三只小抽屉，点开始检测一眼就能认出重点</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · 参数弹窗界面与体验升级</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>🎯 一句话先看懂</h2>
+  <div class="tldr">
+    <div><b>以前为什么乱？</b><p>常用设置、计算口径和排障滑条全塞在一条窄长滚动条里，还把 CHM 树高同时写三遍</p></div>
+    <div><b>现在改成什么？</b><p>保留硬朗深色仪表盘风格，上方 4 格摘要可点，中间拆成 3 个清晰标签页</p></div>
+    <div><b>日常有多省心？</b><p>打开默认就在「常规检测」一屏看完免滚动：密度、是否对行、圈选范围、CHM 一行状态</p></div>
+    <div><b>防误触还在吗？</b><p>全部保留！每页改过都会亮小黄点，必须点右下角「确认」才算数</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🧰 生活类比：从“杂物大一锅炖”到“三层工具箱”</h2>
+  <div class="callout">
+    <b>把飞机驾驶舱和售后维修间分开</b>
+    <p>以前的设置窗口就像把“飞行前检查单”（目标密度、对行还是离行）、“客户交货标准”（退让几米、几株起种）和“发动机拆修工具”（手动硬调 CHM 高度滑条、CPU 进程数）全倒在同一个窄盒子里。更要命的是，只要打开旧结果，「拆修抽屉」还会自己弹开把桌面占满，你想改个“目标密度”还得往下滑好几圈！</p>
+  </div>
+  <div class="svg-box">
+    <svg viewBox="0 0 740 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="旧版一长条滚动弹窗与新版三标签页工具箱对比">
+      <rect x="8" y="8" width="320" height="184" rx="8" fill="#fff1e6" stroke="#fdba74"/>
+      <text x="168" y="32" text-anchor="middle" font-size="13" font-weight="700" fill="#c2410c">改前：全部挤在一条长列表里</text>
+      <text x="26" y="58" font-size="12" fill="#1f1d1a">· 顶部芯片写一遍手动 5.2/1.2m</text>
+      <text x="26" y="80" font-size="12" fill="#1f1d1a">· 第 01 组框又写一遍手动 5.2/1.2m</text>
+      <text x="26" y="102" font-size="12" fill="#b45309">· 高级手风琴自动弹开再写第三遍 + 滑条</text>
+      <text x="26" y="124" font-size="12" fill="#625d55">· 每行都贴「需重跑」橙标，满屏小框框</text>
+      <text x="26" y="148" font-size="12" fill="#c2410c">→ 最常用的「密度 / 排坑策略」竟看不到！</text>
+      <text x="26" y="172" font-size="11.5" fill="#625d55">且太窄把 (338 m²) 折成了两行</text>
+
+      <path d="M338 100 L376 100" stroke="#15803d" stroke-width="3" marker-end="url(#arr)"/>
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#15803d"/></marker></defs>
+
+      <rect x="388" y="8" width="344" height="184" rx="8" fill="#ecfdf5" stroke="#86efac"/>
+      <text x="560" y="32" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">改后：3 只抽屉各干各的活</text>
+      <rect x="404" y="48" width="98" height="32" rx="4" fill="#fff" stroke="#15803d"/>
+      <text x="453" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">1. 常规检测</text>
+      <rect x="510" y="48" width="98" height="32" rx="4" fill="#fff" stroke="#cbd5e1"/>
+      <text x="559" y="69" text-anchor="middle" font-size="12" fill="#1f1d1a">2. 补种口径</text>
+      <rect x="616" y="48" width="102" height="32" rx="4" fill="#fff" stroke="#cbd5e1"/>
+      <text x="667" y="69" text-anchor="middle" font-size="12" fill="#1f1d1a">3. 高级参数</text>
+      <text x="404" y="106" font-size="12" fill="#1f1d1a">✓ 默认打开就在「常规检测」：一屏不用滑</text>
+      <text x="404" y="128" font-size="12" fill="#1f1d1a">✓ 从顶栏「口径」点进来直跳「补种口径」</text>
+      <text x="404" y="150" font-size="12" fill="#1f1d1a">✓ CHM 只留一行清晰状态 + 一键「切回自动」</text>
+      <text x="404" y="172" font-size="12" fill="#15803d">✓ 哪一页改了参数，标签旁直接亮小黄点</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>🧭 三页里面分别放了什么？</h2>
+  <ul>
+    <li><b>第一页「常规检测」</b>：每次点击「开始检测」默认停留在这里，只有 4 件大事——<b>目标密度</b>、<b>严格对行还是允许离行</b>、<b>只检测圈选范围</b>、以及<b>一句话的 CHM 自动/手动状态条</b>，一眼确认完直接点「确认并开始检测」。</li>
+    <li><b>第二页「补种口径」</b>：管的是「哪些块算补种、点离树有多远」。顶部一条亮青色提示告诉你：<b>这里改完点确认马上在地图上生效，不用重跑检测</b>。从顶部工具栏的「口径」卡片点「前往修改」，也会直接帮你切到这一页。</li>
+    <li><b>第三页「高级参数」</b>：平时几乎不用进。里面安静收着手动覆盖 CHM 高度阈值（对比旧基线用）、断颈与底层面积滑条、并行进程数和缺 CHM 自动前置生成。哪几项改离了默认值，标签上会带一个低调的小数字提示你。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📖 快速自测</h2>
+  <details class="quiz">
+    <summary>Q1：打开有旧结果的历史区块时，如果看到「林龄 CHM」卡片亮着黄边写“手动 5.2/1.2 m”，想让它恢复新版自动混龄适配怎么最快？</summary>
+    <p>不需要再翻高级滑条！直接在默认的「常规检测」最下面 CHM 状态条右侧点 <b>「切回自动」</b>，再点右下角确认并重新检测即可。</p>
+  </details>
+  <details class="quiz">
+    <summary>Q2：我在「补种口径」改了 5 株起种门槛，切回「常规检测」时改的会丢吗？</summary>
+    <p>不会！三个标签页共用同一份「草稿账本」。你切走后，「补种口径」标签旁会亮一个小黄方点提醒你有未保存修改，最后点一次底部「确认」就会全部一起保存生效。</p>
+  </details>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

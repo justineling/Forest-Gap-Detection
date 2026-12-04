@@ -9,13 +9,14 @@ import HelpDialog from './HelpDialog'
 import { getHelpDoc } from '../lib/helpContent'
 import { useI18n } from '../lib/useI18n'
 import type { StepKey, WorkflowInput } from '../lib/workflow'
+import type { SettingsTab } from './DetectSettings'
 
 interface Props {
   workflow: WorkflowInput
   onJumpStep: (key: StepKey) => void
   onChangeData: () => void
   onReloadGaps: () => void
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: SettingsTab) => void
   onBuildDerived: () => void
   onAddGap: () => void
   onBoxSelect: () => void
@@ -192,7 +193,7 @@ export default function TopToolbar({
         <PlantingRulesMenu
           open={isRulesOpen}
           onOpenChange={setRulesOpen}
-          onOpenSettings={onOpenSettings}
+          onOpenSettings={() => onOpenSettings('rules')}
         />
 
         <span className="tb-sep" aria-hidden />
@@ -241,7 +242,7 @@ export default function TopToolbar({
           hasImage={workflow.hasImage}
           onChangeData={onChangeData}
           onReloadGaps={onReloadGaps}
-          onOpenSettings={onOpenSettings}
+          onOpenSettings={() => onOpenSettings('basic')}
           onBuildDerived={onBuildDerived}
           onAddGap={onAddGap}
           onBoxSelect={onBoxSelect}

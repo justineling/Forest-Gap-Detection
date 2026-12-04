@@ -3156,3 +3156,305 @@ summary:focus-visible {
 .tc-dir.warn {
   color: var(--ark-warn);
 }
+
+/* ============================================================================
+   DetectSettings · Ark UI × MD3 Secondary Tabs 重构（2026-12-04）
+   - Flex 固定头部/摘要/标签栏 + 唯一内部滚动区 .ds-body + 固定底部操作栏
+   - 保持 0px 锐利边角、1px 结构线、2px 青/琥珀信号线，移除行内反复标签噪声
+   ============================================================================ */
+.detect-settings {
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.detect-settings .ds-head {
+  flex: 0 0 auto;
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 20px 10px;
+}
+
+.ds-head-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ds-head-sub {
+  font-size: 11px;
+  color: var(--ark-signal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-overview {
+  flex: 0 0 auto;
+  padding: 10px 20px 8px;
+  border-bottom: 1px solid var(--ark-line);
+  background: rgba(244, 246, 246, 0.015);
+}
+
+.ds-overview .ds-summary-chips {
+  margin-bottom: 0;
+}
+
+.ds-overview .ds-chip {
+  border: 0;
+  border-left: 2px solid var(--ark-line-strong);
+  border-radius: 0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 0;
+  background: rgba(244, 246, 246, 0.035);
+}
+
+.ds-overview .ds-chip:hover {
+  background: rgba(244, 246, 246, 0.065);
+  border-left-color: var(--ark-signal);
+}
+
+.ds-overview .ds-chip.is-current {
+  border-left-color: var(--ark-signal);
+  background: rgba(24, 209, 255, 0.06);
+}
+
+.ds-overview .ds-chip.is-warn {
+  border-left-color: var(--ark-warn);
+}
+
+.ds-overview .ds-chip.is-dirty {
+  border-left-color: var(--ark-warn);
+  background: rgba(255, 176, 32, 0.1);
+}
+
+.ds-overview .ds-chip b {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-overview .ds-flash,
+.ds-overview .ds-drift-bar {
+  margin: 8px 0 0;
+}
+
+.ds-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--ark-line-strong);
+  background: var(--ark-panel);
+}
+
+.ds-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--ark-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.ds-tab:hover {
+  color: var(--ark-paper);
+  background: rgba(244, 246, 246, 0.03);
+}
+
+.ds-tab.active {
+  color: var(--ark-paper);
+  border-bottom-color: var(--ark-signal);
+}
+
+.ds-tab-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ark-warn);
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+.ds-tab-count {
+  padding: 0 5px;
+  font-size: 10.5px;
+  line-height: 15px;
+  background: rgba(244, 246, 246, 0.08);
+  color: var(--ark-muted);
+}
+
+.ds-tab-count.is-warn {
+  background: rgba(255, 176, 32, 0.16);
+  color: #ffc44d;
+}
+
+.ds-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 20px 18px;
+}
+
+.ds-scope-strip {
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  background: rgba(244, 246, 246, 0.03);
+  border-left: 2px solid var(--ark-line-strong);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ark-muted);
+}
+
+.ds-scope-strip.is-instant {
+  border-left-color: var(--ark-signal);
+  background: rgba(24, 209, 255, 0.06);
+  color: var(--ark-paper);
+}
+
+.ds-body .ds-lock-bar {
+  margin: 0 0 10px;
+}
+
+.ds-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.ds-roi-badge {
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--ark-muted);
+  background: rgba(244, 246, 246, 0.04);
+  border: 1px solid var(--ark-line);
+}
+
+.ds-roi-badge.is-active {
+  color: var(--ark-signal);
+  border-color: var(--ark-signal-dim);
+  background: rgba(24, 209, 255, 0.08);
+}
+
+.ds-chm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: rgba(244, 246, 246, 0.03);
+  border-left: 2px solid var(--ark-line-strong);
+  font-size: 12px;
+  color: var(--ark-paper);
+}
+
+.ds-chm-row.is-manual {
+  border-left-color: var(--ark-warn);
+  background: rgba(255, 176, 32, 0.08);
+  color: #ffc44d;
+}
+
+.ds-chm-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.4;
+}
+
+.ds-chm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ds-adv-subpanel {
+  padding: 10px 0 4px 12px;
+  border-left: 2px solid var(--ark-warn);
+}
+
+.ds-inline-warn {
+  color: #ffc44d;
+}
+
+.ds-inline-muted {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ark-muted);
+}
+
+.detect-settings .ds-tip-btn {
+  border-color: transparent;
+}
+
+.detect-settings .ds-tip-btn:hover,
+.detect-settings .ds-tip-btn:focus-visible {
+  border-color: var(--ark-signal);
+  color: var(--ark-signal);
+}
+
+.detect-settings .ds-tip-pop {
+  z-index: 30;
+}
+
+.detect-settings .ds-tip-wrap.up .ds-tip-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform: translateY(2px);
+}
+
+.detect-settings .ds-tip-wrap.up:hover .ds-tip-pop,
+.detect-settings .ds-tip-wrap.up:focus-within .ds-tip-pop {
+  transform: translateY(0);
+}
+
+.detect-settings .ds-actions {
+  flex: 0 0 auto;
+  position: static;
+  margin: 0;
+  padding: 11px 20px 12px;
+}
+
+.detect-settings .ds-ask {
+  flex: 0 0 auto;
+  position: static;
+  margin: 0;
+  padding: 12px 20px 0;
+  border-top: 2px solid var(--ark-warn);
+  background: var(--ark-panel);
+}
+
+.detect-settings .ds-ask ul {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.detect-settings .ds-ask .ds-ask-actions {
+  margin: 10px -20px 0;
+  padding: 10px 20px 12px;
+  border-top: 1px solid var(--ark-line);
+}

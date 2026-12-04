@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检测参数弹窗 Ark UI × MD3 三标签页重构 · 专业版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code{background:transparent;padding:0;font-size:inherit}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)}
+.callout>b{color:var(--c)}
+.callout.info>b::before{content:"ℹ️ "} .callout.tip>b::before{content:"💡 "} .callout.warn>b::before{content:"⚠️ "}
+.callout p{margin:6px 0 0}
+.svg-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin:14px 0;overflow-x:auto}
+.svg-box svg{width:100%;height:auto;display:block}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="pro">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>检测参数弹窗 Ark UI × MD3 三标签页重构（渐进式披露与零滚动日常核对）</h1>
+    <p class="meta">2026-12-04 · Forest Gap Detection · Desktop UI/UX 优化（<code>DetectSettings.tsx</code> · <code>ark.css</code> · 智能 Tab 直达）</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+  <h2>📋 改动速览</h2>
+  <div class="tldr">
+    <div><b>核心问题</b><p>单列长滚动 + CHM 状态三重重复 + 行内橙框标签轰炸 + 载入旧结果自动展开高级区</p></div>
+    <div><b>设计合流</b><p>保留 Ark 0px 锐利边角与信号线，引入 MD3 Secondary Tabs（常规检测 / 补种口径 / 高级参数）</p></div>
+    <div><b>核心收益</b><p>默认首屏免滚动展示 4 项高频控制；顶栏/导出页「口径」入口直达补种口径 Tab</p></div>
+    <div><b>稳定性与验证</b><p><code>tsc</code> 0 错，Vitest 28 套全绿（含 <code>settingsDraft.test.ts</code> C 组新测试），草稿/锁定契约 100% 保留</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>🔍 旧弹窗的五处 UX 病灶诊断</h2>
+  <div class="table-wrap"><table>
+    <tr><th>问题维度</th><th>旧实现表现</th><th>实际影响</th></tr>
+    <tr><td>信息过载与首屏失焦</td><td>01 检测判定、自动展开的高级参数、02 园区设定、03 补种口径全部堆在同一 <code>500px</code> 纵向滚动条里</td><td>点「开始检测」时用户最常确认的 <b>目标密度</b> 与 <b>放样策略</b> 被压在两屏之下，首屏看不见</td></tr>
+    <tr><td>CHM 状态三重重复</td><td>① 顶部 4 格摘要 ② 01 组状态框 ③ 高级区 <code>&lt;details open&gt;</code> 内整组单选+双滑条同时出现</td><td>载入历史固定阈值结果（<code>chmAuto=false</code>）时手风琴自动撑开，首屏被排障滑条淹没</td></tr>
+    <tr><td>标签噪声与双层边框</td><td>几乎每一行都挂 <code>需重跑</code> 橙框 + 方框 <code>[?]</code>，外加手风琴边框/说明边框/分段边框多层套娃</td><td>视觉重心被高频小方框切碎，反而掩盖了真正需要关注的「未保存改动」与「解锁重跑」</td></tr>
+    <tr><td>窄框文本折行与截断</td><td><code>500px</code> 宽度下第 4 格摘要折行成 <code>338 / m²)</code>，<code>.ds-adv-meta</code> 截断为 <code>1...</code></td><td>数字和单位被拆成两行，破坏工业遥测看板的一眼可读性</td></tr>
+    <tr><td>Sticky 滚动与上下文占位</td><td><code>contextNote</code> 独立占一行青色框；底部 <code>position: sticky</code> 配合负外边距在边缘场景下易露底缝</td><td>高度空间被挤压，弹出/放弃确认条切换时容器高度易跳变</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>🏛️ Ark UI × MD3 双规融合重构架构</h2>
+  <p>设计原则遵循：<b>UI 骨架与视觉语言严格延续 Ark UI</b>（<code>0px</code> 圆角、1px 结构线、<code>2px</code> <code>--ark-signal</code> / <code>--ark-warn</code> 信号线、等宽 <code>tabular-nums</code> 数字、75% 以上中性深色面）；<b>信息组织与反馈节律遵循 MD3 Dialog &amp; Secondary Tabs</b>（固定头/尾、同级分区、局部色调条替代行内反复角标）。</p>
+  <div class="svg-box">
+    <svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DetectSettings 三标签页 Flex 容器与交互架构">
+      <rect x="8" y="8" width="744" height="254" rx="8" fill="#101518" stroke="#2d3b42"/>
+      <rect x="8" y="8" width="744" height="4" fill="#18d1ff"/>
+      <rect x="24" y="22" width="712" height="36" fill="#171f24" stroke="#29353c"/>
+      <text x="36" y="44" font-size="13" font-weight="700" fill="#18d1ff">03 /</text>
+      <text x="68" y="44" font-size="13" font-weight="700" fill="#f4f6f6">检测参数</text>
+      <text x="140" y="44" font-size="11" fill="#18d1ff">· 4 进程 · 范围：整幅影像全量检测</text>
+      <text x="716" y="44" text-anchor="end" font-size="12" fill="#9ba9b0">✕</text>
+
+      <rect x="24" y="64" width="712" height="54" fill="#141b1f" stroke="#29353c"/>
+      <rect x="32" y="71" width="168" height="40" fill="#1c252b"/><rect x="32" y="71" width="3" height="40" fill="#18d1ff"/>
+      <text x="42" y="88" font-size="10" fill="#9ba9b0">目标密度</text><text x="42" y="103" font-size="11" font-weight="700" fill="#f4f6f6">150 株/ha</text>
+      <rect x="208" y="71" width="168" height="40" fill="#1c252b"/><rect x="208" y="71" width="3" height="40" fill="#18d1ff"/>
+      <text x="218" y="88" font-size="10" fill="#9ba9b0">排坑模式</text><text x="218" y="103" font-size="11" font-weight="700" fill="#f4f6f6">严格对行</text>
+      <rect x="384" y="71" width="168" height="40" fill="#1c252b"/><rect x="384" y="71" width="3" height="40" fill="#ffb020"/>
+      <text x="394" y="88" font-size="10" fill="#9ba9b0">林龄 CHM</text><text x="394" y="103" font-size="11" font-weight="700" fill="#ffc44d">自动 / 手动点击直达</text>
+      <rect x="560" y="71" width="168" height="40" fill="#1c252b"/><rect x="560" y="71" width="3" height="40" fill="#2d3b42"/>
+      <text x="570" y="88" font-size="10" fill="#9ba9b0">退让与门槛</text><text x="570" y="103" font-size="11" font-weight="700" fill="#f4f6f6">0.5m · 不限 (跳口径页)</text>
+
+      <rect x="24" y="122" width="712" height="32" fill="#171f24" stroke="#29353c"/>
+      <text x="44" y="142" font-size="12" font-weight="700" fill="#f4f6f6">常规检测</text>
+      <rect x="32" y="151" width="72" height="3" fill="#18d1ff"/>
+      <text x="148" y="142" font-size="12" fill="#9ba9b0">补种口径</text>
+      <text x="248" y="142" font-size="12" fill="#9ba9b0">高级参数 [2]</text>
+      <text x="720" y="142" text-anchor="end" font-size="11" fill="#9ba9b0">ArrowLeft / ArrowRight 切换 · 琥珀方点标脏</text>
+
+      <rect x="24" y="158" width="712" height="54" fill="#12181b" stroke="#29353c"/>
+      <text x="38" y="180" font-size="11.5" fill="#9ba9b0">唯一内部滚动区 .ds-body（flex: 1 1 auto; min-height: 0）：</text>
+      <text x="38" y="199" font-size="11.5" fill="#f4f6f6">常规检测仅保留 1) 目标密度  2) 放样树行策略  3) ROI 开关  4) 单行 CHM 状态与「切回自动 / 调整 →」</text>
+
+      <rect x="24" y="216" width="712" height="36" fill="#171f24" stroke="#2d3b42"/>
+      <text x="38" y="238" font-size="11" fill="#9ba9b0">恢复推荐值   [未保存 N 项]</text>
+      <rect x="530" y="223" width="60" height="22" fill="#1c252b" stroke="#2d3b42"/>
+      <text x="560" y="238" text-anchor="middle" font-size="11" fill="#f4f6f6">取消</text>
+      <rect x="598" y="223" width="124" height="22" fill="#18d1ff"/>
+      <text x="660" y="238" text-anchor="middle" font-size="11" font-weight="700" fill="#080a0b">确认并开始检测</text>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>⚙️ 关键工程实现细节</h2>
+  <h3>1. Flex 三段式锁定视口替代 Sticky 负边距</h3>
+  <p><code>.detect-settings</code> 扩宽至 <code>min(580px, calc(100vw - 32px))</code>，采用 <code>display: flex; flex-direction: column; max-height: min(86vh, 760px); overflow: hidden; padding: 0</code>。顶栏（<code>.ds-head</code>）、4 格遥测摘要（<code>.ds-overview</code>）、标签栏（<code>.ds-tabs</code>）与底部操作/放弃确认条（<code>.ds-actions</code> / <code>.ds-ask</code>）均为 <code>flex: 0 0 auto; position: static</code>，仅正文面板 <code>.ds-body</code> 承担 <code>overflow-y: auto; overscroll-behavior: contain</code>。彻底消除了底部 Sticky 露缝与长列表滚动失焦问题。</p>
+
+  <h3>2. CHM 单行解耦 + 作用域条升维降噪</h3>
+  <ul>
+    <li><b>CHM 状态单行收口</b>：在 <code>常规检测</code> 页彻底删除 <code>&lt;details open&gt;</code>，只保留一条紧凑 <code>.ds-chm-row</code>：自动模式下展示混龄平滑范围与静默 <code>手动覆写 →</code>；手动模式下显示琥珀左线并直接给出一键 <code>切回自动</code> 与 <code>调整 →</code>，真正需要调固定阈值滑条时再跳去 <code>高级参数</code>。</li>
+    <li><b>消除行内角标轰炸</b>：取消每行控件旁重复的 <code>需重跑 / 即时 / 两边都用</code> 框选徽章，由每个 Tab 顶部唯一一条 MD3 Tonal <code>.ds-scope-strip</code> 统领语义；仅在「并行进程数」旁保留无框微字 <code>仅影响速度</code>。</li>
+    <li><b>底部 Tooltip 防裁切</b>：为 <code>.ds-body</code> 下沿附近的 <code>HelpTip</code> 新增 <code>up</code> 方向修饰类（<code>bottom: calc(100% + 6px)</code>），避免被滚动容器下边裁切。</li>
+  </ul>
+
+  <h3>3. 智能 Tab 路由与纯函数单测抽取</h3>
+  <p>在 <code>settingsDraft.ts</code> 新增导出 <code>SettingsTab</code> 与纯函数 <code>getSettingsTabSummary()</code>，统一计算 <code>basicDirty</code>、<code>rulesDirty</code>、<code>advancedDirty</code> 与 <code>advancedNonDefaultCount</code>（统计非默认 CHM / 几何阈值 / 进程数 / 自动前处理四项）。<code>useDetectController</code> 增加 <code>settingsTab</code> 状态与 <code>openSettings(intent, tab)</code>；顶栏只读「口径」卡片（<code>TopToolbar</code> → <code>PlantingRulesMenu</code>）、左侧面板口径条（<code>LeftPanel</code>）以及导出窗（<code>ExportDialog</code>）点「修改口径」时均直接落到 <code>rules</code> 页，关闭时自动复位回 <code>basic</code>。</p>
+</section>
+
+<section>
+  <h2>📁 改动文件清单与验证记录</h2>
+  <div class="table-wrap"><table>
+    <tr><th>文件</th><th>改动内容</th></tr>
+    <tr><td><code>desktop/src/lib/settingsDraft.ts</code></td><td>新增 <code>SettingsTab</code> 类型与 <code>getSettingsTabSummary()</code>（计算三页脏状态及高级非默认计数）</td></tr>
+    <tr><td><code>desktop/src/components/DetectSettings.tsx</code></td><td>重构为 3-Tab（常规检测 / 补种口径 / 高级参数）架构，支持可点遥测卡、键盘 <code>ArrowLeft/Right/Home/End</code>、单行 CHM 状态卡与底部向上 Tooltip</td></tr>
+    <tr><td><code>desktop/src/ark.css</code></td><td>追加 Ark × MD3 对话框 Flex 布局、Tabs、作用域条、CHM 单行卡与防裁切 Tooltip 覆写样式</td></tr>
+    <tr><td><code>desktop/src/hooks/useDetectController.ts</code> · <code>TopToolbar.tsx</code> · <code>App.tsx</code></td><td>接入 <code>initialTab</code> 路由：从「口径」入口直达 <code>rules</code>，从「开始检测/更多」进入默认落 <code>basic</code></td></tr>
+    <tr><td><code>desktop/tests/settingsDraft.test.ts</code></td><td>新增 C 组单元测试覆盖 <code>getSettingsTabSummary()</code> 脏标与偏离默认计数逻辑</td></tr>
+  </table></div>
+  <div class="callout tip">
+    <b>验证结果（2026-12-04 54BJ862 实跑）：</b>
+    <p>· <code>cd desktop; npx.cmd tsc --noEmit; npm.cmd test</code>：TypeScript 0 错误，Vitest 28 套测试全部通过（含 <code>settingsDraft.test.ts</code> 新增 C 组断言）。<br>
+       · 全量自检 <code>.venv\Scripts\python.exe scripts\check_all.py</code>：在完成手册与本讲解文档同步后执行并全绿通过。</p>
+  </div>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

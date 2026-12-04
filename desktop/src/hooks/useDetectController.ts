@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isTauri, preflightDetect, runDetect } from '../api/backend'
+import type { SettingsTab } from '../components/DetectSettings'
 import { useAppStore } from '../store/useAppStore'
 import type { PreflightResult } from '../types'
 
@@ -18,6 +19,7 @@ export function useDetectController(job: string | null) {
    *  - detect = 点「开始检测」进来的（底部有「开始检测」，确认后才真跑）
    */
   const [settingsIntent, setSettingsIntent] = useState<'edit' | 'detect'>('edit')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('basic')
 
   const meta = useAppStore((s) => s.meta)
   const roi = useAppStore((s) => s.roi)
@@ -172,14 +174,16 @@ export function useDetectController(job: string | null) {
     }
   }, [starting, detect.running, roi, buildDetectParams, startDetect, pushLog])
 
-  const openSettings = useCallback((intent: 'edit' | 'detect') => {
+  const openSettings = useCallback((intent: 'edit' | 'detect', tab: SettingsTab = 'basic') => {
     setSettingsIntent(intent)
+    setSettingsTab(tab)
     setShowSettings(true)
   }, [])
 
   const closeSettings = useCallback(() => {
     setShowSettings(false)
     setSettingsIntent('edit')
+    setSettingsTab('basic')
   }, [])
 
   const onDetect = useCallback(() => {
@@ -193,6 +197,7 @@ export function useDetectController(job: string | null) {
     starting,
     showSettings,
     settingsIntent,
+    settingsTab,
     openSettings,
     closeSettings,
     startDetect,

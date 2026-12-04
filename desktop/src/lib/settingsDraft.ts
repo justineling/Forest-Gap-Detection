@@ -300,6 +300,53 @@ export function hasResultAffectingChanges(changes: SettingsChange[]): boolean {
   return changes.some((c) => c.affectsResult)
 }
 
+export type SettingsTab = 'basic' | 'rules' | 'advanced'
+
+export interface SettingsTabSummary {
+  basicDirty: boolean
+  rulesDirty: boolean
+  advancedDirty: boolean
+  advancedNonDefaultCount: number
+}
+
+/** 根据草稿改动与当前检测参数计算各标签页的脏标与高级项偏离默认计数。 */
+export function getSettingsTabSummary(
+  changes: SettingsChange[],
+  detectParams: DetectParams,
+  defaults: {
+    recommendedWorkers: number
+    defaultMinGapWidthM: number
+    defaultMinAreaSqm: number
+  },
+): SettingsTabSummary {
+  const has = (k: SettingsChangeKey): boolean => changes.some((c) => c.key === k)
+  const nonDefaultGeom =
+    Math.abs(detectParams.minGapWidthM - defaults.defaultMinGapWidthM) > 1e-6 ||
+    Math.abs(detectParams.minAreaSqm - defaults.defaultMinAreaSqm) > 1e-6
+  const nonDefaultWorkers = detectParams.workers !== defaults.recommendedWorkers
+  const advancedNonDefaultCount =
+    Number(!detectParams.chmAuto) +
+    Number(nonDefaultGeom) +
+    Number(nonDefaultWorkers) +
+    Number(!detectParams.autoBuildDerived)
+
+  return {
+    basicDirty:
+      has('targetDensity') ||
+      has('allowOffRow') ||
+      has('useRoi') ||
+      (has('chm') && detectParams.chmAuto === true),
+    rulesDirty: has('clearanceM') || has('minThreshold') || has('thresholdBasis'),
+    advancedDirty:
+      has('chm') ||
+      has('minGapWidthM') ||
+      has('minAreaSqm') ||
+      has('workers') ||
+      has('autoBuildDerived'),
+    advancedNonDefaultCount,
+  }
+}
+
 export function formatDraftChangeLog(changes: SettingsChange[]): string {
   const detail = changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join('；')
   return `已确认参数修改（${changes.length} 项）：${detail}`

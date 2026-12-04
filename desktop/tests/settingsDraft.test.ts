@@ -4,6 +4,7 @@ import {
   cloneSettingsDraft,
   diffSettings,
   formatDraftChangeLog,
+  getSettingsTabSummary,
   hasResultAffectingChanges,
   rebaseDraftThreshold,
   setDraftMinAreaHa,
@@ -115,6 +116,42 @@ console.log('\nB. 草稿内起种门槛换算与不限边界')
   const unlimTrees = setDraftMinTrees(base, 0, SAMPLE_GRID)
   const unlimHa = setDraftMinAreaHa(base, 0, SAMPLE_GRID)
   check(diffSettings(unlimTrees, unlimHa, SAMPLE_GRID).length === 0, '双方均不限视为相同')
+}
+
+console.log('\nC. 三标签页脏状态与高级偏离默认计数')
+{
+  const base = buildDefaultSettingsDraft(DEFAULT_DETECT_PARAMS, 4)
+  const s0 = getSettingsTabSummary([], base.detectParams, {
+    recommendedWorkers: 4,
+    defaultMinGapWidthM: 1.6,
+    defaultMinAreaSqm: 30,
+  })
+  check(
+    !s0.basicDirty && !s0.rulesDirty && !s0.advancedDirty && s0.advancedNonDefaultCount === 0,
+    '默认无修改时三标签均干净且高级计数为 0',
+  )
+
+  const edited = cloneSettingsDraft(base)
+  edited.detectParams = {
+    ...edited.detectParams,
+    chmAuto: false,
+    chmCore: 5.2,
+    chmVeto: 1.2,
+    workers: 2,
+    targetDensity: 148,
+  }
+  edited.clearanceM = 1.0
+  const ch = diffSettings(base, edited, SAMPLE_GRID)
+  const s1 = getSettingsTabSummary(ch, edited.detectParams, {
+    recommendedWorkers: 4,
+    defaultMinGapWidthM: 1.6,
+    defaultMinAreaSqm: 30,
+  })
+  check(
+    s1.basicDirty && s1.rulesDirty && s1.advancedDirty && s1.advancedNonDefaultCount === 2,
+    '手动覆写 CHM + 改进程 + 改密度 + 改退让 → 三页均标脏且高级计数为 2',
+    `count=${s1.advancedNonDefaultCount}`,
+  )
 }
 
 if (failures > 0) {

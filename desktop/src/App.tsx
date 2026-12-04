@@ -276,7 +276,7 @@ export default function App() {
             }}
             onChangeData={() => ws.setWizard(ws.appStatus ?? ({} as AppStatus))}
             onReloadGaps={() => void ws.loadGaps()}
-            onOpenSettings={() => det.openSettings('edit')}
+            onOpenSettings={(tab) => det.openSettings('edit', tab ?? 'basic')}
             onBuildDerived={() => setShowDerived(true)}
             onAddGap={() => setDrawIntent('add_gap')}
             onBoxSelect={() => setDrawIntent('box_select')}
@@ -299,6 +299,7 @@ export default function App() {
           <ErrorBoundary area="检测参数">
             <DetectSettings
               onClose={det.closeSettings}
+              initialTab={det.settingsTab}
               contextNote={
                 det.settingsIntent === 'detect'
                   ? detectParams.useRoi && roi
@@ -341,7 +342,7 @@ export default function App() {
           <LeftPanel
             collapsed={!leftOpen}
             onToggle={toggleLeft}
-            onOpenRules={() => det.openSettings('edit')}
+            onOpenRules={() => det.openSettings('edit', 'rules')}
           />
         </ErrorBoundary>
         <Resizer
@@ -447,7 +448,7 @@ export default function App() {
             onClose={() => setShowExport(false)}
             onOpenRules={() => {
               setShowExport(false)
-              det.openSettings('edit')
+              det.openSettings('edit', 'rules')
             }}
           />
         </ErrorBoundary>
