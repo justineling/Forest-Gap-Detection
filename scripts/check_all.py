@@ -350,7 +350,7 @@ def main() -> int:
     # 415 / 422 不回传字节 / 导出目录限制 / 外壳专用接口。起真 HTTP 服务，秒级，进 --fast。
     print("\n[12h] 本机影像服务加固（令牌 / Host / CORS / 422 / 路径限制）")
     ok, dt = run([str(PY), "scripts/test_tile_security.py"], ROOT,
-                 "test_tile_security（13.2 验收 23 项）")
+                 "test_tile_security（13.2 验收 + 开发端口来源，37 项）")
     rec("tile-security", ok, dt)
 
     # ---- 12j. 交付基线与验证集样本一致性（执行单 15.9 ②，2026-12-02）----

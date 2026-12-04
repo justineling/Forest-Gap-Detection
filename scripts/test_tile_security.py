@@ -108,6 +108,17 @@ def main() -> int:
             chk(h.get("access-control-allow-origin") == "http://tauri.localhost"
                 and "x-fgd-token" in h.get("access-control-allow-headers", "").lower(),
                 "桌面端来源的预检：回显 Allow-Origin、允许 X-FGD-Token")
+            # 2026-12-05 事故：5173 被占时启动脚本把开发前端换到 5174，白名单没跟上，
+            # 预检拿不到 Allow-Origin，第 ① 步卡在"正在加载影像"
+            for o in ("http://localhost:5173", "http://localhost:5174", "http://localhost:5199"):
+                st, h, _ = req(port, "OPTIONS", "/meta", token=None, origin=o)
+                chk(h.get("access-control-allow-origin") == o,
+                    f"开发前端换端口后的预检：{o} 放行")
+            for o in ("http://localhost:5200", "http://localhost:8080", "http://localhost:05174",
+                      "http://localhost:5174.evil.example", "http://localhost.evil.example:5174",
+                      "http://127.0.0.1:5174", "https://localhost:5174"):
+                st, h, _ = req(port, "OPTIONS", "/meta", token=None, origin=o)
+                chk("access-control-allow-origin" not in h, f"开发端口范围外 / 变形来源不放行：{o}")
             st, _, _ = req(port, "POST", "/export", body=b'{"outdir": ""}', ctype="text/plain")
             chk(st == 415, "text/plain 的 POST → 415", str(st))
 

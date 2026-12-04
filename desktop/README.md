@@ -60,7 +60,7 @@ VITE_FGD_TOKEN=<启动横幅里的令牌> npm run dev   # → http://localhost:5
 
 > **为什么要令牌**（执行单 13.2，2026-11-29）：瓦片服务只听 127.0.0.1，但浏览器里打开的**任何网页**
 > 都能向它发请求。现在服务对每个请求校验请求头 `X-FGD-Token`，不带或不对一律 401；
-> 只有桌面端自己的来源（`http://tauri.localhost`、`tauri://localhost`、开发用的 `http://localhost:5173`）拿得到 CORS 放行。
+> 只有桌面端自己的来源（`http://tauri.localhost`、`tauri://localhost`、开发用的 `http://localhost:5173`，以及 5173 被占时启动脚本换用的 `http://localhost:5174`~`5199`）拿得到 CORS 放行。
 > 桌面应用里令牌由 Rust 外壳每次启动生成、经环境变量交给服务，**不需要手动处理**。
 > 没有"关闭鉴权"的开关。用 curl 调试时：`curl -H "X-FGD-Token: <令牌>" http://127.0.0.1:8765/meta`。
 
@@ -113,7 +113,9 @@ npm run tauri:build    # 出 msi / nsis 安装包（首次编译 5~15 分钟）
 - **端口兜底**：5173 被占 → 自动换 5174~5199，并生成**临时 tauri 配置**覆盖
   `devUrl` 与 `beforeDevCommand`（因为 `vite.config` 的 `strictPort=true` 会直接失败，
   而 `tauri.conf.json` 的 devUrl 写死 5173 —— 必须两边同时改）；8765 被占 → **自动换 8766~8776**
-  （前端跟随实际端口，见坑 48）
+  （前端跟随实际端口，见坑 48）。⚠️ 瓦片服务的 CORS 白名单（`tile_server.py` 的 `DEV_ORIGIN_PORTS`）
+  必须覆盖同一个 5173~5199 范围：2026-12-05 白名单只写了 5173，换到 5174 的开发窗口所有请求被预检拦下，
+  第 ① 步卡在"正在加载影像"
 - **旧产物归档**：构建前把上次的安装包挪到 `bundle/_stale/`，构建后查找**只可能**命中本次产物。
   零命中就如实说"本次未产出"，**绝不弹上一次的旧包**
 - **搬家自愈**：编译缓存里记的是绝对路径，项目移动后自动清理（**仅限项目根的 `src-tauri/target`**，

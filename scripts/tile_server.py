@@ -100,6 +100,25 @@ ALLOWED_ORIGINS = frozenset({
     "tauri://localhost",        # Tauri 2 / macOS、Linux
     "http://localhost:5173",    # 开发模式（vite）
 })
+# 开发模式的前端端口不一定是 5173：`1. 启动桌面端.bat` 在 5173 被占时依次换 5174~5199
+# （`_环境准备.bat pick_port 5173 27`），并用临时 tauri 配置把 devUrl 一起改掉。
+# ⚠️ 白名单只写 5173 时，换了端口的开发窗口**每个请求的预检都拿不到 Allow-Origin**，
+#    第 ① 步卡在"正在加载影像"直到 120 秒超时，服务端日志只有一串 `OPTIONS /meta 204`
+#    （2026-12-05 实际发生：另一个 vite 占着 5173）。两边的范围要一起改。
+DEV_ORIGIN_HOST = "http://localhost:"
+DEV_ORIGIN_PORTS = range(5173, 5200)
+
+
+def origin_allowed(origin: str) -> bool:
+    """这个来源能不能拿到 CORS 放行：桌面端自身来源，或开发模式的 localhost:5173~5199。"""
+    if origin in ALLOWED_ORIGINS:
+        return True
+    if not origin.startswith(DEV_ORIGIN_HOST):
+        return False
+    port = origin[len(DEV_ORIGIN_HOST):]
+    # 只认浏览器真实会发的十进制写法（"05174"、"5174/"、"5174.evil" 都不算）
+    return port.isascii() and port.isdigit() and str(int(port)) == port \
+        and int(port) in DEV_ORIGIN_PORTS
 ALLOWED_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
 GAPS_SUFFIXES = (".geojson", ".json")
 
@@ -108,9 +127,25 @@ class GapsUnreadable(ValueError):
     """结果文件不是合法 JSON：/gaps 返回 422，且**不回传文件内容**。"""
 
 
+def _strip_verbatim(s: str) -> str:
+    r"""去掉 Windows 的扩展长度前缀：``\\?\D:\x`` → ``D:\x``，``\\?\UNC\srv\share`` → ``\\srv\share``。
+
+    Rust 的 ``std::fs::canonicalize`` 在 Windows 上一律返回带 ``\\?\`` 的路径，外壳把它原样
+    交给检测（写进结果的 ``inputs_snapshot.image.path``）和瓦片服务。Python 的
+    ``realpath`` / ``resolve`` **不会**去掉这个前缀，于是同一个文件的两种写法比较时被判成
+    "不是同一张影像"：桌面端跑出的结果被当成别的区块的，地图上显示"未找到检测结果"
+    （2026-12-05 实际发生）。所有路径比较都先过这一步。
+    """
+    if s.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + s[8:]
+    if s.startswith("\\\\?\\"):
+        return s[4:]
+    return s
+
+
 def _canon(p: object) -> str:
-    """规范绝对路径：展开 ~、解析 .. 与符号链接，Windows 下统一大小写。"""
-    return os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+    """规范绝对路径：展开 ~、解析 .. 与符号链接，Windows 下统一大小写、去掉扩展长度前缀。"""
+    return os.path.normcase(_strip_verbatim(os.path.realpath(os.path.expanduser(str(p)))))
 
 
 def _within(child: str, root: str) -> bool:
@@ -336,16 +371,16 @@ def _result_source_path(p: Path) -> str | None:
 def _same_file_path(a: Path, b: Path) -> bool:
     """两个路径是否指向同一个文件（与 Rust 的 `same_file_path` 同语义）。
 
-    能规范化就比规范化结果（Windows 上顺带消掉大小写差异），
+    能规范化就比规范化结果（Windows 上顺带消掉大小写差异和扩展长度前缀），
     规范化失败就退化成规范化绝对路径的字符串比较 —— 保守方向是"判不同"。
     """
     try:
-        ra = os.path.normcase(str(Path(a).resolve(strict=False)))
-        rb = os.path.normcase(str(Path(b).resolve(strict=False)))
+        ra = os.path.normcase(_strip_verbatim(str(Path(a).resolve(strict=False))))
+        rb = os.path.normcase(_strip_verbatim(str(Path(b).resolve(strict=False))))
         return ra == rb
     except OSError:
-        return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(
-            os.path.abspath(str(b))
+        return os.path.normcase(_strip_verbatim(os.path.abspath(str(a)))) == os.path.normcase(
+            _strip_verbatim(os.path.abspath(str(b)))
         )
 
 
@@ -1668,7 +1703,7 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self) -> None:
         # 13.2 第 3 层：只给桌面端自身来源回显；别的网页拿不到响应
         origin = self.headers.get("Origin") or ""
-        if origin in ALLOWED_ORIGINS:
+        if origin_allowed(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")

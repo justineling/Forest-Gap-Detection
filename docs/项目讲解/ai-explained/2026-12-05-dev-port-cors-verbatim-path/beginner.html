@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修复开发态影像加载卡住与结果被判成别的区块 · 小白版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+</head>
+<body data-mode="beginner">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">小白版</span><a class="switch" href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>修复开发态影像加载卡住与结果被判成别的区块</h1>
+    <p class="meta">2026-12-05 · Forest-Gap-Detection（MSI）· ✅ 已验证：test_tile_security 37 项通过、test_block_jobs 通过、check_all 仅已知 [12l] 失败、开发窗口实测载入 1,259 块</p>
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>💡 一句话版本</h2>
+<p>之前，开发版软件换了一个"房间号"之后，后台不认它，影像一直加载不出来；后来影像能看了，后台又因为同一个文件名有两种写法，把自己的检测结果当成了别人的。现在两处都改成能认出来了。</p>
+</section>
+
+<section>
+<h2>🎮 打个比方</h2>
+<div class="callout analogy"><b>公会据点的欢迎名单和仓库</b>
+<p>你的游戏角色要去公会据点领地图和战利品。据点门口挂着一张欢迎名单，写着"住 5173 号房的队友可以进"。游戏客户端有条铁规矩：进门前先派传令兵去问一声，名单上没有自己的房间号，就绝不进门。</p>
+<p>这天 5173 号房被别人占了，你被安排到 5174 号房。传令兵一次次去问，名单上始终没有 5174，你就一直站在门口"加载中"。</p>
+<p>好不容易进了门，仓库管理员又出问题：战利品登记本上写的是"[正式服]WGR17 地图"，你报的是"WGR17 地图"。管理员一个字一个字地对，认为这不是同一张地图，不肯把战利品给你。</p>
+</div>
+<div class="table-wrap"><table>
+<tr><th>故事里</th><th>代码里</th><th>这次改动中</th></tr>
+<tr><td>公会据点</td><td>瓦片服务 <code>scripts/tile_server.py</code>（在后台给界面送影像和检测结果）</td><td>两处修复都在这里</td></tr>
+<tr><td>房间号</td><td>开发版界面用的端口号（5173、5174……）</td><td>5173 被占时，启动脚本会换到 5174~5199</td></tr>
+<tr><td>欢迎名单</td><td>CORS 白名单（<code>origin_allowed</code>）</td><td>从"只有 5173"改成"5173 到 5199"</td></tr>
+<tr><td>传令兵先去问</td><td>浏览器的预检请求（OPTIONS）</td><td>以前每次都被拒，正式请求从没发出去</td></tr>
+<tr><td>"[正式服]"标签</td><td>Windows 路径前面的 <code>\\?\</code></td><td>比较前先把它去掉</td></tr>
+<tr><td>仓库管理员</td><td>判断"这份结果是不是这张影像的"的 <code>gaps_owner</code></td><td>现在能认出两种写法是同一个文件</td></tr>
+</table></div>
+<p><b>这个比方不准确的地方：</b>真实世界里没有"门卫"在拦你。服务器只是回答"名单上有谁"，真正拒绝进门的是浏览器自己（WebView）。所以服务器那边的记录看起来一切正常，只能看到一串"有人来问过"。</p>
+</section>
+
+<section>
+<h2>🪜 一步步看发生了什么</h2>
+<ol class="steps">
+  <li><b>5173 号房被占。</b>我之前开的预览工具没关，占着 5173 和 8765 两个端口。</li>
+  <li><b>启动脚本换房。</b><code>1. 启动桌面端.bat</code> 发现 5173 被占，自动换到 5174。</li>
+  <li><b>传令兵被拒。</b>界面每次要数据，浏览器先派 <span class="term" tabindex="0" data-tip="浏览器在正式请求前发的一个 OPTIONS 询问，问服务器允不允许这个来源读取">预检请求</span> 去问，名单上没有 5174，正式请求就不发了。</li>
+  <li><b>名单补全。</b>把名单改成"5173 到 5199 都行"，正好对上启动脚本会换的那些房间号。</li>
+  <li><b>仓库对不上名字。</b>开发版的 Rust 外壳把路径写成 <code>\\?\D:\…</code>，设置里记的却是 <code>D:\…</code>，管理员判成"别的区块的结果"。</li>
+  <li><b>先撕标签再对。</b>比较两个路径前，先把 <code>\\?\</code> 去掉。WGR17 的 1,259 块空地重新出现在地图上。</li>
+</ol>
+<pre class="mermaid">flowchart LR
+  A["界面在 5174 号房"] --> B{"名单上有 5174 吗"}
+  B -- "以前：没有" --> X["一直加载中"]
+  B -- "现在：有" --> C["拿到影像"]
+  C --> D{"登记本上的地图名对得上吗"}
+  D -- "以前：多了 \\?\ 就对不上" --> Y["没有检测结果"]
+  D -- "现在：先去掉 \\?\ 再比" --> E["显示 1,259 块空地"]</pre>
+</section>
+
+<section>
+<h2>🗺️ 改了哪里</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>它负责什么</th></tr>
+<tr><td><code>scripts/tile_server.py</code></td><td>公会据点本身：挂欢迎名单、管仓库。这次改了名单规则和对名字的方法</td></tr>
+<tr><td><code>scripts/test_tile_security.py</code></td><td>据点的安保演习：试试 5174、5199 能进，5200、冒充的地址进不来</td></tr>
+<tr><td><code>scripts/test_block_jobs.py</code></td><td>仓库演习：带标签的名字也能认出是自己的，但同名的别家地图仍然不给</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔎 看一小段真代码</h2>
+<div class="line-explain">
+  <div><code>def _strip_verbatim(s: str) -&gt; str:</code><span>定义一个小工具：把路径前面的"[正式服]标签"撕掉</span></div>
+  <div><code>    if s.startswith("\\\\?\\UNC\\"):</code><span>如果是网络共享盘的写法（<code>\\?\UNC\</code> 开头）……</span></div>
+  <div><code>        return "\\\\" + s[8:]</code><span>……就换回普通的 <code>\\服务器\共享</code> 写法</span></div>
+  <div><code>    if s.startswith("\\\\?\\"):</code><span>如果是普通磁盘的带标签写法（<code>\\?\D:\…</code>）……</span></div>
+  <div><code>        return s[4:]</code><span>……就去掉开头 4 个字符，变回 <code>D:\…</code></span></div>
+  <div><code>    return s</code><span>没有标签就原样返回</span></div>
+</div>
+<p>Python 字符串里反斜杠要写两遍，所以代码里的 <code>"\\\\?\\"</code> 实际上就是 4 个字符 <code>\\?\</code>。</p>
+</section>
+
+<section>
+<h2>📖 新词小词典</h2>
+<dl class="glossary">
+  <div><dt>端口 <small>Port</small></dt><dd>同一台电脑上区分不同程序的编号，像同一栋楼里的房间号。<br>🎮 类比：房间号<br>📌 本项目里：开发版界面默认用 5173，瓦片服务默认用 8765</dd></div>
+  <div><dt>跨域资源共享 <small>CORS</small></dt><dd>浏览器的一条安全规矩：网页想读另一个地址的数据，要那个地址明确说"我允许你"。<br>🎮 类比：据点门口的欢迎名单<br>📌 本项目里：防止你电脑上随便打开的网页偷读影像和结果</dd></div>
+  <div><dt>预检请求 <small>Preflight / OPTIONS</small></dt><dd>浏览器在正式请求前先发的一次询问。<br>🎮 类比：派传令兵先去问能不能进<br>📌 本项目里：每个请求都带令牌头，所以每次都会先问</dd></div>
+  <div><dt>扩展长度路径前缀 <small>\\?\ prefix</small></dt><dd>Windows 路径的另一种写法，前面加 <code>\\?\</code>，指向的还是同一个文件。<br>🎮 类比：玩家名前面的服务器标签<br>📌 本项目里：开发版 Rust 外壳规范化路径时自动加上的</dd></div>
+  <div><dt>白名单 <small>Allowlist</small></dt><dd>只放行名单上的项，其余一律拒绝。<br>🎮 类比：欢迎名单<br>📌 本项目里：<code>ALLOWED_ORIGINS</code> 加上新的 5173~5199 范围</dd></div>
+</dl>
+</section>
+
+<section>
+<h2>🧪 动手试试</h2>
+<ol class="steps">
+  <li><b>看看名单怎么判断。</b>在项目根目录运行 <code>.venv/Scripts/python.exe -c "import sys; sys.path.insert(0,'scripts'); import tile_server as T; print(T.origin_allowed('http://localhost:5174'), T.origin_allowed('http://localhost:5200'))"</code>，应该看到 <code>True False</code>。只是读，不改任何文件。</li>
+  <li><b>看看撕标签的效果。</b>同样的方式调用 <code>T._strip_verbatim(r'\\?\D:\a.tif')</code>，会得到 <code>D:\a.tif</code>。</li>
+  <li><b>跑一遍安保演习。</b><code>.venv/Scripts/python.exe scripts/test_tile_security.py</code>，最后一行应是"通过 37，失败 0"。</li>
+</ol>
+</section>
+
+<section>
+<h2>❓ 小测验</h2>
+<details class="quiz"><summary>1. 如果把名单改成"所有网站都能进"（<code>*</code>），会发生什么？</summary><p>开发版确实不会再卡，但你电脑上打开的任何网页都能读到影像服务的数据，等于拆掉了一道安全防线。所以只放行开发版真正会用到的 5173~5199。</p></details>
+<details class="quiz"><summary>2. 为什么服务器日志里只看到一串 OPTIONS，看不到真正的请求？</summary><p>因为拦人的是浏览器。预检得到"名单上没有你"之后，浏览器自己决定不发正式请求，服务器根本收不到。</p></details>
+<details class="quiz"><summary>3. 为什么安装版没有这两个问题？</summary><p>安装版界面的地址是 <code>http://tauri.localhost</code>，一直在名单里；它的数据目录也不经过会加 <code>\\?\</code> 的那一步规范化。两个问题都只在开发模式下出现。</p></details>
+</section>
+
+<section>
+<h2>🚀 下一步学什么</h2>
+<ol class="steps">
+  <li><b>浏览器同源策略与 CORS。</b>弄懂"为什么网页不能随便读别的地址"，就能理解这个项目为什么要令牌 + 白名单两道防线。</li>
+  <li><b>Windows 路径的几种写法。</b>盘符路径、UNC 共享路径、<code>\\?\</code> 扩展路径，处理文件的程序经常在这里出错。</li>
+  <li><b>端口占用排查。</b>学会用 <code>netstat -ano</code> 看谁占着端口，下次遇到"换端口"就知道去哪里查。</li>
+</ol>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>

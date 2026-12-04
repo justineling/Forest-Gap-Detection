@@ -215,6 +215,21 @@ def main() -> int:
         check(gaps_owner(broken, img_c) == "unknown", "无元数据 → 三态里的 unknown")
         check(gaps_owner(a_gaps, img_a) == "own", "A 的结果 → own")
         check(gaps_owner(a_gaps, img_b) == "foreign", "★ 同名影像的 A 结果对 B → foreign")
+        # ★ 2026-12-05：Rust 的 canonicalize 在 Windows 上给 `\\?\D:\…` 形式的路径。
+        #   桌面端跑出的结果里记的是带前缀的影像路径，瓦片服务拿到的却是不带前缀的 ——
+        #   同一个文件曾被判 foreign，地图上显示"未找到检测结果"。
+        #   放在单独目录、用完删掉：留在 out/ 里会被后面的"按 mtime 兜底"用例捡到。
+        if os.name == "nt":
+            import shutil
+
+            vb_dir = tmp / "verbatim"
+            vb_gaps = vb_dir / "verbatim-gaps.geojson"
+            write_result(vb_gaps, source_path=Path("\\\\?\\" + str(img_a.resolve())),
+                         marker="V", source_image=img_a.name)
+            check(gaps_owner(vb_gaps, img_a) == "own",
+                  "★ 结果里记的是带 \\\\?\\ 前缀的影像路径 → 仍认作 own")
+            check(gaps_owner(vb_gaps, img_b) == "foreign", "…对同名的另一块仍是 foreign")
+            shutil.rmtree(vb_dir, ignore_errors=True)
         srv_unknown = TileServer(img_c, broken)
         got_unknown = srv_unknown._pick_gaps()
         check(
