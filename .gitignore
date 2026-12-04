@@ -49,6 +49,8 @@ Thumbs.db
 # 一不小心就被 `git add -A` 带进仓库。
 /tmp/
 desktop/tmp/
+# 根目录 .tmp/：AI 协作时的临时文件（提交说明草稿、一次性脚本等），用完即删，不入库（2026-12-05 加）
+/.tmp/
 # docs/tmp/ 用于存放临时文档与草稿（仅跟踪 README.md，其余临时文档不入库）
 docs/tmp/*
 !docs/tmp/README.md
