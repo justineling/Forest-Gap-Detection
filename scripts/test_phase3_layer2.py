@@ -180,6 +180,47 @@ def _synthetic_tests() -> None:
         "point_anchor=False 与旧测试 SimpleNamespace() 100% 原样直通（不破坏缝合不变量）",
     )
 
+    print("\n5b. 方案 1：正六边形棱角拼装、去除针眼碎洞且不越过道路")
+    from shapely.geometry import shape as shp_shape
+    # 1) 单点开阔区 → 严格 6 顶点正六边形（绝非 48 顶点圆形）
+    one_pt_box = box(ox - 6.0, oy - 6.0, ox + 6.0, oy + 6.0)
+    f_one = {
+        "type": "Feature",
+        "geometry": mapping(_to_wgs(one_pt_box)),
+        "properties": {"gap_id": "HEX-ONE", "class": "open_patch", "area_sqm": float(one_pt_box.area)},
+    }
+    c_one = PI.point_anchored_clip_features([f_one], grid, args, SRC, say=lambda _m: None)
+    one_utm = PI.shp_transform(lambda x, y, z=None: TO_UTM.transform(x, y), shp_shape(c_one[0]["geometry"]))
+    one_v = len(one_utm.exterior.coords) - 1
+    check(one_v == 6, "★ 单点正六边形棱角精确为 6 顶点（替代 48 顶点圆形）", f"verts={one_v}")
+
+    # 2) 多点块带 6.25 m² 针眼小洞 + 紧邻道路 → 消洞、简洁棱角、0 越路、点位 100% 幂等
+    ext_hex = box(ox - 8.0, oy - 8.0, ox + 4.0, oy + 8.0)
+    pinhole_in = box(ox - 3.0, oy + 1.5, ox - 0.5, oy + 4.0)  # 6.25 m² < 25 m²
+    open_with_hole = ext_hex.difference(pinhole_in)
+    adj_road = box(ox + 4.0, oy - 8.0, ox + 8.0, oy + 8.0)
+    f_hex = {
+        "type": "Feature",
+        "geometry": mapping(_to_wgs(open_with_hole)),
+        "properties": {"gap_id": "HEX-1", "class": "open_patch", "area_sqm": float(open_with_hole.area)},
+    }
+    f_rd = {
+        "type": "Feature",
+        "geometry": mapping(_to_wgs(adj_road)),
+        "properties": {"gap_id": "RD-HEX", "class": "road", "area_sqm": float(adj_road.area)},
+    }
+    r_h0 = pp.generate_planting_points([f_hex, f_rd], grid, clearance_m=0.5, target_crs=UTM)
+    c_hex = PI.point_anchored_clip_features([f_hex, f_rd], grid, args, SRC, say=lambda _m: None)
+    r_h1 = pp.generate_planting_points(c_hex, grid, clearance_m=0.5, target_crs=UTM)
+    hex_poly_utm = PI.shp_transform(lambda x, y, z=None: TO_UTM.transform(x, y), shp_shape(c_hex[0]["geometry"]))
+    n_ext_v = len(hex_poly_utm.exterior.coords) - 1
+    rd_ov = float(hex_poly_utm.intersection(adj_road).area)
+    check(
+        n_ext_v <= 18 and len(hex_poly_utm.interiors) == 0 and rd_ov < 1e-3 and _pts_set(r_h0) == _pts_set(r_h1),
+        "★ 多点六边形拼装简洁（≤18 顶点、无针眼洞、0 越路）且点位 100% 幂等",
+        f"verts={n_ext_v}, holes={len(hex_poly_utm.interiors)}, road_ov={rd_ov:.4f} m², pts={r_h1['total']}",
+    )
+
 
 def _baseline_probe() -> None:
     print("\n6. 冻结基线只读验证（WGR17 v2 上 Layer 2 点位保留率与面积收敛）")

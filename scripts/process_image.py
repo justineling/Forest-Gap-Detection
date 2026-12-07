@@ -3025,6 +3025,60 @@ def demote_zero_point_patches(features: list[dict], grid: GridModel,
     return out
 
 
+def _angularize_clipped_part(
+    part,
+    part_pts: list,
+    unplant_geoms: list,
+    unplant_tree,
+    *,
+    min_pinhole_sqm: float = 25.0,
+    clearance_m: float = 0.505,
+):
+    """把六边形交集后的连片空地整理成有棱有角的简洁多边形（去针眼碎洞 + 直线化 + 点位/禁区双护栏）。"""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    from shapely.prepared import prep
+
+    def _keep_all_pts(poly) -> bool:
+        if poly is None or poly.is_empty or poly.geom_type != "Polygon" or not poly.is_valid:
+            return False
+        inner = poly.buffer(-clearance_m)
+        if inner.is_empty:
+            return False
+        pp_in = prep(inner)
+        return all(pp_in.contains(p) for p in part_pts)
+
+    local_unplant = None
+    if unplant_tree is not None:
+        hits = unplant_tree.query(part.buffer(1.2))
+        if len(hits) > 0:
+            local_unplant = unary_union([unplant_geoms[int(i)] for i in hits])
+
+    # 1) 去除 < min_pinhole_sqm 的内部细碎针眼洞（真实树冠/路/水均 ≥ 30 m²，不会误吞）
+    cleaned = part
+    if part.interiors:
+        kept_holes = [r for r in part.interiors if Polygon(r).area >= min_pinhole_sqm]
+        if len(kept_holes) < len(part.interiors):
+            cand_h = Polygon(part.exterior, kept_holes)
+            if local_unplant is not None and cand_h.intersects(local_unplant):
+                cand_h = cand_h.difference(local_unplant)
+                h_parts = [p for p in _polygon_parts(cand_h) if _keep_all_pts(p)]
+                cand_h = h_parts[0] if len(h_parts) == 1 else None
+            if cand_h is not None and _keep_all_pts(cand_h):
+                cleaned = cand_h
+
+    # 2) 渐进直线简化（0.9 → 0.5 → 0.25 m），严格保证所有补种点距边界 ≥ clearance_m 且不越入路/水
+    for tol in (0.9, 0.5, 0.25):
+        cand = cleaned.simplify(tol, preserve_topology=True)
+        if local_unplant is not None and not cand.is_empty and cand.intersects(local_unplant):
+            cand = cand.difference(local_unplant)
+            c_parts = [p for p in _polygon_parts(cand) if _keep_all_pts(p)]
+            cand = c_parts[0] if len(c_parts) == 1 else None
+        if cand is not None and _keep_all_pts(cand):
+            return cand
+    return cleaned
+
+
 def point_anchored_clip_features(
     features: list[dict],
     grid: GridModel | None,
@@ -3033,7 +3087,7 @@ def point_anchored_clip_features(
     say=None,
     pts_res: dict | None = None,
 ) -> list[dict]:
-    """Layer 2（点锚定矢量裁剪）：用有效补种点的占领圆盘交集修剪连片空地无点余翼与孤岛走廊。
+    """Layer 2（点锚定六边形矢量裁剪）：用对齐种植行的正六边形 Voronoi 单元拼装并做棱角直线化。
 
     仅在 ``getattr(args, "point_anchor", False)`` 为 True 且格网可用时触发；
     非 ``open_patch`` 要素（``vacant_slot`` / ``uncertain`` / ``alley_gap`` / 不可种植地物）几何原样保留，
@@ -3056,9 +3110,11 @@ def point_anchored_clip_features(
         except Exception:
             return features
 
-    from shapely.geometry import Point
+    import math
+    from shapely.geometry import Point, Polygon
     from shapely.ops import unary_union
     from shapely.prepared import prep
+    from shapely.strtree import STRtree
 
     pts_by_gid: dict[str, list[Point]] = {}
     for pt in pts_res.get("points") or []:
@@ -3075,6 +3131,30 @@ def point_anchored_clip_features(
 
     def _bwd(x, y, z=None):
         return from_utm.transform(x, y)
+
+    # 等边三角种植格网的 Voronoi 单元为正六边形：6 条平直边垂直于 3 条种植行轴（az, az+60°, az+120°），
+    # 顶点位于 az + 30° + k·60°，外接半径 R_hex = 1.015 × (pitch/√3)（随 anchor_slot_ratio 等比缩放），
+    # 相邻放样点严丝合缝拼接，彻底消除圆形云朵花边。
+    az_rad = math.radians(float(getattr(grid, "row_azimuth_deg", 0.0)))
+    r_hex = r_slot_m * (1.015 / (DEFAULT_ANCHOR_SLOT_RATIO * math.sqrt(3.0)))
+    hex_offsets = tuple(
+        (r_hex * math.cos(az_rad + math.pi / 6.0 + k * math.pi / 3.0),
+         r_hex * math.sin(az_rad + math.pi / 6.0 + k * math.pi / 3.0))
+        for k in range(6)
+    )
+
+    # 收集道路/水体/办公区/非种植区作为直线简化护栏，确保绝不越界
+    unplant_geoms = []
+    for f in features:
+        cls0 = (f.get("properties") or {}).get("class")
+        if cls0 not in PLANTABLE_GAP_CLASSES:
+            try:
+                ug = shp_transform(_fwd, shape(f["geometry"]))
+                if not ug.is_empty:
+                    unplant_geoms.append(ug)
+            except Exception:
+                pass
+    unplant_tree = STRtree(unplant_geoms) if unplant_geoms else None
 
     out: list[dict] = []
     n_in = n_out = 0
@@ -3117,7 +3197,10 @@ def point_anchored_clip_features(
             area_out += orig_area
             continue
 
-        anchor_u = unary_union([p.buffer(r_slot_m, quad_segs=12) for p in pts])
+        anchor_u = unary_union([
+            Polygon([(p.x + dx, p.y + dy) for dx, dy in hex_offsets])
+            for p in pts
+        ])
         inter = g_utm.intersection(anchor_u)
         parts = _polygon_parts(inter)
         kept_parts: list[tuple] = []
@@ -3125,9 +3208,12 @@ def point_anchored_clip_features(
             if part.is_empty or float(part.area) <= 0.0:
                 continue
             pp_part = prep(part)
-            cnt = sum(1 for p in pts if pp_part.contains(p))
-            if cnt > 0:
-                kept_parts.append((part, cnt))
+            part_pts = [p for p in pts if pp_part.contains(p)]
+            if part_pts:
+                part_clean = _angularize_clipped_part(
+                    part, part_pts, unplant_geoms, unplant_tree,
+                )
+                kept_parts.append((part_clean, len(part_pts)))
 
         if not kept_parts:
             nf = dict(f)
@@ -3170,7 +3256,7 @@ def point_anchored_clip_features(
 
     if n_in:
         trim_m2 = max(0.0, area_in - area_out)
-        say(f"Layer 2 点锚定裁剪（R_slot={r_slot_m:.2f} m）：连片空地 {n_in} → {n_out} 块，"
+        say(f"Layer 2 点锚定六边形裁剪（R_hex={r_hex:.2f} m，棱角直线规整）：连片空地 {n_in} → {n_out} 块，"
             f"面积 {area_in / 1e4:.2f} → {area_out / 1e4:.2f} ha（剪除无点余翼 {trim_m2 / 1e4:.2f} ha）")
     return out
 

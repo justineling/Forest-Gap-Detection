@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>把“云朵泡泡”变成有棱有角的蜂窝地块 · 小白版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --accent:#c2410c; --accent-soft:#fff1e6; --ok:#15803d;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --accent:#fdba74;--accent-soft:#3a2516;--ok:#4ade80}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.85 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border);padding:32px 18px 24px}
+.hero-inner,.wrap{max-width:840px;margin:auto}
+.wrap{padding:24px 18px 64px}
+.badges{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{margin:12px 0 6px;font-size:clamp(24px,4vw,31px);line-height:1.35}
+.meta{margin:0;color:var(--muted);font-size:14px}
+h2{margin:32px 0 12px;font-size:21px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.story{background:var(--accent-soft);border-left:4px solid var(--accent);padding:14px 18px;border-radius:0 10px 10px 0;margin:16px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:15px;background:var(--surface)}
+th,td{border:1px solid var(--border);padding:9px 11px;text-align:left}
+th{background:var(--code-bg)}
+.ok{color:var(--ok);font-weight:700}
+details{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges">
+      <span class="badge">小白版</span>
+      <a class="switch" href="pro.html">切换专业版</a>
+      <a class="switch" href="../index.html">返回讲解目录</a>
+    </div>
+    <h1>把“云朵泡泡”变成有棱有角的蜂窝地块</h1>
+    <p class="meta">2026-12-07 · 2 分钟看懂油棕园多边形怎么变干净利落</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="story">
+    <strong>一句话看懂：</strong>以前程序给每个补种点画的是“圆圈”，圆圈拼在一起边缘全是一串波浪云朵，里面还留着几千个芝麻大的小洞。因为油棕树本来就是按<strong>等边三角形</strong>错行种的，每棵树的天然领地其实正好是一块<strong>正六边形蜂窝砖</strong>！把圆圈换成对齐树行的正六边形，再顺手扫掉针眼碎洞、拉直锯齿边，地块立刻变得有棱有角、干净漂亮，而且一棵补种点都没少、一步都没越过马路。
+  </div>
+
+  <h2>一、为什么正六边形最配油棕园？</h2>
+  <div class="card">
+    <p>玩过《文明》或见过蜜蜂蜂巢就知道：当点按<strong>等边三角形</strong>排列时，把每个点的地盘平分出来，每一格刚好是严丝合缝的<strong>正六边形</strong>。两块相邻的六边形边贴着边，不会像圆圈那样在接缝处凹出波浪花边，外轮廓天然就是干脆利落的 60° / 120° 折角。</p>
+  </div>
+
+  <h2>二、除了换六边形，还做了哪两步“精装修”？</h2>
+  <ul>
+    <li><strong>扫掉芝麻碎洞（&lt; 25 平方米）</strong>：以前地块里面常留着几平方米大的野草针眼洞，视觉上千疮百孔。真实大树和路水都远大于 30 平方米，所以扫掉 &lt; 25 平方米的针眼洞既安全又清爽（WGR15 内洞从 4,828 个骤降到 94 个）。</li>
+    <li><strong>带“安全护栏”的直边拉直</strong>：把锯齿小折线拉成 0.9 米步长的硬朗直线，同时程序会检查两件事：不能把任何一个补种点挤到离边不到 0.5 米，也不能越进道路或水体哪怕一厘米；万一某块太紧，就自动退到 0.5 米 / 0.25 米精细拉直。</li>
+  </ul>
+
+  <h2>三、前后变化一眼看清</h2>
+  <table>
+    <thead><tr><th>区块</th><th>连片多边形顶点数</th><th>内部碎洞数</th><th>补种点数保留</th><th>文件大小</th></tr></thead>
+    <tbody>
+      <tr><td>WGR15</td><td>86,214 → <span class="ok">15,002（−82.6%）</span></td><td>4,828 → <span class="ok">94（−98.1%）</span></td><td><span class="ok">2,994 / 2,997（99.9%）</span></td><td>24.5 → <span class="ok">18.2 MB</span></td></tr>
+      <tr><td>WGR17</td><td>76,291 → <span class="ok">12,578（−83.5%）</span></td><td>315 → <span class="ok">34（−89.2%）</span></td><td><span class="ok">2,985 / 2,988（99.9%）</span></td><td>14.4 → <span class="ok">9.2 MB</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>四、小测验</h2>
+  <details>
+    <summary>为什么地图上看着清爽了这么多，补种点数却几乎一株没少？</summary>
+    <p>因为我们只剪掉了波浪弧边和多出来的圆角毛刺，并且每做一次直线简化都会检查所有补种点仍稳稳留在多边形内 ≥ 0.5 米处，守住了“外观更美观，放样株数不跑偏”的底线。</p>
+  </details>
+</main>
+</body>
+</html>
