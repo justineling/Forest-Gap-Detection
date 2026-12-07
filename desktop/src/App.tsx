@@ -41,10 +41,12 @@ import {
   type StepKey,
 } from './lib/workflow'
 import { shouldShowOverviewNotice } from './lib/overview'
+import type { ZoneAge } from './types'
 
 export default function App() {
   const { locale } = useI18n()
   const [drawIntent, setDrawIntent] = useState<DrawIntent>('none')
+  const [drawAge, setDrawAge] = useState<ZoneAge>('mature')
   const [splitTargetId, setSplitTargetId] = useState<string | null>(null)
   const onDrawDone = useCallback(() => {
     setDrawIntent('none')
@@ -181,6 +183,9 @@ export default function App() {
           break
         case 'drawExclude':
           setDrawIntent('exclude')
+          break
+        case 'drawAge':
+          setDrawIntent('age')
           break
         case 'pickRoi':
           void ws.onImportRoi()
@@ -378,6 +383,8 @@ export default function App() {
           <ErrorBoundary area="地图">
             <MapCanvas
               drawIntent={drawIntent}
+              drawAge={drawAge}
+              onDrawAgeChange={setDrawAge}
               onDrawDone={onDrawDone}
               splitTargetId={splitTargetId}
               onStartSplit={onStartSplit}
@@ -385,7 +392,11 @@ export default function App() {
           </ErrorBoundary>
           <ErrorBoundary area="分区清单">
             <ZonePanel
-              drawing={drawIntent === 'roi' || drawIntent === 'exclude' ? drawIntent : null}
+              drawing={
+                drawIntent === 'roi' || drawIntent === 'exclude' || drawIntent === 'age'
+                  ? drawIntent
+                  : null
+              }
               onDraw={setDrawIntent}
               defaultCollapsed={wfFlags.loaded}
             />

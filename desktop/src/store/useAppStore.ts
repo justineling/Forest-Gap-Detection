@@ -10,6 +10,7 @@ import type {
   PriorityGroup,
   RasterMeta,
   Zone,
+  ZoneAge,
   ZoneKind,
   DetectParams,
   DetectProgress,
@@ -35,7 +36,7 @@ import {
 } from '../lib/estimate'
 import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2, splitGeometryByLine } from '../lib/geometry'
-import { appendRoiPart, nextZoneId, removeRoiPart, roiParts } from '../lib/zones'
+import { AGE_ZONE_META, appendRoiPart, nextZoneId, removeRoiPart, roiParts } from '../lib/zones'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, isDefaultChm, matchPreset, type ChmPreset } from '../lib/chm'
 import {
@@ -748,7 +749,8 @@ export interface AppState {
   /** 删掉第 index 块检测范围 */
   removeRoiPart: (index: number) => void
   /** 画一个分区（第 1 片只有排除区） */
-  addZone: (kind: ZoneKind, geom: PolygonGeometry) => void
+  addZone: (kind: ZoneKind, geom: PolygonGeometry, age?: ZoneAge) => void
+  updateZoneAge: (id: string, age: ZoneAge) => void
   removeZone: (id: string) => void
   /** 整体换掉分区（打开任务、切区块时用） */
   setZones: (zones: Zone[]) => void
@@ -1907,24 +1909,40 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
     }),
 
-  addZone: (kind, geom) =>
+  addZone: (kind, geom, age) =>
     set((s) => {
       const id = nextZoneId(s.zones, kind)
+      const zone: Zone =
+        kind === 'age' ? { id, kind, age: age ?? 'mature', geometry: geom } : { id, kind, geometry: geom }
+      const areaTxt = `${Math.round(polygonAreaM2(geom)).toLocaleString()} m²`
+      const msg =
+        zone.kind === 'age' && zone.age
+          ? `已标注「${AGE_ZONE_META[zone.age].label}」${id}（${areaTxt}）—— ${AGE_ZONE_META[zone.age].desc}`
+          : `已画排除区 ${id}（${areaTxt}）—— 红框内的空地会改判为非种植区`
       return {
-        zones: [...s.zones, { id, kind, geometry: geom }],
-        logs: appendLog(
-          s.logs,
-          `已画排除区 ${id}（${Math.round(polygonAreaM2(geom)).toLocaleString()} m²）—— 区内的空地会改判为非种植区`,
-        ),
+        zones: [...s.zones, zone],
+        logs: appendLog(s.logs, msg),
+      }
+    }),
+
+  updateZoneAge: (id, age) =>
+    set((s) => {
+      const target = s.zones.find((z) => z.id === id && z.kind === 'age')
+      if (!target || target.age === age) return {}
+      return {
+        zones: s.zones.map((z) => (z.id === id ? { ...z, age } : z)),
+        logs: appendLog(s.logs, `已将树龄分区 ${id} 改为「${AGE_ZONE_META[age].label}」`),
       }
     }),
 
   removeZone: (id) =>
     set((s) => {
-      if (!s.zones.some((z) => z.id === id)) return {}
+      const target = s.zones.find((z) => z.id === id)
+      if (!target) return {}
+      const label = target.kind === 'age' ? `树龄分区 ${id}` : `排除区 ${id}`
       return {
         zones: s.zones.filter((z) => z.id !== id),
-        logs: appendLog(s.logs, `已删除排除区 ${id}`),
+        logs: appendLog(s.logs, `已删除${label}`),
       }
     }),
 

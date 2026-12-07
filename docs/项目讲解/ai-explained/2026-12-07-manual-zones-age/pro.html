@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专业版 · 人工分区第 2 片：标树大小（树龄分区）与白话交互升级</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#ffffff;--surface2:#f1efe9;--text:#1f1d1a;--muted:#5f5a52;--border:#e4e0d8;--accent:#4338ca;--amber:#b45309;--amber-bg:#fef3c7;--violet:#6d28d9;--violet-bg:#ede9fe;--green:#15803d;--green-bg:#dcfce7;--red:#b91c1c;--red-bg:#fee2e2;--code:#1e1b2e;--code-fg:#e8e4f8;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--surface2:#26231f;--text:#ece8e1;--muted:#a8a298;--border:#34302a;--accent:#a5b4fc;--amber:#fbbf24;--amber-bg:#451a03;--violet:#c4b5fd;--violet-bg:#2e1065;--green:#4ade80;--green-bg:#052e16;--red:#f87171;--red-bg:#450a0a;--code:#111019;--code-fg:#e4e0f7}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.72 var(--sans)}
+.wrap{max-width:960px;margin:auto;padding:34px 20px 72px}
+nav.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;font-size:14px}
+nav.top a{color:var(--accent);text-decoration:none;font-weight:600}
+h1{margin:0 0 8px;font-size:28px;line-height:1.25}
+.meta{color:var(--muted);font-size:14px;margin-bottom:24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px 24px;margin-bottom:18px}
+h2{margin:0 0 12px;font-size:20px;border-left:4px solid var(--accent);padding-left:10px}
+h3{margin:16px 0 8px;font-size:16px}
+p{margin:8px 0}
+ul,ol{margin:8px 0 8px 20px;padding:0}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--surface2);font-weight:600}
+code{font-family:var(--mono);font-size:13px;background:var(--surface2);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);color:var(--code-fg);padding:14px 16px;border-radius:8px;overflow-x:auto;font:13px/1.55 var(--mono);margin:10px 0}
+pre code{background:none;padding:0;color:inherit}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin:12px 0}
+.kpi{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.kpi .label{font-size:12.5px;color:var(--muted)}
+.kpi .val{font-size:22px;font-weight:700;margin:2px 0}
+.kpi .sub{font-size:12.5px;color:var(--muted)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12.5px;font-weight:600}
+.p-amber{background:var(--amber-bg);color:var(--amber)}
+.p-violet{background:var(--violet-bg);color:var(--violet)}
+.p-green{background:var(--green-bg);color:var(--green)}
+.p-red{background:var(--red-bg);color:var(--red)}
+.svg-box{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;margin:12px 0;overflow-x:auto}
+.note{background:var(--surface2);border-left:4px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;margin:10px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a href="../index.html">← 返回 AI 讲解目录</a>
+    <a href="beginner.html">切换小白版 →</a>
+  </nav>
+
+  <h1>人工分区第 2 片：标树大小（树龄分区）与白话交互升级</h1>
+  <div class="meta">日期：2026-12-07 · 分支：<code>wip/batch2-road-windrow-canal</code> · 对应方案：人工分区圈选 MVP 第 2 片</div>
+
+  <section>
+    <h2>1. 为什么做这次改动</h2>
+    <p>在 WGR15 清场翻种区（图 1 / 图 2）实测中，推倒后的碎杂草堆与 1 年生真油棕幼苗在纯几何和光谱上高度重合（4~15 m² 绿色团块）。自动混龄模式看到周边缺少高树，会切到幼林阈值（<code>2.0 / 0.45 m</code>）并对每个绿色小团块开启 <code>R = 4.42 m</code> 占领扩张，把清场区里大量本应放样补种的点位挖成了空白气泡。</p>
+    <p>按 ADR 0001 原则，不为了单一区块去拧全局阈值，而是落地人工分区第 2 片：让用户在第 ② 步直接用白话「标树大小」框出特殊林班（如把清场区标为「大树 / 刚清完的空地」），框内按指定档位直接覆盖 Layer 0 世界坐标阈值场，框外保持自动判断零干扰。同时彻底替换界面中的技术黑话（不出现 CHM / 阈值 / 严格模式）。</p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">WGR15 北半清场区（标黄框）</div>
+        <div class="val">+71 个点</div>
+        <div class="sub">348 → 419 点（+20.4%），面积 +3,550.2 m²</div>
+      </div>
+      <div class="kpi">
+        <div class="label">WGR15 南半未圈对照区</div>
+        <div class="val">+0 点 / +0.0 m²</div>
+        <div class="sub">184 点 / 16,185.2 m² 零干扰</div>
+      </div>
+      <div class="kpi">
+        <div class="label">仅排除区瓦片缓存命中</div>
+        <div class="val">528 / 528</div>
+        <div class="sub">0 瓦片重算（14.5 s），指纹 457bc4baeaf8 逐字一致</div>
+      </div>
+      <div class="kpi">
+        <div class="label">三档覆盖模型</div>
+        <div class="val">首命中优先</div>
+        <div class="sub">兼容自动混龄与手动 CHM（from_constant）</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 端到端数据流与缓存指纹隔离</h2>
+    <div class="svg-box">
+      <svg viewBox="0 0 880 260" width="100%" height="260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="树龄分区端到端数据流">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#6366f1"/>
+          </marker>
+        </defs>
+        <rect x="10" y="20" width="180" height="86" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+        <text x="100" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">1. 桌面端 React</text>
+        <text x="100" y="65" text-anchor="middle" font-size="11.5" fill="#78350f">第 ② 步「标树大小」</text>
+        <text x="100" y="83" text-anchor="middle" font-size="11" fill="#78350f">ZonePanel 内联切换三档</text>
+        <text x="100" y="99" text-anchor="middle" font-size="10.5" fill="#78350f">kind=age · age=mature|mid|young</text>
+
+        <line x1="190" y1="63" x2="232" y2="63" stroke="#6366f1" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="234" y="20" width="175" height="86" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+        <text x="321" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="#5b21b6">2. Rust 宿主</text>
+        <text x="321" y="65" text-anchor="middle" font-size="11.5" fill="#4c1d95">tasks.json 持久化 zones</text>
+        <text x="321" y="83" text-anchor="middle" font-size="11" fill="#4c1d95">preflight: zones + zones_age</text>
+        <text x="321" y="99" text-anchor="middle" font-size="10.5" fill="#4c1d95">detect_runner 写临时 GeoJSON</text>
+
+        <line x1="409" y1="63" x2="451" y2="63" stroke="#6366f1" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="453" y="20" width="195" height="86" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+        <text x="550" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">3. process_image.py</text>
+        <text x="550" y="65" text-anchor="middle" font-size="11.5" fill="#14532d">load_zones() 拆 exclude / age</text>
+        <text x="550" y="83" text-anchor="middle" font-size="11" fill="#14532d">仅 age 非空写入 age_zones_sig</text>
+        <text x="550" y="99" text-anchor="middle" font-size="10.5" fill="#14532d">构造/复用 ChmThresholdField</text>
+
+        <line x1="648" y1="63" x2="690" y2="63" stroke="#6366f1" stroke-width="2" marker-end="url(#arr)"/>
+
+        <rect x="692" y="20" width="178" height="86" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="781" y="45" text-anchor="middle" font-size="13" font-weight="700" fill="#1e40af">4. Layer 0~1 自动联动</text>
+        <text x="781" y="65" text-anchor="middle" font-size="11.5" fill="#1e3a8a">apply_age_zones() 首命中覆盖</text>
+        <text x="781" y="83" text-anchor="middle" font-size="11" fill="#1e3a8a">core ≥ 4.6 m 自动停护叶/扩张</text>
+        <text x="781" y="99" text-anchor="middle" font-size="10.5" fill="#1e3a8a">框外像素保持原自动阈值场</text>
+
+        <rect x="30" y="142" width="380" height="96" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+        <text x="220" y="166" text-anchor="middle" font-size="13" font-weight="700" fill="#991b1b">缓存隔离护栏 A：只画红框排除区（exclude）</text>
+        <text x="220" y="187" text-anchor="middle" font-size="11.5" fill="#7f1d1d">age_zones 为空 → fp_params 不添加 age_zones_sig</text>
+        <text x="220" y="206" text-anchor="middle" font-size="11.5" fill="#7f1d1d">瓦片缓存 528/528 全部命中（0 瓦片重算）</text>
+        <text x="220" y="224" text-anchor="middle" font-size="11" fill="#7f1d1d">仅在 finalize_features 合并后处理切开多边形</text>
+
+        <rect x="445" y="142" width="405" height="96" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+        <text x="647" y="166" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">缓存隔离护栏 B：画了标树大小分区（age）</text>
+        <text x="647" y="187" text-anchor="middle" font-size="11.5" fill="#78350f">_age_zones_fingerprint() 用 6 位精度 WKT 计算 16 位 sha256</text>
+        <text x="647" y="206" text-anchor="middle" font-size="11.5" fill="#78350f">改档位或改位置自动生成新参数指纹，防止读到旧瓦片脏缓存</text>
+        <text x="647" y="224" text-anchor="middle" font-size="11" fill="#78350f">多分区重叠时按列表顺序首命中优先（先画先占）</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. 三档预设与物理门控联动</h2>
+    <p>人工分区不需要在 <code>detect.py</code> 或 <code>elevation.py</code> 写额外分支：前期通用门控已经把 Layer 0 护叶、幼苗补抓、残枝剥离和 Layer 1 占领扩张全部锚定在 <code>core_map &lt; 4.6 m</code> 上。因此，只要在世界坐标 2 m 阈值场上把对应多边形覆盖为固定档位，全链路自然联动：</p>
+    <table>
+      <thead>
+        <tr><th>字段值</th><th>界面白话文案</th><th>地图色</th><th>救援 / 否决阈值</th><th>自动联动效果</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>mature</code></td>
+          <td><span class="pill p-amber">大树 / 刚清完的空地</span></td>
+          <td>琥珀黄 <code>#f59e0b</code></td>
+          <td><code>5.2 m / 1.2 m</code></td>
+          <td><code>core ≥ 4.6 m</code>：关闭护叶、绿苗补抓、残枝剥离与 Layer 1 占领扩张，只认高树，矮杂草堆全归空地</td>
+        </tr>
+        <tr>
+          <td><code>mid</code></td>
+          <td><span class="pill p-violet">中等树</span></td>
+          <td>紫罗兰 <code>#8b5cf6</code></td>
+          <td><code>3.5 m / 0.8 m</code></td>
+          <td>半大油棕折中高度标准，不误杀中等树冠也不过度放大地面矮草</td>
+        </tr>
+        <tr>
+          <td><code>young</code></td>
+          <td><span class="pill p-green">新种小苗</span></td>
+          <td>翠绿 <code>#22c55e</code></td>
+          <td><code>2.0 m / 0.45 m</code></td>
+          <td>完整启用护叶、幼苗补抓与 Layer 1 占领封缝，避免刚种的小油棕苗被判为空地</td>
+        </tr>
+        <tr>
+          <td><code>exclude</code></td>
+          <td><span class="pill p-red">排除区（第 1 片）</span></td>
+          <td>红 <code>#ff5a5f</code></td>
+          <td>合并后处理切开</td>
+          <td>不进瓦片缓存指纹，直接改判为非种植区（<code>undeveloped</code>），优先级高于树龄分区</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. 核心代码改动清单</h2>
+    <table>
+      <thead>
+        <tr><th>层级</th><th>文件</th><th>核心改动</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Python 算法</td><td><code>scripts/elevation.py</code></td><td>新增 <code>AGE_ZONE_PRESETS</code>、<code>ChmThresholdField.from_constant()</code>（支持手动 CHM 底值叠加分区）与 <code>apply_age_zones()</code>（<code>rasterio.features.rasterize</code> + <code>assigned</code> 首命中掩膜）</td></tr>
+        <tr><td>Python 管线</td><td><code>scripts/process_image.py</code></td><td>扩展 <code>ZONE_KINDS_SUPPORTED = ("exclude", "age")</code>、<code>load_zones()</code> 解析与非法值提示、<code>_age_zones_fingerprint()</code>（6 位精度 WKT 哈希）；<code>main()</code> 仅在 <code>age_zones</code> 非空时写入 <code>fp_params["age_zones_sig"]</code> 并在构建阈值场后立即覆盖</td></tr>
+        <tr><td>Rust 宿主</td><td><code>desktop/src-tauri/src/preflight.rs</code></td><td>预检 6b 拆分排除区（<code>zones</code>）与标树大小（<code>zones_age</code>），白话汇总三档数量；<code>tests.rs</code> 增补对应断言</td></tr>
+        <tr><td>前端模型与状态</td><td><code>desktop/src/types.ts</code><br><code>desktop/src/lib/zones.ts</code><br><code>desktop/src/lib/workflow.ts</code><br><code>desktop/src/store/useAppStore.ts</code></td><td>新增 <code>ZoneAge</code>、<code>AGE_ZONE_META</code> 白话文案与配色、<code>A1/A2</code> 独立递增编号；第 ② 步新增「标树大小」次按钮；store 扩展 <code>addZone(kind, geom, age)</code> 与 <code>updateZoneAge(id, age)</code></td></tr>
+        <tr><td>前端地图与面板</td><td><code>desktop/src/App.tsx</code><br><code>desktop/src/components/MapCanvas.tsx</code><br><code>desktop/src/components/ZonePanel.tsx</code><br><code>desktop/src/styles.css</code></td><td>MapLibre <code>zones-fill/line</code> 改用四色 <code>match</code> 表达式；绘制横幅内置三档白话按钮与一行解释；左上角 <code>ZonePanel</code> 支持直接用下拉框改档免重画</td></tr>
+        <tr><td>自动化测试</td><td><code>scripts/test_zones.py</code><br><code>desktop/tests/zones.test.ts</code><br><code>desktop/tests/workflow.test.ts</code></td><td>覆盖树龄分区解析宽容性、重叠首命中、<code>from_constant</code>、指纹隔离、编号与 store 改档、第 ② 步 4 次按钮序列</td></tr>
+      </tbody>
+    </table>
+    <div class="note">设计取舍：为什么用 6 位精度 WKT（约 11 cm）而不是直接对 GeoJSON 文本做哈希？WKT 与属性字段顺序、空格缩进、前端增删无关的红框排除区完全解耦，保证「只改排除区或注释属性」时 <code>age_zones_sig</code> 不抖动、不会误触发 528 块瓦片重算。</div>
+  </section>
+
+  <section>
+    <h2>5. 实景验证与回归证据（54BJ862）</h2>
+    <table>
+      <thead>
+        <tr><th>验证项</th><th>实测数据</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>WGR15 整幅零退化（528 块，148 株/ha）</td>
+          <td>无分区 <code>457bc4baeaf8</code>（1,158 块 / 192,202.2 m² / 3,001 株）vs 仅远方排除区 <code>457bc4baeaf8</code>；瓦片 <code>新算 0 · 命中缓存 528</code>（14.5 s）</td>
+          <td>通过：改排除区 0 重算、零漂移</td>
+        </tr>
+        <tr>
+          <td>WGR15 清场区北半（30 瓦片 ROI，标「大树/空地」）</td>
+          <td>指纹 <code>b7c6a9228fd79cb1 → 9afe48c320e1ed46</code>；可种面积 <code>28,630.4 → 32,180.6 m²</code>（<code>+3,550.2 m²</code>）；补种点 <code>348 → 419</code> 点（<code>+71</code> 棵，<code>+20.4%</code>）</td>
+          <td>通过：显著找回被杂草误吞的补种点</td>
+        </tr>
+        <tr>
+          <td>WGR15 清场区南半（未画框对照区）</td>
+          <td>自动判断 <code>16,185.2 m² / 184 点</code> vs 标北半后 <code>16,185.2 m² / 184 点</code>（变化 <code>+0.0 m² / +0 点</code>）</td>
+          <td>通过：框外零干扰</td>
+        </tr>
+        <tr>
+          <td>全量自检</td>
+          <td><code>test_zones.py</code>、<code>test_phase1_layer0_3.py</code>、<code>tsc --noEmit</code>、<code>zones.test.ts</code>、<code>workflow.test.ts</code>、<code>cargo test</code> 与 <code>check_all.py</code> 全通过</td>
+          <td>通过</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+</body>
+</html>

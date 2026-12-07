@@ -471,17 +471,55 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         }
     }
 
-    // ---- 6b. 人工分区（排除区）—— 只在画了时列出，没画不占一行 ----
-    let n_zones = params
+    // ---- 6b. 人工分区（排除区 + 树龄分区）—— 只在画了时列出，没画不占一行 ----
+    let zone_feats = params
         .get("zones_geojson")
         .and_then(|z| z.get("features"))
-        .and_then(|f| f.as_array())
-        .map(|a| a.len())
-        .unwrap_or(0);
-    if n_zones > 0 {
+        .and_then(|f| f.as_array());
+    let mut n_excl = 0usize;
+    let mut n_age_mature = 0usize;
+    let mut n_age_mid = 0usize;
+    let mut n_age_young = 0usize;
+    if let Some(arr) = zone_feats {
+        for f in arr {
+            let props = f.get("properties");
+            let kind = props.and_then(|p| p.get("kind")).and_then(|v| v.as_str()).unwrap_or("");
+            match kind {
+                "exclude" => n_excl += 1,
+                "age" => match props.and_then(|p| p.get("age")).and_then(|v| v.as_str()).unwrap_or("") {
+                    "mature" => n_age_mature += 1,
+                    "mid" => n_age_mid += 1,
+                    "young" => n_age_young += 1,
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+    }
+    if n_excl > 0 {
         items.push(pf_item(
             "zones", "排除区", Path::new(""), "ok",
-            format!("{n_zones} 个排除区：区内的空地改判为非种植区，不计入补种"),
+            format!("{n_excl} 个排除区：红框内的空地改判为非种植区，不计入补种"),
+        ));
+    }
+    let n_age = n_age_mature + n_age_mid + n_age_young;
+    if n_age > 0 {
+        let mut parts = Vec::new();
+        if n_age_mature > 0 {
+            parts.push(format!("大树/空地 {n_age_mature}"));
+        }
+        if n_age_mid > 0 {
+            parts.push(format!("中等树 {n_age_mid}"));
+        }
+        if n_age_young > 0 {
+            parts.push(format!("小苗 {n_age_young}"));
+        }
+        items.push(pf_item(
+            "zones_age", "标树大小", Path::new(""), "ok",
+            format!(
+                "{n_age} 个树大小分区（{}）：框内按你标的树大小认树，框外自动判断",
+                parts.join(" · ")
+            ),
         ));
     }
 

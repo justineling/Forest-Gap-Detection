@@ -4727,6 +4727,82 @@ kbd {
   border-color: var(--danger);
   background: rgba(255, 90, 95, 0.18);
 }
+.zp-age-mature {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.22);
+}
+.zp-age-mid {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.22);
+}
+.zp-age-young {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.22);
+}
+.zp-age-sel {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.zp-age-sel:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.zp-actions .zp-add-age:hover:not(:disabled) {
+  border-color: #f59e0b;
+  color: #f59e0b;
+}
+.map-drawing-age {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.md-age-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.md-age-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  cursor: pointer;
+}
+.md-age-btn.active {
+  border-color: var(--accent);
+  background: rgba(24, 209, 255, 0.14);
+  font-weight: 600;
+}
+.md-age-btn.md-age-mature.active {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+}
+.md-age-btn.md-age-mid.active {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.2);
+}
+.md-age-btn.md-age-young.active {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.2);
+}
+.md-age-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
 .zp-label {
   flex: 1 1 auto;
   min-width: 0;

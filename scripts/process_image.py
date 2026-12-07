@@ -1790,6 +1790,18 @@ def main() -> int:
 
     ds = rasterio.open(in_path)
     fp_params.update(exg_overview_fingerprint_fields(ds, in_path, args))
+
+    # 人工分区第 2 片（2026-12-07）：只有含「树龄分区（kind=age）」时才纳入瓦片缓存指纹；
+    # 没画树龄分区（或只画了红框排除区）时不加该键，保证旧缓存 100% 命中、改排除区不重算瓦片。
+    age_zones: list[tuple[str, object]] = []
+    if getattr(args, "zones", "") and Path(args.zones).exists():
+        try:
+            _z_map, _z_notes = load_zones(args.zones, dst_crs=str(ds.crs or "EPSG:4326"))
+            age_zones = list(_z_map.get("age") or [])
+            if age_zones:
+                fp_params["age_zones_sig"] = _age_zones_fingerprint(age_zones)
+        except Exception:  # noqa: BLE001 —— 读取失败由后续合并阶段统一提示，这里不中断
+            age_zones = []
     fp = fingerprint(str(in_path), fp_params)
     log(f"任务 {args.job}  参数指纹 {fp}")
     log(f"中间态目录 {job_dir}")
@@ -1950,6 +1962,22 @@ def main() -> int:
                         f"语义分割={'有' if elevation.has_segment() else '无'}  "
                         f"固定阈值 救援 {elev_params.core_chm:g} m / "
                         f"否决 {elev_params.veto_chm:g} m")
+                if age_zones:
+                    if elevation.has_chm() and chm_p:
+                        if args.chm_field is None:
+                            args.chm_field = ChmThresholdField.from_constant(
+                                chm_p, ds, elev_params.core_chm, elev_params.veto_chm,
+                            )
+                            elev_params.auto_chm = True
+                        az_st = args.chm_field.apply_age_zones(age_zones, src_crs=str(ds.crs or "EPSG:4326"))
+                        ba = az_st["by_age"]
+                        log(
+                            f"人工树龄分区：{az_st['zones']} 块"
+                            f"（大树/空地 {ba.get('mature', 0)} · 中等树 {ba.get('mid', 0)} · 小苗 {ba.get('young', 0)}），"
+                            f"区内按指定树龄覆盖自动判断（覆盖 {az_st['cells']} 个 2 m 栅格）"
+                        )
+                    else:
+                        log(f"⚠️ 已画 {len(age_zones)} 个树龄分区，但当前缺少高度图（CHM），树龄分区未生效")
                 if elevation.available and not args.no_grass_recheck:
                     log("  （已启用海拔证据 → 自动跳过草地回检）")
 
@@ -3632,10 +3660,25 @@ def classify_kwargs(args) -> dict:
 #
 # 分区文件是一个 GeoJSON FeatureCollection，每个要素 properties.kind 标明类型：
 #   · exclude —— 排除区：区内的需补种空地改判为「非种植区」（本片实现）
-#   · age / exclude+as=road|water —— 第 2、3 片再加；现在遇到会跳过并提示
+#   · exclude+as=road|water —— 第 3 片再加；现在遇到不认识的 kind 会跳过并提示
 # 检测范围不走这里，沿用 --roi（瓦片级跳过、进指纹那一套）。
 # ---------------------------------------------------------------------------
-ZONE_KINDS_SUPPORTED = ("exclude",)
+ZONE_KINDS_SUPPORTED = ("exclude", "age")
+ZONE_AGE_VALUES = ("young", "mid", "mature")
+
+
+def _age_zones_fingerprint(age_zones: list[tuple[str, object]]) -> str:
+    """把树龄分区列表编码成稳定短指纹（仅用于瓦片缓存失效判定）。"""
+    if not age_zones:
+        return ""
+    from shapely.wkt import dumps as _wkt_dumps
+    h = hashlib.sha256()
+    for age, geom in age_zones:
+        h.update(str(age).encode("utf-8"))
+        h.update(b":")
+        h.update(_wkt_dumps(geom, rounding_precision=6).encode("utf-8"))
+        h.update(b"|")
+    return h.hexdigest()[:16]
 
 
 def _geojson_src_crs(gj: dict) -> str:
@@ -3701,7 +3744,14 @@ def load_zones(path: str, dst_crs="EPSG:4326") -> tuple[dict[str, list], list[st
             continue
         if tr is not None:
             g = _shp_transform(tr, g)
-        zones.setdefault(kind, []).append(g)
+        if kind == "age":
+            age = str(props.get("age") or "").strip().lower()
+            if age not in ZONE_AGE_VALUES:
+                notes.append(f"分区 {label}：树龄「{age or '未标注'}」不支持（需为 young / mid / mature），已跳过")
+                continue
+            zones.setdefault("age", []).append((age, g))
+        else:
+            zones.setdefault(kind, []).append(g)
     return zones, notes
 
 

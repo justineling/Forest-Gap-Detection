@@ -81,6 +81,16 @@ AUTO_YOUNG_CORE_CHM = 2.0
 AUTO_YOUNG_VETO_CHM = 0.45
 FROND_MIN_CHM = 0.35
 
+# 人工树龄分区固定档位（与桌面端手动三档一致，2026-12-07 人工分区第 2 片）：
+#   mature（大树 / 刚清完的空地）：5.2 / 1.2 m —— >= 4.6 m 自动关闭护叶、绿苗补抓、残枝剥离与 Layer 1 扩张
+#   mid（中等树）：3.5 / 0.8 m
+#   young（新种小苗）：2.0 / 0.45 m —— 开启幼树护叶、绿苗补抓与 Layer 1 占领封缝
+AGE_ZONE_PRESETS: dict[str, tuple[float, float]] = {
+    "mature": (CORE_CHM, VETO_CHM),
+    "mid": (3.5, 0.8),
+    "young": (AUTO_YOUNG_CORE_CHM, AUTO_YOUNG_VETO_CHM),
+}
+
 
 @dataclass
 class ElevationParams:
@@ -162,6 +172,7 @@ class ChmThresholdField:
         t = np.clip((stand_h - 3.0) / 3.0, 0.0, 1.0).astype(np.float32)
         self.core_grid = (AUTO_YOUNG_CORE_CHM + t * (CORE_CHM - AUTO_YOUNG_CORE_CHM)).astype(np.float32)
         self.veto_grid = (AUTO_YOUNG_VETO_CHM + t * (VETO_CHM - AUTO_YOUNG_VETO_CHM)).astype(np.float32)
+        self._valid_mask = valid.astype(bool)
 
         sample = stand_h[valid] if valid.any() else stand_h.ravel()
         self._summary = {
@@ -171,6 +182,84 @@ class ChmThresholdField:
             "core_range_m": [round(float(self.core_grid.min()), 2), round(float(self.core_grid.max()), 2)],
             "veto_range_m": [round(float(self.veto_grid.min()), 2), round(float(self.veto_grid.max()), 2)],
         }
+
+    @classmethod
+    def from_constant(cls, chm_path: str | Path, ortho_ds=None,
+                      core_chm: float = CORE_CHM, veto_chm: float = VETO_CHM,
+                      *, target_res_m: float = 2.0) -> "ChmThresholdField":
+        """构造固定底值的阈值场（用于手动 CHM 模式下叠加人工树龄分区）。"""
+        obj = cls.__new__(cls)
+        obj.ortho_transform = getattr(ortho_ds, "transform", None)
+        obj.ortho_crs = str(getattr(ortho_ds, "crs", None) or "EPSG:4326")
+        with rasterio.open(chm_path) as cds:
+            obj.chm_crs = str(cds.crs or obj.ortho_crs)
+            src_tr = cds.transform
+            deg_unit = abs(src_tr.a) < 0.01
+            px_approx_m = abs(src_tr.a) * (111_000.0 if deg_unit else 1.0)
+            factor = max(1, int(round(target_res_m / max(px_approx_m, 1e-6))))
+            h = max(16, min(750, int(math.ceil(cds.height / factor))))
+            w = max(16, min(750, int(math.ceil(cds.width / factor))))
+            obj.grid_transform = src_tr * Affine.scale(cds.width / w, cds.height / h)
+        obj.core_grid = np.full((h, w), float(core_chm), dtype=np.float32)
+        obj.veto_grid = np.full((h, w), float(veto_chm), dtype=np.float32)
+        obj._valid_mask = np.ones((h, w), dtype=bool)
+        obj._summary = {
+            "young_share_pct": 100.0 if core_chm < 2.6 else 0.0,
+            "mid_share_pct": 100.0 if 2.6 <= core_chm < 4.6 else 0.0,
+            "mature_share_pct": 100.0 if core_chm >= 4.6 else 0.0,
+            "core_range_m": [round(float(core_chm), 2), round(float(core_chm), 2)],
+            "veto_range_m": [round(float(veto_chm), 2), round(float(veto_chm), 2)],
+        }
+        return obj
+
+    def apply_age_zones(self, age_zones: list[tuple[str, object]],
+                        src_crs: str = "EPSG:4326") -> dict:
+        """把人工树龄分区栅格化覆盖到世界坐标阈值场上（重叠时按顺序取首个命中的分区）。"""
+        if not age_zones:
+            return {"zones": 0, "cells": 0, "by_age": {}}
+        from rasterio.features import rasterize
+        from shapely.geometry import mapping as _mapping
+        from shapely.ops import transform as _shp_tr
+
+        h, w = self.core_grid.shape
+        tr_fn = None
+        if str(src_crs) != self.chm_crs:
+            from pyproj import Transformer
+            tr_fn = Transformer.from_crs(src_crs, self.chm_crs, always_xy=True).transform
+
+        assigned = np.zeros((h, w), dtype=bool)
+        by_age: dict[str, int] = {}
+        n_used = 0
+        for age, geom in age_zones:
+            preset = AGE_ZONE_PRESETS.get(age)
+            if preset is None or geom is None or geom.is_empty:
+                continue
+            g = _shp_tr(tr_fn, geom) if tr_fn is not None else geom
+            mask = rasterize(
+                [(_mapping(g), 1)],
+                out_shape=(h, w),
+                transform=self.grid_transform,
+                fill=0,
+                dtype=np.uint8,
+                all_touched=False,
+            ) > 0
+            apply = mask & (~assigned)
+            if apply.any():
+                self.core_grid[apply] = float(preset[0])
+                self.veto_grid[apply] = float(preset[1])
+                assigned |= apply
+            by_age[age] = by_age.get(age, 0) + 1
+            n_used += 1
+
+        if assigned.any():
+            self._summary["core_range_m"] = [
+                round(float(self.core_grid.min()), 2), round(float(self.core_grid.max()), 2),
+            ]
+            self._summary["veto_range_m"] = [
+                round(float(self.veto_grid.min()), 2), round(float(self.veto_grid.max()), 2),
+            ]
+            self._summary["age_zones_count"] = n_used
+        return {"zones": n_used, "cells": int(assigned.sum()), "by_age": by_age}
 
     def summary(self) -> dict:
         return dict(self._summary)
@@ -519,6 +608,7 @@ def fuse_canopy(base_canopy: np.ndarray | None,
 __all__ = [
     "ElevationEvidence", "ElevationParams", "ChmThresholdField", "fuse_canopy",
     "CORE_CHM", "VETO_CHM", "AUTO_YOUNG_CORE_CHM", "AUTO_YOUNG_VETO_CHM", "FROND_MIN_CHM",
+    "AGE_ZONE_PRESETS",
     "SEG_OTHER", "SEG_TREE", "SEG_BUILDING", "SEG_POLE",
     "SEG_GROUND", "SEG_WATER", "SEG_NODATA",
 ]

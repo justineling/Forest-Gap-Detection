@@ -290,6 +290,8 @@ export type ActionKind =
   | 'drawRoi'
   /** 画排除区（人工分区第 1 片）：区内的空地改判为非种植区 */
   | 'drawExclude'
+  /** 标注树的大小（人工分区第 2 片）：告诉程序这片地是大树/刚清完的空地、中等树还是新种小苗 */
+  | 'drawAge'
   /** 清掉已圈的 Target Block，改回跑整幅（第 3 步的"反悔"入口） */
   | 'clearRoi'
   | 'detect'
@@ -383,6 +385,7 @@ export function nextAction(
       secondaries: [
         { label: isEn ? 'Draw Range' : '圈定范围', kind: 'drawRoi' },
         { label: isEn ? 'Draw Exclusion' : '画排除区', kind: 'drawExclude' },
+        { label: isEn ? 'Mark Tree Size' : '标树大小', kind: 'drawAge' },
         { label: isEn ? 'Import KML' : '导入 KML', kind: 'pickRoi' },
       ],
     }

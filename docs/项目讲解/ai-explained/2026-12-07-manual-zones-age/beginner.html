@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小白版 · 新功能「标树大小」：30 秒告诉电脑这片地是大树、中等树还是小苗</title>
+<style>
+:root{--bg:#fdfaf5;--surface:#ffffff;--surface2:#f5efe6;--text:#231f1b;--muted:#685f55;--border:#e8dfd2;--accent:#c2410c;--amber:#b45309;--amber-bg:#fef3c7;--violet:#6d28d9;--violet-bg:#ede9fe;--green:#15803d;--green-bg:#dcfce7;--red:#b91c1c;--red-bg:#fee2e2;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#161412;--surface:#1f1c18;--surface2:#2a2620;--text:#f0ebe3;--muted:#ada498;--border:#3a342c;--accent:#fb923c;--amber:#fbbf24;--amber-bg:#451a03;--violet:#c4b5fd;--violet-bg:#2e1065;--green:#4ade80;--green-bg:#052e16;--red:#f87171;--red-bg:#450a0a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+.wrap{max-width:860px;margin:auto;padding:34px 20px 72px}
+nav.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;font-size:14px}
+nav.top a{color:var(--accent);text-decoration:none;font-weight:700}
+h1{margin:0 0 8px;font-size:28px;line-height:1.3}
+.lead{color:var(--muted);margin:0 0 24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin-bottom:18px}
+h2{margin:0 0 12px;font-size:20px;color:var(--accent)}
+p{margin:8px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.card{border-radius:12px;padding:15px 16px;border:1.5px solid var(--border)}
+.c-amber{background:var(--amber-bg);border-color:#d97706}
+.c-violet{background:var(--violet-bg);border-color:#7c3aed}
+.c-green{background:var(--green-bg);border-color:#16a34a}
+.card h3{margin:0 0 6px;font-size:17px}
+.c-amber h3{color:var(--amber)}
+.c-violet h3{color:var(--violet)}
+.c-green h3{color:var(--green)}
+.card p{margin:4px 0;font-size:14.5px}
+.steps{counter-reset:st;list-style:none;padding:0;margin:12px 0}
+.steps li{counter-increment:st;position:relative;padding:10px 14px 10px 46px;background:var(--surface2);border-radius:10px;margin-bottom:10px}
+.steps li::before{content:counter(st);position:absolute;left:12px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
+.svg-box{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px;margin:14px 0;overflow-x:auto}
+.quiz{background:var(--surface2);border-radius:12px;padding:16px 18px;margin-top:10px}
+.quiz button{margin:6px 8px 0 0;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font-size:14.5px}
+.quiz button:hover{border-color:var(--accent)}
+.ans{margin-top:10px;font-weight:600;min-height:24px}
+.tip{border-left:4px solid var(--accent);background:var(--surface2);padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:14.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a href="../index.html">← 返回 AI 讲解目录</a>
+    <a href="pro.html">切换专业版 →</a>
+  </nav>
+
+  <h1>新功能「标树大小」：一句话告诉电脑，这片地该怎么认树</h1>
+  <p class="lead">没有看不懂的专业词，只有三种接地气的选择。平常可以完全不画，只有当电脑把草堆当小苗、或者把小苗当空地时，随手框一下就行。</p>
+
+  <section>
+    <h2>一、为什么需要「标树大小」？</h2>
+    <p>想象一位刚来园区的巡园员，从无人机照片往下看：地上有一团团绿油油的东西，高一米多。</p>
+    <p>在刚翻耕清场、准备重种的地块里，这些绿团其实是没清干净的杂草堆；但在隔壁新种区里，长得一模一样的绿团却是宝贵的 1 岁油棕小苗！光看照片，连人都得问一句：「这片地到底种苗了没有？」</p>
+    <p>以前电脑只能自己猜，猜错了就会出现两个烦心事：要么把清场区的杂草堆当成小苗保护起来，导致本来能种树的地方少了好多补种点；要么把真正的新种小苗当成杂草忽略掉。</p>
+    <p>现在有了「标树大小」，你只需要在地图上给那片特殊区域画个框，直接告诉电脑那片地是什么情况——框里面听你的，框外面电脑照常自己算，互不打扰！</p>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 780 210" width="100%" height="210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="画框前后对比示意图">
+        <rect x="12" y="14" width="360" height="182" rx="10" fill="#eef2f7" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="192" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">没画框时（电脑自己猜）</text>
+        <rect x="28" y="50" width="328" height="72" rx="6" fill="#fed7aa" stroke="#ea580c" stroke-width="1"/>
+        <circle cx="90" cy="86" r="18" fill="#86efac" stroke="#16a34a" stroke-dasharray="3 2"/>
+        <circle cx="170" cy="82" r="20" fill="#86efac" stroke="#16a34a" stroke-dasharray="3 2"/>
+        <circle cx="255" cy="90" r="18" fill="#86efac" stroke="#16a34a" stroke-dasharray="3 2"/>
+        <text x="192" y="114" text-anchor="middle" font-size="11.5" fill="#9a3412">杂草堆被猜成小苗 → 挖出大洞，少了 71 个补种点</text>
+        <rect x="28" y="132" width="328" height="50" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+        <text x="192" y="162" text-anchor="middle" font-size="12" fill="#166534">南边真小苗区：正常保护（184 个补种点）</text>
+
+        <rect x="408" y="14" width="360" height="182" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="2"/>
+        <text x="588" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">只给北边画黄框标「大树/空地」</text>
+        <rect x="424" y="50" width="328" height="72" rx="6" fill="#fdba74" stroke="#d97706" stroke-width="2.5" stroke-dasharray="6 3"/>
+        <circle cx="465" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="515" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="565" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="615" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="665" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="715" cy="80" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <text x="588" y="114" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">矮草全算空地 → 一口气找回 +71 个补种点！</text>
+        <rect x="424" y="132" width="328" height="50" rx="6" fill="#dcfce7" stroke="#16a34a"/>
+        <text x="588" y="162" text-anchor="middle" font-size="12" fill="#166534">南边没画框：照常保护真小苗（184 点，纹丝不动）</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>二、三种颜色，一眼看懂怎么选</h2>
+    <div class="cards">
+      <div class="card c-amber">
+        <h3>🟡 大树 / 刚清完的空地</h3>
+        <p>适合：成熟的成年油棕林，或者刚清场准备重种、地上只剩杂草堆的区域。</p>
+        <p>效果：只认高大的油棕树，地上的矮杂草和草堆都当成可补种的空地。</p>
+      </div>
+      <div class="card c-violet">
+        <h3>🟣 中等树</h3>
+        <p>适合：长了几年、不高不矮的半大油棕林。</p>
+        <p>效果：按中等身高来认树，既不误伤半大油棕，也不把矮草当成树。</p>
+      </div>
+      <div class="card c-green">
+        <h3>🟢 新种小苗</h3>
+        <p>适合：刚种下不久、树冠还很小的小苗区块。</p>
+        <p>效果：重点保护每一棵小油棕苗，绝不把活苗当成空地去重复补种。</p>
+      </div>
+    </div>
+    <div class="tip">如果画了红色的「排除区」（比如水塘、鱼塘、办公室），红框永远说了算——哪怕它和黄/紫/绿框叠在一起，红框里也不会出现补种点。</div>
+  </section>
+
+  <section>
+    <h2>三、四步上手怎么用</h2>
+    <ol class="steps">
+      <li>选好无人机影像后，在第 ② 步点次按钮「标树大小」（或者在地图左上角分区清单里点「+ 标树大小」）。</li>
+      <li>在地图顶部横幅里选好这片地对应的类型（默认是「大树 / 刚清完的空地」），横幅下方会用一句话告诉你选它之后的效果。</li>
+      <li>在地图上沿着这片地边界点几个点，双击收口，框就画好了，并且会自动保存到当前任务里。</li>
+      <li>如果画完想改类型，不用删掉重画——直接在左上角分区清单的下拉菜单里切换，再点「开始检测」就行。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>四、3 秒小测验：你会选哪一个？</h2>
+    <div class="quiz">
+      <p>场景：你在 WGR15 看到一片刚推平清场的区域，里面长了不少半人高的杂草堆，结果电脑把草堆当成小苗，漏掉了很多补种点。你应该圈出来选哪个？</p>
+      <button onclick="pick('a')">🟡 大树 / 刚清完的空地</button>
+      <button onclick="pick('b')">🟢 新种小苗</button>
+      <button onclick="pick('c')">🔴 排除区</button>
+      <div id="ans" class="ans"></div>
+    </div>
+  </section>
+</div>
+<script>
+function pick(k){
+  var el=document.getElementById('ans');
+  if(k==='a') el.textContent='答对了！标为「大树 / 刚清完的空地」后，电脑只认高树，地上的矮杂草堆就会全部归为空地，把漏掉的补种点找回来。';
+  else if(k==='b') el.textContent='再想想哦：选「新种小苗」反而会让电脑把这些矮杂草堆当成小苗保护起来，漏掉的点会更多。';
+  else el.textContent='差一点点：「排除区」是整片都不种树（比如水塘、仓库）。清场区是要补种的，选「大树 / 刚清完的空地」就对了！';
+}
+</script>
+</body>
+</html>

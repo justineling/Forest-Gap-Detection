@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { polygonAreaM2 } from '../lib/geometry'
-import { roiParts } from '../lib/zones'
+import { AGE_ZONE_META, ZONE_AGE_VALUES, roiParts } from '../lib/zones'
 import { useI18n } from '../lib/useI18n'
+import type { ZoneAge } from '../types'
 
 interface Props {
-  /** 正在画哪一种（画的时候两个「+」按钮都禁用，当前那个高亮） */
-  drawing: 'roi' | 'exclude' | null
-  onDraw: (kind: 'roi' | 'exclude') => void
+  /** 正在画哪一种（画的时候按钮禁用，当前那个高亮） */
+  drawing: 'roi' | 'exclude' | 'age' | null
+  onDraw: (kind: 'roi' | 'exclude' | 'age') => void
   /** 已经有检测结果时默认折叠：复核阶段地图要留给影像 */
   defaultCollapsed: boolean
 }
@@ -34,6 +35,7 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
   const useRoi = useAppStore((s) => s.detectParams.useRoi)
   const removeRoiPart = useAppStore((s) => s.removeRoiPart)
   const removeZone = useAppStore((s) => s.removeZone)
+  const updateZoneAge = useAppStore((s) => s.updateZoneAge)
   /** null = 跟随默认（有结果就折叠）；用户点过之后以用户为准 */
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
   useEffect(() => {
@@ -45,6 +47,9 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
   const collapsed = userCollapsed ?? defaultCollapsed
   const total = parts.length + zones.length
 
+  const hasExcl = zones.some((z) => z.kind === 'exclude')
+  const hasAge = zones.some((z) => z.kind === 'age')
+
   if (collapsed) {
     return (
       <button
@@ -53,8 +58,9 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
         onClick={() => setUserCollapsed(false)}
         title={isEn ? 'Show zones' : '展开分区清单'}
       >
-        <span className="zp-sw zp-detect" aria-hidden />
-        <span className="zp-sw zp-exclude" aria-hidden />
+        {parts.length > 0 && <span className="zp-sw zp-detect" aria-hidden />}
+        {hasExcl && <span className="zp-sw zp-exclude" aria-hidden />}
+        {hasAge && <span className="zp-sw zp-age-mature" aria-hidden />}
         {isEn ? `Zones ${total}` : `分区 ${total}`}
       </button>
     )
@@ -97,25 +103,60 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
             </button>
           </li>
         ))}
-        {zones.map((z) => (
-          <li key={z.id} className="zp-row">
-            <span className="zp-sw zp-exclude" aria-hidden />
-            <span className="zp-label">
-              {isEn ? `Exclusion ${z.id}` : `排除区 ${z.id}`}
-            </span>
-            <span className="zp-area mono">{fmtArea(polygonAreaM2(z.geometry), isEn)}</span>
-            <button
-              type="button"
-              className="zp-del"
-              disabled={busy}
-              onClick={() => removeZone(z.id)}
-              title={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
-              aria-label={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
-            >
-              ×
-            </button>
-          </li>
-        ))}
+        {zones.map((z) => {
+          if (z.kind === 'age') {
+            const age: ZoneAge = z.age ?? 'mature'
+            return (
+              <li key={z.id} className="zp-row">
+                <span className={`zp-sw zp-age-${age}`} aria-hidden />
+                <select
+                  className="zp-age-sel"
+                  value={age}
+                  disabled={busy}
+                  aria-label={isEn ? `Tree size for ${z.id}` : `修改分区 ${z.id} 的树大小`}
+                  title={isEn ? AGE_ZONE_META[age].descEn : AGE_ZONE_META[age].desc}
+                  onChange={(e) => updateZoneAge(z.id, e.target.value as ZoneAge)}
+                >
+                  {ZONE_AGE_VALUES.map((a) => (
+                    <option key={a} value={a}>
+                      {isEn ? `${AGE_ZONE_META[a].shortEn} ${z.id}` : `${AGE_ZONE_META[a].short} ${z.id}`}
+                    </option>
+                  ))}
+                </select>
+                <span className="zp-area mono">{fmtArea(polygonAreaM2(z.geometry), isEn)}</span>
+                <button
+                  type="button"
+                  className="zp-del"
+                  disabled={busy}
+                  onClick={() => removeZone(z.id)}
+                  title={isEn ? `Delete tree-size zone ${z.id}` : `删除树龄分区 ${z.id}`}
+                  aria-label={isEn ? `Delete tree-size zone ${z.id}` : `删除树龄分区 ${z.id}`}
+                >
+                  ×
+                </button>
+              </li>
+            )
+          }
+          return (
+            <li key={z.id} className="zp-row">
+              <span className="zp-sw zp-exclude" aria-hidden />
+              <span className="zp-label">
+                {isEn ? `Exclusion ${z.id}` : `排除区 ${z.id}`}
+              </span>
+              <span className="zp-area mono">{fmtArea(polygonAreaM2(z.geometry), isEn)}</span>
+              <button
+                type="button"
+                className="zp-del"
+                disabled={busy}
+                onClick={() => removeZone(z.id)}
+                title={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
+                aria-label={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
+              >
+                ×
+              </button>
+            </li>
+          )
+        })}
       </ul>
 
       <div className="zp-actions">
@@ -125,7 +166,7 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
           disabled={busy}
           onClick={() => onDraw('roi')}
         >
-          + {isEn ? 'Range' : '检测范围'}
+          + {isEn ? 'Range' : '范围'}
         </button>
         <button
           type="button"
@@ -133,22 +174,39 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
           disabled={busy}
           onClick={() => onDraw('exclude')}
         >
-          + {isEn ? 'Exclusion' : '排除区'}
+          + {isEn ? 'Exclude' : '排除'}
+        </button>
+        <button
+          type="button"
+          className={`btn tiny zp-add-age${drawing === 'age' ? ' active' : ''}`}
+          disabled={busy}
+          onClick={() => onDraw('age')}
+          title={
+            isEn
+              ? 'Mark tall palms / cleared land, medium palms, or young seedlings'
+              : '告诉程序这片地是大树/刚清完的空地、中等树还是新种小苗'
+          }
+        >
+          + {isEn ? 'Tree Size' : '标树大小'}
         </button>
       </div>
 
       <p className="zp-note">
         {parts.length > 0 && useRoi
           ? isEn
-            ? 'Only the cyan ranges are analyzed. '
-            : '只检测青框内。'
+            ? 'Cyan = detect inside only. '
+            : '青框 = 只测框内。'
           : isEn
-            ? 'The full image is analyzed. '
+            ? 'Full image analyzed. '
             : '整幅检测。'}
-        {zones.length > 0 &&
+        {hasExcl &&
           (isEn
-            ? 'Gaps inside red areas become “not for planting”.'
-            : '红框内的空地改判为非种植区，不计入补种。')}
+            ? 'Red = skip (not for planting). '
+            : '红框 = 不种（跳过）。')}
+        {hasAge &&
+          (isEn
+            ? 'Yellow/Purple/Green = recognize trees by your marked size (auto elsewhere).'
+            : '黄/紫/绿框 = 按你标的树大小认树（未圈处自动判断）。')}
         {parts.length > 0 && !useRoi && (
           <span className="zp-warn">
             {isEn

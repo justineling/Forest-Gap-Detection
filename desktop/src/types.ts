@@ -101,13 +101,18 @@ export type GapGeometry = PolygonGeometry | MultiPolygonGeometry
  *
  * 检测范围不在这里 —— 它沿用 `roi`（Polygon，画多块时是 MultiPolygon），整条 ROI 链路
  * （任务保存、useRoi 开关、瓦片跳过、指纹）都现成。这里只放"范围内的先验"：
- * 第 1 片只有 `exclude`（排除区：区内空地改判为非种植区）；第 2、3 片再加林龄、已知道路 / 水体。
+ * - 第 1 片 `exclude`（排除区：红框内空地改判为非种植区）；
+ * - 第 2 片 `age`（树龄分区：框内按用户标注的大树/空地、中等树或新种小苗来认树，覆盖自动判断）；
+ * - 第 3 片再加已知道路 / 水体。
  */
-export type ZoneKind = 'exclude'
+export type ZoneKind = 'exclude' | 'age'
+export type ZoneAge = 'young' | 'mid' | 'mature'
 export interface Zone {
-  /** 任务内唯一，`X1`、`X2`…（删掉中间的不复用编号，避免日志里同名指两块） */
+  /** 任务内唯一，`X1`、`X2`…（排除区）或 `A1`、`A2`…（树龄分区），删掉中间的不复用编号 */
   id: string
   kind: ZoneKind
+  /** 仅 `kind === 'age'` 时使用：用户标注的这片地里的树大小 */
+  age?: ZoneAge
   geometry: PolygonGeometry
 }
 /** 分区在任务文件 / 检测参数里的形态（sidecar 的 `--zones` 读的就是它） */
@@ -116,7 +121,7 @@ export interface ZoneFeatureCollection {
   features: {
     type: 'Feature'
     geometry: PolygonGeometry
-    properties: { zone_id: string; kind: ZoneKind }
+    properties: { zone_id: string; kind: ZoneKind; age?: ZoneAge }
   }[]
 }
 

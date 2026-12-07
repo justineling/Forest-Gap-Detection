@@ -555,6 +555,10 @@ fn zones_listed_only_when_drawn() {
                 { "type": "Feature", "properties": { "kind": "exclude" },
                   "geometry": { "type": "Polygon", "coordinates": [] } },
                 { "type": "Feature", "properties": { "kind": "exclude" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } },
+                { "type": "Feature", "properties": { "kind": "age", "age": "mature" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } },
+                { "type": "Feature", "properties": { "kind": "age", "age": "young" },
                   "geometry": { "type": "Polygon", "coordinates": [] } }
             ] }
         }),
@@ -562,11 +566,15 @@ fn zones_listed_only_when_drawn() {
     let it = item(&drawn, "zones");
     assert_eq!(it.status, "ok");
     assert!(it.detail.contains("2 个排除区"), "{}", it.detail);
+    let it_age = item(&drawn, "zones_age");
+    assert_eq!(it_age.status, "ok");
+    assert!(it_age.detail.contains("2 个树大小分区"), "{}", it_age.detail);
+    assert!(it_age.detail.contains("大树/空地 1") && it_age.detail.contains("小苗 1"), "{}", it_age.detail);
     let none = preflight_core(
         &base,
         &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
     );
-    assert!(none.items.iter().all(|i| i.key != "zones"), "没画分区不该多一行");
+    assert!(none.items.iter().all(|i| i.key != "zones" && i.key != "zones_age"), "没画分区不该多一行");
     fs::remove_dir_all(&base).ok();
 }
 

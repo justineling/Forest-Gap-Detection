@@ -170,12 +170,14 @@ console.log('\nD. 下一步动作（每个阶段只给一个主行动）')
   check(a2.kind === 'detect' && a2.label === '开始检测', '有影像 → 主按钮是「开始检测」', a2.label)
   check(a2.step === 'range', '未圈选时卡片标题是第 2 步「确定范围」', a2.step)
   check(
-    a2.secondaries?.length === 3 &&
+    a2.secondaries?.length === 4 &&
       a2.secondaries[0].kind === 'drawRoi' &&
       a2.secondaries[0].label === '圈定范围' &&
       a2.secondaries[1].kind === 'drawExclude' &&
-      a2.secondaries[2].kind === 'pickRoi',
-    '未圈选时给三个次按钮：圈定范围 / 画排除区 / 导入 KML',
+      a2.secondaries[2].kind === 'drawAge' &&
+      a2.secondaries[2].label === '标树大小' &&
+      a2.secondaries[3].kind === 'pickRoi',
+    '未圈选时给四个次按钮：圈定范围 / 画排除区 / 标树大小 / 导入 KML',
     JSON.stringify(a2.secondaries),
   )
   check(a2.body.includes('整幅'), '文案说明会跑整幅')
@@ -302,11 +304,11 @@ console.log('\nG. ★ 圈选之后必须还能改回跑整幅（每一步都能�
   )
   const a2 = nextAction(afterClear)
   check(a2.kind === 'detect', '清除圈选后主按钮回到「开始检测」', a2.kind)
-  // 第 2 步的四个入口：开始检测（主）/ 圈定范围 / 画排除区 / 导入 KML —— 清除圈选后全部回来。
+  // 第 2 步的五个入口：开始检测（主）/ 圈定范围 / 画排除区 / 标树大小 / 导入 KML —— 清除圈选后全部回来。
   const backKinds = [a2.kind, ...(a2.secondaries ?? []).map((x) => x.kind)]
   check(
-    backKinds.join(',') === 'detect,drawRoi,drawExclude,pickRoi',
-    '★ 清除圈选后第 2 步的入口都回来了（开始检测 / 圈定范围 / 画排除区 / 导入 KML）',
+    backKinds.join(',') === 'detect,drawRoi,drawExclude,drawAge,pickRoi',
+    '★ 清除圈选后第 2 步的入口都回来了（开始检测 / 圈定范围 / 画排除区 / 标树大小 / 导入 KML）',
     backKinds.join(','),
   )
 

@@ -1,11 +1,11 @@
 /**
- * 人工分区（MVP 第 1 片）：多块检测范围 + 排除区的纯函数与 store 行为。
+ * 人工分区（MVP 第 1~2 片）：多块检测范围 + 排除区 + 树龄分区的纯函数与 store 行为。
  *
  * 要守住的性质：
  * - 一块检测范围仍存成 Polygon（旧任务 / KML 导入 / Rust 预检都按 Polygon 写过）；
  * - 删到 0 块 = 没圈（null），不是一个空 MultiPolygon；
- * - 分区编号不复用（删掉 X2 再画是 X4）；
- * - 任务文件里不认识的分区类型不会被当成排除区；
+ * - 分区编号不复用（删掉 X2 再画是 X4；树龄分区按 A1, A2… 递增）；
+ * - 树龄分区保存与读回保持 age 字段，不认识的类型或非法 age 会跳过；
  * - 在地图上多画 / 删一块不改 roiRev（不把视野拉走），整体换掉才改。
  */
 import type { PolygonGeometry, Zone } from '../src/types'
@@ -66,16 +66,20 @@ console.log('\n[2] 分区编号与序列化')
 const zs: Zone[] = [
   { id: 'X1', kind: 'exclude', geometry: A },
   { id: 'X3', kind: 'exclude', geometry: B },
+  { id: 'A2', kind: 'age', age: 'mature', geometry: C },
 ]
-check(nextZoneId(zs, 'exclude') === 'X4', '编号取最大 + 1（不复用删掉的 X2）', nextZoneId(zs, 'exclude'))
-check(nextZoneId([], 'exclude') === 'X1', '第一个是 X1')
+check(nextZoneId(zs, 'exclude') === 'X4', '排除区编号取最大 + 1（不复用删掉的 X2）', nextZoneId(zs, 'exclude'))
+check(nextZoneId(zs, 'age') === 'A3', '树龄分区编号按 A 前缀独立递增', nextZoneId(zs, 'age'))
+check(nextZoneId([], 'exclude') === 'X1' && nextZoneId([], 'age') === 'A1', '第一个分别是 X1 / A1')
 check(zonesToFeatureCollection([]) === null, '没有分区 → null（表示没画）')
 const fc = zonesToFeatureCollection(zs)
 check(
-  fc?.features.length === 2 &&
+  fc?.features.length === 3 &&
     fc.features[0].properties.kind === 'exclude' &&
-    fc.features[1].properties.zone_id === 'X3',
-  '转成 FeatureCollection，kind 与编号都在',
+    fc.features[1].properties.zone_id === 'X3' &&
+    fc.features[2].properties.kind === 'age' &&
+    fc.features[2].properties.age === 'mature',
+  '转成 FeatureCollection，kind / age 与编号都在',
 )
 const round = zonesFromFeatureCollection(JSON.parse(JSON.stringify(fc)))
 check(JSON.stringify(round) === JSON.stringify(zs), '存进任务再读回来逐字一致')
@@ -86,13 +90,19 @@ const mixed = {
   features: [
     { type: 'Feature', geometry: A, properties: { zone_id: 'X1', kind: 'exclude' } },
     { type: 'Feature', geometry: B, properties: { zone_id: 'A1', kind: 'age', age: 'mature' } },
+    { type: 'Feature', geometry: B, properties: { zone_id: 'A9', kind: 'age', age: 'bad_age' } },
+    { type: 'Feature', geometry: B, properties: { zone_id: 'F1', kind: 'future_kind' } },
     { type: 'Feature', geometry: { type: 'Point', coordinates: [111.2, 1.18] }, properties: { kind: 'exclude' } },
     { type: 'Feature', geometry: C, properties: { kind: 'exclude' } },
   ],
 }
 const got = zonesFromFeatureCollection(mixed)
-check(got.length === 2, '只收认识的类型 + 多边形（age 分区、点要素跳过）', String(got.length))
-check(got[1]?.id === 'X2', '没带编号的补一个不撞车的编号', got[1]?.id ?? '')
+check(
+  got.length === 3 && got[1]?.id === 'A1' && got[1]?.age === 'mature',
+  '收合法 exclude + age，跳过非法 age、未知类型与点要素',
+  JSON.stringify(got.map((z) => `${z.id}:${z.kind}${z.age ? ':' + z.age : ''}`)),
+)
+check(got[2]?.id === 'X2', '没带编号的补一个不撞车的编号', got[2]?.id ?? '')
 check(
   zonesFromFeatureCollection(null).length === 0 &&
     zonesFromFeatureCollection({ type: 'Polygon' }).length === 0,
@@ -120,8 +130,12 @@ st.addZone('exclude', A)
 st.addZone('exclude', B)
 st.removeZone('X1')
 st.addZone('exclude', C)
+st.addZone('age', A, 'mature')
+st.updateZoneAge('A1', 'young')
 const ids = useAppStore.getState().zones.map((z) => z.id).join(',')
-check(ids === 'X2,X3', '删掉 X1 后再画是 X3（编号不回退）', ids)
+check(ids === 'X2,X3,A1', '删掉 X1 后再画是 X3，树龄分区独立编 A1', ids)
+const a1 = useAppStore.getState().zones.find((z) => z.id === 'A1')
+check(a1?.kind === 'age' && a1.age === 'young', 'updateZoneAge 可以随时切换大树/中等/小苗', String(a1?.age))
 st.setZones([])
 st.setRoi(null)
 

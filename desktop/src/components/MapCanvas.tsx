@@ -21,12 +21,15 @@ import {
   normalizeBBox,
   selectGapsInBox,
 } from '../lib/selection'
-import type { GapGeometry, PolygonGeometry, Position } from '../types'
-/** roi = 再画一块检测范围；exclude = 画一个排除区（人工分区第 1 片） */
-export type DrawIntent = 'none' | 'roi' | 'exclude' | 'add_gap' | 'box_select' | 'split_gap'
+import type { GapGeometry, PolygonGeometry, Position, ZoneAge } from '../types'
+import { AGE_ZONE_META, ZONE_AGE_VALUES } from '../lib/zones'
+/** roi = 再画一块检测范围；exclude = 画排除区（第 1 片）；age = 标树大小（第 2 片） */
+export type DrawIntent = 'none' | 'roi' | 'exclude' | 'age' | 'add_gap' | 'box_select' | 'split_gap'
 
 interface Props {
   drawIntent: DrawIntent
+  drawAge?: ZoneAge
+  onDrawAgeChange?: (age: ZoneAge) => void
   onDrawDone: () => void
   splitTargetId?: string | null
   onStartSplit?: (gapId: string) => void
@@ -38,19 +41,27 @@ const FALLBACK_ZOOM = 13.5
 
 export default function MapCanvas({
   drawIntent,
+  drawAge = 'mature',
+  onDrawAgeChange,
   onDrawDone,
   splitTargetId = null,
   onStartSplit,
 }: Props) {
+  const { locale } = useI18n()
+  const isEn = locale === 'en'
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const drawRef = useRef<TerraDraw | null>(null)
   const loadedGapIdRef = useRef<string | null>(null)
   const drawIntentRef = useRef<DrawIntent>(drawIntent)
+  const drawAgeRef = useRef<ZoneAge>(drawAge)
   const splitTargetRef = useRef<string | null>(splitTargetId)
   useEffect(() => {
     drawIntentRef.current = drawIntent
   }, [drawIntent])
+  useEffect(() => {
+    drawAgeRef.current = drawAge
+  }, [drawAge])
   useEffect(() => {
     splitTargetRef.current = splitTargetId
   }, [splitTargetId])
@@ -317,8 +328,21 @@ export default function MapCanvas({
         paint: { 'line-color': '#18d1ff', 'line-width': 2, 'line-dasharray': [6, 3] },
       })
 
-      // 排除区（人工分区第 1 片）：红色，与检测范围的青色区分；
-      // 填充比检测范围稍深 —— 「这里不种」要一眼看出来
+      // 人工分区（第 1 片排除区 + 第 2 片树龄分区）：按类型分色，一眼区分
+      // 红 = 排除区；黄 = 大树/刚清完的空地；紫 = 中等树；绿 = 新种小苗
+      const zoneColorExpr = [
+        'match',
+        ['coalesce', ['get', 'age'], ['get', 'kind']],
+        'exclude',
+        '#ff5a5f',
+        'mature',
+        '#f59e0b',
+        'mid',
+        '#8b5cf6',
+        'young',
+        '#22c55e',
+        '#ff5a5f',
+      ]
       map.addSource('zones', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -327,13 +351,13 @@ export default function MapCanvas({
         id: 'zones-fill',
         type: 'fill',
         source: 'zones',
-        paint: { 'fill-color': '#ff5a5f', 'fill-opacity': 0.16 },
+        paint: { 'fill-color': zoneColorExpr as never, 'fill-opacity': 0.16 },
       })
       map.addLayer({
         id: 'zones-line',
         type: 'line',
         source: 'zones',
-        paint: { 'line-color': '#ff5a5f', 'line-width': 2, 'line-dasharray': [2, 2] },
+        paint: { 'line-color': zoneColorExpr as never, 'line-width': 2, 'line-dasharray': [2, 2] },
       })
 
       // 补种点位（需求 5）
@@ -705,7 +729,10 @@ export default function MapCanvas({
       features: zones.map((z) => ({
         type: 'Feature',
         geometry: z.geometry,
-        properties: { zone_id: z.id, kind: z.kind },
+        properties:
+          z.kind === 'age' && z.age
+            ? { zone_id: z.id, kind: z.kind, age: z.age }
+            : { zone_id: z.id, kind: z.kind },
       })),
     } as never)
   }, [zones, mapReady])
@@ -799,6 +826,7 @@ export default function MapCanvas({
       } else if (geom && geom.type === 'Polygon') {
         if (drawIntent === 'roi') addRoiPart(geom as PolygonGeometry)
         else if (drawIntent === 'exclude') addZone('exclude', geom as PolygonGeometry)
+        else if (drawIntent === 'age') addZone('age', geom as PolygonGeometry, drawAgeRef.current)
         else if (drawIntent === 'add_gap') addGap(geom as PolygonGeometry)
       }
       draw.clear()
@@ -1110,19 +1138,51 @@ export default function MapCanvas({
         </div>
       )}
       {drawIntent !== 'none' && (
-        <div className="map-drawing">
-          {drawIntent === 'roi'
-            ? roi
-              ? '正在再画一块检测范围：依次点击顶点，双击 / 回车闭合'
-              : '正在圈选 Target Block：依次点击顶点，双击 / 回车闭合'
-            : drawIntent === 'exclude'
-              ? '正在画排除区（区内的空地会改判为非种植区）：依次点击顶点，双击 / 回车闭合'
-            : drawIntent === 'add_gap'
-              ? '正在新增空地：依次点击顶点，双击 / 回车闭合'
-              : drawIntent === 'split_gap'
-                ? '正在切分多边形：沿切割路径依次点击穿过边界，再次点击末点或回车完成'
-                : '框选模式：拖一个矩形选中空地（只命中当前勾选可见的类别）'}
-          <span className="dim">右键 / Esc 取消</span>
+        <div className={`map-drawing${drawIntent === 'age' ? ' map-drawing-age' : ''}`}>
+          {drawIntent === 'age' ? (
+            <>
+              <div className="md-age-row">
+                <span>{isEn ? 'Mark tree size:' : '选这片地里的树大小：'}</span>
+                {ZONE_AGE_VALUES.map((a) => {
+                  const m = AGE_ZONE_META[a]
+                  return (
+                    <button
+                      key={a}
+                      type="button"
+                      className={`md-age-btn md-age-${a}${drawAge === a ? ' active' : ''}`}
+                      onClick={() => onDrawAgeChange?.(a)}
+                    >
+                      <span className={`zp-sw zp-age-${a}`} aria-hidden />
+                      {isEn ? m.labelEn : m.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="md-age-sub">
+                <span>{isEn ? AGE_ZONE_META[drawAge].descEn : AGE_ZONE_META[drawAge].desc}</span>
+                <span className="dim">
+                  {isEn
+                    ? 'Click vertices, double-click / Enter to close · Right-click / Esc to cancel'
+                    : '· 依次点击顶点，双击 / 回车闭合 · 右键 / Esc 取消'}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              {drawIntent === 'roi'
+                ? roi
+                  ? '正在再画一块检测范围：依次点击顶点，双击 / 回车闭合'
+                  : '正在圈选 Target Block：依次点击顶点，双击 / 回车闭合'
+                : drawIntent === 'exclude'
+                  ? '正在画排除区（红框内的空地会改判为非种植区）：依次点击顶点，双击 / 回车闭合'
+                  : drawIntent === 'add_gap'
+                    ? '正在新增空地：依次点击顶点，双击 / 回车闭合'
+                    : drawIntent === 'split_gap'
+                      ? '正在切分多边形：沿切割路径依次点击穿过边界，再次点击末点或回车完成'
+                      : '框选模式：拖一个矩形选中空地（只命中当前勾选可见的类别）'}
+              <span className="dim">右键 / Esc 取消</span>
+            </>
+          )}
         </div>
       )}
 
