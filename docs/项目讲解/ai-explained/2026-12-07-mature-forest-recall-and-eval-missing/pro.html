@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成熟林空地召回通用修复与评估失配全口径 · 专业版</title>
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --accent:#4338ca; --accent-soft:#eef0ff; --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --accent:#a5b4fc;--accent-soft:#25264a;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.75 var(--sans)}
+a{color:var(--accent)}
+.hero{background:var(--surface);border-bottom:1px solid var(--border);padding:34px 18px 26px}
+.hero-inner,.wrap{max-width:980px;margin:auto}
+.wrap{padding:26px 18px 64px}
+.badges{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:12.5px;padding:2px 12px;border-radius:999px}
+.switch{font-size:13.5px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+h1{margin:12px 0 6px;font-size:clamp(24px,3.6vw,32px);line-height:1.3}
+.meta{margin:0;color:var(--muted);font-size:14px}
+h2{margin:34px 0 12px;font-size:21px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+h3{margin:20px 0 8px;font-size:17px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:14px 0}
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0}
+.callout.warn{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
+code{font-family:var(--mono);font-size:0.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow:auto;font:13.5px/1.6 var(--mono)}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;background:var(--surface)}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--code-bg);font-weight:700}
+.ok{color:var(--ok);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+.svg-wrap{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;margin:16px 0;overflow:auto}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges">
+      <span class="badge">专业版</span>
+      <a class="switch" href="beginner.html">切换小白版</a>
+      <a class="switch" href="../index.html">返回讲解目录</a>
+    </div>
+    <h1>成熟林空地召回通用修复与评估失配全口径</h1>
+    <p class="meta">2026-12-07 · 分支 wip/batch2-road-windrow-canal · 改动文件：elevation.py / detect.py / process_image.py / eval_validation.py / test_phase1_layer0_3.py / test_phase2_layer1.py</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="callout warn">
+    <strong>核心问题背景：</strong>Phase 1~3 四层重构在 WGR15 幼林解开了 60.52 ha 瑞士奶酪巨网，但在成熟林 WGR17 上引发严重漏检（MSI 实测 <code>main</code> 确定需补种从基线 v2 的 25.41 ha / 3,142 株跌至 7.59 ha / 1,250 株，真需补种含失配召回从 91.4% 跌至 24.1%）。此前该退化被隐藏，是因为 <code>eval_validation.py</code> 只给“位置还对得上”的样本打分，150 块丢了 80 块仍报 81.7%。
+  </section>
+
+  <h2>一、逐像素诊断坐实的 3 个根因</h2>
+  <p>在 <code>54BJ862</code> 上对 WGR17 全部 40 块人工确认 L1 最大连片空地跑逐像素探针，定位出两条与单区块无关的通用物理缺陷，以及一条评估脚本盲区：</p>
+  <ol>
+    <li><strong>Layer 0 <code>ChmThresholdField</code> 把“大片开阔草地”和“影像外缘 NoData”误判成“幼林区”</strong>：旧实现在 <code>62 m</code> 窗口内将 NoData 填 0 后直接求 <code>P85</code>。成熟林内部 1~4 ha 的平地草空地（如 <code>r038912_c020480-S0001P1</code> 2.86 ha、<code>r036864_c012288-S0001</code> 0.37 ha）因空地宽于 62 m、缺少高树，<code>loc_p85</code> 骤降至 &lt; 3 m，否决线从 1.20 m 掉到 0.45 m，不仅放行 0.5~1.0 m 矮草，还激活绿色幼苗峰补抓（单窗补出 36,772 像素假树）与 Layer 1 占领扩张，将整块空地吞至 96%~100% 假树冠。</li>
+    <li><strong>Layer 1 规则 1（孤立小斑扩张）与 Layer 0 护叶未按成熟林门控</strong>：规则 2 与 Layer 0.5 残枝带剥离均受 <code>core_map &lt; 4.6 m</code> 门控，唯独规则 1 对成熟林（<code>core_map = 5.20 m</code>）完全放行。空地内 2.3~2.9 m²、高 1.5 m 的孤立灌草（如 <code>r034816_c032768-S0001P2</code> 与 MSI <code>[12l]</code> 探针失败点）被各吹成 R=4.1 m（52.8 m²）的假树圆盘；同时成熟树边 0.35 m 低矮杂草也被 2.0 m 树心护叶误救。</li>
+    <li><strong><code>eval_validation.py</code> 评估盲区</strong>：<code>evaluate()</code> 对位置上找不到对应多边形的样本直接 <code>continue</code>，既不扣召回率也不影响多结果排序。</li>
+  </ol>
+
+  <h2>二、通用物理修复架构（不针对单区块调参）</h2>
+  <div class="svg-wrap">
+    <svg viewBox="0 0 880 230" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="成熟林与幼林双轨门控流程图">
+      <rect x="10" y="15" width="210" height="90" rx="8" fill="#eef0ff" stroke="#4338ca" stroke-width="1.5"/>
+      <text x="115" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f1d1a">1. ChmThresholdField</text>
+      <text x="115" y="64" text-anchor="middle" font-size="12" fill="#444">EDT 填外缘 NoData 后</text>
+      <text x="115" y="83" text-anchor="middle" font-size="12" fill="#444">max(62 m P85, 155 m P80)</text>
+
+      <line x1="220" y1="60" x2="275" y2="60" stroke="#4338ca" stroke-width="2"/>
+      <polygon points="275,55 285,60 275,65" fill="#4338ca"/>
+
+      <rect x="285" y="15" width="245" height="90" rx="8" fill="#ecfdf5" stroke="#15803d" stroke-width="1.5"/>
+      <text x="407" y="42" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14532d">成熟林区（core_map ≥ 4.6 m）</text>
+      <text x="407" y="64" text-anchor="middle" font-size="12" fill="#166534">· 维持 5.2 / 1.2 m 标定阈值</text>
+      <text x="407" y="83" text-anchor="middle" font-size="12" fill="#166534">· 护叶/幼苗/残枝/规则1&amp;2 均 0 干扰</text>
+
+      <line x1="115" y1="105" x2="115" y2="175" stroke="#b45309" stroke-width="2"/>
+      <line x1="115" y1="175" x2="275" y2="175" stroke="#b45309" stroke-width="2"/>
+      <polygon points="275,170 285,175 275,180" fill="#b45309"/>
+
+      <rect x="285" y="130" width="245" height="90" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+      <text x="407" y="157" text-anchor="middle" font-size="13.5" font-weight="700" fill="#78350f">幼/中龄分区（core_map &lt; 4.6 m）</text>
+      <text x="407" y="179" text-anchor="middle" font-size="12" fill="#92400e">· 自动下探至 2.0 / 0.45 m + 护叶/幼苗</text>
+      <text x="407" y="198" text-anchor="middle" font-size="12" fill="#92400e">· 残枝带剥离 + Layer 1 规则 1&amp;2 封缝</text>
+
+      <line x1="530" y1="60" x2="590" y2="115" stroke="#625d55" stroke-width="1.8"/>
+      <line x1="530" y1="175" x2="590" y2="120" stroke="#625d55" stroke-width="1.8"/>
+      <polygon points="588,113 598,118 588,123" fill="#625d55"/>
+
+      <rect x="598" y="65" width="268" height="105" rx="8" fill="#f3f1ec" stroke="#625d55" stroke-width="1.5"/>
+      <text x="732" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1f1d1a">3. eval_validation 全口径守门</text>
+      <text x="732" y="114" text-anchor="middle" font-size="12" fill="#444">失配样本按 pred=2（非空地）计入</text>
+      <text x="732" y="133" text-anchor="middle" font-size="12" fill="#444">输出匹配率、全口径 HT 与真需补种召回</text>
+      <text x="732" y="152" text-anchor="middle" font-size="12" fill="#b91c1c">匹配率 &lt; 85% 强制亮红灯告警</text>
+    </svg>
+  </div>
+
+  <h3>关键代码改动清单</h3>
+  <ul>
+    <li><code>scripts/elevation.py</code>：<code>ChmThresholdField.__init__</code> 先用 <code>distance_transform_edt(~valid)</code> 填充影像外 NoData，再计算局部 <code>window_m</code>（62 m）P85 与林班上下文 <code>2.5 × window_m</code>（155 m，2× 降采样）P80 并取 <code>np.maximum</code>；<code>fuse_canopy</code> 将 2.0 m 树心护叶门控在 <code>core_eff &lt; 4.6</code>。</li>
+    <li><code>scripts/detect.py</code>：<code>expand_young_canopy_occupancy</code> 规则 1（OpenCV 与 SciPy 双后端严格对称）在传入 <code>core_map</code> 时，跳过 <code>median(core_map) ≥ 4.6 m</code> 或 <code>chm_p90 ≥ 5.5 m</code> 的连通域；无 CHM（<code>core_map=None</code>）时保持纯 RGB 幼林兼容。</li>
+    <li><code>scripts/process_image.py</code>：瓦片缓存指纹新增 <code>auto_chm_ctx_v2</code> 与 <code>occ_mature_gate_v2</code>，自动淘汰旧缓存。</li>
+    <li><code>scripts/eval_validation.py</code>：<code>evaluate()</code> 新增 <code>missing_gt1</code>、各层 <code>missing</code> 与 <code>with_missing</code> 全口径指标；有失配时报告强制展示匹配率、全口径加权准确率与真需补种全口径召回率，多结果对比按全口径排序。</li>
+    <li><code>scripts/test_phase1_layer0_3.py</code> 与 <code>scripts/test_phase2_layer1.py</code>：补齐成熟林 1 ha 草地空地 + 外缘 NoData 合成用例，以及成熟林 2.5 m² / 1.5 m 矮灌木零误扩合成用例。</li>
+  </ul>
+
+  <h2>三、双区块全幅回归实测（2026-12-07，<code>54BJ862</code>，冻结基线 v2 未改）</h2>
+  <h3>1. WGR17 成熟林全幅回归</h3>
+  <table>
+    <thead>
+      <tr><th>指标</th><th>冻结基线 v2 (<code>1b256d30e504</code>)</th><th>退化态 <code>main</code> (MSI <code>7ed65c2d17ed</code>)</th><th>本次修复后 (<code>608a7fca51c0</code>)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>总要素 / 确定需补种</td><td>1,253 / 464 块 · 25.41 ha</td><td>— / 377 块 · 7.59 ha</td><td>1,370 / <span class="ok">671 块 · 18.70 ha</span>（裁剪前连片 22.43 ha）</td></tr>
+      <tr><td>实排株数（面积估÷实排）</td><td>3,142 株（1.30×）</td><td>1,250 株</td><td><span class="ok">2,988 株（0.93×，保住 v2 的 95.1%）</span></td></tr>
+      <tr><td>大疆树心撞树率（&lt; 2.0 m）</td><td>4.71%（148/3,142）</td><td>3.0%</td><td><span class="ok">4.32%（129/2,988，优于 v2 且 ≤ 4.5% 红线）</span></td></tr>
+      <tr><td>150 练习集 · 匹配率 / L1 命中</td><td>150/150 (100%) / 40/40</td><td>70/150 (46.7%) / 7/40</td><td><span class="ok">137/150 (91.3%) / 35/40</span>（余 5 块同纯 v2+L2 上限）</td></tr>
+      <tr><td>150 练习集 · 真需补种全口径召回</td><td>89.2%（74/83）</td><td><span class="bad">24.1%</span></td><td><span class="ok">78.3%（65/83，加权 79.5%，追平纯 v2+L2 上限）</span></td></tr>
+      <tr><td>150 练习集 · 全口径加权 / 面积准确率</td><td>85.7% / 99.1%</td><td>81.7%（仅算匹配）</td><td><span class="ok">82.0%（仅算匹配 83.8%）/ 99.0%</span></td></tr>
+      <tr><td>90 考试集（只评不调）· 匹配 / 合并全园 HT</td><td>90/90 / 80.9%</td><td>56/90 / 71.8%</td><td><span class="ok">85/90 (94.4%) / 78.6%</span>（面积 97.3%）</td></tr>
+      <tr><td>道路质量（块 / 洞 / 顶点 / 跨路重叠）</td><td>—</td><td>84 / 29,599 / 172,803</td><td><span class="ok">33 / 3 / 3,015（−98.3%）/ 0.0000 m²</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>2. WGR15 混龄林全幅回归</h3>
+  <table>
+    <thead>
+      <tr><th>指标</th><th>批次 2 改动前 (<code>1bb5b0c5de21</code>)</th><th>批次 2 MSI (<code>a816ba0cf616</code>)</th><th>本次修复后 (<code>0dcd2b97b159</code>)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>道路（块 / 面积 / 洞 / 顶点）</td><td>126 / 4.00 ha / 61,334 / 322,682</td><td>89 / 5.35 ha / 0 / 3,991</td><td><span class="ok">89 / 5.35 ha / 0 / 3,992</span></td></tr>
+      <tr><td>可种空地与道路重叠</td><td>0.02 m²</td><td>0.00 m²</td><td><span class="ok">0.0000 m²</span></td></tr>
+      <tr><td>高堤水渠 (521521.7, 130256.09)</td><td>open_patch 757 m² / 13 点</td><td>water 4,263.6 m² / 0 点</td><td><span class="ok">water 4,262.7 m² / 0 点</span></td></tr>
+      <tr><td>清场左 / 中瓦片可种面积</td><td>1,777 / 1,872 m²</td><td>2,877 / 3,395 m²</td><td><span class="ok">2,876 / 3,395 m²</span>（完全守恒）</td></tr>
+      <tr><td>真幼树瓦片 (r20480,c30720)</td><td>1,086 m²</td><td>1,710 m²</td><td><span class="ok">1,709 m²</span>（完全守恒）</td></tr>
+      <tr><td>确定需补种（块 / ha / 点 / est÷pts）</td><td>457 / 11.50 ha / 1,793 / 0.88×</td><td>338 / 16.68 ha / 2,457 / 0.93×</td><td><span class="ok">395 / 20.49 ha / 2,997 / 1.03×</span>（成熟半区同步回升）</td></tr>
+    </tbody>
+  </table>
+
+  <h2>四、设计取舍与后续修改指南</h2>
+  <div class="card">
+    <p><strong>为什么选 <code>2.5 × window_m</code>（155 m）P80 而不是 P85 或更大窗口？</strong></p>
+    <ul>
+      <li>在 155 m 窗口上：P75 仍漏掉 5/40 块 WGR17 大空地；P85 虽让 WGR17 成熟占比达 98.4%，但会把 WGR15 成熟/幼林直边界向幼林侧外渗 ~60 m，使 WGR15 幼林占比跌破 25%；<strong>P80 在两者间取得最佳平衡</strong>（WGR17 成熟 97.0%、40/40 块 L1 空地中心误差 ≤ 2 pp；WGR15 幼林 27.5%、所有幼林与清场探针仍精准落到 2.0/0.45 m）。</li>
+      <li>极少数位于区块最外角的大片草地（如仅 1 块边缘角块）或人工想强制改写林龄的特殊区域，后续交由<strong>人工分区第 2 片（林龄分区）</strong>精准覆写，不再堆叠全局规则。</li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

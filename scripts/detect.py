@@ -553,13 +553,14 @@ def expand_young_canopy_occupancy(
     dist_pad = _edt_fg(c_pad)
     dist_c = dist_pad[top:top + sh, lef:lef + sw]
 
-    # ---- 规则 1：孤立小型幼树 / 补种小苗（不依赖 CHM，且跳过被内部瓦片边截断的斑块）----
+    # ---- 规则 1：孤立小型幼树 / 补种小苗（有 CHM 林龄场时仅在幼/中龄区启用，成熟林内不乱扩小灌草）----
     min_px = max(1, int(round(min_tree_area_sqm / (res * res))))
     max_single_px = max(min_px + 1, int(round(np.pi * (r_occ_m ** 2) / (res * res))))
     spine = np.zeros((sh, sw), dtype=bool)
     iso_trees = 0
+    allow_rule1 = (cm_sm is None) or bool((cm_sm < young_core_max_m).any())
 
-    if cv is not None:
+    if allow_rule1 and cv is not None:
         n_cc, lab, stats, centroids = cv.connectedComponentsWithStats(c_sm, connectivity=8)
         for cid in range(1, n_cc):
             area_px = int(stats[cid, cv.CC_STAT_AREA])
@@ -573,6 +574,13 @@ def expand_young_canopy_occupancy(
                     or (replicate_borders[3] and x0 + bw >= sw)):
                 continue
             sub_mask = lab[y0:y0 + bh, x0:x0 + bw] == cid
+            if cm_sm is not None and float(np.median(cm_sm[y0:y0 + bh, x0:x0 + bw][sub_mask])) >= young_core_max_m:
+                continue
+            if chm_sm is not None:
+                cvals = chm_sm[y0:y0 + bh, x0:x0 + bw][sub_mask]
+                c_fin = cvals[cvals >= 0.0]
+                if c_fin.size and float(np.percentile(c_fin, 90)) >= young_chm_max_m:
+                    continue
             sub_d = dist_c[y0:y0 + bh, x0:x0 + bw]
             if float(sub_d[sub_mask].max()) < min_core_radius_m:
                 continue
@@ -582,7 +590,7 @@ def expand_young_canopy_occupancy(
                 cy, cx = y0 + int(dy), x0 + int(dx)
             spine[cy, cx] = True
             iso_trees += 1
-    else:
+    elif allow_rule1:
         lab, n_cc = ndi.label(c_sm > 0, structure=np.ones((3, 3), dtype=np.uint8))
         objs = ndi.find_objects(lab)
         for cid, sl in enumerate(objs, 1):
@@ -599,6 +607,13 @@ def expand_young_canopy_occupancy(
             area_px = int(sub_mask.sum())
             if area_px < min_px or area_px >= max_single_px:
                 continue
+            if cm_sm is not None and float(np.median(cm_sm[sl][sub_mask])) >= young_core_max_m:
+                continue
+            if chm_sm is not None:
+                cvals = chm_sm[sl][sub_mask]
+                c_fin = cvals[cvals >= 0.0]
+                if c_fin.size and float(np.percentile(c_fin, 90)) >= young_chm_max_m:
+                    continue
             sub_d = dist_c[sl]
             if float(sub_d[sub_mask].max()) < min_core_radius_m:
                 continue

@@ -72,6 +72,29 @@ def _synthetic_tests() -> None:
         diff_max = float(np.max(np.abs(c_full[40:160, 120:280] - c_sub)))
         check(diff_max < 1e-4, "跨瓦片裁剪窗口采样零偏差", f"max_diff={diff_max:.2e}")
 
+        # 1b) 成熟林内 100 m × 100 m 大片低矮草地空地 + 外缘 NoData 绝不能被误判为“幼林区”（2026-12-07）
+        chm_clr_p = tmp_p / "mature-clearing-chm.tif"
+        ortho_clr_p = tmp_p / "mature-clearing-ortho.tif"
+        H2 = W2 = 400
+        chm_clr = np.full((H2, W2), 9.0, dtype=np.float32)
+        chm_clr[150:250, 150:250] = 0.5   # 1 ha 平坦草地空地
+        chm_clr[:, :40] = np.nan          # 模拟倾斜影像左外缘 NoData
+        with rasterio.open(chm_clr_p, "w", driver="GTiff", width=W2, height=H2, count=1,
+                           dtype="float32", crs="EPSG:32649", transform=tr) as ds:
+            ds.write(chm_clr, 1)
+        with rasterio.open(ortho_clr_p, "w", driver="GTiff", width=W2, height=H2, count=3,
+                           dtype="uint8", crs="EPSG:32649", transform=tr) as ds:
+            ds.write(np.zeros((3, H2, W2), dtype=np.uint8))
+        with rasterio.open(ortho_clr_p) as ortho_ds2:
+            field_clr = el.ChmThresholdField(chm_clr_p, ortho_ds2, target_res_m=2.0, window_m=62.0)
+        cc_clr, vv_clr = field_clr.window(Window(0, 0, W2, H2), (H2, W2))
+        clr_core = float(np.median(cc_clr[170:230, 170:230]))
+        clr_veto = float(np.median(vv_clr[170:230, 170:230]))
+        edge_core = float(np.median(cc_clr[150:250, 45:65]))
+        check(clr_core >= 4.8 and clr_veto >= 1.1 and edge_core >= 5.0,
+              "★ 成熟林内 1 ha 草地空地与外缘 NoData 保持成熟基准（不误降幼林）",
+              f"clearing={clr_core:.2f}/{clr_veto:.2f} m, edge={edge_core:.2f} m")
+
     print("\n2. Layer 0 树心护叶与绿色幼苗峰补抓（且不误伤草地/土堆）")
     H = W = 240
     px_m = 0.25  # 60 m × 60 m

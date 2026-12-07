@@ -272,12 +272,20 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
     a_correct = 0.0
     confusion: Counter = Counter()
     by_stratum: dict[str, dict] = defaultdict(
-        lambda: {"sampled": 0, "labeled": 0, "correct": 0}
+        lambda: {"sampled": 0, "labeled": 0, "correct": 0, "missing": 0}
     )
     # 需补种口径（gt=1 为正类）
     tp = fp = fn = 0
-    # 结果文件里找不到的样本（换了一批数据？）
+    # 结果文件里找不到的样本（换了一批数据或该位置已不再是空地）
     missing = 0
+    missing_gt1 = 0
+    missing_correct = 0
+    wm_w_sum = 0.0
+    wm_w_correct = 0.0
+    wm_a_sum = 0.0
+    wm_a_correct = 0.0
+    wm_gt1_w_sum = 0.0
+    wm_gt1_w_tp = 0.0
     # 15.9 ①：按位置找到的（编号不存在 / 编号被别的地块复用）
     by_location = 0
     id_reused = 0
@@ -297,18 +305,31 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
             unsure += 1
             continue
 
+        weight = float(s.get("weight") or 1.0)
+        area = float(s.get("area_sqm") or 0.0)
+        wm_w_sum += weight
+        wm_a_sum += area
+        if gt == 1:
+            wm_gt1_w_sum += weight
+
         feat, how = match_feature(features, s)
         if how in ("relocated", "id_mismatch"):
             id_reused += 1
         if feat is None:
             missing += 1
+            st["missing"] += 1
+            # 位置上没有任何多边形覆盖 = 算法认为此处是树冠/非空地（等价 pred=2「无需补种」）
+            if gt == 1:
+                missing_gt1 += 1
+            elif gt == 2:
+                missing_correct += 1
+                wm_w_correct += weight
+                wm_a_correct += area
             continue
         if how in ("relocated", "located"):
             by_location += 1
 
         pred = class_to_gt(feat.get("class", ""))
-        weight = float(s.get("weight") or 1.0)
-        area = float(s.get("area_sqm") or 0.0)
 
         labeled += 1
         st["labeled"] += 1
@@ -316,6 +337,8 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
         if ok:
             correct += 1
             st["correct"] += 1
+            wm_w_correct += weight
+            wm_a_correct += area
 
         w_sum += weight
         if ok:
@@ -328,23 +351,40 @@ def evaluate(gt_blob: dict, features: dict[str, dict], name: str) -> dict:
 
         if gt == 1 and pred == 1:
             tp += 1
+            wm_gt1_w_tp += weight
         elif gt != 1 and pred == 1:
             fp += 1
         elif gt == 1 and pred != 1:
             fn += 1
 
+    total_eval = labeled + missing
+    wm_fn = fn + missing_gt1
     return {
         "name": name,
         "total": len(samples),
         "labeled": labeled,
         "unsure": unsure,
-        "pending": len(samples) - labeled - unsure,
+        "pending": len(samples) - labeled - unsure - missing,
         "missing_in_result": missing,
+        "missing_gt1": missing_gt1,
         "matched_by_location": by_location,
         "id_reused_elsewhere": id_reused,
         "sample_acc": correct / labeled if labeled else 0.0,
         "weighted_acc": w_correct / w_sum if w_sum else 0.0,
         "area_acc": a_correct / a_sum if a_sum else 0.0,
+        "with_missing": {
+            "total_evaluable": total_eval,
+            "match_rate": labeled / total_eval if total_eval else 0.0,
+            "sample_acc": (correct + missing_correct) / total_eval if total_eval else 0.0,
+            "weighted_acc": wm_w_correct / wm_w_sum if wm_w_sum else 0.0,
+            "area_acc": wm_a_correct / wm_a_sum if wm_a_sum else 0.0,
+            "plantable_tp": tp,
+            "plantable_fp": fp,
+            "plantable_fn": wm_fn,
+            "plantable_precision": tp / (tp + fp) if (tp + fp) else 0.0,
+            "plantable_recall": tp / (tp + wm_fn) if (tp + wm_fn) else 0.0,
+            "plantable_weighted_recall": wm_gt1_w_tp / wm_gt1_w_sum if wm_gt1_w_sum else 0.0,
+        },
         "confusion": confusion,
         "by_stratum": dict(by_stratum),
         "plantable": {
@@ -486,14 +526,32 @@ def print_report(r: dict, merged: dict | None = None) -> None:
     if p["fn"] > p["tp"] * 0.2:
         print("    ⚠️ 召回率偏低：漏掉了很多「实际需要补」的块 → 现场会漏挖")
 
+    wm = r.get("with_missing")
+    if wm and r["missing_in_result"] > 0:
+        print()
+        print("  ★ 全口径（含失配样本，未命中按「非空地/不补」计 —— 防只算匹配虚高）：")
+        print(
+            f"    样本匹配率        {pct(wm['match_rate'])}   "
+            f"（命中 {r['labeled']} / {wm['total_evaluable']} 块，真需补种漏失 {r.get('missing_gt1', 0)} 块）"
+        )
+        print(f"    全口径加权准确率  {pct(wm['weighted_acc'])}   （HT 加权，含失配）")
+        print(
+            f"    ★ 真需补种全口径召回 {pct(wm['plantable_recall'])}   "
+            f"（tp={wm['plantable_tp']} / gt1={wm['plantable_tp'] + wm['plantable_fn']}，"
+            f"加权召回 {pct(wm['plantable_weighted_recall'])}）"
+        )
+        if wm["match_rate"] < 0.85:
+            print("    🚨 严重失配：超过 15% 的标注样本在新结果中消失，上方“只算匹配”准确率不可单独采信！")
+
     print()
     print("  各层明细：")
     for k in sorted(r["by_stratum"]):
         s = r["by_stratum"][k]
         acc = s["correct"] / s["labeled"] if s["labeled"] else 0.0
+        miss_tag = f" · 失配 {s['missing']:>2}" if s.get("missing") else ""
         print(
             f"    {stratum_label(k):<16} 抽 {s['sampled']:>3} · "
-            f"标 {s['labeled']:>3} · 对 {s['correct']:>3} · {pct(acc)}"
+            f"标 {s['labeled']:>3} · 对 {s['correct']:>3} · {pct(acc)}{miss_tag}"
         )
 
     print()
@@ -728,6 +786,28 @@ def selftest() -> int:
     except ValueError:
         ck(True, "两份样本有重复块 → 报错（考试集没排除干净，合并会重复计数）")
 
+    # ⑥ 2026-12-07 失配样本全口径（防"丢一半样本还报高准确率"的评估盲区）
+    blob_miss = {
+        "samples": [
+            {"gap_id": "g1", "stratum": "L1_top_area", "weight": 1, "algo_class": "open_patch", "area_sqm": 100},
+            {"gap_id": "g2", "stratum": "L1_top_area", "weight": 1, "algo_class": "open_patch", "area_sqm": 100},
+            {"gap_id": "g3", "stratum": "L3_alley", "weight": 10, "algo_class": "alley_gap", "area_sqm": 20},
+        ],
+        "records": {"g1": {"gt": 1}, "g2": {"gt": 1}, "g3": {"gt": 2}},
+    }
+    # g2 消失（漏检）、g3 消失（算法也认为无需补种）
+    r_miss = evaluate(blob_miss, {"g1": {"class": "open_patch"}}, "miss_case")
+    wm_m = r_miss["with_missing"]
+    ck(r_miss["missing_in_result"] == 2 and r_miss["missing_gt1"] == 1,
+       "失配统计：总失配 2、其中真需补种漏失 1",
+       f"missing={r_miss['missing_in_result']}, gt1={r_miss['missing_gt1']}")
+    ck(abs(r_miss["plantable"]["recall"] - 1.0) < 1e-9 and abs(wm_m["plantable_recall"] - 0.5) < 1e-9,
+       "★ 含失配真需补种召回 = 0.50（只算匹配曾虚报 1.00）",
+       f"matched={r_miss['plantable']['recall']:.2f}, with_missing={wm_m['plantable_recall']:.2f}")
+    ck(abs(wm_m["weighted_acc"] - 11.0 / 12.0) < 1e-9,
+       "含失配加权准确率（g1对+w1, g2漏+w1错, g3非空地+w10对 → 11/12）",
+       f"{wm_m['weighted_acc']:.4f}")
+
     print()
     if bad == 0:
         print("  ✅ 全部通过")
@@ -845,18 +925,25 @@ def main() -> int:
         if combined_reports:
             print_report(combined_reports[i])
 
-    # 多份结果时给一句结论，省得用户自己比
+    # 多份结果时给一句结论，省得用户自己比（任意结果有失配时按含失配全口径排序，防虚高胜出）
     if len(reports) > 1:
+        any_miss = any(r["missing_in_result"] > 0 for r in reports)
+        score_of = (lambda x: x["with_missing"]["weighted_acc"]) if any_miss else (lambda x: x["weighted_acc"])
         print("=" * 70)
-        print("  对比结论（按全园无偏准确率）")
+        print("  对比结论（按全园无偏准确率" + (" · 含失配全口径" if any_miss else "") + "）")
         print("=" * 70)
-        best = max(reports, key=lambda x: x["weighted_acc"])
-        for r in sorted(reports, key=lambda x: -x["weighted_acc"]):
+        best = max(reports, key=score_of)
+        for r in sorted(reports, key=lambda x: -score_of(x)):
             mark = " ★ 更优" if r is best else ""
-            print(f"    {r['name']:<40} {pct(r['weighted_acc'])}{mark}")
-        if len(reports) == 2 and abs(
-            reports[0]["weighted_acc"] - reports[1]["weighted_acc"]
-        ) < 0.02:
+            if any_miss:
+                wm = r["with_missing"]
+                print(
+                    f"    {r['name']:<36} 全口径 {pct(wm['weighted_acc'])} "
+                    f"(召回 {pct(wm['plantable_recall'])} · 匹配 {pct(wm['match_rate'])}){mark}"
+                )
+            else:
+                print(f"    {r['name']:<40} {pct(r['weighted_acc'])}{mark}")
+        if len(reports) == 2 and abs(score_of(reports[0]) - score_of(reports[1])) < 0.02:
             print()
             print("    ⚠️ 两者差距 < 2 个百分点 —— **在当前标注量下不可区分**。")
             print("       要么加标更多块，要么认为二者等价（那就保持交付基线不动）。")

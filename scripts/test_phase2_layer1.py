@@ -116,6 +116,18 @@ def _synthetic_tests() -> None:
     check(st_mat["added_px"] == 0 and st_mat["chain_spine_px"] == 0,
           "★ 成熟大树与边界裁切树冠 0 像素膨胀", f"stats={st_mat}")
 
+    # 3b) 成熟林空地内的 2.5 m² / 1.5 m 矮灌木小斑绝不能被规则 1 吹成 53 m² 巨树（2026-12-07）
+    c_mat_bush = c_mat.copy()
+    chm_mat_bush = chm_mat.copy()
+    bush_m = ((ym - 60) ** 2 + (xm - 210) ** 2) <= (0.9 / px_m) ** 2  # ~2.5 m²
+    c_mat_bush |= bush_m
+    chm_mat_bush[bush_m] = 1.5
+    c_mb_l1, st_mb = dt.expand_young_canopy_occupancy(
+        c_mat_bush, v_mat, px_m, r_occ_m=4.1, chm=chm_mat_bush, core_map=core_mat,
+        replicate_borders=(True, True, True, True))
+    check(st_mb["iso_trees"] == 0 and st_mb["added_px"] == 0,
+          "★ 成熟林空地内 2.5 m² 矮灌木小斑零误扩（规则 1 受成熟林门控）", f"stats={st_mb}")
+
     print("\n4. 噪点杂草（< 1.5 m²）完全忽略")
     c_noise = np.zeros((160, 160), dtype=bool)
     v_noise = np.ones((160, 160), dtype=bool)

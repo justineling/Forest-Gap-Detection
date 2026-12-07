@@ -130,21 +130,40 @@ class ChmThresholdField:
 
         valid = np.isfinite(arr) & (arr > -9000.0)
         if valid.mean() < 0.01:
-            loc_p85 = np.full((h, w), 6.0, dtype=np.float32)
+            stand_h = np.full((h, w), 6.0, dtype=np.float32)
         else:
             pos = np.where(valid, np.maximum(arr, 0.0), 0.0)
-            win_px = max(7, min(45, int(round(window_m / step_m)) | 1))
-            loc_p85 = _ndi.percentile_filter(pos, percentile=85, size=win_px).astype(np.float32)
+            # 先把影像外 NoData 填为最近有效值再做百分位滤波，避免倾斜正射影像外缘的 0 像素
+            # 把边缘成熟林的局部高分位拖低成“幼林区”（2026-12-07 通用修复）。
             if not valid.all():
                 idx = _ndi.distance_transform_edt(~valid, return_distances=False, return_indices=True)
-                loc_p85 = loc_p85[tuple(idx)]
+                pos_fill = pos[tuple(idx)]
+            else:
+                pos_fill = pos
+            win_px = max(7, min(45, int(round(window_m / step_m)) | 1))
+            loc_p85 = _ndi.percentile_filter(pos_fill, percentile=85, size=win_px).astype(np.float32)
             loc_p85 = _ndi.gaussian_filter(loc_p85, sigma=2.0).astype(np.float32)
 
-        t = np.clip((loc_p85 - 3.0) / 3.0, 0.0, 1.0).astype(np.float32)
+            # 斑块/林班尺度上下文（2.5 × window_m，默认 ~155 m 的 80 分位）：
+            # 成熟林里 1~4 ha 的大片开阔草地/空地本身缺少高树，单看 62 m 窗 P85 会掉到 < 3 m
+            # 被误判为“幼林区”（否决线骤降、误救矮草并触发占领扩张）；叠加林班尺度上下文后，
+            # 被成熟林包围的开阔空地仍保持成熟林基准，而整片真实幼林分区（周围数百米无成熟高树）
+            # 依然下探到幼林阈值。
+            pf2 = pos_fill[::2, ::2]
+            ctx_m = max(window_m * 2.5, window_m)
+            ctx_px = max(7, min(61, int(round(ctx_m / (step_m * 2.0))) | 1))
+            ctx_p80_s = _ndi.percentile_filter(pf2, percentile=80, size=ctx_px).astype(np.float32)
+            ctx_p80 = _ndi.zoom(
+                ctx_p80_s, (h / ctx_p80_s.shape[0], w / ctx_p80_s.shape[1]), order=1
+            ).astype(np.float32)
+            ctx_p80 = _ndi.gaussian_filter(ctx_p80, sigma=2.0).astype(np.float32)
+            stand_h = np.maximum(loc_p85, ctx_p80)
+
+        t = np.clip((stand_h - 3.0) / 3.0, 0.0, 1.0).astype(np.float32)
         self.core_grid = (AUTO_YOUNG_CORE_CHM + t * (CORE_CHM - AUTO_YOUNG_CORE_CHM)).astype(np.float32)
         self.veto_grid = (AUTO_YOUNG_VETO_CHM + t * (VETO_CHM - AUTO_YOUNG_VETO_CHM)).astype(np.float32)
 
-        sample = loc_p85[valid] if valid.any() else loc_p85.ravel()
+        sample = stand_h[valid] if valid.any() else stand_h.ravel()
         self._summary = {
             "young_share_pct": round(float((sample < 3.5).mean() * 100.0), 1),
             "mid_share_pct": round(float(((sample >= 3.5) & (sample < 6.0)).mean() * 100.0), 1),
@@ -435,15 +454,16 @@ def fuse_canopy(base_canopy: np.ndarray | None,
         canopy = optical | hi
 
         lo = finite_chm & (chm < veto_eff)
-        if auto_active:
-            # 1) 树心种子护叶：只保护「光学已判为树 + 离确认树心 <= 2.0 m + CHM >= 0.35 m」的幼树外缘枝叶
+        if auto_active and bool((core_eff < 4.6).any()):
+            # 1) 树心种子护叶：仅在幼/中龄林区（core_eff < 4.6 m）保护「光学已判为树 + 离确认树心 <= 2.0 m
+            #    + CHM >= 0.35 m」的幼树外缘低垂枝叶；成熟林区保持标定好的 5.2 / 1.2 m 基准，不误救树边矮草。
             core_seed = (optical & (~finite_chm | (chm >= veto_eff))) | hi
             eff_px_m = float(px_m) if px_m is not None and px_m > 0 else 0.033
             ds_f = 4 if min(shape) >= 128 else 1
             seed_s = core_seed[::ds_f, ::ds_f]
             r_px = max(1, int(round(2.0 / (eff_px_m * ds_f))))
             near_core = _upsample_bool(_dilate_mask(seed_s, r_px), shape)
-            protected_frond = optical & near_core & lo & (chm >= FROND_MIN_CHM)
+            protected_frond = optical & near_core & lo & (chm >= FROND_MIN_CHM) & (core_eff < 4.6)
             stats["rescue_frond_px"] = int(protected_frond.sum())
             lo = lo & ~protected_frond
 
