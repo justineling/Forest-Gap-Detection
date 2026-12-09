@@ -7,9 +7,11 @@ __pycache__/
 venv/
 .pytest_cache/
 
-# ---- 模型权重与本地缓存（体积大，均可由 setup_env.ps1 重新获取）----
+# ---- 模型权重、数据集与本地缓存（体积大，不入 git）----
 models/*
 !models/README.md
+datasets/
+runs/
 .cache/
 
 # ---- 运行产物 ----
