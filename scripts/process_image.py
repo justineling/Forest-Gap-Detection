@@ -3656,15 +3656,17 @@ def classify_kwargs(args) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 人工分区（ADR 0001 / 人工分区圈选 MVP 第 1 片，2026-12-05）
+# 人工分区（ADR 0001 / 人工分区圈选 MVP 第 1~3 片，2026-12-05 ~ 2026-12-09）
 #
 # 分区文件是一个 GeoJSON FeatureCollection，每个要素 properties.kind 标明类型：
-#   · exclude —— 排除区：区内的需补种空地改判为「非种植区」（本片实现）
-#   · exclude+as=road|water —— 第 3 片再加；现在遇到不认识的 kind 会跳过并提示
+#   · exclude —— 普通排除区：区内的需补种空地改判为「非种植区」（第 1 片）
+#   · age + age=young|mid|mature —— 树龄分区（标树大小）：覆盖 2 m 阈值场（第 2 片）
+#   · exclude + as=road|water —— 已知道路 / 已知水体：最高优先级写入对应类别并硬切空地（第 3 片）
 # 检测范围不走这里，沿用 --roi（瓦片级跳过、进指纹那一套）。
 # ---------------------------------------------------------------------------
 ZONE_KINDS_SUPPORTED = ("exclude", "age")
 ZONE_AGE_VALUES = ("young", "mid", "mature")
+ZONE_EXCLUDE_AS_VALUES = ("road", "water")
 
 
 def _age_zones_fingerprint(age_zones: list[tuple[str, object]]) -> str:
@@ -3750,6 +3752,16 @@ def load_zones(path: str, dst_crs="EPSG:4326") -> tuple[dict[str, list], list[st
                 notes.append(f"分区 {label}：树龄「{age or '未标注'}」不支持（需为 young / mid / mature），已跳过")
                 continue
             zones.setdefault("age", []).append((age, g))
+        elif kind == "exclude":
+            raw_as = str(props.get("as") or "").strip().lower()
+            if raw_as in ZONE_EXCLUDE_AS_VALUES:
+                zones.setdefault(f"exclude_{raw_as}", []).append(g)
+            else:
+                if raw_as:
+                    notes.append(
+                        f"分区 {label}：排除区用途「{raw_as}」不支持（需为空、road 或 water），已按普通排除区处理"
+                    )
+                zones.setdefault("exclude", []).append(g)
         else:
             zones.setdefault(kind, []).append(g)
     return zones, notes
@@ -3779,14 +3791,205 @@ def _exclusion_decision(a_in: float, a_out: float, min_area: float) -> str:
     return _forest_mask_decision(a_in, a_out, min_area)
 
 
+def _apply_typed_exclusion_zones(
+    features: list[dict],
+    geoms_src: list,
+    target_cls: str,
+    *,
+    id_prefix: str,
+    split_tag: str,
+    reason_text: str,
+    grid: GridModel | None = None,
+    args=None,
+    src_crs="EPSG:4326",
+) -> tuple[list[dict], int, float, int]:
+    """把用户圈定的已知道路 / 已知水体按最高优先级写入结果，并硬切所有相交要素（第 3 片）。
+
+    设计要点：
+    1. **不进瓦片缓存指纹**：在合并后处理执行，画或改水体/道路不重算 528 块瓦片；
+    2. **硬切零重叠**：跨过的需补种空地沿边界切开（残片 ≥ min_area 保留并重分类，小于门槛丢弃），
+       原有重叠的 road / water / office / undeveloped 也扣去重叠部分避免双计；
+    3. **保留窄沟/小塘**：用户显式画出的多边形只要 ≥ 1 m² 即写入对应 ``road`` / ``water`` 要素
+       （``class_method="user_zone"``），后续 Layer 2 裁剪与放样点自然将其视为硬禁区（0 点位）。
+    """
+    import copy as _copy
+    import dataclasses as _dc
+    from shapely.geometry import shape as _shape
+    from shapely.ops import unary_union as _union
+
+    to_utm = Transformer.from_crs(src_crs, work_crs(), always_xy=True)
+    from_utm = Transformer.from_crs(work_crs(), src_crs, always_xy=True)
+
+    def fwd(x, y, z=None):
+        return to_utm.transform(x, y)
+
+    def bwd(x, y, z=None):
+        return from_utm.transform(x, y)
+
+    geoms_utm = []
+    for g in geoms_src:
+        gu = shp_transform(fwd, g)
+        if not gu.is_valid:
+            gu = gu.buffer(0)
+        if not gu.is_empty:
+            geoms_utm.append(gu)
+    if not geoms_utm:
+        return features, 0, 0.0, 0
+
+    zone_union = _union(geoms_utm)
+    zone_parts = [p for p in _polygon_parts(zone_union) if float(p.area) >= 1.0]
+    if not zone_parts:
+        return features, 0, 0.0, 0
+    zone_parts.sort(key=lambda p: (-float(p.area), p.centroid.x, p.centroid.y))
+
+    min_a = float(getattr(args, "min_area", 30.0)) if args is not None else 30.0
+    used_ids: set[str] = {str((f.get("properties") or {}).get("gap_id") or "") for f in features}
+
+    def alloc_id(base: str) -> str:
+        cand = base
+        k = 2
+        while cand in used_ids:
+            cand = f"{base}_{k}"
+            k += 1
+        used_ids.add(cand)
+        return cand
+
+    out: list = []
+    pending: list[tuple[str, object, object, float, dict]] = []
+    n_cut = 0
+
+    for f in features:
+        pr = f.get("properties") or {}
+        cls = pr.get("class")
+        g_utm = shp_transform(fwd, _shape(f["geometry"]))
+        if g_utm.is_empty:
+            continue
+        if not g_utm.intersects(zone_union):
+            out.append(f)
+            continue
+
+        rem = g_utm.difference(zone_union)
+        keep_min = 1.0 if (cls not in PLANTABLE_GAP_CLASSES and pr.get("class_method") == "user_zone") else min_a
+        rem_parts = [p for p in _polygon_parts(rem) if float(p.area) >= keep_min]
+        if cls in PLANTABLE_GAP_CLASSES:
+            n_cut += 1
+            if not rem_parts:
+                continue
+            rem_parts.sort(key=lambda p: (-float(p.area), p.centroid.x, p.centroid.y))
+            gid0 = str(pr.get("gap_id") or "GAP")
+            for idx, rp in enumerate(rem_parts, 1):
+                gk = gid0 if len(rem_parts) == 1 else alloc_id(f"{gid0}-{split_tag}{idx}")
+                pending.append((gk, shp_transform(bwd, rp), rp, float(rp.area), _copy.deepcopy(pr)))
+                out.append(gk)
+        else:
+            if not rem_parts:
+                continue
+            rem_parts.sort(key=lambda p: (-float(p.area), p.centroid.x, p.centroid.y))
+            gid0 = str(pr.get("gap_id") or "OBJ")
+            for idx, rp in enumerate(rem_parts, 1):
+                nf = _copy.deepcopy(f)
+                nf["geometry"] = mapping(shp_transform(bwd, rp))
+                npr = nf["properties"]
+                if len(rem_parts) > 1:
+                    npr["gap_id"] = alloc_id(f"{gid0}-{split_tag}{idx}")
+                npr["area_sqm"] = round(float(rp.area), 2)
+                npr["centroid_utm"] = [round(rp.centroid.x, 2), round(rp.centroid.y, 2)]
+                out.append(nf)
+
+    if pending:
+        labs: dict[str, dict] = {}
+        if grid is not None:
+            kw = classify_kwargs(args)
+            for gk, _ps, pu, a, base in pending:
+                g_here = grid
+                lp = base.get("lattice_phase")
+                lo = base.get("lattice_origin_utm")
+                cells = base.get("lattice_cells") or []
+                slot_trusted = True
+                if lo and len(lo) >= 2:
+                    g_here = _dc.replace(grid, origin_x_m=float(lo[0]), origin_y_m=float(lo[1]))
+                elif cells:
+                    cx, cy = float(pu.centroid.x), float(pu.centroid.y)
+                    best_c = None
+                    best_d2 = float("inf")
+                    for cc in cells:
+                        co = cc.get("origin_utm")
+                        if not co or len(co) < 2:
+                            continue
+                        ci = cc.get("cell")
+                        if ci and len(ci) >= 2:
+                            mx = (float(ci[0]) + 0.5) * LATTICE_CELL_M
+                            my = (float(ci[1]) + 0.5) * LATTICE_CELL_M
+                        else:
+                            mx, my = float(co[0]), float(co[1])
+                        d2 = (mx - cx) ** 2 + (my - cy) ** 2
+                        if d2 < best_d2:
+                            best_d2 = d2
+                            best_c = cc
+                    if best_c is not None:
+                        co = best_c["origin_utm"]
+                        g_here = _dc.replace(grid, origin_x_m=float(co[0]), origin_y_m=float(co[1]))
+                        if lp == "cells":
+                            slot_trusted = (
+                                best_c.get("source") == "own"
+                                and float(best_c.get("coherence") or 0.0)
+                                >= lattice_coherence_threshold(int(best_c.get("support") or 0))
+                            )
+                elif lp == "global":
+                    slot_trusted = False
+                lab0 = classify_gaps([gap_geometry(pu, gk, a)], g_here, **kw)[0]
+                if lp is not None and not slot_trusted:
+                    lab0 = downgrade_borrowed_slot(lab0, False)
+                labs[gk] = lab0
+
+        made: dict[str, dict] = {}
+        for gk, ps, pu, a, base in pending:
+            lp = base.get("lattice_phase")
+            if gk in labs:
+                feat = _gap_feature(gk, pu, a, labs[gk], ps, lattice_phase=lp)
+            else:
+                feat = {
+                    "type": "Feature",
+                    "geometry": mapping(ps),
+                    "properties": {
+                        **base,
+                        "gap_id": gk,
+                        "area_sqm": round(a, 2),
+                        "centroid_utm": [round(pu.centroid.x, 2), round(pu.centroid.y, 2)],
+                    },
+                }
+            for key in ("seam_pieces", "mask_split", "road_split", "lattice_phase",
+                        "lattice_origin_utm", "lattice_origin_lonlat",
+                        "lattice_coherence", "lattice_support", "lattice_cells"):
+                if key in base:
+                    feat["properties"][key] = base[key]
+            feat["properties"]["zone_split"] = True
+            made[gk] = feat
+        out = [made[x] if isinstance(x, str) else x for x in out]
+
+    total_area = 0.0
+    for idx, zp in enumerate(zone_parts, 1):
+        a = float(zp.area)
+        total_area += a
+        zf = _unplantable_feature(
+            alloc_id(f"{id_prefix}-{idx:04d}"), zp, a, target_cls, shp_transform(bwd, zp),
+        )
+        zf["properties"]["class_method"] = "user_zone"
+        zf["properties"]["class_confidence"] = 1.0
+        zf["properties"]["class_reason"] = reason_text
+        out.append(zf)
+
+    return out, len(zone_parts), total_area, n_cut
+
+
 def _apply_exclusion_zones(features: list[dict], zones_path: str, say=None,
                            grid: GridModel | None = None, args=None,
                            src_crs="EPSG:4326") -> tuple[list[dict], int, float]:
-    """把落在用户排除区内的需补种空地改判为 `undeveloped`（非种植区），按区域边界切开。
+    """把用户圈定的排除区（普通不种 / 已知道路 / 已知水体）应用到合并后的要素上。
 
-    切法与林区掩膜共用 :func:`_cut_plantable_by_geoms`，只是"擦边怎么算"由
-    :func:`_exclusion_decision` 决定，改判理由写明是用户圈定的。
-    返回 ``(要素, 改判块数, 改判面积 m²)``。分区文件读不了时原样返回并提示（不中断检测）。
+    优先级（从高到低）：已知道路（``as=road``）> 已知水体（``as=water``）> 普通排除区（``undeveloped``）。
+    三者均只在合并后处理执行，不进瓦片缓存指纹。
+    返回 ``(要素, 写入或改判块数, 涉及面积 m²)``。分区文件读不了时原样返回并提示（不中断检测）。
     """
     say = say or log
     try:
@@ -3797,17 +4000,53 @@ def _apply_exclusion_zones(features: list[dict], zones_path: str, say=None,
     for n in notes:
         say(f"⚠️ {n}")
     excl = zones.get("exclude") or []
-    if not excl:
+    excl_water = zones.get("exclude_water") or []
+    excl_road = zones.get("exclude_road") or []
+    if not excl and not excl_water and not excl_road:
         say("分区文件里没有排除区，跳过")
         return features, 0, 0.0
-    out, n_ex, a_ex, n_split = _cut_plantable_by_geoms(
-        features, excl, decide=_exclusion_decision,
-        method_tag="+zone", in_suffix="X", split_flag="zone_split",
-        reason=lambda frac: f"{frac*100:.0f}% 面积落在用户圈定的排除区内，不计入补种范围",
-        grid=grid, args=args, src_crs=src_crs)
-    say(f"用户排除区：{len(excl)} 个多边形；切开 {n_split} 块跨边界空地，"
-        f"划出 {n_ex} 块 / {a_ex:,.0f} m² 为「{CLASS_LABEL_CN[CLASS_UNDEVELOPED]}」（不计入需补种）")
-    return out, n_ex, a_ex
+
+    out = features
+    total_n = 0
+    total_a = 0.0
+
+    # 先写水体，再写道路（道路压过水体时道路占优且零重叠），最后跑普通排除区（只切剩余需补种空地）
+    if excl_water:
+        out, n_w, a_w, n_cut_w = _apply_typed_exclusion_zones(
+            out, excl_water, "water",
+            id_prefix="ZONE-WATER", split_tag="ZW",
+            reason_text="用户圈定的已知水体/沟渠（最高优先级，不计入补种）",
+            grid=grid, args=args, src_crs=src_crs,
+        )
+        total_n += n_w
+        total_a += a_w
+        say(f"用户已知水体：{len(excl_water)} 个多边形 → 写入 {n_w} 块 / {a_w:,.0f} m²「{CLASS_LABEL_CN['water']}」，"
+            f"硬切相交空地 {n_cut_w} 块（0 放样点）")
+
+    if excl_road:
+        out, n_r, a_r, n_cut_r = _apply_typed_exclusion_zones(
+            out, excl_road, "road",
+            id_prefix="ZONE-ROAD", split_tag="ZR",
+            reason_text="用户圈定的已知道路（最高优先级，不计入补种）",
+            grid=grid, args=args, src_crs=src_crs,
+        )
+        total_n += n_r
+        total_a += a_r
+        say(f"用户已知道路：{len(excl_road)} 个多边形 → 写入 {n_r} 块 / {a_r:,.0f} m²「{CLASS_LABEL_CN['road']}」，"
+            f"硬切相交空地 {n_cut_r} 块（0 放样点）")
+
+    if excl:
+        out, n_ex, a_ex, n_split = _cut_plantable_by_geoms(
+            out, excl, decide=_exclusion_decision,
+            method_tag="+zone", in_suffix="X", split_flag="zone_split",
+            reason=lambda frac: f"{frac*100:.0f}% 面积落在用户圈定的排除区内，不计入补种范围",
+            grid=grid, args=args, src_crs=src_crs)
+        total_n += n_ex
+        total_a += a_ex
+        say(f"用户排除区：{len(excl)} 个多边形；切开 {n_split} 块跨边界空地，"
+            f"划出 {n_ex} 块 / {a_ex:,.0f} m² 为「{CLASS_LABEL_CN[CLASS_UNDEVELOPED]}」（不计入需补种）")
+
+    return out, total_n, total_a
 
 
 def _apply_forest_mask(features: list[dict], mask_path: str, area_total: float,

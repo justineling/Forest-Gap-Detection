@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { polygonAreaM2 } from '../lib/geometry'
-import { AGE_ZONE_META, ZONE_AGE_VALUES, roiParts } from '../lib/zones'
+import {
+  AGE_ZONE_META,
+  EXCLUDE_MODES,
+  EXCLUDE_ZONE_META,
+  ZONE_AGE_VALUES,
+  roiParts,
+} from '../lib/zones'
 import { useI18n } from '../lib/useI18n'
-import type { ZoneAge } from '../types'
+import type { ExcludeMode, ZoneAge } from '../types'
 
 interface Props {
   /** 正在画哪一种（画的时候按钮禁用，当前那个高亮） */
@@ -36,6 +42,7 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
   const removeRoiPart = useAppStore((s) => s.removeRoiPart)
   const removeZone = useAppStore((s) => s.removeZone)
   const updateZoneAge = useAppStore((s) => s.updateZoneAge)
+  const updateZoneExcludeAs = useAppStore((s) => s.updateZoneExcludeAs)
   /** null = 跟随默认（有结果就折叠）；用户点过之后以用户为准 */
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
   useEffect(() => {
@@ -47,7 +54,10 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
   const collapsed = userCollapsed ?? defaultCollapsed
   const total = parts.length + zones.length
 
-  const hasExcl = zones.some((z) => z.kind === 'exclude')
+  const hasPlainExcl = zones.some((z) => z.kind === 'exclude' && !z.as)
+  const hasRoadExcl = zones.some((z) => z.kind === 'exclude' && z.as === 'road')
+  const hasWaterExcl = zones.some((z) => z.kind === 'exclude' && z.as === 'water')
+  const hasExcl = hasPlainExcl || hasRoadExcl || hasWaterExcl
   const hasAge = zones.some((z) => z.kind === 'age')
 
   if (collapsed) {
@@ -59,7 +69,9 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
         title={isEn ? 'Show zones' : '展开分区清单'}
       >
         {parts.length > 0 && <span className="zp-sw zp-detect" aria-hidden />}
-        {hasExcl && <span className="zp-sw zp-exclude" aria-hidden />}
+        {hasPlainExcl && <span className="zp-sw zp-exclude" aria-hidden />}
+        {hasRoadExcl && <span className="zp-sw zp-exclude-road" aria-hidden />}
+        {hasWaterExcl && <span className="zp-sw zp-exclude-water" aria-hidden />}
         {hasAge && <span className="zp-sw zp-age-mature" aria-hidden />}
         {isEn ? `Zones ${total}` : `分区 ${total}`}
       </button>
@@ -137,20 +149,35 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
               </li>
             )
           }
+          const mode: ExcludeMode = z.as ?? 'undeveloped'
+          const swCls = mode === 'undeveloped' ? 'zp-exclude' : `zp-exclude-${mode}`
           return (
             <li key={z.id} className="zp-row">
-              <span className="zp-sw zp-exclude" aria-hidden />
-              <span className="zp-label">
-                {isEn ? `Exclusion ${z.id}` : `排除区 ${z.id}`}
-              </span>
+              <span className={`zp-sw ${swCls}`} aria-hidden />
+              <select
+                className="zp-age-sel"
+                value={mode}
+                disabled={busy}
+                aria-label={isEn ? `Exclusion type for ${z.id}` : `修改排除区 ${z.id} 的类型`}
+                title={isEn ? EXCLUDE_ZONE_META[mode].descEn : EXCLUDE_ZONE_META[mode].desc}
+                onChange={(e) => updateZoneExcludeAs(z.id, e.target.value as ExcludeMode)}
+              >
+                {EXCLUDE_MODES.map((mKey) => (
+                  <option key={mKey} value={mKey}>
+                    {isEn
+                      ? `${EXCLUDE_ZONE_META[mKey].shortEn} ${z.id}`
+                      : `${EXCLUDE_ZONE_META[mKey].short} ${z.id}`}
+                  </option>
+                ))}
+              </select>
               <span className="zp-area mono">{fmtArea(polygonAreaM2(z.geometry), isEn)}</span>
               <button
                 type="button"
                 className="zp-del"
                 disabled={busy}
                 onClick={() => removeZone(z.id)}
-                title={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
-                aria-label={isEn ? `Delete exclusion ${z.id}` : `删除排除区 ${z.id}`}
+                title={isEn ? `Delete exclusion ${z.id}` : `删除${EXCLUDE_ZONE_META[mode].short} ${z.id}`}
+                aria-label={isEn ? `Delete exclusion ${z.id}` : `删除${EXCLUDE_ZONE_META[mode].short} ${z.id}`}
               >
                 ×
               </button>
@@ -201,8 +228,8 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
             : '整幅检测。'}
         {hasExcl &&
           (isEn
-            ? 'Red = skip (not for planting). '
-            : '红框 = 不种（跳过）。')}
+            ? 'Red/Gray/Blue = skip / road / water (splits gaps, 0 points). '
+            : '红/灰/蓝框 = 不种 / 道路 / 水体（直接切开空地、不排点）。')}
         {hasAge &&
           (isEn
             ? 'Yellow/Purple/Green = recognize trees by your marked size (auto elsewhere).'

@@ -344,6 +344,7 @@ export function useWorkspaceData({
         st.addRoiPart(sq(111.204, 1.181, 111.207, 1.185))
         st.setZones([]) // dev 下 StrictMode 会把这段跑两遍，先清再画，保证只有一个
         st.addZone('exclude', sq(111.2, 1.181, 111.2015, 1.1825))
+        st.addZone('exclude', sq(111.2045, 1.182, 111.206, 1.1835), { as: 'water' })
         st.addZone('age', sq(111.202, 1.182, 111.204, 1.1835), 'mature')
       }
       if (!isTauri() && qs.get('p2') === 'export') setShowExport(true)

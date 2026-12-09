@@ -9,8 +9,10 @@ import type {
   Position,
   PriorityGroup,
   RasterMeta,
+  ExcludeMode,
   Zone,
   ZoneAge,
+  ZoneExcludeAs,
   ZoneKind,
   DetectParams,
   DetectProgress,
@@ -36,7 +38,14 @@ import {
 } from '../lib/estimate'
 import { detectParamDrift, revertPatch, type ResultParams } from '../lib/paramDrift'
 import { centroid, polygonAreaM2, splitGeometryByLine } from '../lib/geometry'
-import { AGE_ZONE_META, appendRoiPart, nextZoneId, removeRoiPart, roiParts } from '../lib/zones'
+import {
+  AGE_ZONE_META,
+  EXCLUDE_ZONE_META,
+  appendRoiPart,
+  nextZoneId,
+  removeRoiPart,
+  roiParts,
+} from '../lib/zones'
 import { mergeManualEdits, type MergeMode, type MergeStats } from '../lib/mergeEdits'
 import { CHM_PRESETS, isDefaultChm, matchPreset, type ChmPreset } from '../lib/chm'
 import {
@@ -748,9 +757,14 @@ export interface AppState {
   addRoiPart: (geom: PolygonGeometry) => void
   /** 删掉第 index 块检测范围 */
   removeRoiPart: (index: number) => void
-  /** 画一个分区（第 1 片只有排除区） */
-  addZone: (kind: ZoneKind, geom: PolygonGeometry, age?: ZoneAge) => void
+  /** 画一个分区（排除区 / 已知道路水体 / 树龄分区） */
+  addZone: (
+    kind: ZoneKind,
+    geom: PolygonGeometry,
+    opts?: ZoneAge | { age?: ZoneAge; as?: ZoneExcludeAs },
+  ) => void
   updateZoneAge: (id: string, age: ZoneAge) => void
+  updateZoneExcludeAs: (id: string, mode: ExcludeMode) => void
   removeZone: (id: string) => void
   /** 整体换掉分区（打开任务、切区块时用） */
   setZones: (zones: Zone[]) => void
@@ -1909,16 +1923,23 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
     }),
 
-  addZone: (kind, geom, age) =>
+  addZone: (kind, geom, opts) =>
     set((s) => {
       const id = nextZoneId(s.zones, kind)
-      const zone: Zone =
-        kind === 'age' ? { id, kind, age: age ?? 'mature', geometry: geom } : { id, kind, geometry: geom }
+      const optAge = typeof opts === 'string' ? opts : opts?.age
+      const optAs = typeof opts === 'object' && opts ? opts.as : undefined
+      let zone: Zone
+      if (kind === 'age') {
+        zone = { id, kind, age: optAge ?? 'mature', geometry: geom }
+      } else {
+        zone = optAs ? { id, kind, as: optAs, geometry: geom } : { id, kind, geometry: geom }
+      }
       const areaTxt = `${Math.round(polygonAreaM2(geom)).toLocaleString()} m²`
+      const mode: ExcludeMode = zone.as ?? 'undeveloped'
       const msg =
         zone.kind === 'age' && zone.age
           ? `已标注「${AGE_ZONE_META[zone.age].label}」${id}（${areaTxt}）—— ${AGE_ZONE_META[zone.age].desc}`
-          : `已画排除区 ${id}（${areaTxt}）—— 红框内的空地会改判为非种植区`
+          : `已画「${EXCLUDE_ZONE_META[mode].label}」${id}（${areaTxt}）—— ${EXCLUDE_ZONE_META[mode].desc}`
       return {
         zones: [...s.zones, zone],
         logs: appendLog(s.logs, msg),
@@ -1935,11 +1956,29 @@ export const useAppStore = create<AppState>()((set, get) => ({
       }
     }),
 
+  updateZoneExcludeAs: (id, mode) =>
+    set((s) => {
+      const target = s.zones.find((z) => z.id === id && z.kind === 'exclude')
+      const nextAs: ZoneExcludeAs | undefined = mode === 'undeveloped' ? undefined : mode
+      if (!target || target.as === nextAs) return {}
+      return {
+        zones: s.zones.map((z) => {
+          if (z.id !== id) return z
+          const { as: _prev, ...rest } = z
+          return nextAs ? { ...rest, as: nextAs } : rest
+        }),
+        logs: appendLog(s.logs, `已将排除区 ${id} 改为「${EXCLUDE_ZONE_META[mode].label}」`),
+      }
+    }),
+
   removeZone: (id) =>
     set((s) => {
       const target = s.zones.find((z) => z.id === id)
       if (!target) return {}
-      const label = target.kind === 'age' ? `树龄分区 ${id}` : `排除区 ${id}`
+      const label =
+        target.kind === 'age'
+          ? `树龄分区 ${id}`
+          : `${EXCLUDE_ZONE_META[target.as ?? 'undeveloped'].short} ${id}`
       return {
         zones: s.zones.filter((z) => z.id !== id),
         logs: appendLog(s.logs, `已删除${label}`),

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小白版 · 画排除区新增「道路 / 水体」：水塘、排水沟和机耕路一笔切干净</title>
+<style>
+:root{--bg:#fdfaf5;--surface:#ffffff;--surface2:#f5efe6;--text:#231f1b;--muted:#685f55;--border:#e8dfd2;--accent:#c2410c;--red:#b91c1c;--red-bg:#fee2e2;--slate:#334155;--slate-bg:#e2e8f0;--sky:#0369a1;--sky-bg:#e0f2fe;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#161412;--surface:#1f1c18;--surface2:#2a2620;--text:#f0ebe3;--muted:#ada498;--border:#3a342c;--accent:#fb923c;--red:#f87171;--red-bg:#450a0a;--slate:#cbd5e1;--slate-bg:#1e293b;--sky:#38bdf8;--sky-bg:#0c4a6e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+.wrap{max-width:860px;margin:auto;padding:34px 20px 72px}
+nav.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;font-size:14px}
+nav.top a{color:var(--accent);text-decoration:none;font-weight:700}
+h1{margin:0 0 8px;font-size:28px;line-height:1.3}
+.lead{color:var(--muted);margin:0 0 24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin-bottom:18px}
+h2{margin:0 0 12px;font-size:20px;color:var(--accent)}
+p{margin:8px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.card{border-radius:12px;padding:15px 16px;border:1.5px solid var(--border)}
+.c-red{background:var(--red-bg);border-color:#dc2626}
+.c-slate{background:var(--slate-bg);border-color:#64748b}
+.c-sky{background:var(--sky-bg);border-color:#0284c7}
+.card h3{margin:0 0 6px;font-size:17px}
+.c-red h3{color:var(--red)}
+.c-slate h3{color:var(--slate)}
+.c-sky h3{color:var(--sky)}
+.card p{margin:4px 0;font-size:14.5px}
+.steps{counter-reset:st;list-style:none;padding:0;margin:12px 0}
+.steps li{counter-increment:st;position:relative;padding:10px 14px 10px 46px;background:var(--surface2);border-radius:10px;margin-bottom:10px}
+.steps li::before{content:counter(st);position:absolute;left:12px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
+.svg-box{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px;margin:14px 0;overflow-x:auto}
+.tip{border-left:4px solid var(--accent);background:var(--surface2);padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:14.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a href="../index.html">← 返回 AI 讲解目录</a>
+    <a href="pro.html">切换专业版 →</a>
+  </nav>
+
+  <h1>画排除区新增「道路 / 水体」：水塘、排水沟一笔切干净</h1>
+  <p class="lead">水沟浑浊、水塘长草、土路被树影遮住，电脑偶尔认不出来没关系——现在点「画排除区」直接选「水体 / 沟渠」或「道路」框上去，电脑立刻按你的画法切开空地，不排一个误点，而且重跑只要几秒钟！</p>
+
+  <section>
+    <h2>一、三种排除框，怎么选一目了然</h2>
+    <div class="cards">
+      <div class="card c-red">
+        <h3>🔴 不种（排除）</h3>
+        <p>适合：林边陡坡、办公楼、堆料场、不想补种的边角地。</p>
+        <p>效果：框里的空地改标为「非种植区」，不计入补种。</p>
+      </div>
+      <div class="card c-slate">
+        <h3>⬜ 道路</h3>
+        <p>适合：电脑漏认或断掉的机耕路、采果主干道。</p>
+        <p>效果：直接写为「道路」，硬切跨过马路的空地，路里 0 放样点。</p>
+      </div>
+      <div class="card c-sky">
+        <h3>🔵 水体 / 沟渠</h3>
+        <p>适合：WGR17 的水塘、WGR15 清场区里浑浊的排水沟与水渠。</p>
+        <p>效果：直接写为「水体」，哪怕只有一两米宽的窄水沟也完整保留、直接把左右空地切开，沟里 0 放样点。</p>
+      </div>
+    </div>
+
+    <div class="svg-box">
+      <svg viewBox="0 0 780 205" width="100%" height="205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="画排水沟前后对比示意图">
+        <rect x="12" y="14" width="360" height="176" rx="10" fill="#eef2f7" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="192" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">没画排水沟前（WGR15 清场区）</text>
+        <rect x="34" y="54" width="316" height="104" rx="6" fill="#fdba74" stroke="#ea580c" stroke-width="1.5"/>
+        <line x1="34" y1="106" x2="350" y2="106" stroke="#64748b" stroke-width="8" stroke-dasharray="4 4" opacity="0.5"/>
+        <circle cx="95" cy="106" r="4.5" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <circle cx="155" cy="106" r="4.5" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <circle cx="220" cy="106" r="4.5" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <circle cx="285" cy="106" r="4.5" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <text x="192" y="177" text-anchor="middle" font-size="12" fill="#9a3412">排水沟混在空地里 → 沟里误排了 28 个补种点</text>
+
+        <rect x="408" y="14" width="360" height="176" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
+        <text x="588" y="38" text-anchor="middle" font-size="14" font-weight="700" fill="#075985">画蓝框标「水体 / 沟渠」后</text>
+        <rect x="430" y="54" width="316" height="44" rx="4" fill="#fdba74" stroke="#ea580c" stroke-width="1.5"/>
+        <rect x="430" y="114" width="316" height="44" rx="4" fill="#fdba74" stroke="#ea580c" stroke-width="1.5"/>
+        <rect x="430" y="99" width="316" height="14" rx="2" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+        <circle cx="485" cy="76" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="585" cy="76" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="685" cy="76" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="485" cy="136" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="585" cy="136" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <circle cx="685" cy="136" r="4.5" fill="#fff" stroke="#15803d" stroke-width="1.5"/>
+        <text x="588" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="#075985">空地自动切开成南北两块，沟里 0 个误点，不重算瓦片！</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>二、怎么操作（3 步搞定）</h2>
+    <ol class="steps">
+      <li>在第 ② 步点「画排除区」（或在左上角分区清单里点「+ 排除」）。</li>
+      <li>在地图顶部横幅里点选「不种（排除）」「道路」或「水体 / 沟渠」，沿着水塘、排水沟或路边画框双击收口。</li>
+      <li>画完后想改类型也不用删——直接在左上角清单的下拉菜单里切换即可，点「开始检测」后会直接复用已算好的瓦片缓存，几秒钟就切出新结果。</li>
+    </ol>
+    <div class="tip">如果道路和水沟交叉了，系统会自动让「道路」压在「水体」上面，不会出现两层多边形叠在一起重复算面积的情况。</div>
+  </section>
+</div>
+</body>
+</html>

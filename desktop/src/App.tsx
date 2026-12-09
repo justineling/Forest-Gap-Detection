@@ -41,12 +41,13 @@ import {
   type StepKey,
 } from './lib/workflow'
 import { shouldShowOverviewNotice } from './lib/overview'
-import type { ZoneAge } from './types'
+import type { ExcludeMode, ZoneAge } from './types'
 
 export default function App() {
   const { locale } = useI18n()
   const [drawIntent, setDrawIntent] = useState<DrawIntent>('none')
   const [drawAge, setDrawAge] = useState<ZoneAge>('mature')
+  const [drawExcludeMode, setDrawExcludeMode] = useState<ExcludeMode>('undeveloped')
   const [splitTargetId, setSplitTargetId] = useState<string | null>(null)
   const onDrawDone = useCallback(() => {
     setDrawIntent('none')
@@ -385,6 +386,8 @@ export default function App() {
               drawIntent={drawIntent}
               drawAge={drawAge}
               onDrawAgeChange={setDrawAge}
+              drawExcludeMode={drawExcludeMode}
+              onDrawExcludeModeChange={setDrawExcludeMode}
               onDrawDone={onDrawDone}
               splitTargetId={splitTargetId}
               onStartSplit={onStartSplit}

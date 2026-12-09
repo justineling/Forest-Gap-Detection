@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专业版 · 人工分区第 3 片：已知道路 / 水体硬切分与白话三选一</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#ffffff;--surface2:#f1efe9;--text:#1f1d1a;--muted:#5f5a52;--border:#e4e0d8;--accent:#4338ca;--red:#b91c1c;--red-bg:#fee2e2;--slate:#334155;--slate-bg:#e2e8f0;--sky:#0369a1;--sky-bg:#e0f2fe;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--surface2:#26231f;--text:#ece8e1;--muted:#a8a298;--border:#34302a;--accent:#a5b4fc;--red:#f87171;--red-bg:#450a0a;--slate:#cbd5e1;--slate-bg:#1e293b;--sky:#38bdf8;--sky-bg:#0c4a6e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.72 var(--sans)}
+.wrap{max-width:960px;margin:auto;padding:34px 20px 72px}
+nav.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;font-size:14px}
+nav.top a{color:var(--accent);text-decoration:none;font-weight:600}
+h1{margin:0 0 8px;font-size:28px;line-height:1.25}
+.meta{color:var(--muted);font-size:14px;margin-bottom:24px}
+section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px 24px;margin-bottom:18px}
+h2{margin:0 0 12px;font-size:20px;border-left:4px solid var(--accent);padding-left:10px}
+p{margin:8px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--surface2);font-weight:600}
+code{font-family:var(--mono);font-size:13px;background:var(--surface2);padding:1px 5px;border-radius:4px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin:12px 0}
+.kpi{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.kpi .label{font-size:12.5px;color:var(--muted)}
+.kpi .val{font-size:22px;font-weight:700;margin:2px 0}
+.kpi .sub{font-size:12.5px;color:var(--muted)}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12.5px;font-weight:600}
+.p-red{background:var(--red-bg);color:var(--red)}
+.p-slate{background:var(--slate-bg);color:var(--slate)}
+.p-sky{background:var(--sky-bg);color:var(--sky)}
+.svg-box{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px;margin:12px 0;overflow-x:auto}
+.note{background:var(--surface2);border-left:4px solid var(--sky);padding:10px 14px;border-radius:0 8px 8px 0;margin:10px 0;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top">
+    <a href="../index.html">← 返回 AI 讲解目录</a>
+    <a href="beginner.html">切换小白版 →</a>
+  </nav>
+
+  <h1>人工分区第 3 片：已知道路 / 水体硬切分与白话三选一</h1>
+  <div class="meta">日期：2026-12-09 · 分支：<code>wip/batch2-road-windrow-canal</code> · 对应方案：人工分区圈选 MVP 第 3 片</div>
+
+  <section>
+    <h2>1. 解决什么问题</h2>
+    <p>在真实园区里，泥水浑浊的排水沟、长了浮萍的水塘以及被树影遮断的机耕路，纯靠光谱与高程规则难以跨区块稳定识别。第 1 片虽然允许画「排除区」，但它会把区内的空地改成「非种植区」（<code>undeveloped</code>），既不能准确反映水体 / 道路类别，也会对宽度小于 30 m² 擦边的窄排水沟网开一面。</p>
+    <p>第 3 片在不增加顶层按钮负担的前提下，把排除区升级为三选一（普通不种 / 道路 / 水体）：用户画出的已知道路与已知水体在合并后处理阶段按最高优先级写入 <code>road</code> / <code>water</code>，硬切所有跨过的空地且不失效瓦片缓存。</p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="label">WGR17 水塘（as=water）</div>
+        <div class="val">4,900 m² · 0 点</div>
+        <div class="sub">20/20 瓦片全命中（0.0 s），可种重叠 0.0000 m²</div>
+      </div>
+      <div class="kpi">
+        <div class="label">WGR15 排水沟（as=water）</div>
+        <div class="val">28 → 0 个误点</div>
+        <div class="sub">误占 1,865.9 → 0.0033 m²，跨沟空地 8 → 14 块</div>
+      </div>
+      <div class="kpi">
+        <div class="label">WGR15 顶部主路（as=road）</div>
+        <div class="val">1,965 m² · 0 点</div>
+        <div class="sub">30/30 瓦片全命中，与交叉水体零重叠</div>
+      </div>
+      <div class="kpi">
+        <div class="label">窄沟保留下限</div>
+        <div class="val">≥ 1.0 m²</div>
+        <div class="sub">显式手画的窄排水沟不被 30 m² 去噪门槛吞掉</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 优先级链路与零重算架构</h2>
+    <div class="svg-box">
+      <svg viewBox="0 0 880 230" width="100%" height="230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="第 3 片最高优先级后处理链路">
+        <defs>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/>
+          </marker>
+        </defs>
+        <rect x="10" y="24" width="165" height="80" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+        <text x="92" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#075985">1. 写入已知水体</text>
+        <text x="92" y="70" text-anchor="middle" font-size="11.5" fill="#0c4a6e">as=water → ZONE-WATER</text>
+        <text x="92" y="88" text-anchor="middle" font-size="11" fill="#0c4a6e">硬切相交空地与旧地物</text>
+
+        <line x1="175" y1="64" x2="215" y2="64" stroke="#4338ca" stroke-width="2" marker-end="url(#a3)"/>
+
+        <rect x="217" y="24" width="175" height="80" rx="8" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+        <text x="304" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">2. 写入已知道路</text>
+        <text x="304" y="70" text-anchor="middle" font-size="11.5" fill="#334155">as=road → ZONE-ROAD</text>
+        <text x="304" y="88" text-anchor="middle" font-size="11" fill="#334155">道路压过水体时零重叠胜出</text>
+
+        <line x1="392" y1="64" x2="432" y2="64" stroke="#4338ca" stroke-width="2" marker-end="url(#a3)"/>
+
+        <rect x="434" y="24" width="185" height="80" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+        <text x="526" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#991b1b">3. 普通排除区（红框）</text>
+        <text x="526" y="70" text-anchor="middle" font-size="11.5" fill="#7f1d1d">只切剩余 4 类需补种空地</text>
+        <text x="526" y="88" text-anchor="middle" font-size="11" fill="#7f1d1d">不动道路/水体，改判非种植区</text>
+
+        <line x1="619" y1="64" x2="659" y2="64" stroke="#4338ca" stroke-width="2" marker-end="url(#a3)"/>
+
+        <rect x="661" y="24" width="208" height="80" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+        <text x="765" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">4. 下游自动联动</text>
+        <text x="765" y="70" text-anchor="middle" font-size="11.5" fill="#14532d">Layer 2 裁剪把 road/water 当硬禁区</text>
+        <text x="765" y="88" text-anchor="middle" font-size="11" fill="#14532d">放样点跳过 road/water → 保证 0 点</text>
+
+        <rect x="30" y="132" width="820" height="78" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+        <text x="440" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">关键护栏：全部在 finalize_features() 后处理执行，不进入瓦片参数指纹（fp_params）</text>
+        <text x="440" y="180" text-anchor="middle" font-size="12" fill="#475569">添加、删除或在「不种 / 道路 / 水体」间切换时，既有 528 块瓦片缓存 100% 命中（0 瓦片重算）；仅改「标树大小（age）」才会触发瓦片重算</text>
+        <text x="440" y="199" text-anchor="middle" font-size="11.5" fill="#475569">手画水体/道路被另一条用户道路切开后，残片保留门槛为 1.0 m²（普通算法要素仍为 min_area = 30 m²）</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. 数据结构与向后兼容</h2>
+    <table>
+      <thead>
+        <tr><th>GeoJSON 属性</th><th>界面白话文案</th><th>地图色</th><th>输出要素类别与来源</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>kind: "exclude"</code>（省略 <code>as</code>）</td>
+          <td><span class="pill p-red">不种（排除）</span></td>
+          <td>红 <code>#ff5a5f</code></td>
+          <td>切开空地，区内改判 <code>undeveloped</code>，<code>class_method</code> 加 <code>+zone</code>（与第 1 片逐字节兼容）</td>
+        </tr>
+        <tr>
+          <td><code>kind: "exclude", as: "road"</code></td>
+          <td><span class="pill p-slate">道路</span></td>
+          <td>灰 <code>#94a3b8</code></td>
+          <td>最高优先级写入 <code>road</code>（<code>ZONE-ROAD-0001</code>，<code>class_method="user_zone"</code>），硬切所有相交要素</td>
+        </tr>
+        <tr>
+          <td><code>kind: "exclude", as: "water"</code></td>
+          <td><span class="pill p-sky">水体 / 沟渠</span></td>
+          <td>蓝 <code>#38bdf8</code></td>
+          <td>次高优先级写入 <code>water</code>（<code>ZONE-WATER-0001</code>，<code>class_method="user_zone"</code>），硬切相交空地且向用户道路让位</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note">容错策略：若旧版或未来版本传入未知 <code>as</code> 值（如 <code>as: "building"</code>），<code>load_zones()</code> 会记录告警并回退按普通排除区处理，宁可先排除不种，也不会因为不认识而放进补种点。</div>
+  </section>
+
+  <section>
+    <h2>4. 核心代码改动清单</h2>
+    <table>
+      <thead>
+        <tr><th>层级</th><th>文件</th><th>核心改动</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Python 管线</td><td><code>scripts/process_image.py</code></td><td>新增 <code>ZONE_EXCLUDE_AS_VALUES</code>、<code>load_zones()</code> 分流 <code>exclude_road</code> / <code>exclude_water</code>、<code>_apply_typed_exclusion_zones()</code> 硬切零重叠与 <code>user_zone</code> 残片 ≥ 1 m² 保留</td></tr>
+        <tr><td>Rust 宿主</td><td><code>desktop/src-tauri/src/preflight.rs</code></td><td>预检 <code>zones</code> 项按「不种 / 道路 / 水体」计数汇总（纯普通排除区保持旧文案）；<code>tests.rs</code> 增补断言</td></tr>
+        <tr><td>前端类型与状态</td><td><code>desktop/src/types.ts</code><br><code>desktop/src/lib/zones.ts</code><br><code>desktop/src/store/useAppStore.ts</code></td><td>新增 <code>ZoneExcludeAs</code>、<code>ExcludeMode</code>、<code>EXCLUDE_ZONE_META</code>；<code>addZone</code> 兼容旧参数与 <code>{ as }</code>；新增 <code>updateZoneExcludeAs()</code></td></tr>
+        <tr><td>前端地图与面板</td><td><code>desktop/src/App.tsx</code><br><code>desktop/src/components/MapCanvas.tsx</code><br><code>desktop/src/components/ZonePanel.tsx</code><br><code>desktop/src/styles.css</code></td><td>MapLibre 六色 <code>coalesce(age, as, kind)</code> 表达式；绘制排除区横幅内置三档白话按钮；<code>ZonePanel</code> 排除区行改为下拉框免重画切换</td></tr>
+        <tr><td>回归测试</td><td><code>scripts/test_zones.py</code><br><code>desktop/tests/zones.test.ts</code></td><td>新增排水沟硬切、整块水塘、道路压水体、18 m² 窄沟保留、<code>as</code> 序列化往返与 store 切换断言</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+</body>
+</html>

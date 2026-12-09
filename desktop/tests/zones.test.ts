@@ -65,7 +65,7 @@ check(roiFromParts([]) === null && roiParts(null).length === 0, '空的来回转
 console.log('\n[2] 分区编号与序列化')
 const zs: Zone[] = [
   { id: 'X1', kind: 'exclude', geometry: A },
-  { id: 'X3', kind: 'exclude', geometry: B },
+  { id: 'X3', kind: 'exclude', as: 'water', geometry: B },
   { id: 'A2', kind: 'age', age: 'mature', geometry: C },
 ]
 check(nextZoneId(zs, 'exclude') === 'X4', '排除区编号取最大 + 1（不复用删掉的 X2）', nextZoneId(zs, 'exclude'))
@@ -76,10 +76,12 @@ const fc = zonesToFeatureCollection(zs)
 check(
   fc?.features.length === 3 &&
     fc.features[0].properties.kind === 'exclude' &&
+    fc.features[0].properties.as === undefined &&
     fc.features[1].properties.zone_id === 'X3' &&
+    fc.features[1].properties.as === 'water' &&
     fc.features[2].properties.kind === 'age' &&
     fc.features[2].properties.age === 'mature',
-  '转成 FeatureCollection，kind / age 与编号都在',
+  '转成 FeatureCollection，kind / as / age 与编号都在（普通排除区不写 as）',
 )
 const round = zonesFromFeatureCollection(JSON.parse(JSON.stringify(fc)))
 check(JSON.stringify(round) === JSON.stringify(zs), '存进任务再读回来逐字一致')
@@ -89,6 +91,8 @@ const mixed = {
   type: 'FeatureCollection',
   features: [
     { type: 'Feature', geometry: A, properties: { zone_id: 'X1', kind: 'exclude' } },
+    { type: 'Feature', geometry: A, properties: { zone_id: 'X9', kind: 'exclude', as: 'road' } },
+    { type: 'Feature', geometry: A, properties: { zone_id: 'X10', kind: 'exclude', as: 'alien' } },
     { type: 'Feature', geometry: B, properties: { zone_id: 'A1', kind: 'age', age: 'mature' } },
     { type: 'Feature', geometry: B, properties: { zone_id: 'A9', kind: 'age', age: 'bad_age' } },
     { type: 'Feature', geometry: B, properties: { zone_id: 'F1', kind: 'future_kind' } },
@@ -98,11 +102,17 @@ const mixed = {
 }
 const got = zonesFromFeatureCollection(mixed)
 check(
-  got.length === 3 && got[1]?.id === 'A1' && got[1]?.age === 'mature',
-  '收合法 exclude + age，跳过非法 age、未知类型与点要素',
-  JSON.stringify(got.map((z) => `${z.id}:${z.kind}${z.age ? ':' + z.age : ''}`)),
+  got.length === 5 &&
+    got[1]?.id === 'X9' &&
+    got[1]?.as === 'road' &&
+    got[2]?.id === 'X10' &&
+    got[2]?.as === undefined &&
+    got[3]?.id === 'A1' &&
+    got[3]?.age === 'mature',
+  '收合法 exclude（含 road/water，非法 as 回退普通排除区）与 age，跳过非法 age、未知类型与点要素',
+  JSON.stringify(got.map((z) => `${z.id}:${z.kind}${z.as ? ':' + z.as : ''}${z.age ? ':' + z.age : ''}`)),
 )
-check(got[2]?.id === 'X2', '没带编号的补一个不撞车的编号', got[2]?.id ?? '')
+check(got[4]?.id === 'X11', '没带编号的补一个不撞车的编号', got[4]?.id ?? '')
 check(
   zonesFromFeatureCollection(null).length === 0 &&
     zonesFromFeatureCollection({ type: 'Polygon' }).length === 0,
@@ -127,13 +137,18 @@ check(useAppStore.getState().roiRev === rev0, '删一块也不改 roiRev')
 st.setRoi(A)
 check(useAppStore.getState().roiRev === rev0 + 1, '整体换掉（导入 / 打开任务）才改 roiRev')
 st.addZone('exclude', A)
-st.addZone('exclude', B)
+st.addZone('exclude', B, { as: 'water' })
 st.removeZone('X1')
 st.addZone('exclude', C)
+st.updateZoneExcludeAs('X2', 'road')
+st.updateZoneExcludeAs('X3', 'undeveloped')
 st.addZone('age', A, 'mature')
 st.updateZoneAge('A1', 'young')
 const ids = useAppStore.getState().zones.map((z) => z.id).join(',')
 check(ids === 'X2,X3,A1', '删掉 X1 后再画是 X3，树龄分区独立编 A1', ids)
+const x2 = useAppStore.getState().zones.find((z) => z.id === 'X2')
+const x3 = useAppStore.getState().zones.find((z) => z.id === 'X3')
+check(x2?.as === 'road' && x3?.as === undefined, 'updateZoneExcludeAs 可以在不种 / 道路 / 水体间切换', `${x2?.as}/${x3?.as}`)
 const a1 = useAppStore.getState().zones.find((z) => z.id === 'A1')
 check(a1?.kind === 'age' && a1.age === 'young', 'updateZoneAge 可以随时切换大树/中等/小苗', String(a1?.age))
 st.setZones([])

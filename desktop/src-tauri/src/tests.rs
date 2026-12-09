@@ -575,6 +575,30 @@ fn zones_listed_only_when_drawn() {
         &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
     );
     assert!(none.items.iter().all(|i| i.key != "zones" && i.key != "zones_age"), "没画分区不该多一行");
+    let typed = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif", "work_dir": "output/jobs",
+            "zones_geojson": { "type": "FeatureCollection", "features": [
+                { "type": "Feature", "properties": { "kind": "exclude" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } },
+                { "type": "Feature", "properties": { "kind": "exclude", "as": "road" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } },
+                { "type": "Feature", "properties": { "kind": "exclude", "as": "water" },
+                  "geometry": { "type": "Polygon", "coordinates": [] } }
+            ] }
+        }),
+    );
+    let it_typed = item(&typed, "zones");
+    assert_eq!(it_typed.status, "ok");
+    assert!(
+        it_typed.detail.contains("3 个排除区")
+            && it_typed.detail.contains("不种 1")
+            && it_typed.detail.contains("道路 1")
+            && it_typed.detail.contains("水体 1"),
+        "{}",
+        it_typed.detail
+    );
     fs::remove_dir_all(&base).ok();
 }
 

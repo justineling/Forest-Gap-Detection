@@ -10,17 +10,67 @@
  * 放在 lib 里、不碰 store，是为了 `npm test` 能直接测。
  */
 import type {
+  ExcludeMode,
   GapGeometry,
   PolygonGeometry,
   Zone,
   ZoneAge,
+  ZoneExcludeAs,
   ZoneFeatureCollection,
   ZoneKind,
 } from '../types'
 
 const ZONE_KINDS: readonly ZoneKind[] = ['exclude', 'age']
 export const ZONE_AGE_VALUES: readonly ZoneAge[] = ['mature', 'mid', 'young']
+export const ZONE_EXCLUDE_AS_VALUES: readonly ZoneExcludeAs[] = ['road', 'water']
+export const EXCLUDE_MODES: readonly ExcludeMode[] = ['undeveloped', 'road', 'water']
 const ZONE_ID_PREFIX: Record<ZoneKind, string> = { exclude: 'X', age: 'A' }
+
+/**
+ * 排除区三档用途的大白话文案与地图配色（2026-12-09 人工分区第 3 片）。
+ *
+ * 原则：面向现场用户说人话，点「画排除区」就能直接选普通不种 / 道路 / 水体。
+ */
+export const EXCLUDE_ZONE_META: Record<
+  ExcludeMode,
+  {
+    label: string
+    labelEn: string
+    short: string
+    shortEn: string
+    desc: string
+    descEn: string
+    color: string
+  }
+> = {
+  undeveloped: {
+    label: '不种（排除）',
+    labelEn: 'Skip (No Planting)',
+    short: '排除区',
+    shortEn: 'Exclude',
+    desc: '这片地不补种（如林边、陡坡、办公区），算作非种植区',
+    descEn: 'Excluded from planting (e.g. forest edge, slope, office)',
+    color: '#ff5a5f',
+  },
+  road: {
+    label: '道路',
+    labelEn: 'Road',
+    short: '道路',
+    shortEn: 'Road',
+    desc: '标为已知道路，硬切跨过的空地、不排补种点',
+    descEn: 'Marked as known road — splits crossing gaps with zero planting points',
+    color: '#94a3b8',
+  },
+  water: {
+    label: '水体 / 沟渠',
+    labelEn: 'Water / Ditch',
+    short: '水体',
+    shortEn: 'Water',
+    desc: '水塘、水渠或排水沟，标为水体、切开空地、不排补种点',
+    descEn: 'Pond, canal, or drain — marked as water with zero planting points',
+    color: '#38bdf8',
+  },
+}
 
 /**
  * 树龄分区的大白话文案与地图配色（2026-12-07 人工分区第 2 片）。
@@ -111,14 +161,17 @@ export function zonesToFeatureCollection(zones: Zone[]): ZoneFeatureCollection |
   if (zones.length === 0) return null
   return {
     type: 'FeatureCollection',
-    features: zones.map((z) => ({
-      type: 'Feature',
-      geometry: z.geometry,
-      properties:
-        z.kind === 'age' && z.age
-          ? { zone_id: z.id, kind: z.kind, age: z.age }
-          : { zone_id: z.id, kind: z.kind },
-    })),
+    features: zones.map((z) => {
+      const properties: { zone_id: string; kind: ZoneKind; age?: ZoneAge; as?: ZoneExcludeAs } = {
+        zone_id: z.id,
+        kind: z.kind,
+      }
+      if (z.kind === 'age' && z.age) properties.age = z.age
+      if (z.kind === 'exclude' && z.as && ZONE_EXCLUDE_AS_VALUES.includes(z.as)) {
+        properties.as = z.as
+      }
+      return { type: 'Feature', geometry: z.geometry, properties }
+    }),
   }
 }
 
@@ -147,14 +200,24 @@ export function zonesFromFeatureCollection(fc: unknown): Zone[] {
     const geometry = (f as { geometry?: unknown })?.geometry
     if (!ZONE_KINDS.includes(kind) || !isPolygon(geometry)) continue
     let age: ZoneAge | undefined
+    let asKind: ZoneExcludeAs | undefined
     if (kind === 'age') {
       const rawAge = props.age as ZoneAge
       if (!ZONE_AGE_VALUES.includes(rawAge)) continue
       age = rawAge
+    } else if (kind === 'exclude') {
+      const rawAs = props.as as ZoneExcludeAs
+      if (ZONE_EXCLUDE_AS_VALUES.includes(rawAs)) asKind = rawAs
     }
     const id =
       typeof props.zone_id === 'string' && props.zone_id ? props.zone_id : nextZoneId(out, kind)
-    out.push(age ? { id, kind, age, geometry } : { id, kind, geometry })
+    out.push({
+      id,
+      kind,
+      ...(age ? { age } : {}),
+      ...(asKind ? { as: asKind } : {}),
+      geometry,
+    })
   }
   return out
 }

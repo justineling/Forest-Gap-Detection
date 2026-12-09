@@ -476,7 +476,9 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         .get("zones_geojson")
         .and_then(|z| z.get("features"))
         .and_then(|f| f.as_array());
-    let mut n_excl = 0usize;
+    let mut n_excl_plain = 0usize;
+    let mut n_excl_road = 0usize;
+    let mut n_excl_water = 0usize;
     let mut n_age_mature = 0usize;
     let mut n_age_mid = 0usize;
     let mut n_age_young = 0usize;
@@ -485,7 +487,11 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
             let props = f.get("properties");
             let kind = props.and_then(|p| p.get("kind")).and_then(|v| v.as_str()).unwrap_or("");
             match kind {
-                "exclude" => n_excl += 1,
+                "exclude" => match props.and_then(|p| p.get("as")).and_then(|v| v.as_str()).unwrap_or("") {
+                    "road" => n_excl_road += 1,
+                    "water" => n_excl_water += 1,
+                    _ => n_excl_plain += 1,
+                },
                 "age" => match props.and_then(|p| p.get("age")).and_then(|v| v.as_str()).unwrap_or("") {
                     "mature" => n_age_mature += 1,
                     "mid" => n_age_mid += 1,
@@ -496,11 +502,27 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
             }
         }
     }
+    let n_excl = n_excl_plain + n_excl_road + n_excl_water;
     if n_excl > 0 {
-        items.push(pf_item(
-            "zones", "排除区", Path::new(""), "ok",
-            format!("{n_excl} 个排除区：红框内的空地改判为非种植区，不计入补种"),
-        ));
+        let detail = if n_excl_road == 0 && n_excl_water == 0 {
+            format!("{n_excl} 个排除区：红框内的空地改判为非种植区，不计入补种")
+        } else {
+            let mut parts = Vec::new();
+            if n_excl_plain > 0 {
+                parts.push(format!("不种 {n_excl_plain}"));
+            }
+            if n_excl_road > 0 {
+                parts.push(format!("道路 {n_excl_road}"));
+            }
+            if n_excl_water > 0 {
+                parts.push(format!("水体 {n_excl_water}"));
+            }
+            format!(
+                "{n_excl} 个排除区（{}）：框内按最高优先级切开空地，不计入补种",
+                parts.join(" · ")
+            )
+        };
+        items.push(pf_item("zones", "排除区", Path::new(""), "ok", detail));
     }
     let n_age = n_age_mature + n_age_mid + n_age_young;
     if n_age > 0 {

@@ -1,4 +1,4 @@
-"""人工分区（MVP 第 1~2 片：排除区 + 树龄分区）的回归测试。
+"""人工分区（MVP 第 1~3 片：排除区 + 树龄分区 + 已知道路/水体）的回归测试。
 
 纯合成几何与小型内存栅格、不读大影像，秒级，进 check_all --fast。要守住的性质：
 
@@ -7,9 +7,11 @@
 3. **改判的部分写清来源**：``class_method`` 以 ``+zone`` 结尾、``class_reason`` 写明"用户圈定的排除区"；
 4. **只动需补种的 4 类**：道路 / 水体 / 已是非种植区的要素原样保留；
 5. **读分区文件要宽容**：不认识的类型、非法树龄、非多边形、空几何跳过并给提示；
-   带投影 crs 的文件会换算回经纬度；
+   非法 exclude.as 回退普通排除区并提示；带投影 crs 的文件会换算回经纬度；
 6. **树龄分区覆盖阈值场**：按大树 / 中等树 / 小苗三档写入 ``ChmThresholdField``，重叠时首命中优先，
-   兼容 ``from_constant`` 手动模式，且指纹对顺序 / 档位 / 几何敏感、空列表不污染缓存指纹。
+   兼容 ``from_constant`` 手动模式，且指纹对顺序 / 档位 / 几何敏感、空列表不污染缓存指纹；
+7. **已知道路 / 水体（第 3 片）**：最高优先级写入 ``road`` / ``water``（``class_method="user_zone"``），
+   硬切相交空地且零重叠、保留窄沟/小塘（≥ 1 m²）、道路压过水体时零重叠。
 
 跑法：.venv/Scripts/python.exe scripts/test_zones.py
 """
@@ -124,6 +126,12 @@ bowtie = {"type": "Polygon", "coordinates": [[
     list(bwd(OX, OY + 10)), list(bwd(OX, OY))]]}
 p_mixed = write_zones("mixed.geojson", [
     zone("exclude", ll_box(0, 0, 10, 10), "Z1"),
+    {"type": "Feature", "geometry": mapping(ll_box(5, 0, 12, 10)),
+     "properties": {"zone_id": "Z1r", "kind": "exclude", "as": "road"}},
+    {"type": "Feature", "geometry": mapping(ll_box(12, 0, 18, 10)),
+     "properties": {"zone_id": "Z1w", "kind": "exclude", "as": "water"}},
+    {"type": "Feature", "geometry": mapping(ll_box(18, 0, 20, 10)),
+     "properties": {"zone_id": "Z1bad", "kind": "exclude", "as": "alien"}},
     zone("age", ll_box(20, 0, 30, 10), "Z2", age="mature"),
     zone("age", ll_box(25, 0, 35, 10), "Z2b", age="invalid_age"),
     zone("future_kind", ll_box(30, 0, 40, 10), "Z2c"),
@@ -133,8 +141,12 @@ p_mixed = write_zones("mixed.geojson", [
     {"type": "Feature", "geometry": bowtie, "properties": {"zone_id": "Z5", "kind": "exclude"}},
 ])
 zs, notes = PI.load_zones(p_mixed)
-check(len(zs.get("exclude", [])) == 2, "只收 kind=exclude 的多边形（含修好的自相交）",
+check(len(zs.get("exclude", [])) == 3, "普通排除区收 3 个（Z1 + 回退的 Z1bad + 修好的自相交 Z5）",
       f"exclude={len(zs.get('exclude', []))}")
+check(len(zs.get("exclude_road", [])) == 1 and len(zs.get("exclude_water", [])) == 1,
+      "识别 as=road 与 as=water 并分别归组",
+      f"road={len(zs.get('exclude_road', []))}, water={len(zs.get('exclude_water', []))}")
+check(any("Z1bad" in n and "普通排除区" in n for n in notes), "非法 as 值回退普通排除区并提示")
 check(len(zs.get("age", [])) == 1 and zs["age"][0][0] == "mature",
       "收有效 kind=age（mature）的树龄分区，不当成排除区",
       f"age={[(a, round(area_m2(g), 1)) for a, g in zs.get('age', [])]}")
@@ -285,6 +297,64 @@ check(sig_empty == "" and len(sig_a1) == 16 and sig_a1 == sig_a2,
       "树龄分区指纹：空列表为空串，同输入稳定复现 16 位哈希", sig_a1)
 check(sig_a1 != sig_b and sig_a1 != sig_c,
       "改树龄档位或改位置都会触发新瓦片缓存指纹", f"{sig_a1} vs {sig_b} vs {sig_c}")
+
+# ---------------------------------------------------------------------------
+print("\n[6] 已知道路 / 水体（第 3 片：最高优先级写入 + 硬切零重叠 + 窄沟保留）")
+# 6a. 一条 2 m 宽排水沟横穿 20x20 m 连片空地（400 m²）→ 切成南北两半 + 写入 water 且零重叠
+ditch = ll_box(-2, 9, 22, 11)  # 24 m × 2 m = 48 m²
+p_ditch = write_zones("ditch.geojson", [{
+    "type": "Feature", "geometry": mapping(ditch),
+    "properties": {"zone_id": "X1", "kind": "exclude", "as": "water"},
+}])
+out_d, n_d, a_d, logs_d = run_excl(FEATS, p_ditch)
+waters = [f for f in out_d if f["properties"]["class"] == "water"]
+plant_d = [f for f in out_d if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES]
+w_union = unary_union([shape(f["geometry"]) for f in waters])
+ov_d = sum(area_m2(shape(f["geometry"]).intersection(w_union)) for f in plant_d)
+check(len(waters) == 1 and waters[0]["properties"]["class_method"] == "user_zone",
+      "排水沟写入 water 要素且标明 user_zone", f"n={len(waters)}, id={waters[0]['properties']['gap_id'] if waters else ''}")
+check(len(plant_d) == 3 and ov_d < 1e-3,
+      "跨沟空地被硬切成两块独立可种块（+ 原 G2 共 3 块）且与水体零重叠",
+      f"plantable={len(plant_d)}, overlap={ov_d:.4f} m²")
+check(len({f["properties"]["gap_id"] for f in out_d}) == len(out_d), "切分后所有 ID 唯一")
+
+# 6b. 水塘整块盖住 G1 → G1 消失、完全变成 water
+pond = ll_box(-2, -2, 22, 22)
+p_pond = write_zones("pond.geojson", [{
+    "type": "Feature", "geometry": mapping(pond),
+    "properties": {"zone_id": "X2", "kind": "exclude", "as": "water"},
+}])
+out_p, _, _, _ = run_excl(FEATS, p_pond)
+ov_p = sum(area_m2(shape(f["geometry"]).intersection(pond))
+           for f in out_p if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES)
+check(ov_p < 1e-3 and any(f["properties"]["class"] == "water" for f in out_p),
+      "水塘盖住整块空地 → 0 m² 可种空地残留，转为 water", f"overlap={ov_p:.4f} m²")
+
+# 6c. 道路与水体交叉 → 道路优先级高于水体，两者零重叠
+road_z = ll_box(8, -2, 12, 22)
+p_rw = write_zones("road_water.geojson", [
+    {"type": "Feature", "geometry": mapping(ditch), "properties": {"zone_id": "X1", "kind": "exclude", "as": "water"}},
+    {"type": "Feature", "geometry": mapping(road_z), "properties": {"zone_id": "X2", "kind": "exclude", "as": "road"}},
+])
+out_rw, _, _, _ = run_excl(FEATS, p_rw)
+r_u = unary_union([shape(f["geometry"]) for f in out_rw if f["properties"]["class"] == "road"])
+w_u = unary_union([shape(f["geometry"]) for f in out_rw if f["properties"]["class"] == "water"])
+rw_ov = area_m2(r_u.intersection(w_u))
+check(rw_ov < 1e-3 and area_m2(r_u) > 90.0 and area_m2(w_u) > 35.0,
+      "用户道路压过用户水体 → 道路胜出、水体让位，两者零重叠",
+      f"road={area_m2(r_u):.1f} m², water={area_m2(w_u):.1f} m², ov={rw_ov:.4f} m²")
+
+# 6d. 窄水沟（1.5 m × 12 m = 18 m² < 30 m² min_area）仍显式写入 water 且切开空地
+narrow_ditch = ll_box(4, 9.25, 16, 10.75)  # 18 m²
+p_narrow = write_zones("narrow_ditch.geojson", [{
+    "type": "Feature", "geometry": mapping(narrow_ditch),
+    "properties": {"zone_id": "X3", "kind": "exclude", "as": "water"},
+}])
+out_n, _, _, _ = run_excl(FEATS, p_narrow)
+narrow_w = [f for f in out_n if f["properties"]["class"] == "water"]
+check(len(narrow_w) == 1 and abs(narrow_w[0]["properties"]["area_sqm"] - 18.0) < 0.5,
+      "小于 30 m² 的手画窄排水沟（18 m²）仍保留写入 water",
+      f"area={narrow_w[0]['properties']['area_sqm'] if narrow_w else 0}")
 
 # 夹具只在本次运行里用，跑完删掉（AGENTS.md 第 8 条：.tmp/ 里的东西用完即删）
 shutil.rmtree(TMP, ignore_errors=True)

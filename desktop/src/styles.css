@@ -4727,6 +4727,14 @@ kbd {
   border-color: var(--danger);
   background: rgba(255, 90, 95, 0.18);
 }
+.zp-exclude-road {
+  border-color: #94a3b8;
+  background: rgba(148, 163, 184, 0.25);
+}
+.zp-exclude-water {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+}
 .zp-age-mature {
   border-color: #f59e0b;
   background: rgba(245, 158, 11, 0.22);
@@ -4795,6 +4803,18 @@ kbd {
 .md-age-btn.md-age-young.active {
   border-color: #22c55e;
   background: rgba(34, 197, 94, 0.2);
+}
+.md-age-btn.md-excl-undeveloped.active {
+  border-color: var(--danger);
+  background: rgba(255, 90, 95, 0.2);
+}
+.md-age-btn.md-excl-road.active {
+  border-color: #94a3b8;
+  background: rgba(148, 163, 184, 0.24);
+}
+.md-age-btn.md-excl-water.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
 }
 .md-age-sub {
   display: flex;
