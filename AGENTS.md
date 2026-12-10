@@ -48,4 +48,8 @@
 - 本机瓦片服务要求会话令牌：桌面端自动处理；浏览器开发模式要把 `tile_server.py` 启动时打印的令牌设成 `VITE_FGD_TOKEN`（见 `desktop/README.md` 第一节）。
 - **开发模式（`1. 启动桌面端.bat` / `npm run tauri dev`）默认直接跑仓库源码**（`.venv` + `scripts/*.py`，2026-12-02 起，`config.rs` 的 `PREFER_DEV_SOURCE`），改了 `scripts/` 立刻生效；数据根是仓库根（`output/`）。
   安装包走打包运行时：`2. 构建安装包.bat` 会先用 `build_desktop_runtime.ps1 -CheckStale` 按**内容指纹**核对，源码 / 依赖库有任何变化就自动重打，确保装进去的是最新代码。
+- **被 `.gitignore` 忽略的资产与外部凭据台账**（2026-12-10 补齐，详见 [`models/README.md`](models/README.md) 与 [`docs/环境与部署/跨机器协同工作流.md`](docs/环境与部署/跨机器协同工作流.md)）：
+  - `models/yolo26-palm/`（`best.pt` / `best.onnx` / `classes.json`，~16 MB）：不进 Git，通过 Google Drive 跨机同步，缺省可用 `scripts/train_yolo26_oilpalm_colab.ipynb` + `scripts/finetune_yolo26_local_colab.ipynb` 重建；`models/README.md` 本身受 Git 跟踪（`!models/README.md`）。
+  - `datasets/`、`runs/`：不进 Git；`datasets/local-finetune-wgr.zip` 可由 `scripts/build_local_finetune_dataset.py` 一键重建。
+  - **Roboflow API Key**（外部凭据）：严禁写入仓库，仅存在个人 Colab Secrets（`ROBOFLOW_API_KEY`）或本机环境变量。
 - 每完成一次有实质内容的改动，在 `docs/项目讲解/ai-explained/` 生成专业版 + 小白版讲解（dual-explain）。
