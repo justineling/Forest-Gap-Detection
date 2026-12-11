@@ -15,6 +15,8 @@ interface Props {
   /** 正在画哪一种（画的时候按钮禁用，当前那个高亮） */
   drawing: 'roi' | 'exclude' | 'age' | null
   onDraw: (kind: 'roi' | 'exclude' | 'age') => void
+  /** 导入 GPS 小苗 KML / GeoJSON（Slice B3） */
+  onImportSeedlings?: () => void
   /** 已经有检测结果时默认折叠：复核阶段地图要留给影像 */
   defaultCollapsed: boolean
 }
@@ -33,14 +35,16 @@ function fmtArea(m2: number, isEn: boolean): string {
  * 为什么是浮层而不是塞进左侧面板：左侧面板是"结果的图层与类别"，分区是"检测的输入"，
  * 混在一起会让人以为勾掉分区能隐藏结果。浮层贴着地图，和地图上的青框 / 红框一一对应。
  */
-export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) {
+export default function ZonePanel({ drawing, onDraw, onImportSeedlings, defaultCollapsed }: Props) {
   const { locale } = useI18n()
   const isEn = locale === 'en'
   const roi = useAppStore((s) => s.roi)
   const zones = useAppStore((s) => s.zones)
+  const seedlings = useAppStore((s) => s.seedlings)
   const useRoi = useAppStore((s) => s.detectParams.useRoi)
   const removeRoiPart = useAppStore((s) => s.removeRoiPart)
   const removeZone = useAppStore((s) => s.removeZone)
+  const clearSeedlings = useAppStore((s) => s.clearSeedlings)
   const updateZoneAge = useAppStore((s) => s.updateZoneAge)
   const updateZoneExcludeAs = useAppStore((s) => s.updateZoneExcludeAs)
   /** null = 跟随默认（有结果就折叠）；用户点过之后以用户为准 */
@@ -50,9 +54,10 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
   }, [defaultCollapsed])
 
   const parts = roiParts(roi)
-  if (parts.length === 0 && zones.length === 0) return null
+  const hasSeedlings = seedlings !== null && seedlings.inBlockCount > 0
+  if (parts.length === 0 && zones.length === 0 && !hasSeedlings) return null
   const collapsed = userCollapsed ?? defaultCollapsed
-  const total = parts.length + zones.length
+  const total = parts.length + zones.length + (hasSeedlings ? 1 : 0)
 
   const hasPlainExcl = zones.some((z) => z.kind === 'exclude' && !z.as)
   const hasRoadExcl = zones.some((z) => z.kind === 'exclude' && z.as === 'road')
@@ -73,6 +78,7 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
         {hasRoadExcl && <span className="zp-sw zp-exclude-road" aria-hidden />}
         {hasWaterExcl && <span className="zp-sw zp-exclude-water" aria-hidden />}
         {hasAge && <span className="zp-sw zp-age-mature" aria-hidden />}
+        {hasSeedlings && <span className="zp-sw zp-seedling" aria-hidden />}
         {isEn ? `Zones ${total}` : `分区 ${total}`}
       </button>
     )
@@ -184,6 +190,33 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
             </li>
           )
         })}
+        {hasSeedlings && seedlings && (
+          <li
+            key="seedlings-kml"
+            className="zp-row"
+            title={
+              isEn
+                ? `${seedlings.filename}: ${seedlings.inBlockCount} in block (${seedlings.outsideBlockCount} outside skipped)`
+                : `${seedlings.filename}：全文件 ${seedlings.totalInFile} 点，自动筛出本区块 ${seedlings.inBlockCount} 株（已忽略他区 ${seedlings.outsideBlockCount} 个）`
+            }
+          >
+            <span className="zp-sw zp-seedling" aria-hidden />
+            <span className="zp-label">{isEn ? 'Seedlings GPS' : '小苗 GPS'}</span>
+            <span className="zp-area mono">
+              {seedlings.inBlockCount.toLocaleString(isEn ? 'en' : 'zh-CN')} {isEn ? 'pts' : '株'}
+            </span>
+            <button
+              type="button"
+              className="zp-del"
+              disabled={busy}
+              onClick={() => clearSeedlings()}
+              title={isEn ? 'Clear imported seedlings' : '清除已导入的小苗 GPS 点位'}
+              aria-label={isEn ? 'Clear imported seedlings' : '清除已导入的小苗 GPS 点位'}
+            >
+              ×
+            </button>
+          </li>
+        )}
       </ul>
 
       <div className="zp-actions">
@@ -216,6 +249,21 @@ export default function ZonePanel({ drawing, onDraw, defaultCollapsed }: Props) 
         >
           + {isEn ? 'Tree Size' : '标树大小'}
         </button>
+        {onImportSeedlings && (
+          <button
+            type="button"
+            className="btn tiny"
+            disabled={busy}
+            onClick={onImportSeedlings}
+            title={
+              isEn
+                ? 'Import handheld GPS seedling KML/GeoJSON (auto-filtered to current block)'
+                : '导入手持 GPS 小苗 KML/GeoJSON（整园多区块文件会自动筛出当前区块点位）'
+            }
+          >
+            + {isEn ? 'Seedlings' : '小苗 GPS'}
+          </button>
+        )}
       </div>
 
       <p className="zp-note">

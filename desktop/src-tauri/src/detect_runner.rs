@@ -207,6 +207,33 @@ pub(crate) fn spawn_detect_process(
             }
         }
     }
+    // GPS 小苗点位（Slice B3）：将前端按区块过滤后的 GeoJSON 点集写入临时文件并传给 sidecar
+    if let Some(seedlings) = payload.get("seedlings_geojson").cloned() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.remove("seedlings_geojson");
+        }
+        let non_empty = seedlings
+            .get("features")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        if non_empty {
+            let tmp = std::env::temp_dir().join(format!(
+                "fgd-seedlings-{}-{}.geojson",
+                std::process::id(),
+                tasks::now_unix()
+            ));
+            let text =
+                serde_json::to_string(&seedlings).map_err(|e| format!("小苗点位序列化失败：{e}"))?;
+            std::fs::write(&tmp, text).map_err(|e| format!("写小苗点位临时文件失败：{e}"))?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "seedling_kml_path".to_string(),
+                    serde_json::Value::String(tmp.to_string_lossy().to_string()),
+                );
+            }
+        }
+    }
     let base = data_base(app);
     let input_str = payload
         .get("input")

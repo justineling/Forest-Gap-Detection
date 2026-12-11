@@ -8,6 +8,7 @@
  * `scripts/sidecar.py` 的 NDJSON 契约调用，不走 HTTP。
  */
 import type { OverviewPlan } from '../lib/overview'
+import type { SeedlingFeatureCollection } from '../lib/seedlingKml'
 import { parseResultParams } from '../lib/paramDrift'
 import type {
   DetectParams,
@@ -479,6 +480,7 @@ export async function runDetect(opts: {
   params: Record<string, unknown>
   roi?: unknown
   zones?: ZoneFeatureCollection | null
+  seedlings?: SeedlingFeatureCollection | null
 }): Promise<DetectStartResult> {
   if (!isTauri()) {
     return {
@@ -492,6 +494,7 @@ export async function runDetect(opts: {
   const payload: Record<string, unknown> = { ...opts.params }
   if (opts.roi) payload.roi_geojson = opts.roi
   if (opts.zones && opts.zones.features.length > 0) payload.zones_geojson = opts.zones
+  if (opts.seedlings && opts.seedlings.features.length > 0) payload.seedlings_geojson = opts.seedlings
   const msg = await tauriInvoke<string>('run_detect', { params: payload })
   return { ok: true, mode: 'tauri', message: msg }
 }

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { SeedlingLayer } from '../lib/seedlingKml'
 import type {
   EstimateResult,
   GapClass,
@@ -601,6 +602,8 @@ export interface AppState {
   roiRev: number
   /** 人工分区（第 1 片只有排除区），见 types.ts 的 Zone */
   zones: Zone[]
+  /** 现场 GPS 小苗点位（Slice B3，已按当前区块范围自动裁切） */
+  seedlings: SeedlingLayer | null
 
   // —— 估算（需求 5）——
   estimateResult: EstimateResult | null
@@ -771,6 +774,9 @@ export interface AppState {
   removeZone: (id: string) => void
   /** 整体换掉分区（打开任务、切区块时用） */
   setZones: (zones: Zone[]) => void
+  /** 设置/清空当前区块的 GPS 小苗点位（Slice B3） */
+  setSeedlings: (layer: SeedlingLayer | null) => void
+  clearSeedlings: () => void
   setClearance: (m: number) => void
   /** U5：按最小株数设置起种门槛（<=1 视为不限、门槛面积 0） */
   setMinPlantTrees: (trees: number) => void
@@ -1094,6 +1100,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   roi: null,
   roiRev: 0,
   zones: [],
+  seedlings: null,
 
   estimateResult: null,
   estimating: false,
@@ -1989,6 +1996,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }),
 
   setZones: (zones) => set({ zones }),
+  setSeedlings: (seedlings) => set({ seedlings }),
+  clearSeedlings: () =>
+    set((s) => ({
+      seedlings: null,
+      logs: appendLog(s.logs, '已清除当前区块的小苗 GPS 点位'),
+    })),
 
   setClearance: (m) =>
     set((s) => {

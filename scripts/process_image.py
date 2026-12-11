@@ -1597,7 +1597,12 @@ def build_argparser() -> argparse.ArgumentParser:
     ap.add_argument("--yolo-tile-m", type=float, default=100.0,
                     help="YOLO26 地面滑窗边长（米，默认 100 m ≈ 15.6 cm/px）")
     ap.add_argument("--tree-safety-radius-m", type=float, default=0.0,
-                    help="树位安全保护半径（米；0 = 自动按 0.58 × 株距推导，夹在 4.2~5.6 m）")
+                    help="树位安全保护半径（米；0 = 自动按 0.52 × 株距推导，夹在 4.0~5.2 m）")
+    ap.add_argument("--seedling-kml", default="",
+                    help="现场 GPS 采集的小苗点位文件（.kml / .kmz / .geojson，WGS84）。"
+                         "支持整园多区块混合 KML，程序会自动按当前影像范围裁切出本区块点位并与 YOLO26 活树合并生成安全保护区")
+    ap.add_argument("--seedling-radius-m", type=float, default=0.0,
+                    help="GPS 小苗安全保护半径（米；0 = 自动与油棕树共用 0.52 × 株距）")
     ap.add_argument("--sigma", type=float, default=5.0)
     ap.add_argument("--pct", type=float, default=DEFAULT_EXG_PCT,
                     help=f"分位基准（默认 {DEFAULT_EXG_PCT:.0f}%%），与 --exg-lo/--exg-hi "
@@ -4420,6 +4425,8 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "anchor_slot_radius_m": round(resolve_anchor_radius(grid, args), 3),
             "forest_mask_path": args.forest_mask or None,
             "forest_mode": str(getattr(args, "forest_mode", "exclude") or "exclude").lower(),
+            "seedling_kml_path": getattr(args, "seedling_kml", "") or None,
+            "seedling_radius_m": float(getattr(args, "seedling_radius_m", 0.0) or 0.0),
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
             "allow_off_row": bool(getattr(args, "allow_off_row", False)),

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专业版：GPS 小苗 KML 解析、多区块自动裁切与安全区融合（Slice B3）</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--accent:#4338ca;--accent-soft:#eef2ff;--code-bg:#f3f1ec;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--accent:#a5b4fc;--accent-soft:#1e1b38;--code-bg:#25221e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.72 var(--sans)}
+.wrap{max-width:880px;margin:auto;padding:36px 18px 72px}
+.crumb{font-size:14px;color:var(--muted);margin-bottom:14px}
+.crumb a{color:var(--accent);text-decoration:none}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+h1{margin:10px 0 8px;font-size:27px;line-height:1.3}
+.lead{color:var(--muted);font-size:16px;margin:0 0 24px}
+h2{margin:28px 0 10px;font-size:20px;border-bottom:1px solid var(--border);padding-bottom:5px}
+code{font-family:var(--mono);font-size:0.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:13px 15px;overflow:auto;font:13.5px/1.55 var(--mono)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}
+th{background:var(--surface);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">← 返回 AI 讲解目录</a> · <a href="beginner.html">切换小白版</a></div>
+  <span class="badge">专业版 · 2026-12-11 · ADR 0002 / Slice B3</span>
+  <h1>GPS 小苗点位（KML/KMZ/GeoJSON）多区块自动裁切与 YOLO26 安全区混合引擎</h1>
+  <p class="lead">实测真实 Garmin 导出的 <code>20261124_WGR_Tree.kml</code>（1,387 个无区块标签点位，跨 2 个区块，最近邻距离中位 7.82 m）后，构建前后端对称的点位解析、空间自动裁切、双击去重与安全区融合链路。</p>
+
+  <h2>1. 真实数据剖析（20261124_WGR_Tree.kml）</h2>
+  <div class="card">
+    <ul>
+      <li><strong>文件结构</strong>：标准 KML 2.2（Garmin GPX 导出），单一 <code>&lt;Folder&gt;&lt;name&gt;Waypoints&lt;/name&gt;</code> 内平铺 1,387 个 <code>&lt;Placemark&gt;&lt;Point&gt;&lt;coordinates&gt;</code>，不含任何区块字段。</li>
+      <li><strong>空间聚类与 GPS 误差</strong>：经 150 m 连通分量聚类分为 2 个相邻区块（Cluster 0: 87 点 SW；Cluster 1: 1,300 点 NE，均位于 WGR15/WGR17 外）；最近邻距离分布 <code>P5=5.96 m · P25=7.07 m · P50=7.82 m · P75=8.36 m</code>，对应手持 GPS 约 ±1.2 m 水平抖动。</li>
+      <li><strong>设计结论</strong>：无需人工按区块切分 KML，直接以当前影像有效范围（及可选 ROI）外扩 <code>12 m</code> 自动空间裁切；默认小苗保护半径复用 <code>R_safe = 0.52 × a</code>（4.45~4.78 m，可由 <code>--seedling-radius-m</code> 覆写），既完全包容 ±1.5 m GPS 偏移又不会误压 8.5~9.2 m 外的隔壁真缺株。</li>
+    </ul>
+  </div>
+
+  <h2>2. 全栈实现清单</h2>
+  <ul>
+    <li><strong>Python 核心解析与裁切</strong>：<code>scripts/seedling_kml.py</code> 支持 <code>.kml</code> / <code>.kmz</code> / <code>.geojson</code>（<code>Point</code> / <code>MultiPoint</code>），经 <code>prep(clip_poly_utm.buffer(12.0))</code> 自动滤除他区点并用 <code>cKDTree(1.5 m)</code> 合并原地重复打点；附带独立 CLI（<code>--clip-to &lt;block.tif&gt; --out &lt;block.kml&gt;</code>）可一键导出单区块 KML，自测已接入 <code>check_all.py [12p]</code>。</li>
+    <li><strong>引擎融合</strong>：<code>scripts/yolo26_engine.py::compute_safety_zone_gaps</code> 扩展 <code>extra_points_utm</code> / <code>extra_radius_m</code>，将小苗保护圆与 YOLO26 树位安全圆合并扣除；当纯新苗区 YOLO26 检出 &lt; 200 株时，自动并入小苗点拟合种植格网；野生林自动掩膜的油棕保护圈同步保护已导小苗区。</li>
+    <li><strong>CLI 与 Sidecar</strong>：<code>process_image.py</code> 新增 <code>--seedling-kml</code> / <code>--seedling-radius-m</code>；<code>sidecar.py</code> 新增 <code>seedling_kml_path</code> / <code>seedling_radius_m</code>（不进瓦片缓存指纹）并正式挂载 <code>method=yolo26</code> 通道。</li>
+    <li><strong>Rust 宿主与桌面端第 ② 步</strong>：<code>detect_runner.rs</code> 镜像 <code>zones_geojson</code> 机制将 <code>seedlings_geojson</code> 写临时文件传给 sidecar；前端新增 <code>desktop/src/lib/seedlingKml.ts</code>（网格哈希 O(N) 去重 + 按 <code>meta.bounds</code> 自动裁切）及 <code>tests/seedlingKml.test.ts</code>，在 <code>workflow.ts</code> / <code>ZonePanel.tsx</code> / <code>MapCanvas.tsx</code> 落地「导入小苗 GPS」入口、青蓝圆点图层与跨区块自动清空。</li>
+  </ul>
+
+  <h2>3. WGR15 多区块混装全幅实测</h2>
+  <table>
+    <thead>
+      <tr><th>对比维度（54BJ862 · WGR15）</th><th>Slice B2（仅 YOLO26）</th><th>Slice B3（YOLO26 + 混装多区块 GPS KML）</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>输入 KML 统计</td><td>无</td><td>全文件 14,698 点 → <strong>自动忽略他区 1,387 点</strong>、合并重复 458 点、启用 12,853 株</td></tr>
+      <tr><td>放样点距树心 &lt; 2.0 m 碰撞率</td><td>11.89%（673 / 5,662）</td><td><strong>0.00%（0 / 6,172）</strong></td></tr>
+      <tr><td>放样点距树心 &lt; 3.5 m 碰撞率</td><td>28.42%（1,609 / 5,662）</td><td><strong>0.08%（5 / 6,172）</strong></td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. CLI 用法</h2>
+  <pre># 1) 直接把整园多区块 KML 喂给 YOLO26 引擎（自动筛出当前区块点位）
+.venv\Scripts\python.exe scripts\process_image.py `
+  --input "drone data\WGR15\WGR15.tif" --method yolo26 `
+  --seedling-kml "drone data\GPS Point\20261124_WGR_Tree.kml" `
+  --target-density 148 --workers 4 --out-json "output\wgr15\wgr15-gaps.geojson"
+
+# 2) 独立裁切导出当前区块专属 KML（供 Google Earth / ArcGIS 核对）
+.venv\Scripts\python.exe scripts\seedling_kml.py `
+  --input "drone data\GPS Point\20261124_WGR_Tree.kml" `
+  --clip-to "drone data\WGR15\WGR15.tif" `
+  --out "output\wgr15\wgr15-seedlings.kml"</pre>
+</div>
+</body>
+</html>

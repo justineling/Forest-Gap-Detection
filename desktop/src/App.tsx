@@ -191,6 +191,9 @@ export default function App() {
         case 'pickRoi':
           void ws.onImportRoi()
           break
+        case 'pickSeedlings':
+          void ws.onImportSeedlings()
+          break
         case 'clearRoi':
           setRoi(null)
           pushLog('已清除圈选 —— 回到第 2 步，可直接「跳过，跑整幅」')
@@ -218,7 +221,7 @@ export default function App() {
           break
       }
     },
-    [ws.appStatus, ws.setWizard, ws.onImportRoi, det.onDetect, markWorkflow, outputDir, pushLog, setRoi, workflowInput],
+    [ws.appStatus, ws.setWizard, ws.onImportRoi, ws.onImportSeedlings, det.onDetect, markWorkflow, outputDir, pushLog, setRoi, workflowInput],
   )
 
   /** 进入多边形画线切分模式（右侧属性栏 / 地图右键菜单触发） */
@@ -401,6 +404,7 @@ export default function App() {
                   : null
               }
               onDraw={setDrawIntent}
+              onImportSeedlings={() => void ws.onImportSeedlings()}
               defaultCollapsed={wfFlags.loaded}
             />
           </ErrorBoundary>

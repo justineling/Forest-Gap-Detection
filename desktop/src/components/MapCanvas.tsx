@@ -80,6 +80,7 @@ export default function MapCanvas({
   const [drawError, setDrawError] = useState<string | null>(null)
 
   const meta = useAppStore((s) => s.meta)
+  const seedlings = useAppStore((s) => s.seedlings)
   const backendOnline = useAppStore((s) => s.backendOnline)
   const gaps = useAppStore((s) => s.gaps)
   const visibleClasses = useAppStore((s) => s.visibleClasses)
@@ -370,6 +371,24 @@ export default function MapCanvas({
         type: 'line',
         source: 'zones',
         paint: { 'line-color': zoneColorExpr as never, 'line-width': 2, 'line-dasharray': [2, 2] },
+      })
+
+      // 现场 GPS 小苗点位（Slice B3：青蓝色带白边圆点，与黄绿色补种点清晰区分）
+      map.addSource('seedlings', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      })
+      map.addLayer({
+        id: 'seedling-points',
+        type: 'circle',
+        source: 'seedlings',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 18, 4.4],
+          'circle-color': '#06b6d4',
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1.0,
+          'circle-opacity': 0.92,
+        },
       })
 
       // 补种点位（需求 5）
@@ -746,6 +765,18 @@ export default function MapCanvas({
       }),
     } as never)
   }, [zones, mapReady])
+
+  // ---------- 5a2. GPS 小苗点位同步（Slice B3）----------
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('seedlings') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    src.setData({
+      type: 'FeatureCollection',
+      features: seedlings?.features ?? [],
+    } as never)
+  }, [seedlings, mapReady])
 
   // ---------- 5b. 检测范围整体换掉 → 视野跟过去 ----------
   //

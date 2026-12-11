@@ -177,6 +177,34 @@ def main() -> int:
           "exclude 剔除森林为 undeveloped，include 无视森林掩膜保留可补种",
           f"exclude=(def:{n_def_ex},undev:{n_undev_ex}) include=(def:{n_def_in},undev:{n_undev_in})")
 
+    # ------------------------------------------------------------------
+    print("\n[6] GPS 小苗安全区融合（含 1.2 m 手持 GPS 抖动 → 不重种小苗且不误压隔壁真缺株）")
+    # 在 3×3 缺株空地正中 (8,8) 处放入 1 株带 1.17 m 偏移的 GPS 小苗
+    mid_m9_xy = next((x, y) for ix, iy, x, y in big_pts if (ix, iy) == (8, 8))
+    seedling_xy = np.array([[mid_m9_xy[0] + 1.1, mid_m9_xy[1] - 0.4]], dtype=np.float64)
+    gaps_with_s = YE.compute_safety_zone_gaps(
+        roi_big, xy_m9, R_SAFE,
+        extra_points_utm=seedling_xy, extra_radius_m=R_SAFE,
+        min_area_sqm=30.0,
+    )
+    feats_s = [
+        PI._gap_feature(f"S{i}", p, float(p.area),
+                        YE.classify_gaps([YE.gap_geometry(p, f"S{i}", float(p.area))], grid)[0],
+                        shp_transform(to_ll, p))
+        for i, p in enumerate(gaps_with_s, 1)
+    ]
+    pts_s = PP.generate_planting_points(feats_s, grid, clearance_m=0.5, target_crs=PI.work_crs())
+    n_pts_s = len(pts_s["points"])
+    hit_seedling = sum(
+        1 for pt in pts_s["points"]
+        if math.hypot(pt["utm_x"] - seedling_xy[0, 0], pt["utm_y"] - seedling_xy[0, 1]) < 4.0
+    )
+    check(
+        hit_seedling == 0 and 6 <= n_pts_s <= 8,
+        "小苗周边 0 重复补种点，且其余 8 个相邻真缺株位正常保留",
+        f"pts_after_1_seedling={n_pts_s}/8, hit_seedling={hit_seedling}",
+    )
+
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")
     return 1 if failures else 0

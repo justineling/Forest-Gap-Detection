@@ -155,6 +155,12 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "anchor_slot_ratio": (float, 0.60),
     "forest_mask_path": (str, ""),
     "forest_mode":      (str, "exclude"),
+    "seedling_kml_path": (str, ""),
+    "seedling_radius_m": (float, 0.0),
+    "yolo_onnx":        (str, ""),
+    "yolo_conf":        (float, 0.25),
+    "yolo_tile_m":      (float, 100.0),
+    "tree_safety_radius_m": (float, 0.0),
     "unplantable_overlap": (float, 0.5),
     # 草地回检：把「过于鲜绿且连片」的区域从树冠中剔除（修正草地被误判成油棕）
     "grass_recheck":  (bool,  True),
@@ -345,6 +351,12 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped；forest_mode=include 时无视掩膜
     args.forest_mask = values["forest_mask_path"]
     args.forest_mode = values["forest_mode"]
+    args.seedling_kml = values["seedling_kml_path"]
+    args.seedling_radius_m = float(values["seedling_radius_m"] or 0.0)
+    args.yolo_onnx = values["yolo_onnx"]
+    args.yolo_conf = float(values["yolo_conf"])
+    args.yolo_tile_m = float(values["yolo_tile_m"])
+    args.tree_safety_radius_m = float(values["tree_safety_radius_m"] or 0.0)
     args.no_grass_recheck = not bool(values["grass_recheck"])
     args.no_grass_grid = not bool(values["grass_grid"])
     args.quiet = bool(values["quiet"])
@@ -410,6 +422,8 @@ def params_echo(args: SimpleNamespace) -> dict:
         "anchor_slot_ratio": float(args.anchor_slot_ratio),
         "forest_mask_path": args.forest_mask or None,
         "forest_mode": args.forest_mode,
+        "seedling_kml_path": args.seedling_kml or None,
+        "seedling_radius_m": args.seedling_radius_m,
         "grass_recheck": not args.no_grass_recheck,
         "grass_grid": not args.no_grass_grid,
         "progress_every": args.progress_every,
@@ -585,6 +599,51 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             emit("warn", code="W1005", message=f"输入约定：{_w}")
         emit("log", level="info", stage="open_image",
              message=f"地面分辨率 {px_m*100:.2f} cm/像素，覆盖 {area_ha:.1f} 公顷")
+
+        # --- YOLO26 视觉树心安全区引擎通道（ADR 0002 · Slice B2/B3）---
+        if args.method == "yolo26":
+            from yolo26_engine import run_yolo26_pipeline
+
+            stage = "yolo26"
+            emit("progress", stage="yolo26", done=0, total=1, ratio=0.05,
+                 elapsed_s=round(time.time() - t_start, 1),
+                 message="YOLO26 视觉树心识别与安全区空地计算中…")
+            run_yolo26_pipeline(
+                ds, in_path, px_m, area_ha, args,
+                out_json=out_json,
+                say=lambda msg: emit("log", level="info", stage="yolo26", message=msg),
+            )
+            gj = json.loads(out_json.read_text(encoding="utf-8"))
+            all_feats = [g for blk in (gj.get("blocks") or []) for g in (blk.get("gaps") or [])]
+            areas = np.array([float((f.get("properties") or {}).get("area_sqm") or 0.0) for f in all_feats]) \
+                if all_feats else np.array([0.0])
+            pg = gj.get("planting_grid") or {}
+            emit("progress", stage="yolo26", done=1, total=1, ratio=1.0,
+                 elapsed_s=round(time.time() - t_start, 1), message="YOLO26 引擎完成")
+            return {
+                "job": args.job,
+                "out_json": out_json.as_posix(),
+                "elapsed_s": round(time.time() - t_start, 1),
+                "summary": gj.get("summary") or {},
+                "planting_grid": {
+                    "plant_pitch_m": round(float(pg.get("plant_pitch_m") or 0.0), 2),
+                    "row_pitch_m": round(float(pg.get("row_pitch_m") or 0.0), 4),
+                    "skew_angle_deg": round(float(pg.get("skew_angle_deg") or 0.0), 1),
+                    "row_azimuth_deg": round(float(pg.get("row_azimuth_deg") or 0.0), 4),
+                    "quality": round(float(pg.get("quality") or 0.0), 4),
+                    "density_per_ha": round(float(pg.get("density_per_ha") or 0.0), 1),
+                    "method": pg.get("method") or "yolo26",
+                    "is_triangular": pg.get("is_triangular"),
+                },
+                "tiles": {"total": 1, "processed": 1, "cached": 0, "failed": 0, "valid": 1},
+                "image_area_ha": round(area_ha, 3),
+                "px_m": round(px_m, 5),
+                "gap_area_stats_sqm": {
+                    "max": round(float(areas.max()), 2),
+                    "median": round(float(np.median(areas)), 2),
+                    "min": round(float(areas.min()), 2),
+                },
+            }
 
         # --- 瓦片规划 ---
         stage = "plan_tiles"

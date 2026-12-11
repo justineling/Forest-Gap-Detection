@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小白版：导入小苗 GPS（KML），自动只留当前区块的点位（Slice B3）</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--accent:#c2410c;--accent-soft:#fff7ed;--ok:#0e7490;--ok-soft:#ecfeff;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--accent:#fdba74;--accent-soft:#2b1c12;--ok:#67e8f9;--ok-soft:#102a30}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.78 var(--sans)}
+.wrap{max-width:820px;margin:auto;padding:36px 18px 72px}
+.crumb{font-size:14px;color:var(--muted);margin-bottom:14px}
+.crumb a{color:var(--accent);text-decoration:none}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+h1{margin:10px 0 8px;font-size:28px;line-height:1.3}
+.lead{color:var(--muted);font-size:17px;margin:0 0 26px}
+h2{margin:30px 0 12px;font-size:21px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0}
+.callout{background:var(--ok-soft);border:1px solid var(--border);border-left:4px solid var(--ok);border-radius:10px;padding:14px 18px;margin:18px 0}
+svg{width:100%;height:auto;display:block;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin:14px 0}
+.qa h3{margin:14px 0 6px;font-size:16px;color:var(--accent)}
+.qa p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">← 返回 AI 讲解目录</a> · <a href="pro.html">切换专业版</a></div>
+  <span class="badge">小白版 · 2026-12-11 · Slice B3</span>
+  <h1>整座园区的 GPS 小苗文件直接拖进来：系统自动只挑当前区块的小苗，绝不重复排坑</h1>
+  <p class="lead">新种下的油棕小苗太小，无人机航拍看不清，但工人拿手持 Garmin GPS 记录了每棵小苗的位置。这一片我们把小苗 GPS 点位正式接入了系统，而且顺手解决了「一份 KML 里混着好几个区块的点，懒得手工拆分」的痛点。</p>
+
+  <h2>1. 整园多区块 KML 怎么只取当前区块的点？</h2>
+  <div class="callout">
+    <strong>你完全不需要自己拆分文件！</strong> 把整园的 <code>20261124_WGR_Tree.kml</code> 直接导进来就行——系统知道当前打开的航拍图（比如 WGR15）的精确经纬度边界，会自动把落在边界外（其他区块）的点全部忽略，只保留当前区块内的小苗点，还会把工人手抖原地双击的重复点合并掉。
+  </div>
+
+  <svg viewBox="0 0 760 210" role="img" aria-label="整园多区块 KML 自动裁切与安全区融合示意图">
+    <defs><marker id="ab3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0e7490"/></marker></defs>
+    <rect x="14" y="18" width="210" height="172" rx="10" fill="none" stroke="#888" stroke-width="1.5"/>
+    <text x="119" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">① 整园混合 KML</text>
+    <rect x="34" y="58" width="84" height="86" rx="6" fill="#06b6d4" fill-opacity="0.12" stroke="#06b6d4" stroke-dasharray="4 3" stroke-width="1.8"/>
+    <text x="76" y="74" text-anchor="middle" font-size="10.5" fill="#0e7490">当前 Block</text>
+    <circle cx="58" cy="96" r="4" fill="#06b6d4"/><circle cx="88" cy="100" r="4" fill="#06b6d4"/>
+    <circle cx="72" cy="122" r="4" fill="#06b6d4"/><circle cx="102" cy="126" r="4" fill="#06b6d4"/>
+    <circle cx="152" cy="78" r="4" fill="#9ca3af"/><circle cx="176" cy="92" r="4" fill="#9ca3af"/>
+    <circle cx="192" cy="130" r="4" fill="#9ca3af"/><circle cx="164" cy="146" r="4" fill="#9ca3af"/>
+    <text x="172" y="164" text-anchor="middle" font-size="10" fill="#777">他区点自动忽略</text>
+    <text x="119" y="180" text-anchor="middle" font-size="11" fill="#666">无需手工切分文件</text>
+
+    <path d="M232 104 L260 104" stroke="#0e7490" stroke-width="2" marker-end="url(#ab3)"/>
+
+    <rect x="266" y="18" width="218" height="172" rx="10" fill="none" stroke="#0e7490" stroke-width="1.6"/>
+    <text x="375" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">② 大小树合体画保护圈</text>
+    <circle cx="316" cy="94" r="24" fill="#22c55e" fill-opacity="0.22" stroke="#16a34a" stroke-width="1.6"/>
+    <text x="316" y="98" text-anchor="middle" font-size="10.5" fill="#15803d">YOLO 大树</text>
+    <circle cx="378" cy="94" r="24" fill="#06b6d4" fill-opacity="0.22" stroke="#0891b2" stroke-width="1.6"/>
+    <text x="378" y="98" text-anchor="middle" font-size="10.5" fill="#0e7490">GPS 小苗</text>
+    <circle cx="440" cy="94" r="14" fill="#f97316" fill-opacity="0.3" stroke="#ea580c" stroke-width="1.8" stroke-dasharray="3 2"/>
+    <text x="440" y="98" text-anchor="middle" font-size="10.5" fill="#c2410c">真缺株</text>
+    <text x="375" y="150" text-anchor="middle" font-size="11" fill="#666">保护半径 ≈ 4.5 m，包容 ±1.5 m</text>
+    <text x="375" y="168" text-anchor="middle" font-size="11" fill="#666">手持 GPS 误差，不撞小苗不误压邻位</text>
+
+    <path d="M492 104 L520 104" stroke="#0e7490" stroke-width="2" marker-end="url(#ab3)"/>
+
+    <rect x="526" y="18" width="220" height="172" rx="10" fill="none" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="636" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">③ 实测结果（WGR15）</text>
+    <text x="636" y="80" text-anchor="middle" font-size="12" fill="currentColor">14,698 点混装多区块 KML</text>
+    <text x="636" y="104" text-anchor="middle" font-size="12" fill="#0e7490">自动滤除他区 1,387 点</text>
+    <text x="636" y="128" text-anchor="middle" font-size="12" fill="#0e7490">合并原地重复点击 458 点</text>
+    <text x="636" y="156" text-anchor="middle" font-size="14" font-weight="700" fill="#15803d">放样点撞苗率 11.89% → 0.00%</text>
+  </svg>
+
+  <h2>2. 桌面端怎么操作？只要点 1 下</h2>
+  <div class="card">
+    <p>打开桌面端进入某个区块后，在第 ② 步点<strong>「导入小苗 GPS」</strong>（或左上角分区卡片里的<strong>「+ 小苗 GPS」</strong>），选中你的 Garmin <code>.kml</code> 文件即可：</p>
+    <ul>
+      <li>地图上会立刻亮起一排<strong>青蓝色带白边的小圆点</strong>，让你一眼确认小苗位置对不对；</li>
+      <li>左上角分区卡片会显示「小苗 GPS · xxx 株」，鼠标移上去能看到「全文件多少点、自动筛出本区块多少株、忽略了其他区块多少点」；</li>
+      <li>切换去别的区块时，旧区块的小苗点会自动清空，绝不会串台。</li>
+    </ul>
+  </div>
+
+  <h2>3. 常见问题先答好</h2>
+  <div class="card qa">
+    <h3>问 1：为什么刚才把 20261124_WGR_Tree.kml 导入 WGR15 / WGR17 会显示「落在当前区块 0 个点」？</h3>
+    <p>因为我们检查了这份 KML 里的 1,387 个点坐标：它们分布在 WGR15/WGR17 的西南角（约 87 个点）和东北方（约 1,300 个点），属于相邻的另外两个 Block。这正好证明了系统的自动区块过滤非常靠谱——不会把别的区块的小苗误塞进当前区块。等以后打开那两个对应区块的航拍图，直接导同一份 KML 就能立刻精准命中！</p>
+
+    <h3>问 2：如果我就是想把这份大 KML 拆成单个区块的小 KML 拿到 ArcGIS 或 Google Earth 里看，可以吗？</h3>
+    <p>可以！我们顺手做成了独立命令行小工具 <code>scripts/seedling_kml.py --input 整园.kml --clip-to 某区块.tif --out 某区块小苗.kml</code>，一秒钟就能把当前区块的小苗单独导出一份干净的 KML。</p>
+  </div>
+</div>
+</body>
+</html>

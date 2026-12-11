@@ -592,21 +592,29 @@ def compute_safety_zone_gaps(
     tree_points_utm: np.ndarray,
     safety_radius_m: float,
     *,
+    extra_points_utm: np.ndarray | None = None,
+    extra_radius_m: float | None = None,
     min_area_sqm: float = 30.0,
     open_m: float = 0.6,
     simplify_m: float = 0.3,
 ) -> list[Polygon]:
     """用「目标区 - 树位安全区并集」推算原始可补种空地多边形（纯 UTM 几何，零影像依赖）。
 
-    1. 每棵已识别活树（及后续 Slice B3 导入的小苗 KML 点）按 `safety_radius_m` 生成安全保护圆；
-    2. 从目标种植区扣去安全区并集；
-    3. 做轻开运算（0.5 m）抹除行间极细毛刺，保留 ≥ min_area_sqm 的真实缺株与连片空地。
+    1. 每棵 YOLO26 已识别活树按 `safety_radius_m` 生成安全保护圆；
+    2. 若传入 `extra_points_utm`（Slice B3 导入的 GPS 小苗 KML 点），按 `extra_radius_m`
+       （默认同 `safety_radius_m`）生成小苗保护圆并与大树保护圆合并；
+    3. 从目标种植区扣去安全区并集，再做轻开运算抹除行间极细毛刺，保留 ≥ min_area_sqm 空地。
     """
     if target_area_utm is None or target_area_utm.is_empty:
         return []
+    circles: list[Polygon] = []
     if tree_points_utm is not None and len(tree_points_utm) > 0:
-        circles = [Point(float(x), float(y)).buffer(float(safety_radius_m), quad_segs=10)
-                   for x, y in tree_points_utm]
+        r_main = float(safety_radius_m)
+        circles.extend(Point(float(x), float(y)).buffer(r_main, quad_segs=10) for x, y in tree_points_utm)
+    if extra_points_utm is not None and len(extra_points_utm) > 0:
+        r_ext = float(extra_radius_m if (extra_radius_m is not None and extra_radius_m > 0) else safety_radius_m)
+        circles.extend(Point(float(x), float(y)).buffer(r_ext, quad_segs=10) for x, y in extra_points_utm)
+    if circles:
         occupied = unary_union(circles)
         diff = target_area_utm.difference(occupied)
     else:
@@ -725,9 +733,14 @@ def run_yolo26_pipeline(
     valid_poly_utm = extract_valid_footprint_utm(ds, work_crs_str)
     roi_geom_src = None
     if getattr(args, "roi", ""):
-        roi_geom_src = PI.load_roi(args.roi, dst_crs=src_crs)
-        roi_utm = shp_transform(to_utm, roi_geom_src)
-        target_utm = valid_poly_utm.intersection(roi_utm)
+        loaded_roi = PI.load_roi(args.roi, dst_crs=src_crs)
+        roi_geom_src = loaded_roi[0] if isinstance(loaded_roi, tuple) else loaded_roi
+        if roi_geom_src is not None and not roi_geom_src.is_empty:
+            roi_utm = shp_transform(to_utm, roi_geom_src)
+            target_utm = valid_poly_utm.intersection(roi_utm)
+        else:
+            roi_geom_src = None
+            target_utm = valid_poly_utm
     else:
         target_utm = valid_poly_utm
 
@@ -749,21 +762,49 @@ def run_yolo26_pipeline(
 
     tops_utm = np.array([[t["utm_x"], t["utm_y"]] for t in live_trees], dtype=np.float64) if live_trees else np.empty((0, 2))
 
-    # 3. 直接用 YOLO26 树心拟合种植格网（无 CHM 依赖），并确定树位安全半径
-    grid, report = build_grid_from_tree_centers(tops_utm, args, say=say)
+    # 2b. Slice B3：读取可选 GPS 小苗 KML/KMZ/GeoJSON，自动按当前区块（+12 m 边缘）裁切
+    seedling_utm = np.empty((0, 2), dtype=np.float64)
+    seedling_meta: dict | None = None
+    seedling_kml = str(getattr(args, "seedling_kml", "") or "").strip()
+    if seedling_kml:
+        from seedling_kml import load_seedling_points_utm
+        seedling_utm, _spts, s_stats = load_seedling_points_utm(
+            seedling_kml, work_crs_str, clip_poly_utm=target_utm, margin_m=12.0, dedup_m=1.5, say=say,
+        )
+        seedling_meta = {"source": Path(seedling_kml).name, **s_stats}
+
+    # 3. 直接用 YOLO26 树心拟合种植格网（纯新苗区 YOLO26 < 200 株时自动并入小苗点兜底），并确定树位安全半径
+    grid_input_utm = (
+        np.vstack([tops_utm, seedling_utm])
+        if (len(tops_utm) < 200 and len(seedling_utm) > 0)
+        else tops_utm
+    )
+    grid, report = build_grid_from_tree_centers(grid_input_utm, args, say=say)
     user_r = float(getattr(args, "tree_safety_radius_m", 0.0) or 0.0)
     r_safe = user_r if user_r > 0 else auto_safety_radius_m(grid.plant_pitch_m)
-    say(f"树位安全区扣除：R_safe = {r_safe:.2f} m（株距 {grid.plant_pitch_m:.2f} m × {r_safe / max(grid.plant_pitch_m, 1e-6):.2f}）")
+    user_sr = float(getattr(args, "seedling_radius_m", 0.0) or 0.0)
+    r_seedling = user_sr if user_sr > 0 else r_safe
+    if seedling_meta is not None:
+        seedling_meta["radius_m"] = round(r_seedling, 3)
+    say(
+        f"树位安全区扣除：R_safe = {r_safe:.2f} m（株距 {grid.plant_pitch_m:.2f} m × {r_safe / max(grid.plant_pitch_m, 1e-6):.2f}）"
+        + (f" · 小苗保护半径 = {r_seedling:.2f} m（{len(seedling_utm):,} 株）" if len(seedling_utm) > 0 else "")
+    )
 
     # 4. 快扫扣除道路 / 水体 / 办公硬化区（~0.35 m/px，未设 --no-landcover 时启用）
     unplantable_items, plantable_target_utm = extract_unplantable_utm(
         ds, work_crs_str, px_m, args, target_utm=target_utm, say=say,
     )
 
-    # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜；include 无视森林掩膜将森林一并计入种植范围
+    # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜（同步保护已导小苗区）；include 无视森林掩膜
+    all_palm_guard_utm = (
+        np.vstack([tops_utm, seedling_utm])
+        if (len(tops_utm) > 0 and len(seedling_utm) > 0)
+        else (tops_utm if len(tops_utm) > 0 else seedling_utm)
+    )
     forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
     wild_forest_polys, plantable_target_utm, forest_meta = detect_wild_forest_utm(
-        ds, in_path, tops_utm, work_crs_str, px_m, grid.plant_pitch_m, r_safe, args,
+        ds, in_path, all_palm_guard_utm, work_crs_str, px_m, grid.plant_pitch_m, r_safe, args,
         target_utm=plantable_target_utm, say=say,
     )
     if forest_mode == "include":
@@ -772,9 +813,11 @@ def run_yolo26_pipeline(
         # 已由像素级野生林掩膜精准扣除，不再重复叠加旧版 100 m 锯齿方块 --forest-mask
         args._skip_legacy_forest_mask = True
 
-    # 5. 扣去已占树位安全区 → 原始空地多边形并初分类
+    # 5. 扣去已占树位安全区（YOLO26 活树 + GPS 小苗点） → 原始空地多边形并初分类
     raw_gaps_utm = compute_safety_zone_gaps(
         plantable_target_utm, tops_utm, r_safe,
+        extra_points_utm=seedling_utm if len(seedling_utm) > 0 else None,
+        extra_radius_m=r_seedling,
         min_area_sqm=float(getattr(args, "min_area", 30.0)),
         open_m=0.6,
         simplify_m=float(getattr(args, "simplify_m", 0.3)),
@@ -816,7 +859,8 @@ def run_yolo26_pipeline(
         "by_cls": det_meta["by_cls"],
         "infer_s": det_meta["infer_s"],
         "wild_forest": forest_meta,
-        "note": "YOLO26 ONNX 单株油棕树心识别 + 安全区求补 + 像素级野生林掩膜 + 既有格网排坑与六边形规整",
+        "seedlings": seedling_meta,
+        "note": "YOLO26 ONNX 单株油棕树心识别 + GPS 小苗安全区融合 + 像素级野生林掩膜 + 既有格网排坑与六边形规整",
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(gj, ensure_ascii=False), encoding="utf-8")

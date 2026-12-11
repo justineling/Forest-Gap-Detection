@@ -3,6 +3,7 @@ import { isTauri, preflightDetect, runDetect } from '../api/backend'
 import type { SettingsTab } from '../components/DetectSettings'
 import { useAppStore } from '../store/useAppStore'
 import { zonesToFeatureCollection } from '../lib/zones'
+import { seedlingsToFeatureCollection } from '../lib/seedlingKml'
 import type { PreflightResult } from '../types'
 
 /**
@@ -112,10 +113,12 @@ export function useDetectController(job: string | null) {
         }
         // 分区不受 useRoi 开关管：「这里不种」不随「只跑圈内」变化
         const zones = useAppStore.getState().zones
+        const seedlings = useAppStore.getState().seedlings
         const r = await runDetect({
           params: launchParams,
           roi: withRoi && roi ? roi : undefined,
           zones: zonesToFeatureCollection(zones),
+          seedlings: seedlingsToFeatureCollection(seedlings),
         })
         if (!r.ok) {
           pushLog(r.message)

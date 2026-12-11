@@ -292,6 +292,8 @@ export type ActionKind =
   | 'drawExclude'
   /** 标注树的大小（人工分区第 2 片）：告诉程序这片地是大树/刚清完的空地、中等树还是新种小苗 */
   | 'drawAge'
+  /** 导入现场 GPS 小苗 KML/GeoJSON（Slice B3），自动按当前区块范围筛点 */
+  | 'pickSeedlings'
   /** 清掉已圈的 Target Block，改回跑整幅（第 3 步的"反悔"入口） */
   | 'clearRoi'
   | 'detect'
@@ -387,6 +389,7 @@ export function nextAction(
         { label: isEn ? 'Draw Exclusion' : '画排除区', kind: 'drawExclude' },
         { label: isEn ? 'Mark Tree Size' : '标树大小', kind: 'drawAge' },
         { label: isEn ? 'Import KML' : '导入 KML', kind: 'pickRoi' },
+        { label: isEn ? 'Import Seedlings' : '导入小苗 GPS', kind: 'pickSeedlings' },
       ],
     }
   }
