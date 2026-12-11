@@ -1588,8 +1588,16 @@ def build_argparser() -> argparse.ArgumentParser:
     ap.add_argument("--min-valid-ratio", type=float, default=0.05,
                     help="瓦片有效数据低于该比例则跳过。默认 0.05")
 
-    # --- 分割参数（与 detect.py 对齐）---
-    ap.add_argument("--method", choices=["structural", "deepforest"], default="structural")
+    # --- 分割参数（与 detect.py 对齐；2026-12-10 新增 yolo26 树心安全区视觉引擎）---
+    ap.add_argument("--method", choices=["structural", "deepforest", "yolo26"], default="structural")
+    ap.add_argument("--yolo-onnx", default="",
+                    help="YOLO26 ONNX 权重路径（method=yolo26 时生效，默认 models/yolo26-palm/best.onnx）")
+    ap.add_argument("--yolo-conf", type=float, default=0.25,
+                    help="YOLO26 检出置信度门槛（默认 0.25）")
+    ap.add_argument("--yolo-tile-m", type=float, default=100.0,
+                    help="YOLO26 地面滑窗边长（米，默认 100 m ≈ 15.6 cm/px）")
+    ap.add_argument("--tree-safety-radius-m", type=float, default=0.0,
+                    help="树位安全保护半径（米；0 = 自动按 0.58 × 株距推导，夹在 4.2~5.6 m）")
     ap.add_argument("--sigma", type=float, default=5.0)
     ap.add_argument("--pct", type=float, default=DEFAULT_EXG_PCT,
                     help=f"分位基准（默认 {DEFAULT_EXG_PCT:.0f}%%），与 --exg-lo/--exg-hi "
@@ -1819,6 +1827,11 @@ def main() -> int:
     px_m = (abs(xs[1] - xs[0]) / ds.width + abs(ys[1] - ys[0]) / ds.height) / 2.0
     area_ha = (abs(xs[1] - xs[0]) * abs(ys[1] - ys[0])) / 1e4
     log(f"地面分辨率 {px_m*100:.2f} cm/像素   覆盖 {area_ha:.1f} 公顷")
+
+    # 阶段 B Slice B2（2026-12-10）：YOLO26 树心安全区视觉引擎独立分支，下游复用 finalize_features
+    if args.method == "yolo26":
+        from yolo26_engine import run_yolo26_pipeline
+        return run_yolo26_pipeline(ds, in_path, px_m, area_ha, args, out_json=out_json, say=log)
 
     # --- 瓦片规划 ---
     # overlap 按参考分辨率换算（见 REF_PX_M）

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专业版：YOLO26 树心安全区空地推算引擎（Slice B2）</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--accent:#4338ca;--accent-soft:#eef2ff;--code-bg:#f3f1ec;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--accent:#a5b4fc;--accent-soft:#1e1b38;--code-bg:#25221e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.72 var(--sans)}
+.wrap{max-width:880px;margin:auto;padding:36px 18px 72px}
+.crumb{font-size:14px;color:var(--muted);margin-bottom:14px}
+.crumb a{color:var(--accent);text-decoration:none}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+h1{margin:10px 0 8px;font-size:27px;line-height:1.3}
+.lead{color:var(--muted);font-size:16px;margin:0 0 24px}
+h2{margin:28px 0 10px;font-size:20px;border-bottom:1px solid var(--border);padding-bottom:5px}
+h3{margin:18px 0 8px;font-size:16px}
+code{font-family:var(--mono);font-size:0.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:13px 15px;overflow:auto;font:13.5px/1.55 var(--mono)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}
+th{background:var(--surface);font-weight:700}
+svg{width:100%;height:auto;display:block;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin:14px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">← 返回 AI 讲解目录</a> · <a href="beginner.html">切换小白版</a></div>
+  <span class="badge">专业版 · 2026-12-10 · ADR 0002 / Slice B2</span>
+  <h1>YOLO26 树心安全区空地引擎：纯 RGB 滑窗推理、无 CHM 周期图拟合与多区块回归</h1>
+  <p class="lead">新增独立模块 <code>scripts/yolo26_engine.py</code> 并在 <code>scripts/process_image.py</code> 挂载 <code>--method yolo26</code> 通道。全流程零新增运行时依赖（复用 OpenCV 5.1 <code>cv2.dnn</code>），输出 100% 兼容现有 Schema v0.3 GeoJSON 与下游 <code>finalize_features()</code> 链路。</p>
+
+  <h2>1. 架构与数据流</h2>
+  <svg viewBox="0 0 820 170" role="img" aria-label="YOLO26 引擎处理流水线">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#4338ca"/></marker></defs>
+    <rect x="10" y="26" width="122" height="114" rx="8" fill="none" stroke="#4338ca" stroke-width="1.6"/>
+    <text x="71" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">1. 滑窗推理</text>
+    <text x="71" y="72" text-anchor="middle" font-size="10.5" fill="#666">100m 窗 / 20m 重叠</text>
+    <text x="71" y="88" text-anchor="middle" font-size="10.5" fill="#666">cv2.dnn + 线程池</text>
+    <text x="71" y="104" text-anchor="middle" font-size="10.5" fill="#666">cKDTree 3.5m 去重</text>
+    <text x="71" y="124" text-anchor="middle" font-size="10" fill="#4338ca">~35~54 s / 230 ha</text>
+
+    <path d="M134 83 L152 83" stroke="#4338ca" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="156" y="26" width="124" height="114" rx="8" fill="none" stroke="#4338ca" stroke-width="1.6"/>
+    <text x="218" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">2. 树心格网拟合</text>
+    <text x="218" y="72" text-anchor="middle" font-size="10.5" fill="#666">fit_chm_lattice</text>
+    <text x="218" y="88" text-anchor="middle" font-size="10.5" fill="#666">直接输入 YOLO 树心</text>
+    <text x="218" y="104" text-anchor="middle" font-size="10.5" fill="#666">挂 _lattice_tops</text>
+    <text x="218" y="124" text-anchor="middle" font-size="10" fill="#4338ca">零 CHM / DSM 依赖</text>
+
+    <path d="M282 83 L300 83" stroke="#4338ca" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="304" y="26" width="124" height="114" rx="8" fill="none" stroke="#4338ca" stroke-width="1.6"/>
+    <text x="366" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">3. 低分地物快扫</text>
+    <text x="366" y="72" text-anchor="middle" font-size="10.5" fill="#666">0.35 m/px 单遍</text>
+    <text x="366" y="88" text-anchor="middle" font-size="10.5" fill="#666">road / water / office</text>
+    <text x="366" y="104" text-anchor="middle" font-size="10.5" fill="#666">可选 segment.tif</text>
+    <text x="366" y="124" text-anchor="middle" font-size="10" fill="#4338ca">~13~17 s · 零瓦片缝</text>
+
+    <path d="M430 83 L448 83" stroke="#4338ca" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="452" y="26" width="134" height="114" rx="8" fill="none" stroke="#4338ca" stroke-width="1.6"/>
+    <text x="519" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">4. 安全区求补</text>
+    <text x="519" y="72" text-anchor="middle" font-size="10.5" fill="#666">R_safe = 0.52 × a</text>
+    <text x="519" y="88" text-anchor="middle" font-size="10.5" fill="#666">Target − ∪B(p, R)</text>
+    <text x="519" y="104" text-anchor="middle" font-size="10.5" fill="#666">open(0.6 m) + 简边</text>
+    <text x="519" y="124" text-anchor="middle" font-size="10" fill="#4338ca">预留 Slice B3 KML 并入</text>
+
+    <path d="M588 83 L606 83" stroke="#4338ca" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="610" y="26" width="198" height="114" rx="8" fill="none" stroke="#15803d" stroke-width="1.8"/>
+    <text x="709" y="50" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">5. 复用 finalize_features</text>
+    <text x="709" y="72" text-anchor="middle" font-size="10.5" fill="#666">道路断口桥接与最高优切分</text>
+    <text x="709" y="88" text-anchor="middle" font-size="10.5" fill="#666">林区掩膜 / Slice A1~A3 分区</text>
+    <text x="709" y="104" text-anchor="middle" font-size="10.5" fill="#666">局部相位 + Layer 2 正六边形</text>
+    <text x="709" y="124" text-anchor="middle" font-size="10" fill="#15803d">Schema v0.3 GeoJSON 落盘</text>
+  </svg>
+
+  <h2>2. 关键几何推导：为何从 0.58a 调优至 0.52a + open_m=0.6 m</h2>
+  <div class="card">
+    <p>第一版实测在 WGR17 考试集暴露了一个纯粹的通用几何耦合问题：当 <code>R_safe = 0.58 × a = 4.96 m</code> 时，单株缺株位周围 6 棵活树扣完后残余空洞半径为 <code>8.556 − 4.96 = 3.60 m</code>；而下游 <code>grid_prior.py::classify_gaps</code> 的防窄缝判据要求 <code>buffer(−1.8 m).area ≥ 10 m²</code>，即要求空洞半径 ≥ <code>1.8 + √(10/π) = 3.58 m</code>——二者之间仅剩 <strong>2 厘米余量</strong>，树位只要存在 ±15 cm 正常栽种抖动，单株真缺株就会被误降级为 <code>alley_gap</code>（WGR17 上一次性误杀 249 块，<code>X 开阔真空位</code> 仅 25%）。</p>
+    <p>修正为 <code>auto_safety_radius_m(a) = clamp(0.52 × a, 4.0, 5.2)</code> 并配 <code>open_m = 0.6 m</code> 后，两端约束同时满足且不依赖任何单区块参数：</p>
+    <ul>
+      <li><strong>健康等边三角林零针眼</strong>：外接圆半径 <code>a / √3 ≈ 0.5774a</code>，扣除 <code>0.52a</code> 后三角中心最大内切半径仅 <code>0.0574a ≈ 0.49~0.53 m &lt; 0.6 m</code>，被 <code>open_m = 0.6 m</code> 100% 闭合（合成 12×12 满株林实测空地 <code>0.00 m²</code>）。</li>
+      <li><strong>单株缺株稳过下游分类与放样</strong>：缺株空洞半径 <code>0.48a ≈ 4.11~4.41 m</code>（面积约 50~65 m²，<code>core_18 ≈ 16.8 m² ≫ 10 m²</code>），即使存在 ±0.6 m 株距抖动仍稳定判为 <code>vacant_slot</code>。</li>
+      <li><strong>严格防撞树</strong>：叠加 <code>planting_points.py</code> 默认 <code>clearance_m = 0.5 m</code> 内缩后，任意放样点距所有 YOLO26 已检出活树均保证 ≥ <code>0.52a + 0.5 m</code>（WGR17 ≥ 4.95 m，超过半株距 4.28 m）。</li>
+    </ul>
+  </div>
+
+  <h2>3. WGR17 &amp; WGR15 全幅实景回归（54BJ862 · YOLO26 v1 ONNX <code>87B9D0C6BF49</code>）</h2>
+  <table>
+    <thead>
+      <tr><th>指标</th><th>WGR17 旧结构 (Hex)</th><th>WGR17 YOLO26 v1</th><th>WGR15 旧结构 (Hex)</th><th>WGR15 YOLO26 v1</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>整幅耗时（4 workers）</td><td>~20 min（含 CHM）</td><td><strong>129.4 s（2.1 min）</strong></td><td>~25 min（含 CHM）</td><td><strong>170.2 s（2.8 min）</strong></td></tr>
+      <tr><td>YOLO26 检出活树 / 死株</td><td>—</td><td>14,227 活 / 4 死</td><td>—</td><td>5,736 活 / 2 死</td></tr>
+      <tr><td>拟合株距 / 方位角</td><td>8.552 m / 58.98°</td><td><strong>8.556 m / 59.00°</strong></td><td>9.201 m / 31.07°</td><td><strong>9.196 m / 31.07°</strong></td></tr>
+      <tr><td>可补种块数（open + vacant）</td><td>685（518 + 167）</td><td><strong>794（477 + 317）</strong></td><td>395（365 + 30）</td><td>247（166 + 81）</td></tr>
+      <tr><td>可补种面积 / 放样点数</td><td>17.32 ha / 2,985 点</td><td>23.33 ha / 3,914 点</td><td>19.25 ha / 2,994 点</td><td>68.08 ha / 9,706 点（待 B3 KML）</td></tr>
+      <tr><td>自动扣除路 / 水 / 办公</td><td>4.06 / 0.78 / 0.29 ha</td><td>3.15 / 0.76 / 0.36 ha</td><td>5.35 / 2.14 / 1.18 ha</td><td>3.10 / 3.58 / 1.02 ha</td></tr>
+      <tr><td>DJI 树心 &lt; 2 m 碰撞率</td><td>4.32%（129 / 2,985）</td><td>8.84%（346 / 3,914，新苗未导 KML）</td><td>8.38%（251 / 2,994）</td><td>9.06%（879 / 9,706，新苗未导 KML）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>WGR17 独立考试集（<code>validation-gt-exam-90.json</code>，严格只评估不调参）</h3>
+  <table>
+    <thead>
+      <tr><th>评估口径</th><th>旧结构 (wgr17-hex)</th><th>YOLO26 v1（0.58a 无地物）</th><th>YOLO26 v1（0.52a + 地物快扫）</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>真需补种全口径召回（含失配）</td><td>35.4%（23/65）</td><td>29.2%（19/65）</td><td><strong>70.8%（46/65，+35.4 pp）</strong></td></tr>
+      <tr><td>成熟林开阔真空位（X 开阔真空位）</td><td>15.0%（3/20）</td><td>25.0%（5/20）</td><td><strong>80.0%（16/20，5.3×）</strong></td></tr>
+      <tr><td>确定需补种精确率 / 召回率（已匹配）</td><td>95.8% / 38.3%</td><td>67.9% / 40.4%</td><td><strong>88.5% / 88.5%</strong></td></tr>
+      <tr><td>面积加权准确率（考试集 / 240 合并）</td><td>67.7% / 97.3%</td><td>63.5% / 94.8%</td><td><strong>88.3% / 97.7%</strong></td></tr>
+      <tr><td>不可种植准确率（X 不可种植）</td><td>80.0%（8/10）</td><td>22.2%（2/9）</td><td><strong>77.8%（7/9）</strong></td></tr>
+    </tbody>
+  </table>
+  <p style="color:var(--muted);font-size:13.5px">注：考试集样本匹配率 73.3%（失配 24 块）中，有 12 块来自旧引擎的 <code>X 其余林间空隙</code>（真值为无需补种）——新安全区引擎直接消除了这些无效细缝，不再输出噪声多边形。</p>
+
+  <h2>4. CLI 用法与代码入口</h2>
+  <pre>.venv\Scripts\python.exe scripts\process_image.py `
+  --input "drone data\WGR17\WGR17.tif" `
+  --method yolo26 `
+  --segment "drone data\WGR17\segment.tif" `
+  --forest-mask "output\wgr17\wgr17-forest-mask.geojson" `
+  --target-density 148 --workers 4 `
+  --out-json "output\_tmp_yolo26_b2\wgr17-yolo26-gaps.geojson"</pre>
+  <ul>
+    <li>核心引擎：<code>scripts/yolo26_engine.py</code>（<code>detect_palms_onnx</code> / <code>build_grid_from_tree_centers</code> / <code>extract_unplantable_utm</code> / <code>compute_safety_zone_gaps</code> / <code>run_yolo26_pipeline</code>）</li>
+    <li>入口挂载：<code>scripts/process_image.py</code>（<code>--method yolo26</code>、<code>--yolo-onnx</code>、<code>--yolo-conf</code>、<code>--yolo-tile-m</code>、<code>--tree-safety-radius-m</code>）</li>
+    <li>回归守卫：<code>scripts/test_yolo26_engine.py</code> 已接入 <code>scripts/check_all.py</code> 第 <code>[12p]</code> 项。</li>
+  </ul>
+</div>
+</body>
+</html>

@@ -394,6 +394,14 @@ def main() -> int:
                  "test_zones（读分区 / 不画不变 / 区内不留可种空地 / 来源标注）")
     rec("zones", ok, dt)
 
+    # ---- 12p. YOLO26 视觉树心安全区引擎回归（ADR 0002，Slice B2）----
+    # 守的是"健康林零误报、缺株精准扣空地、无 CHM 也能拟合树阵网格、与 Slice A3 分区联动"。
+    # 纯合成几何，秒级，进 --fast。
+    print("\n[12p] YOLO26 树心安全区引擎回归")
+    ok, dt = run([str(PY), "scripts/test_yolo26_engine.py"], ROOT,
+                 "test_yolo26_engine（安全半径 / 缺株空地 / 树心网格拟合 / A3 分区裁剪）")
+    rec("yolo26-engine", ok, dt)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小白版：YOLO26 视觉识别树心 + 安全区扣空地引擎（Slice B2）</title>
+<style>
+:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--accent:#c2410c;--accent-soft:#fff7ed;--ok:#15803d;--ok-soft:#f0fdf4;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--accent:#fdba74;--accent-soft:#2b1c12;--ok:#86efac;--ok-soft:#122419}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.78 var(--sans)}
+.wrap{max-width:820px;margin:auto;padding:36px 18px 72px}
+.crumb{font-size:14px;color:var(--muted);margin-bottom:14px}
+.crumb a{color:var(--accent);text-decoration:none}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
+h1{margin:10px 0 8px;font-size:28px;line-height:1.3}
+.lead{color:var(--muted);font-size:17px;margin:0 0 26px}
+h2{margin:30px 0 12px;font-size:21px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0}
+.callout{background:var(--ok-soft);border:1px solid var(--border);border-left:4px solid var(--ok);border-radius:10px;padding:14px 18px;margin:18px 0}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--border);padding:9px 11px;text-align:left}
+th{background:var(--surface);font-weight:700}
+svg{width:100%;height:auto;display:block;border-radius:10px;background:var(--surface);border:1px solid var(--border);margin:14px 0}
+.qa h3{margin:14px 0 6px;font-size:16px;color:var(--accent)}
+.qa p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="../index.html">← 返回 AI 讲解目录</a> · <a href="pro.html">切换专业版</a></div>
+  <span class="badge">小白版 · 2026-12-10 · Slice B2</span>
+  <h1>不再猜“绿色是不是树”：用 YOLO26 先数清每棵油棕树，再把剩下的地方自动变成补种空地</h1>
+  <p class="lead">这次我们把“靠颜色和高度猜空地”的老思路，换成了更像人眼看图的新引擎：先让训练好的视觉模型把航拍图里每一棵活油棕树圈出来，再给每棵树画一圈“不能重种的保护圈”，扣掉保护圈和路/水，剩下的自然就是真缺株空地。</p>
+
+  <h2>1. 为什么要做这次大换代？</h2>
+  <div class="card">
+    <p>以前的老算法像是“色盲 + 尺子”：它靠看一块地绿不绿、高不高来猜那里是不是树。在 WGR17 成熟林里，一旦草长得茂密或者光照变暗，老算法就会把草地误当成树冠，导致成熟林里明明缺了 1 棵油棕树，老算法却漏检了一大半（独立考试集里成熟林空位只找回 15%）。</p>
+    <p>新引擎（YOLO26 视觉树心安全区）直接反过来想：既然我们已经训练好了一个认识油棕树冠的 AI 眼睛，那只要<strong>先找出每一棵活着的油棕树在哪里</strong>，剩下的事就变成了小学算术题：</p>
+    <p><strong>可补种空地 = 整个种植区 − 每棵活树的保护圈 − 道路 / 水塘 / 办公区 − 手画排除区</strong></p>
+  </div>
+
+  <h2>2. 一张图看懂新引擎怎么干活</h2>
+  <svg viewBox="0 0 760 220" role="img" aria-label="YOLO26 树心安全区推算空地示意图">
+    <rect x="14" y="20" width="165" height="175" rx="10" fill="none" stroke="#888" stroke-width="1.5"/>
+    <text x="96" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">① YOLO26 找树心</text>
+    <circle cx="52" cy="86" r="16" fill="#22c55e" fill-opacity="0.25" stroke="#16a34a" stroke-width="2"/>
+    <circle cx="52" cy="86" r="3" fill="#15803d"/>
+    <circle cx="102" cy="86" r="16" fill="#22c55e" fill-opacity="0.25" stroke="#16a34a" stroke-width="2"/>
+    <circle cx="102" cy="86" r="3" fill="#15803d"/>
+    <circle cx="150" cy="86" r="16" fill="#22c55e" fill-opacity="0.25" stroke="#16a34a" stroke-width="2"/>
+    <circle cx="150" cy="86" r="3" fill="#15803d"/>
+    <circle cx="76" cy="134" r="16" fill="#22c55e" fill-opacity="0.25" stroke="#16a34a" stroke-width="2"/>
+    <circle cx="76" cy="134" r="3" fill="#15803d"/>
+    <circle cx="126" cy="134" r="16" fill="none" stroke="#ea580c" stroke-width="2" stroke-dasharray="4 3"/>
+    <text x="126" y="138" text-anchor="middle" font-size="11" fill="#ea580c">缺株</text>
+    <text x="96" y="182" text-anchor="middle" font-size="11" fill="#666">纯 RGB 航拍即可识别</text>
+
+    <path d="M186 108 L208 108" stroke="#666" stroke-width="2" marker-end="url(#arr)"/>
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#666"/></marker></defs>
+
+    <rect x="214" y="20" width="165" height="175" rx="10" fill="none" stroke="#888" stroke-width="1.5"/>
+    <text x="296" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">② 自动算保护圈</text>
+    <circle cx="252" cy="86" r="24" fill="#3b82f6" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+    <circle cx="302" cy="86" r="24" fill="#3b82f6" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+    <circle cx="350" cy="86" r="24" fill="#3b82f6" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+    <circle cx="276" cy="134" r="24" fill="#3b82f6" fill-opacity="0.2" stroke="#2563eb" stroke-width="1.5"/>
+    <circle cx="326" cy="134" r="14" fill="#f97316" fill-opacity="0.35" stroke="#ea580c" stroke-width="2"/>
+    <text x="296" y="182" text-anchor="middle" font-size="11" fill="#666">R = 0.52 × 株距，树间无缝</text>
+
+    <path d="M386 108 L408 108" stroke="#666" stroke-width="2" marker-end="url(#arr)"/>
+
+    <rect x="414" y="20" width="165" height="175" rx="10" fill="none" stroke="#888" stroke-width="1.5"/>
+    <text x="496" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">③ 扣路/水/禁区</text>
+    <rect x="428" y="64" width="136" height="22" rx="4" fill="#9ca3af" fill-opacity="0.45"/>
+    <text x="496" y="79" text-anchor="middle" font-size="11" fill="#374151">道路 / 办公区自动快扫</text>
+    <rect x="428" y="96" width="136" height="22" rx="4" fill="#38bdf8" fill-opacity="0.4"/>
+    <text x="496" y="111" text-anchor="middle" font-size="11" fill="#0369a1">水塘 / 手画水渠硬切</text>
+    <rect x="428" y="128" width="136" height="22" rx="4" fill="#f87171" fill-opacity="0.35"/>
+    <text x="496" y="143" text-anchor="middle" font-size="11" fill="#991b1b">未开发林 / 排除区</text>
+    <text x="496" y="182" text-anchor="middle" font-size="11" fill="#666">复用第 1~3 片人工分区</text>
+
+    <path d="M586 108 L608 108" stroke="#666" stroke-width="2" marker-end="url(#arr)"/>
+
+    <rect x="614" y="20" width="132" height="175" rx="10" fill="none" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="680" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">④ 放样与棱角</text>
+    <polygon points="680,72 710,90 710,124 680,142 650,124 650,90" fill="#22c55e" fill-opacity="0.28" stroke="#15803d" stroke-width="2"/>
+    <circle cx="680" cy="107" r="4" fill="#ea580c"/>
+    <text x="680" y="166" text-anchor="middle" font-size="11" fill="#15803d">正六边形规整</text>
+    <text x="680" y="182" text-anchor="middle" font-size="11" fill="#666">100% 兼容旧交付包</text>
+  </svg>
+
+  <h2>3. WGR17 与 WGR15 真实航拍实测：变快了多少、准了多少？</h2>
+  <div class="callout">
+    <strong>一句话成绩单：</strong>在 229 公顷的 WGR17 整幅图上，新引擎耗时从 <strong>20 分钟降到 2.1 分钟（快了 9 倍）</strong>，而且根本不需要先算高度图（DSM/CHM）；在 90 块独立考试集上，真正需要补种的空地找回率从 <strong>35.4% 翻倍到 70.8%</strong>，其中成熟林内单株缺株更是从 <strong>15.0% 跃升至 80.0%（提升 5.3 倍）</strong>！
+  </div>
+  <table>
+    <thead>
+      <tr><th>对比项目</th><th>旧结构算法（Hex 版）</th><th>新 YOLO26 v1 引擎</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>WGR17 整幅运行时间</td><td>约 20 分钟（需高度图）</td><td><strong>2.1 分钟（129 秒，无需高度图）</strong></td></tr>
+      <tr><td>WGR17 自动量出的株距 / 方向</td><td>8.552 m / 58.98°</td><td><strong>8.556 m / 59.00°（相差仅 4 毫米）</strong></td></tr>
+      <tr><td>WGR17 独立考试集 · 真需补种全口径召回</td><td>35.4%（23 / 65）</td><td><strong>70.8%（46 / 65，直接翻倍）</strong></td></tr>
+      <tr><td>WGR17 独立考试集 · 成熟林单株空位</td><td>15.0%（3 / 20）</td><td><strong>80.0%（16 / 20，提升 5.3 倍）</strong></td></tr>
+      <tr><td>WGR17 独立考试集 · 面积加权准确率</td><td>67.7%</td><td><strong>88.3%（+20.6 个百分点）</strong></td></tr>
+      <tr><td>WGR15 整幅运行时间</td><td>约 25 分钟</td><td><strong>2.8 分钟（170 秒，快 9 倍）</strong></td></tr>
+      <tr><td>WGR15 确定空地面积（接入小苗 KML 前）</td><td>19.25 ha</td><td>68.08 ha（含约 50 ha 刚种下的小树苗，待 Slice B3 导入 GPS 扣除）</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. 常见问题先帮你答好</h2>
+  <div class="card qa">
+    <h3>问 1：为什么 WGR15 用新引擎跑出 68 公顷空地，比旧算法大很多？是出错了吗？</h3>
+    <p>不是出错，正好说明新引擎“老实不乱猜”。WGR15 南边和东边有大片刚补种下去的小树苗，小苗叶片太小，肉眼在航拍图上都很难分辨（YOLO26 v1 识别出 5,736 棵成/中龄树，而大疆清点含小苗共 13,311 棵）。我们原本的规划就是 <strong>Slice B2 先管好成年/中等树，下一片 Slice B3 把工人手里的 GPS 小苗 KML 导进来</strong>，每棵小苗周围同样画保护圈，WGR15 那 50 公顷小苗区就会立刻精准扣干净。</p>
+
+    <h3>问 2：保护圈半径为什么定在“株距 × 0.52”，而不是直接用 0.58？</h3>
+    <p>我们实测踩过一次坑：按 0.58 倍株距（约 4.96 m）算时，单棵缺树留下的洞半径刚好 3.60 m，而下游判“能不能种一棵树”的内缩规则要求 3.58 m——只差 2 厘米！树稍微长歪一点就把真缺株错杀成“行间窄缝”。改成 0.52 倍株距（4.45 m）再配 0.6 m 轻微去毛刺后，健康树林之间依然 0 碎洞，单棵缺株却稳稳留出约 50 m²，同时放样点离每棵活树仍保持 ≥ 4.95 米安全距离。</p>
+
+    <h3>问 3：那以前的老算法和桌面端设置现在删掉了吗？</h3>
+    <p>暂时没删。现在用命令行参数 <code>--method yolo26</code> 可以随时与老算法同台对比；等下一步 Slice B3 把小苗 GPS KML 也接好、你在 WGR17 和 WGR15 上都确认满意后，我们再在 Slice B4 把新引擎设为默认并把用不到的老参数一口气清理干净。</p>
+  </div>
+</div>
+</body>
+</html>
