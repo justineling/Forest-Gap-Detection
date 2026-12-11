@@ -256,6 +256,8 @@ export const DEFAULT_DETECT_PARAMS: DetectParams = {
   autoBuildDerived: true,
   // N2 放样树行策略 2 选 1：false=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m)
   allowOffRow: false,
+  // 野生森林处理 2 选 1：exclude=森林不计入种植范围（默认）；include=森林也计入种植范围（无视 forest-mask）
+  forestMode: 'exclude',
 }
 
 function loadDetectParams(): DetectParams {
@@ -277,6 +279,7 @@ function loadDetectParams(): DetectParams {
       workers: clampWorkers(o.workers),
       autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
       allowOffRow: typeof o.allowOffRow === 'boolean' ? o.allowOffRow : false,
+      forestMode: o.forestMode === 'include' ? 'include' : 'exclude',
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
     }

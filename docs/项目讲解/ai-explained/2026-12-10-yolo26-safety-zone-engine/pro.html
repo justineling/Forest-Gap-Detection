@@ -97,11 +97,11 @@ svg{width:100%;height:auto;display:block;border-radius:10px;background:var(--sur
       <tr><th>指标</th><th>WGR17 旧结构 (Hex)</th><th>WGR17 YOLO26 v1</th><th>WGR15 旧结构 (Hex)</th><th>WGR15 YOLO26 v1</th></tr>
     </thead>
     <tbody>
-      <tr><td>整幅耗时（4 workers）</td><td>~20 min（含 CHM）</td><td><strong>129.4 s（2.1 min）</strong></td><td>~25 min（含 CHM）</td><td><strong>170.2 s（2.8 min）</strong></td></tr>
+      <tr><td>整幅耗时（4 workers）</td><td>~20 min（含 CHM）</td><td><strong>108.7 s（1.8 min）</strong></td><td>~25 min（含 CHM）</td><td><strong>131.3 s（exclude）/ 98.3 s（include）</strong></td></tr>
+      <tr><td>像素级自动野生林掩膜</td><td>旧 100m 块（11.82 ha）</td><td><strong>11.41 ha（紧贴林缘）</strong></td><td>旧 100m 块（仅 20.8 ha）</td><td><strong>49.86 ha（紧贴河流/林缘）</strong></td></tr>
       <tr><td>YOLO26 检出活树 / 死株</td><td>—</td><td>14,227 活 / 4 死</td><td>—</td><td>5,736 活 / 2 死</td></tr>
       <tr><td>拟合株距 / 方位角</td><td>8.552 m / 58.98°</td><td><strong>8.556 m / 59.00°</strong></td><td>9.201 m / 31.07°</td><td><strong>9.196 m / 31.07°</strong></td></tr>
-      <tr><td>可补种块数（open + vacant）</td><td>685（518 + 167）</td><td><strong>794（477 + 317）</strong></td><td>395（365 + 30）</td><td>247（166 + 81）</td></tr>
-      <tr><td>可补种面积 / 放样点数</td><td>17.32 ha / 2,985 点</td><td>23.33 ha / 3,914 点</td><td>19.25 ha / 2,994 点</td><td>68.08 ha / 9,706 点（待 B3 KML）</td></tr>
+      <tr><td>可补种面积（exclude / include）</td><td>17.32 ha / —</td><td><strong>22.60 ha</strong> / —</td><td>19.25 ha / —</td><td><strong>38.77 ha（exclude）/ 88.27 ha（include）</strong></td></tr>
       <tr><td>自动扣除路 / 水 / 办公</td><td>4.06 / 0.78 / 0.29 ha</td><td>3.15 / 0.76 / 0.36 ha</td><td>5.35 / 2.14 / 1.18 ha</td><td>3.10 / 3.58 / 1.02 ha</td></tr>
       <tr><td>DJI 树心 &lt; 2 m 碰撞率</td><td>4.32%（129 / 2,985）</td><td>8.84%（346 / 3,914，新苗未导 KML）</td><td>8.38%（251 / 2,994）</td><td>9.06%（879 / 9,706，新苗未导 KML）</td></tr>
     </tbody>

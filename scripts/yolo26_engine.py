@@ -74,6 +74,204 @@ def auto_safety_radius_m(plant_pitch_m: float) -> float:
     return round(max(4.0, min(5.2, 0.52 * float(plant_pitch_m))), 3)
 
 
+def detect_wild_forest_utm(
+    ds: rasterio.DatasetReader,
+    in_path: Path,
+    tops_utm: np.ndarray,
+    work_crs_str: str,
+    px_m: float,
+    plant_pitch_m: float,
+    safety_radius_m: float,
+    args,
+    *,
+    target_utm,
+    say=None,
+) -> tuple[list[Polygon], object, dict]:
+    """基于「YOLO26 无油棕 + 连续浓密高植被」生成像素级平滑野生林掩膜（替代 100 m 锯齿方块）。
+
+    1. 当 `--forest-mode include` 时直接跳过，把森林也计入可种植范围；
+    2. 在 `~1.5 m/px` 低分辨率上，先以 `max(9.5, 1.15 × 株距)` 半径保护所有已识别油棕及林内缺株；
+    3. 结合归一化绿度（NDG ≥ 0.06）与高度/冠层粗糙度（优先 `chm.tif`，其次同目录 `dsm.tif`，无高程时回退纯 RGB 浓绿判据），
+       剔除清场裸土、平坦草地与低矮幼苗，仅锁定成片（≥ 0.8 ha）天然野生杂树林；
+    4. 经闭/开形态学平滑并避让油棕首行边缘，返回紧贴真实林缘的 UTM 多边形。
+    """
+    forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
+    if forest_mode == "include":
+        return [], target_utm, {"mode": "include", "source": "disabled", "polygons": 0, "area_ha": 0.0}
+
+    from affine import Affine
+    from scipy import ndimage as ndi
+
+    say = say or (lambda *_a, **_kw: None)
+    t0 = time.perf_counter()
+
+    # 1. 在 ~1.5 m/px（最长边 ≤ 1200 px）上读取 RGB，平衡边缘清晰度与秒级速度
+    target_px_m = 1.5
+    scale = min(1.0, px_m / target_px_m, 1200.0 / float(max(ds.width, ds.height)))
+    out_w = max(64, int(round(ds.width * scale)))
+    out_h = max(64, int(round(ds.height * scale)))
+    work_px_m = px_m * (ds.width / float(out_w))
+
+    rgb_chw = ds.read([1, 2, 3], out_shape=(3, out_h, out_w), resampling=rasterio.enums.Resampling.bilinear)
+    rgb = np.transpose(rgb_chw, (1, 2, 0)).astype(np.float32)
+    valid = rgb.max(axis=2) > 0
+    if not np.any(valid):
+        return [], target_utm, {"mode": "exclude", "source": "empty", "polygons": 0, "area_ha": 0.0}
+
+    R, G, B = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+    ndg = (2.0 * G - R - B) / (R + G + B + 1.0)
+    exg = 2.0 * G - R - B
+
+    tr_ov = ds.transform * Affine.scale(ds.width / float(out_w), ds.height / float(out_h))
+    inv_tr_ov = ~tr_ov
+    src_crs = str(ds.crs or "EPSG:4326")
+    to_src = Transformer.from_crs(work_crs_str, src_crs, always_xy=True).transform
+    to_utm = Transformer.from_crs(src_crs, work_crs_str, always_xy=True).transform
+
+    # 2. 构建油棕树位保护区：宽保护（1.15a）防止油棕林内缺株误入野生林，窄保护（R_safe+1m）用于闭运算后防越界
+    palm_pts_mask = np.zeros((out_h, out_w), dtype=np.uint8)
+    if tops_utm is not None and len(tops_utm) > 0:
+        sx, sy = to_src(tops_utm[:, 0], tops_utm[:, 1])
+        cols, rows = inv_tr_ov * (sx, sy)
+        ci = np.round(cols).astype(np.int32)
+        ri = np.round(rows).astype(np.int32)
+        ok = (ci >= 0) & (ci < out_w) & (ri >= 0) & (ri < out_h)
+        palm_pts_mask[ri[ok], ci[ok]] = 1
+
+    r_guard_px = max(2, int(round(max(9.5, 1.15 * float(plant_pitch_m)) / work_px_m)))
+    k_guard = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_guard_px + 1, 2 * r_guard_px + 1))
+    palm_guard = cv2.dilate(palm_pts_mask, k_guard) > 0
+
+    r_tight_px = max(1, int(round((float(safety_radius_m) + 1.0) / work_px_m)))
+    k_tight = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_tight_px + 1, 2 * r_tight_px + 1))
+    palm_tight = cv2.dilate(palm_pts_mask, k_tight) > 0
+
+    # 3. 优先融合高程（chm.tif → 同目录 dsm.tif）过滤平坦草地与清场裸土，缺高程时回退纯 RGB 浓绿判据
+    elev_source = "rgb_only"
+    tall_canopy = None
+    chm_arg = str(getattr(args, "chm", "") or "").strip()
+    chm_path = Path(chm_arg) if chm_arg and Path(chm_arg).is_file() else None
+    dsm_cand = in_path.parent / "dsm.tif"
+    dsm_path = dsm_cand if dsm_cand.is_file() else None
+
+    if chm_path is not None:
+        try:
+            with rasterio.open(chm_path) as cds:
+                chm_arr = cds.read(1, out_shape=(out_h, out_w), resampling=rasterio.enums.Resampling.bilinear).astype(np.float32)
+            tall_canopy = np.isfinite(chm_arr) & (chm_arr >= 2.5)
+            elev_source = "chm"
+        except Exception:  # noqa: BLE001
+            tall_canopy = None
+
+    if tall_canopy is None and dsm_path is not None:
+        try:
+            with rasterio.open(dsm_path) as dds:
+                dsm = dds.read(1, out_shape=(out_h, out_w), resampling=rasterio.enums.Resampling.bilinear).astype(np.float32)
+                nd = dds.nodata
+            vd = np.isfinite(dsm) & (dsm > -100.0) & (dsm < 5000.0)
+            if nd is not None and np.isfinite(nd):
+                vd &= (np.abs(dsm - float(nd)) > 1e-3)
+            if np.any(vd):
+                idx = ndi.distance_transform_edt(~vd, return_distances=False, return_indices=True)
+                dsm_f = dsm[tuple(idx)]
+                # 9 m 窗口 DSM 粗糙度（野生乔木树冠高低错落 std 通常 1.4~4.0 m，草地/清场裸土 <0.6 m）
+                k_r = max(3, int(round(9.0 / work_px_m)) | 1)
+                m1 = cv2.blur(dsm_f, (k_r, k_r))
+                m2 = cv2.blur(dsm_f * dsm_f, (k_r, k_r))
+                rough = np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
+                # 220 m 大尺度形态学开运算估地面趋势，让数十公顷密林腹地也能算出真实树高
+                s = 6
+                sh, sw = max(8, out_h // s), max(8, out_w // s)
+                dsm_s = cv2.resize(dsm_f, (sw, sh), interpolation=cv2.INTER_AREA)
+                k_g = max(5, int(round(220.0 / (work_px_m * s))) | 1)
+                ker_g = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_g, k_g))
+                g_s = cv2.GaussianBlur(cv2.morphologyEx(dsm_s, cv2.MORPH_OPEN, ker_g), (0, 0), sigmaX=max(1.0, k_g * 0.25))
+                ground = cv2.resize(g_s, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+                rel_h = np.where(vd, np.maximum(0.0, dsm_f - ground), 0.0)
+                tall_canopy = vd & ((rough >= 0.85) | (rel_h >= 2.5))
+                elev_source = "dsm"
+        except Exception:  # noqa: BLE001
+            tall_canopy = None
+
+    if tall_canopy is not None:
+        wild = valid & (~palm_guard) & (ndg >= 0.06) & tall_canopy
+        min_forest_ha = 0.8
+    else:
+        wild = valid & (~palm_guard) & (ndg >= 0.10) & (exg >= 28.0)
+        min_forest_ha = 1.5
+
+    # 4. 形态学平滑（闭 6 m 填树荫缝 → 填 <0.35 ha 内部碎洞 → 开 5 m 除细毛刺 → 过滤小斑块）
+    r_close = max(2, int(round(6.0 / work_px_m)))
+    r_open = max(2, int(round(5.0 / work_px_m)))
+    k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_close + 1, 2 * r_close + 1))
+    k_open = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_open + 1, 2 * r_open + 1))
+    w_u8 = cv2.morphologyEx(wild.astype(np.uint8), cv2.MORPH_CLOSE, k_close)
+    # 填补林内零星小暗洞（≤ 0.35 ha），保留大河谷/主干道穿林通道
+    holes = (w_u8 == 0) & valid
+    h_lab, h_n = ndi.label(holes)
+    if h_n > 0:
+        px_ha = (work_px_m * work_px_m) / 1e4
+        h_counts = np.bincount(h_lab.ravel())
+        small_holes = np.where((np.arange(len(h_counts)) > 0) & (h_counts * px_ha <= 0.35))[0]
+        if len(small_holes):
+            w_u8[np.isin(h_lab, small_holes)] = 1
+    w_u8 = cv2.morphologyEx(w_u8, cv2.MORPH_OPEN, k_open)
+    w_u8[palm_tight] = 0
+    w_u8[~valid] = 0
+
+    # 保留 ≥ min_forest_ha 的成片野生林连通域
+    lab, n_comp = ndi.label(w_u8 > 0)
+    keep_mask = np.zeros_like(w_u8, dtype=np.uint8)
+    if n_comp > 0:
+        px_ha = (work_px_m * work_px_m) / 1e4
+        counts = np.bincount(lab.ravel())
+        keep_ids = np.where((np.arange(len(counts)) > 0) & (counts * px_ha >= min_forest_ha))[0]
+        if len(keep_ids):
+            keep_mask[np.isin(lab, keep_ids)] = 1
+
+    forest_polys: list[Polygon] = []
+    if np.any(keep_mask):
+        raw_polys = [
+            shp_transform(to_utm, shape(g))
+            for g, v in rasterio_shapes(keep_mask, mask=(keep_mask == 1), transform=tr_ov)
+            if v == 1
+        ]
+        u = unary_union(raw_polys)
+        if not u.is_valid:
+            u = u.buffer(0)
+        if target_utm is not None and not target_utm.is_empty:
+            u = u.intersection(target_utm)
+        for p in _polygon_parts(u):
+            if float(p.area) < min_forest_ha * 1e4 * 0.5:
+                continue
+            sp = p.simplify(1.5, preserve_topology=True)
+            for part in _polygon_parts(sp):
+                if float(part.area) >= 1000.0:
+                    forest_polys.append(part)
+
+    if forest_polys and target_utm is not None and not target_utm.is_empty:
+        new_target = target_utm.difference(unary_union(forest_polys))
+        if not new_target.is_valid:
+            new_target = new_target.buffer(0)
+    else:
+        new_target = target_utm
+
+    tot_ha = sum(float(p.area) for p in forest_polys) / 1e4
+    dt = time.perf_counter() - t0
+    say(
+        f"像素级野生林自动掩膜（{elev_source} · {work_px_m:.2f} m/px · 耗时 {dt:.1f} s）："
+        f"剔除 {len(forest_polys)} 块 / {tot_ha:.2f} ha（不计入种植范围）"
+    )
+    return forest_polys, new_target, {
+        "mode": "exclude",
+        "source": elev_source,
+        "work_px_m": round(work_px_m, 2),
+        "polygons": len(forest_polys),
+        "area_ha": round(tot_ha, 2),
+        "elapsed_s": round(dt, 1),
+    }
+
+
 def extract_unplantable_utm(
     ds: rasterio.DatasetReader,
     work_crs_str: str,
@@ -562,6 +760,18 @@ def run_yolo26_pipeline(
         ds, work_crs_str, px_m, args, target_utm=target_utm, say=say,
     )
 
+    # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜；include 无视森林掩膜将森林一并计入种植范围
+    forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
+    wild_forest_polys, plantable_target_utm, forest_meta = detect_wild_forest_utm(
+        ds, in_path, tops_utm, work_crs_str, px_m, grid.plant_pitch_m, r_safe, args,
+        target_utm=plantable_target_utm, say=say,
+    )
+    if forest_mode == "include":
+        say("森林处理模式 = 计入种植范围（include）：已无视自动野生林掩膜与 --forest-mask，森林区域一并计入可补种范围")
+    elif wild_forest_polys:
+        # 已由像素级野生林掩膜精准扣除，不再重复叠加旧版 100 m 锯齿方块 --forest-mask
+        args._skip_legacy_forest_mask = True
+
     # 5. 扣去已占树位安全区 → 原始空地多边形并初分类
     raw_gaps_utm = compute_safety_zone_gaps(
         plantable_target_utm, tops_utm, r_safe,
@@ -579,6 +789,13 @@ def run_yolo26_pipeline(
         features.append(
             PI._unplantable_feature(f"Y26-U{j:04d}", p, float(p.area), cls, shp_transform(to_src, p))
         )
+    for k_f, p in enumerate(wild_forest_polys, 1):
+        feat_f = PI._unplantable_feature(f"Y26-F{k_f:04d}", p, float(p.area), "undeveloped", shp_transform(to_src, p))
+        feat_f["properties"]["class_method"] = f"yolo26_wild_forest_{forest_meta.get('source', 'auto')}"
+        feat_f["properties"]["class_reason"] = (
+            "YOLO26 检出无油棕且呈连续高植被覆盖 → 像素级自动判定为未开发野生林，不计入补种范围"
+        )
+        features.append(feat_f)
 
     # 6. 无缝复用 finalize_features（林区掩膜 / 人工排除区与道路水体 / 局部相位 / Layer 2 六边形裁剪）
     features, counts, area_total = PI.finalize_features(features, grid, args, src_crs, say=say)
@@ -598,7 +815,8 @@ def run_yolo26_pipeline(
         "dead_trees": len(dead_trees),
         "by_cls": det_meta["by_cls"],
         "infer_s": det_meta["infer_s"],
-        "note": "YOLO26 ONNX 单株油棕树心识别 + 安全区求补 + 既有格网排坑与六边形规整",
+        "wild_forest": forest_meta,
+        "note": "YOLO26 ONNX 单株油棕树心识别 + 安全区求补 + 像素级野生林掩膜 + 既有格网排坑与六边形规整",
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(gj, ensure_ascii=False), encoding="utf-8")

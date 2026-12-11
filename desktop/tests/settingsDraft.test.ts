@@ -56,12 +56,13 @@ console.log('A. diffSettings 全字段与容差校验')
     minAreaSqm: 45,
     autoBuildDerived: false,
     allowOffRow: true,
+    forestMode: 'include',
   }
   edited.clearanceM = 1.0
   edited.thresholdBasis = 'design'
   const withThr = setDraftMinTrees(edited, 5, SAMPLE_GRID)
   const changes = diffSettings(base, withThr, SAMPLE_GRID)
-  check(changes.length === 11, '全部 11 项均修改时 diff 报告 11 项', `实际 ${changes.length}`)
+  check(changes.length === 12, '全部 12 项均修改时 diff 报告 12 项', `实际 ${changes.length}`)
   check(hasResultAffectingChanges(changes), '包含 01/02 组项时 hasResultAffectingChanges 为 true')
 
   const only03 = cloneSettingsDraft(base)

@@ -260,6 +260,7 @@ export default function HomePage({
       elevation_core_chm: dp.chmCore,
       elevation_veto_chm: dp.chmVeto,
       allow_off_row: dp.allowOffRow,
+      forest_mode: dp.forestMode ?? 'exclude',
     }
   }
 

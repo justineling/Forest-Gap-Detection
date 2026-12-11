@@ -28,6 +28,7 @@ export type SettingsChangeKey =
   | 'autoBuildDerived'
   | 'targetDensity'
   | 'allowOffRow'
+  | 'forestMode'
   | 'clearanceM'
   | 'thresholdBasis'
   | 'minThreshold'
@@ -255,6 +256,16 @@ export function diffSettings(
       affectsResult: true,
     })
   }
+  if ((cp.forestMode ?? 'exclude') !== (dp.forestMode ?? 'exclude')) {
+    const fmtF = (v: string | undefined): string => (v === 'include' ? '计入种植范围（无视森林掩膜）' : '不计入种植范围（剔除森林）')
+    out.push({
+      key: 'forestMode',
+      label: '野生森林处理',
+      from: fmtF(cp.forestMode),
+      to: fmtF(dp.forestMode),
+      affectsResult: true,
+    })
+  }
   if (!near(current.clearanceM, draft.clearanceM, 0.01)) {
     out.push({
       key: 'clearanceM',
@@ -334,6 +345,7 @@ export function getSettingsTabSummary(
     basicDirty:
       has('targetDensity') ||
       has('allowOffRow') ||
+      has('forestMode') ||
       has('useRoi') ||
       (has('chm') && detectParams.chmAuto === true),
     rulesDirty: has('clearanceM') || has('minThreshold') || has('thresholdBasis'),

@@ -94,6 +94,7 @@ export function useDetectController(job: string | null) {
       min_area: dp.minAreaSqm,
       auto_build_derived: dp.autoBuildDerived,
       allow_off_row: dp.allowOffRow,
+      forest_mode: dp.forestMode ?? 'exclude',
     }
   }, [meta, job])
 
@@ -107,6 +108,7 @@ export function useDetectController(job: string | null) {
           ...params,
           auto_build_derived: dp.autoBuildDerived,
           allow_off_row: dp.allowOffRow,
+          forest_mode: dp.forestMode ?? 'exclude',
         }
         // 分区不受 useRoi 开关管：「这里不种」不随「只跑圈内」变化
         const zones = useAppStore.getState().zones

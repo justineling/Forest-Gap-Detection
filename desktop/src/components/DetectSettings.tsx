@@ -654,6 +654,48 @@ export default function DetectSettings({
                 )}
               </div>
 
+              {/* 行 2b：野生森林处理（2 选 1：排除野生林 / 将森林也计入种植范围） */}
+              <div className="ds-row">
+                <div className="ds-label-row">
+                  <span className="ds-label">
+                    野生森林处理
+                    <span className="ds-sub">决定未开发天然林是否算进可补种范围</span>
+                  </span>
+                  <HelpTip text="默认「不计入种植范围」会自动剔除未开发野生杂树林（不再算作可补种空地）；若计划把林地一并清芭开发种植，可切换「计入种植范围（无视 forest-mask）」。" />
+                </div>
+                <div className="seg">
+                  <button
+                    type="button"
+                    className={(p.forestMode ?? 'exclude') === 'exclude' ? 'seg-btn active' : 'seg-btn'}
+                    disabled={!editable}
+                    onClick={() => patchDraftDetect({ forestMode: 'exclude' })}
+                    title="未开发野生林不计入种植范围，自动剔除（默认推荐）"
+                  >
+                    不计入种植范围（默认 · 剔除森林）
+                  </button>
+                  <button
+                    type="button"
+                    className={p.forestMode === 'include' ? 'seg-btn active' : 'seg-btn'}
+                    disabled={!editable}
+                    onClick={() => patchDraftDetect({ forestMode: 'include' })}
+                    title="无视自动野生林掩膜与 forest-mask，将森林区域一并计入种植范围"
+                  >
+                    计入种植范围（无视 forest-mask）
+                  </button>
+                </div>
+                <div className="ds-hint">
+                  {p.forestMode === 'include'
+                    ? '已将野生森林计入种植范围：本次检测会忽略所有 forest-mask 与自动野生林掩膜，适合整片林地清芭开发规划。'
+                    : '默认排除未开发野生杂树林：不把它算成缺株空地，也不在野生林里排补种点。'}
+                </div>
+                {rp?.forestMode !== undefined && (unlocked || changedVsResult('forestMode')) && (
+                  <ResultMark
+                    value={rp.forestMode === 'include' ? '森林计入种植' : '剔除野生森林'}
+                    changed={changedVsResult('forestMode')}
+                  />
+                )}
+              </div>
+
               {/* 行 3：检测范围 */}
               <div className="ds-row">
                 <div className="ds-label-row" style={{ marginBottom: 0 }}>

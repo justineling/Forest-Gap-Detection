@@ -154,6 +154,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "point_anchor": (bool, True),
     "anchor_slot_ratio": (float, 0.60),
     "forest_mask_path": (str, ""),
+    "forest_mode":      (str, "exclude"),
     "unplantable_overlap": (float, 0.5),
     # 草地回检：把「过于鲜绿且连片」的区域从树冠中剔除（修正草地被误判成油棕）
     "grass_recheck":  (bool,  True),
@@ -246,9 +247,15 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
             raise ParamError(
                 f"exg_lo 必须小于 exg_hi，收到 {values['exg_lo']} / {values['exg_hi']}")
 
-    if values["method"] not in ("structural", "deepforest"):
+    if values["method"] not in ("structural", "deepforest", "yolo26"):
         raise ParamError(
-            f"method 只接受 structural / deepforest，收到 {values['method']}")
+            f"method 只接受 structural / deepforest / yolo26，收到 {values['method']}")
+
+    forest_mode = str(values["forest_mode"] or "exclude").strip().lower()
+    if forest_mode not in ("exclude", "include"):
+        raise ParamError(
+            f"forest_mode 只接受 exclude / include，收到 {values['forest_mode']}")
+    values["forest_mode"] = forest_mode
 
     if values["progress_every"] is not None and values["progress_every"] < 1:
         raise ParamError(f"progress_every 必须 ≥ 1，收到 {values['progress_every']}")
@@ -335,8 +342,9 @@ def normalize_params(raw: dict) -> tuple[SimpleNamespace, list[dict]]:
     args.occupancy_ratio = float(values["occupancy_ratio"])
     args.point_anchor = bool(values["point_anchor"])
     args.anchor_slot_ratio = float(values["anchor_slot_ratio"])
-    # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped
+    # 非种植区掩膜（未开发林等）：落在其中的需补种空地改判为 undeveloped；forest_mode=include 时无视掩膜
     args.forest_mask = values["forest_mask_path"]
+    args.forest_mode = values["forest_mode"]
     args.no_grass_recheck = not bool(values["grass_recheck"])
     args.no_grass_grid = not bool(values["grass_grid"])
     args.quiet = bool(values["quiet"])
@@ -401,6 +409,7 @@ def params_echo(args: SimpleNamespace) -> dict:
         "point_anchor": bool(args.point_anchor),
         "anchor_slot_ratio": float(args.anchor_slot_ratio),
         "forest_mask_path": args.forest_mask or None,
+        "forest_mode": args.forest_mode,
         "grass_recheck": not args.no_grass_recheck,
         "grass_grid": not args.no_grass_grid,
         "progress_every": args.progress_every,

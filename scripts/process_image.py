@@ -1690,6 +1690,9 @@ def build_argparser() -> argparse.ArgumentParser:
                     "需补种空地会改判为 undeveloped 且不计入需补种。"
                     "可用 scripts/build_forest_mask.py 自动生成后在 ArcGIS 里复核。"
                     "留空则不启用")
+    ap.add_argument("--forest-mode", default="exclude", choices=["exclude", "include"],
+                    help="野生森林处理开关：exclude（默认）= 森林不计入种植范围（YOLO26 模式下自动生成像素级野生林掩膜，旧引擎应用 --forest-mask）；"
+                    "include = 将森林也计入种植范围（无视自动森林掩膜与 --forest-mask）")
     ap.add_argument("--roi", default="",
                     help="只检测该多边形内的区域（.geojson / .kml，EPSG:4326）。"
                     "圈外瓦片**直接跳过不读盘**（提速主来源），圈外不产出任何要素。"
@@ -3619,7 +3622,11 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
         f"（来自 {info['merged_from']} 块碎块），{info['dropped_small']} 块合并后仍"
         f" < {args.min_area:g} m² 已丢弃；{info.get('welded', 0)} 处点接触的多瓣焊成一块（R17）")
     features = regularize_roads_and_enforce_priority(features, grid, args, src_crs, say=say)
-    if getattr(args, "forest_mask", None):
+    forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
+    if forest_mode == "include":
+        if getattr(args, "forest_mask", None):
+            say("森林处理模式 = 计入种植范围（include）：已无视 forest-mask，森林区域一并计入可补种范围")
+    elif getattr(args, "forest_mask", None) and not bool(getattr(args, "_skip_legacy_forest_mask", False)):
         features, _a, n_msk, a_msk = _apply_forest_mask(
             features, args.forest_mask, 0.0, say=say, grid=grid, args=args,
             src_crs=src_crs)
@@ -4412,6 +4419,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "anchor_slot_ratio": float(getattr(args, "anchor_slot_ratio", DEFAULT_ANCHOR_SLOT_RATIO)),
             "anchor_slot_radius_m": round(resolve_anchor_radius(grid, args), 3),
             "forest_mask_path": args.forest_mask or None,
+            "forest_mode": str(getattr(args, "forest_mode", "exclude") or "exclude").lower(),
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
             "allow_off_row": bool(getattr(args, "allow_off_row", False)),

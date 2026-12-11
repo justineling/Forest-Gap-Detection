@@ -307,6 +307,9 @@ export interface EstimateResult {
 //     （`ev.done` 取不到就是 undefined，UI 静默不更新）。
 // ============================================================================
 
+/** 野生森林处理模式：exclude（默认）= 森林不计入种植范围；include = 将森林也计入种植范围（无视 forest-mask） */
+export type ForestMode = 'exclude' | 'include'
+
 /** 用户可以调的三个检测参数（持久化到 localStorage） */
 export interface DetectParams {
   /** 并行进程数：1=串行，0=自动 min(6, cpu//2) */
@@ -334,6 +337,8 @@ export interface DetectParams {
   autoBuildDerived: boolean
   /** N2 放样树行策略 2 选 1：false（默认）=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m) */
   allowOffRow: boolean
+  /** 野生森林处理 2 选 1：exclude（默认）= 森林不计入种植范围；include = 将森林也计入种植范围（无视 forest-mask） */
+  forestMode: ForestMode
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */

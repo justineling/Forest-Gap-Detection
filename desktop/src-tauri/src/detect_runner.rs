@@ -250,8 +250,13 @@ pub(crate) fn spawn_detect_process(
             })
             .unwrap_or(false)
     };
+    let include_forest = payload
+        .get("forest_mode")
+        .and_then(|v| v.as_str())
+        .map(|s| s.eq_ignore_ascii_case("include"))
+        .unwrap_or(false);
     let chm_ok = param_file_exists("chm_path");
-    let mask_ok = param_file_exists("forest_mask_path");
+    let mask_ok = include_forest || param_file_exists("forest_mask_path");
     let segment_ok = param_file_exists("segment_path");
     let gaps_out_path = job_gaps_path(&base, &job);
     if let Some(obj) = payload.as_object_mut() {
@@ -275,7 +280,9 @@ pub(crate) fn spawn_detect_process(
                 serde_json::Value::String(chm_candidate.to_string_lossy().to_string()),
             );
         }
-        if !mask_ok {
+        if include_forest {
+            obj.insert("forest_mask_path".to_string(), serde_json::Value::String(String::new()));
+        } else if !mask_ok {
             if let Some(m) = mask_candidate {
                 obj.insert(
                     "forest_mask_path".to_string(),

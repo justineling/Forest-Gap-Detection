@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import shutil
@@ -141,13 +142,40 @@ def main() -> int:
         }],
     }), encoding="utf-8")
     args.zones = str(z_path)
-    out_feats, _cnt, _area = PI.finalize_features(feats, grid, args, "EPSG:4326", say=lambda *a, **k: None)
+    out_feats, _cnt, _area = PI.finalize_features(copy.deepcopy(feats), grid, args, "EPSG:4326", say=lambda *a, **k: None)
     waters = [f for f in out_feats if f["properties"]["class"] == "water"]
     pts_after = PP.generate_planting_points(out_feats, grid, clearance_m=0.5, target_crs=PI.work_crs())
     in_ditch = sum(1 for pt in pts_after["points"] if ditch_utm.contains(Point(pt["utm_x"], pt["utm_y"])))
     check(len(waters) == 1 and in_ditch == 0,
           "YOLO26 引擎与第 3 片水体分区无缝联动，沟内 0 放样点",
           f"water={len(waters)}, pts_after={len(pts_after['points'])}, in_ditch={in_ditch}")
+
+    # ------------------------------------------------------------------
+    print("\n[5] 野生森林开关（--forest-mode exclude vs include）")
+    fmask_ll = shp_transform(to_ll, box(gx0 - 5.0, gy0 - 5.0, gx1 + 5.0, gy1 + 5.0))
+    fm_path = TMP / "forest-mask.geojson"
+    fm_path.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "geometry": mapping(fmask_ll), "properties": {"area_ha": 0.1}}],
+    }), encoding="utf-8")
+    args_ex = SimpleNamespace(**vars(args))
+    args_ex.zones = ""
+    args_ex.forest_mask = str(fm_path)
+    args_ex.forest_mode = "exclude"
+    out_ex, _, _ = PI.finalize_features(copy.deepcopy(feats), grid, args_ex, "EPSG:4326", say=lambda *a, **k: None)
+    n_def_ex = sum(1 for f in out_ex if f["properties"]["class"] in ("open_patch", "vacant_slot"))
+    n_undev_ex = sum(1 for f in out_ex if f["properties"]["class"] == "undeveloped")
+
+    args_in = SimpleNamespace(**vars(args))
+    args_in.zones = ""
+    args_in.forest_mask = str(fm_path)
+    args_in.forest_mode = "include"
+    out_in, _, _ = PI.finalize_features(copy.deepcopy(feats), grid, args_in, "EPSG:4326", say=lambda *a, **k: None)
+    n_def_in = sum(1 for f in out_in if f["properties"]["class"] in ("open_patch", "vacant_slot"))
+    n_undev_in = sum(1 for f in out_in if f["properties"]["class"] == "undeveloped")
+    check(n_def_ex == 0 and n_undev_ex >= 1 and n_def_in >= 1 and n_undev_in == 0,
+          "exclude 剔除森林为 undeveloped，include 无视森林掩膜保留可补种",
+          f"exclude=(def:{n_def_ex},undev:{n_undev_ex}) include=(def:{n_def_in},undev:{n_undev_in})")
 
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")

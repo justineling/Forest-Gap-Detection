@@ -392,6 +392,13 @@ pub fn merge_task_detect_params(
         {
             out.insert("allow_off_row".into(), serde_json::Value::Bool(b));
         }
+        if let Some(s) = tp
+            .get("forest_mode")
+            .or_else(|| tp.get("forestMode"))
+            .and_then(|v| v.as_str())
+        {
+            out.insert("forest_mode".into(), serde_json::Value::String(s.to_string()));
+        }
         if let Some(b) = tp.get("useRoi").and_then(|v| v.as_bool()) {
             use_roi = b;
         }

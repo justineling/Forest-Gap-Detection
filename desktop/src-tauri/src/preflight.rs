@@ -385,32 +385,47 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         }
     }
 
-    // ---- 4. 森林掩膜（自动发现；缺时若有 dsm.tif + tree_info.json 且启用自动生成，不弹窗打断）----
-    let fm = absolutize(&base, params.get("forest_mask_path"))
-        .filter(|p| p.exists())
-        .or_else(|| find_forest_mask(image_dir, &base, job.as_deref()));
-    let can_auto_mask = auto_build_derived
-        && dsm_for_auto.is_some()
-        && find_companion(image_dir, &base, "tree_info.json").is_some();
-    match fm {
-        Some(p) => {
-            items.push(pf_item(
-                "forest_mask", "森林掩膜", &p, "ok",
-                "已自动启用（剔除未开发林）",
-            ));
-            patch.push(("forest_mask_path", p.to_string_lossy().to_string()));
-        }
-        None if can_auto_mask => items.push(pf_item(
+    // ---- 4. 森林掩膜（forest_mode=include 时无视森林掩膜；默认 exclude 时自动发现）----
+    let include_forest = params
+        .get("forest_mode")
+        .and_then(|v| v.as_str())
+        .map(|s| s.eq_ignore_ascii_case("include"))
+        .unwrap_or(false);
+    if include_forest {
+        items.push(pf_item(
             "forest_mask",
             "森林掩膜",
             Path::new(""),
             "info",
-            "未找到已有掩膜，将在开始检测时基于 tree_info.json 自动前置生成",
-        )),
-        None => items.push(pf_item(
-            "forest_mask", "森林掩膜", Path::new(""), "warn",
-            "没找到 forest-mask*.geojson —— 未开发林会被算成可补种，放样点会偏多",
-        )),
+            "已选「将森林计入种植范围」：本次无视森林掩膜",
+        ));
+    } else {
+        let fm = absolutize(&base, params.get("forest_mask_path"))
+            .filter(|p| p.exists())
+            .or_else(|| find_forest_mask(image_dir, &base, job.as_deref()));
+        let can_auto_mask = auto_build_derived
+            && dsm_for_auto.is_some()
+            && find_companion(image_dir, &base, "tree_info.json").is_some();
+        match fm {
+            Some(p) => {
+                items.push(pf_item(
+                    "forest_mask", "森林掩膜", &p, "ok",
+                    "已自动启用（剔除未开发林）",
+                ));
+                patch.push(("forest_mask_path", p.to_string_lossy().to_string()));
+            }
+            None if can_auto_mask => items.push(pf_item(
+                "forest_mask",
+                "森林掩膜",
+                Path::new(""),
+                "info",
+                "未找到已有掩膜，将在开始检测时基于 tree_info.json 自动前置生成",
+            )),
+            None => items.push(pf_item(
+                "forest_mask", "森林掩膜", Path::new(""), "warn",
+                "没找到 forest-mask*.geojson —— 未开发林会被算成可补种，放样点会偏多",
+            )),
+        }
     }
 
     // ---- 5. 输出目录（写不进去就白跑 350 秒）----

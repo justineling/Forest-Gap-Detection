@@ -21,6 +21,7 @@ export interface ResultParams {
   minAreaSqm?: number
   targetDensity?: number
   allowOffRow?: boolean
+  forestMode?: 'exclude' | 'include'
 }
 
 /** 参与比较的界面参数（`DetectParams` 的子集，避免反向依赖 store） */
@@ -32,9 +33,10 @@ export interface DriftInput {
   minAreaSqm: number
   targetDensity: number
   allowOffRow: boolean
+  forestMode?: 'exclude' | 'include'
 }
 
-export type DriftKey = 'chm' | 'minGapWidthM' | 'minAreaSqm' | 'targetDensity' | 'allowOffRow'
+export type DriftKey = 'chm' | 'minGapWidthM' | 'minAreaSqm' | 'targetDensity' | 'allowOffRow' | 'forestMode'
 
 export interface ParamDrift {
   key: DriftKey
@@ -71,6 +73,7 @@ export function parseResultParams(raw: unknown): ResultParams | null {
   if (area !== undefined) out.minAreaSqm = area
   if (density !== undefined) out.targetDensity = density
   if (typeof p.allow_off_row === 'boolean') out.allowOffRow = p.allow_off_row
+  if (p.forest_mode === 'exclude' || p.forest_mode === 'include') out.forestMode = p.forest_mode
   return Object.keys(out).length > 0 ? out : null
 }
 
@@ -153,6 +156,17 @@ export function detectParamDrift(result: ResultParams | null, cur: DriftInput): 
       effect: 'partial',
     })
   }
+  const curForest = cur.forestMode ?? 'exclude'
+  if (result.forestMode !== undefined && result.forestMode !== curForest) {
+    const fmtF = (v: 'exclude' | 'include'): string => (v === 'include' ? '森林计入种植' : '剔除野生森林')
+    out.push({
+      key: 'forestMode',
+      label: '野生森林处理',
+      result: fmtF(result.forestMode),
+      current: fmtF(curForest),
+      effect: 'rerun',
+    })
+  }
   return out
 }
 
@@ -182,5 +196,6 @@ export function revertPatch(result: ResultParams | null): Partial<DriftInput> {
   if (result.minAreaSqm !== undefined) patch.minAreaSqm = result.minAreaSqm
   if (result.targetDensity !== undefined) patch.targetDensity = result.targetDensity
   if (result.allowOffRow !== undefined) patch.allowOffRow = result.allowOffRow
+  if (result.forestMode !== undefined) patch.forestMode = result.forestMode
   return patch
 }
