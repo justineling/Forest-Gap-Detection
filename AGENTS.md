@@ -39,6 +39,44 @@
    - **去 AI 味的清晰中文注释**：函数上方写 1–2 句业务用途与副作用，多步流程用 `1.` / `2.` / `3.` 编号分段，关键 UI 块写明设计意图（为什么这样布局/交互）。
    - **模块化单体与跨设备兜底**：核心算法、桌面端宿主、前端保持清晰边界不空转拆微服务；被 `.gitignore` 忽略的运行/训练产物均保留锁文件或重建脚本，不留单机隐形依赖。
 
+## 换新电脑
+
+1. 克隆仓库，双击 `scripts\一键配置环境.bat`。它会装 Python 3.12、Node、Rust 和依赖，并从官方地址下载 DeepForest、SAM 2.1 两个通用模型。
+2. 配置 git 本地选项（不随克隆走）：
+
+   ```powershell
+   git config core.quotepath false
+   git config push.followTags true
+   git config fetch.pruneTags false
+   ```
+
+3. 从仓库所有者的 Google Drive 取没进 git 的文件。文件夹叫 `Forest Gap Detection`，不公开，登录由仓库所有者来做，
+   先看里面的 `先看这里.txt`：
+
+   | Google Drive 里的位置 | 放到仓库的哪里 | 大小 | 什么时候需要 |
+   |---|---|---|---|
+   | `WGR\WGR Block 15\` | `drone data\WGR15\` | 约 5.1 GB | 检测和实景测试 |
+   | `WGR\WGR Block 17\` | `drone data\WGR17\` | 约 5.9 GB | 检测和实景测试 |
+   | `output\_baseline\` | `output\_baseline\` | 约 90 MB | 全量自检要用冻结基线。已在 git 里的 `validation-*.json` 和 `baseline-fingerprint.json` 不要覆盖 |
+   | `output\wgr15\`、`output\wgr17\` 里的 `*-chm.tif`、`*-forest-mask.geojson` | 同名目录 | 约 130 MB | 可选，省去 10~30 分钟重建 |
+   | `yolo26-palm\` | `models\yolo26-palm\` | 约 16 MB | 做阶段 B（YOLO26 视觉模型）时。重训要显卡，结果也不会完全一样 |
+
+4. 跑 `.venv\Scripts\python.exe scripts\data_paths.py`，两个区块都显示“找到”；再跑 `scripts\check_baseline.py` 和
+   `scripts\check_all.py`，都通过再开始改。原图缺失时有些测试会显示 `[SKIP]`，不算验证过。
+
+原始数据、冻结基线或模型权重换了新版，要重新传到 Google Drive 的同一位置，并更新 `先看这里.txt`。
+哪些文件走 git、哪些走 Google Drive、哪些不能同步，见 [跨机器协同工作流](docs/环境与部署/跨机器协同工作流.md)。
+
+## 开发流程与交付清单
+
+规则以上面的「必须遵守」为准，这里只列每次收尾要过的步骤：
+
+1. 跑 `.venv/Scripts/python.exe scripts/check_all.py`，全过才算完成；改了算法，所有区块都要做全幅回归。
+2. 文档放在同一个提交里：功能清单的状态、`docs/文档索引.md`、本文开头的“正在进行中”。
+3. 三类工作：切片由用户验收后标 `[x]`，再打附注标签（如 `v0.3.0-slice.1`）；缺陷修复跑完回归就提交；文档和脚本整理不打标签。
+4. 只在本地提交，不 push。用 `git log --oneline --decorate "@{u}..HEAD"` 和 `git branch -vv` 看没推送的提交、标签和分支，
+   提醒用户推送。没推送的内容，另一台电脑拿不到。
+
 ## 环境要点
 
 - **`output/` 目录规范**（2026-11-30 起）：`output/_baseline/` 是冻结基线目录（含冻结测试基线 `FROZEN-BASELINE-wgr17-gaps.geojson`【原名 `wgr17-final-gaps.geojson`】、验证集样本 `validation-sample-150.json`、150 块人工真值 `validation-gt-150.json`【受 git 跟踪，**练习集：已用来调过阈值**】、90 块考试集样本 `validation-sample-exam-90.json` 与其真值 `validation-gt-exam-90.json`【受 git 跟踪，**只评估、不调参**，见执行单 15.13 C1】、当前基线指纹 `baseline-fingerprint.json`【受 git 跟踪，`check_baseline.py` 据它判断本机基线是否最新】、`planting-grid.json`），程序与重新检测都不改它；

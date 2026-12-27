@@ -1,7 +1,10 @@
 # 模型权重
 
 本目录存放 AI 推理所需的权重文件，**不纳入版本控制**（合计约 430 MB）。
-运行 `scripts/setup_env.ps1` 会自动下载，也可手动按下方地址获取。
+双击 `scripts/一键配置环境.bat` 会自动下载，也可手动按下方地址获取。
+
+自己训练的油棕树冠权重 `yolo26-palm/`（`best.pt`、`best.onnx`、`classes.json`）没有公开下载地址，
+从仓库所有者 Google Drive 的 `Forest Gap Detection/yolo26-palm/` 拷过来。
 
 ## 文件清单
 
