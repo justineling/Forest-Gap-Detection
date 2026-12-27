@@ -60,6 +60,7 @@
    | `output\_baseline\` | `output\_baseline\` | 约 90 MB | 全量自检要用冻结基线。已在 git 里的 `validation-*.json` 和 `baseline-fingerprint.json` 不要覆盖 |
    | `output\wgr15\`、`output\wgr17\` 里的 `*-chm.tif`、`*-forest-mask.geojson` | 同名目录 | 约 130 MB | 可选，省去 10~30 分钟重建 |
    | `yolo26-palm\` | `models\yolo26-palm\` | 约 16 MB | 做阶段 B（YOLO26 视觉模型）时。重训要显卡，结果也不会完全一样 |
+   | `训练笔记本\` | 不用放进仓库，在浏览器里用 Colab 打开 | 不到 0.1 MB | 重新训练或微调 `yolo26-palm` 时 |
 
 4. 跑 `.venv\Scripts\python.exe scripts\data_paths.py`，两个区块都显示“找到”；再跑 `scripts\check_baseline.py` 和
    `scripts\check_all.py`，都通过再开始改。原图缺失时有些测试会显示 `[SKIP]`，不算验证过。
