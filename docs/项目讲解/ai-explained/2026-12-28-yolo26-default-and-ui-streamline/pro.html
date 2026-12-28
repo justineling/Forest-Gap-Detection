@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slice B4：默认切换 YOLO26 引擎、参数界面瘦身与实时分阶段进度条 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+<style>
+/* 专业版的二次元外观：背景、标题和边框跟小白版一套，正文的写法和排版不变。
+   只有小白版写成剧情时才放进页面，见 scripts/story_style.py。规则：手绘天空、宋体标题、一像素淡金线，字始终在实色面板上 */
+.skin{--serif:"Noto Serif SC","Source Han Serif SC","Songti SC",STZhongsong,SimSun,serif;
+  --gold:#a67c3d;--hair:#d9c08f;--text:#3a2f52;--muted:#5f5478;--border:#e3dcef;--code-bg:#f4f1fa;--radius:5px;
+  --shade:color-mix(in srgb,var(--accent) 58%,#0d0a20);--glow:0 16px 36px -18px color-mix(in srgb,var(--shade) 60%,transparent)}
+.skin.t-sora{--bg:#f6fbff;--accent:#1f56a8;--accent-soft:#e4f1ff;--pop:#b3dcff}
+.skin.t-sakura{--bg:#fff8fa;--accent:#a8325f;--accent-soft:#ffe9f0;--pop:#ffc3d6}
+.skin.t-yoru{--bg:#faf8ff;--accent:#5638a6;--accent-soft:#eee7ff;--pop:#d5c8fa}
+.skin.t-mori{--bg:#f8fdfa;--accent:#1c6957;--accent-soft:#e0f5ec;--pop:#b6e6d5}
+.skin::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--bg) 86%,transparent),color-mix(in srgb,var(--bg) 86%,transparent)),var(--sky) center/cover}
+
+.skin .hero{position:relative;isolation:isolate;overflow:hidden;background:none;border-bottom:1px solid var(--hair)}
+.skin .hero::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,color-mix(in srgb,var(--shade) 74%,transparent),transparent 78%),var(--sky) 50% 38%/cover}
+.skin .hero-inner{position:relative;min-height:300px;padding-block:44px 36px;display:flex;flex-direction:column;justify-content:center}
+.skin .hero-inner>:not(.hero-art){max-width:min(740px,68%)}
+.skin .hero-art{position:absolute;z-index:-1;right:0;top:6px;width:330px;-webkit-mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);filter:drop-shadow(0 0 12px #ffffff80)}
+.skin .badge{color:#fff;background:var(--shade);border:1px solid var(--hair);border-radius:3px;font-family:var(--serif);letter-spacing:.1em}
+.skin .switch{color:#fff;background:color-mix(in srgb,var(--shade) 62%,transparent);border-color:var(--hair);border-radius:3px}
+.skin h1{font-family:var(--serif);font-size:clamp(28px,4.4vw,42px);font-weight:900;letter-spacing:.03em;color:#fff;text-shadow:0 2px 14px var(--shade),0 0 3px var(--shade)}
+.skin .meta{align-self:flex-start;padding:7px 16px;color:#fff;background:color-mix(in srgb,var(--shade) 84%,transparent);border:1px solid var(--hair);border-width:1px 0}
+
+.skin main>section{padding:24px 28px;margin-bottom:30px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin h2{font-family:var(--serif);font-size:24px;letter-spacing:.03em;border-bottom:1px solid var(--hair)}
+.skin h3{font-family:var(--serif);font-size:19px}
+.skin #toc>div{padding:14px 18px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin pre,.skin .callout,.skin .quiz,.skin .howto li,.skin .glossary>div,.skin .line-explain{border-color:color-mix(in srgb,var(--hair) 72%,transparent)}
+.skin .callout{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 5%,var(--surface))}
+.skin .tldr>div{border-color:var(--hair);background:linear-gradient(var(--accent-soft),var(--surface) 62%)}
+.skin .tldr b{color:var(--accent)}
+.skin .steps li::before{color:#fff;background:var(--shade);border-radius:3px}
+.skin footer{border-top-color:var(--hair)}
+
+@media (prefers-color-scheme:dark){
+.skin{--gold:#dcbd80;--hair:#8d7a54;--surface:#1f1a38;--text:#f1ecff;--muted:#b8aed6;--border:#40376a;--code-bg:#2b2350}
+.skin.t-sora{--bg:#121a30;--accent:#9ccdf5;--accent-soft:#263a63}
+.skin.t-sakura{--bg:#1d1228;--accent:#f29cbc;--accent-soft:#4a2a4c}
+.skin.t-yoru{--bg:#171230;--accent:#c5b3f5;--accent-soft:#3a2f6b}
+.skin.t-mori{--bg:#11201f;--accent:#8fdcc2;--accent-soft:#1f4a42}
+.skin{--shade:color-mix(in srgb,var(--accent) 22%,#0d0a20)}
+.skin .hero::before{filter:brightness(.7)}
+}
+@media (max-width:760px){
+.skin .hero-inner{min-height:0;padding-block:28px 24px}.skin .hero-inner>:not(.hero-art){max-width:none}
+.skin .hero-art{width:210px;right:-34px;opacity:.5}
+.skin main>section{padding:18px 16px}
+}
+</style>
+</head>
+<body data-mode="pro" class="skin t-sora" style="--sky:url(../pics/scene/sora.webp)">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>Slice B4：默认切换 YOLO26 引擎、参数界面瘦身与实时分阶段进度条</h1>
+    <p class="meta">2026-12-28 · Forest Gap Detection · ✅ 已验证：check_all 31/31 全过 · 桌面端验收通过</p>
+    <img class="hero-art" src="../pics/mature/glm/stand.webp" alt="">
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>Slice B2–B3 已把 YOLO26 引擎和小苗 GPS KML 跑稳，但桌面端仍默认调用旧 <code>structural</code> 规则引擎，参数窗堆满 CHM / 细缝断颈 / 自动前置建 CHM 等旧选项；此外实测中 YOLO26 滑窗跑完后进度条曾卡在 <code>90% · 预计剩余 0 秒</code> 长达 75 秒，容易误判假死。</p></div>
+  <div><b>方案</b><p>Python、Rust 与桌面端全链路默认切换为 <code>yolo26</code>（后端保留 <code>--method structural</code> legacy 通道）；预检改为核查 <code>best.onnx</code> 并取消耗时前置建 CHM；瘦身参数弹窗与第 ② 步工具栏；把模型纳入打包脚本；补齐 YOLO26 7 阶段实时进度回调与前端每秒计时防假死反馈。</p></div>
+  <div><b>改动规模</b><p>主提交 <code>c844ecf</code>（28 个文件，<code>+759 / −533</code> 行）+ 验收进度修复提交（9 个文件），覆盖 Python 引擎、Rust 宿主、桌面端 UI、打包脚本、单测与用户手册。</p></div>
+  <div><b>验证</b><p><code>scripts/check_all.py</code> 31/31 全通过（347.4 s，含 <code>tsc</code>、<code>npm test</code>、<code>cargo test</code> 99/99、<code>test_sidecar_contract</code> 127 项及 <code>e2e_export_bundle</code>）；<code>npm run build</code> 与用户桌面端 WGR17 实测通过。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 背景与两个核心问题</h2>
+<p>本次 Slice B4 围绕两件事展开：一是把默认检测链路从旧规则法正式切到 YOLO26 并精简界面；二是修复用户桌面端实测时立刻暴露的「进度条卡在 90% · 预计剩余 0 秒」反馈缺陷。</p>
+<ul>
+  <li><b>默认引擎与参数错位</b>：此前 <code>sidecar.py</code> 与 <code>process_image.py</code> 默认 <code>method="structural"</code>，Rust <code>detect_runner.rs</code> 在缺 CHM 时还会自动触发耗时 10–30 分钟的 <code>build_derived.py</code>；而 <code>yolo26_engine.py</code> 本身只需 ~1 秒直读同目录 <code>dsm.tif</code>（无 DSM 时自动退回纯 RGB），根本不需要前置建 CHM，参数窗里的「CHM 高度阈值」「细缝断颈宽度」与第 ② 步「标树大小」也全都对 YOLO26 不生效。</li>
+  <li><b>验收暴露的进度条假死感</b>：实测 WGR17 全幅耗时约 110 秒，其中 YOLO26 380 个滑窗推理仅占前 ~35 秒，后面还有格网拟合（~20 s）、不可种植地物快扫（~20 s）、野生林掩膜（~2 s）与安全区扣除/规整（~37 s）。初版回调把滑窗映射到 <code>5% → 90%</code> 并用滑窗比例算 <code>eta_s</code>，导致 380/380 瞬间算出 <code>0 秒</code>，加上后续 75 秒无事件、前端 <code>useAppStore</code> 的 <code>p.eta_s ?? s.detect.etaS</code> 无法用 <code>null</code> 清空旧值，画面停在 <code>90% · 已用 35 秒 · 预计剩余 0 秒</code> 一动不动。</li>
+</ul>
+</section>
+
+<section>
+<h2>🗺️ 默认检测与实时进度数据流</h2>
+<pre class="mermaid">flowchart TD
+  A["桌面端点击开始检测（method=yolo26）"] --> B["Rust preflight.rs&lt;br/&gt;检查 best.onnx / 可选 DSM / 小苗株数 / 安全半径"]
+  B --> C["Rust detect_runner.rs&lt;br/&gt;跳过耗时 build_derived，直接拉起 sidecar"]
+  C --> D["sidecar.py -&gt; yolo26_engine.py&lt;br/&gt;滑窗推理 5%..50% + 7 阶段 on_stage 52%..97%"]
+  D --> E["useAppStore.ts&lt;br/&gt;显式 eta_s: null 清空旧 ETA，更新 message"]
+  E --> F["DetectBar.tsx&lt;br/&gt;每秒本地计时 + 阶段中文文案 + 柔和扫光"]</pre>
+</section>
+
+<section>
+<h2>📦 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/yolo26_engine.py</code></td><td>修改</td><td>新增 <code>resolve_yolo_onnx()</code>（兼容开发态与冻结态）以及滑窗 <code>on_progress</code> + 7 阶段 <code>on_stage</code> 进度回调</td><td>★★★</td></tr>
+<tr><td><code>scripts/sidecar.py</code> / <code>scripts/process_image.py</code></td><td>修改</td><td>默认引擎切为 <code>yolo26</code>（保留 <code>structural</code> legacy）；校准滑窗占比 5%–50% 并透传 <code>tree_safety_radius_m</code></td><td>★★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/preflight.rs</code> / <code>detect_runner.rs</code> / <code>tasks.rs</code></td><td>修改</td><td>预检检查 <code>best.onnx</code> 与安全半径、免旧 CHM/掩膜告警；<code>yolo26</code> 跳过自动 <code>build_derived</code>；队列参数补透传 <code>treeSafetyRadiusM</code></td><td>★★★</td></tr>
+<tr><td><code>desktop/src/components/DetectBar.tsx</code> / <code>useAppStore.ts</code> / <code>styles.css</code></td><td>修改</td><td>修复 <code>eta_s: null</code> 清空旧值，增加每秒本地计时、阶段中文文案与柔和扫光，杜绝「预计剩余 0 秒」假死感</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/components/DetectSettings.tsx</code> / <code>HomePage.tsx</code></td><td>修改</td><td>移除旧 CHM 高度阈值、细缝断颈宽度与自动建 CHM；常规检测留 4 项业务参数，高级参数留安全半径 / 去噪面积 / 线程数</td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/ZonePanel.tsx</code> / <code>lib/workflow.ts</code></td><td>修改</td><td>隐藏第 ② 步「标树大小」入口（保留旧任务遗留分区的删除按钮），更新耗时提示为 ~2 分钟</td><td>★★</td></tr>
+<tr><td><code>desktop/src/lib/paramDrift.ts</code> / <code>settingsDraft.ts</code> / <code>useDetectController.ts</code></td><td>修改</td><td>YOLO26 结果不误报旧 CHM/断颈漂移，新增 <code>treeSafetyRadiusM</code> 漂移追踪与草稿 diff</td><td>★★</td></tr>
+<tr><td><code>scripts/build_desktop_runtime.ps1</code> / <code>scripts/desktop_entry.py</code></td><td>修改</td><td>随包内置 <code>models/yolo26-palm/best.onnx</code> 与 <code>classes.json</code>，纳入 <code>-CheckStale</code> 指纹与 <code>--self-test</code></td><td>★★</td></tr>
+<tr><td><code>scripts/test_sidecar_contract.py</code> / <code>test_p2_fixes.py</code> / Rust &amp; TS 单测 / 手册</td><td>修改</td><td>旧结构法回归显式传 <code>structural</code>，新增 YOLO26 预检、进度清空与参数漂移测试，更新桌面端使用手册</td><td>★★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔧 核心代码讲解</h2>
+
+<h3>1. 兼容开发态与打包运行时的 ONNX 模型定位</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:50-84</code></p>
+<pre><code class="language-python">def resolve_yolo_onnx(explicit: str = "") -&gt; Path:
+    """解析 YOLO26 ONNX 模型路径，兼容开发态源码与 PyInstaller 打包运行时。
+
+    1. 显式传入路径优先（相对路径依次按可执行目录、仓库根、FGD_DATA_ROOT 补全）；
+    2. 未显式传入时，依次探测冻结运行时目录、仓库 `models/yolo26-palm/best.onnx`
+       与 `FGD_DATA_ROOT`。
+    """
+    rel_default = Path("models") / "yolo26-palm" / "best.onnx"
+    search_bases: list[Path] = [ROOT]
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        search_bases.insert(0, exe_dir)
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            search_bases.insert(1, Path(meipass))
+    data_root = os.environ.get("FGD_DATA_ROOT", "").strip()
+    if data_root:
+        search_bases.append(Path(data_root))</code></pre>
+<p>在开发模式下 <code>ROOT</code> 指向仓库根目录；但通过 <code>build_desktop_runtime.ps1</code> 打成 PyInstaller 独立包后，<code>__file__</code> 位于内部解包目录，权重放在 <code>desktop_entry/models/yolo26-palm/best.onnx</code>。按「可执行同级目录 → <code>_MEIPASS</code> → 仓库根 → <code>FGD_DATA_ROOT</code>」顺序探测，确保开发态与安装态都零配置命中模型。</p>
+
+<h3>2. Rust 启动器在 YOLO26 模式下跳过 10–30 分钟前置建 CHM</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/detect_runner.rs:627-637</code></p>
+<pre><code class="language-rust">    let is_yolo = method.eq_ignore_ascii_case("yolo26");
+    let auto_build = params
+        .get("auto_build_derived")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let has_chm = usable_chm(&amp;base, &amp;job, &amp;img_pb).is_some();
+    let has_mask = find_forest_mask(img_pb.parent(), &amp;base, Some(&amp;job)).is_some();
+    let has_tree_info = find_companion(img_pb.parent(), &amp;base, "tree_info.json").is_some();
+    // YOLO26 引擎直读同目录 dsm.tif 精化像素级野生林掩膜，不再耗时前置生成 chm.tif 与旧版 forest-mask
+    let need_derived = !is_yolo &amp;&amp; auto_build &amp;&amp; (!has_chm || (!has_mask &amp;&amp; has_tree_info));</code></pre>
+<p>这里不能只改前端默认值：任务中心批量队列或旧 <code>tasks.json</code> 里可能仍带着历史配置。在 Rust 统一入口用 <code>!is_yolo</code> 硬闸门兜底，确保只要走 YOLO26 就绝不意外触发 <code>build_derived.py</code>，同时不影响显式 <code>method="structural"</code> 的旧通道。</p>
+
+<h3>3. 后端 7 阶段真实占比与清空旧 ETA</h3>
+<p class="code-cap"><code>scripts/sidecar.py:614-635</code></p>
+<pre><code class="language-python">            def _emit_y26_progress(done_w: int, total_w: int) -&gt; None:
+                elapsed_now = round(time.time() - t_start, 1)
+                frac = min(1.0, max(0.0, done_w / max(1, total_w)))
+                # 实测滑窗推理约占全流程前半段（0.05 -&gt; 0.50），后续还有格网/路水/野生林/规整等后处理；
+                # 按全流程 ratio 估 ETA，且滑窗结束时清空 eta_s（不报误导性的「预计剩余 0 秒」）
+                ratio = round(0.05 + 0.45 * frac, 4)
+                eta_s = (
+                    round(elapsed_now * (1.0 - ratio) / ratio, 1)
+                    if (0.08 &lt;= ratio &lt; 0.50 and done_w &lt; total_w)
+                    else None
+                )
+                emit("progress", stage="yolo26", done=done_w, total=total_w,
+                     ratio=ratio,
+                     elapsed_s=elapsed_now, eta_s=eta_s,
+                     message=f"YOLO26 树冠识别 {done_w}/{total_w}")
+
+            def _emit_y26_stage(sub_stage: str, ratio: float, msg: str) -&gt; None:
+                elapsed_now = round(time.time() - t_start, 1)
+                emit("progress", stage=sub_stage, done=0, total=0,
+                     ratio=round(min(0.99, max(0.05, ratio)), 4),
+                     elapsed_s=elapsed_now, eta_s=None,
+                     message=msg)</code></pre>
+<p>两个关键点：一是按全流程 <code>ratio</code>（而非滑窗局部 <code>frac</code>）计算 <code>eta_s</code>，且滑窗到达最后一个窗口（<code>done_w == total_w</code>）时显式传 <code>eta_s=None</code>；二是在后续每个耗时步骤前调用 <code>_emit_y26_stage</code>（52% 小苗裁切 → 56% 格网拟合 → 68% 路水办公快扫 → 78% 野生林掩膜 → 84% 安全区扣除 → 90% 后处理规整 → 97% 写结果）。</p>
+
+<h3>4. 前端清空旧 ETA、每秒计时与防「0 秒」展示</h3>
+<p class="code-cap"><code>desktop/src/store/useAppStore.ts:2604-2610</code></p>
+<pre><code class="language-typescript">        elapsedS: p.elapsed_s ?? s.detect.elapsedS,
+        // 显式传入 eta_s: null 时必须清空旧 ETA（不能用 ?? 保留上一步的 0 秒）
+        etaS: 'eta_s' in p ? (p.eta_s ?? null) : s.detect.etaS,
+        gapsFound: p.gaps_found ?? s.detect.gapsFound,
+        gapAreaSqm: p.gap_area_sqm ?? s.detect.gapAreaSqm,
+        message: 'message' in p ? (p.message || null) : s.detect.message,</code></pre>
+<p class="code-cap"><code>desktop/src/components/DetectBar.tsx:67-85</code></p>
+<pre><code class="language-typescript">    const pct = Math.min(100, Math.max(0, Math.round((detect.ratio || 0) * 100)))
+    const planning = pct &lt;= 0 &amp;&amp; detect.total &lt;= 0
+    const liveElapsedS =
+      detect.startedAt != null
+        ? Math.max(detect.elapsedS, Math.floor((nowMs - detect.startedAt) / 1000))
+        : detect.elapsedS
+    const parts: string[] = []
+    if (detect.message) {
+      parts.push(detect.message)
+    } else if (detect.total &gt; 0) {
+      parts.push(`${detect.done} / ${detect.total} 块`)
+    }
+    parts.push(`已用 ${fmtDur(liveElapsedS)}`)
+    // 只在有可靠正剩余时间（≥ 2 秒）时才显示预计剩余，绝不显示误导性的「预计剩余 0 秒」
+    if (detect.etaS != null &amp;&amp; detect.etaS &gt;= 2 &amp;&amp; pct &lt; 95) {
+      parts.push(`预计剩余约 ${fmtDur(detect.etaS)}`)
+    } else if (!planning) {
+      parts.push('后台计算中…')
+    }</code></pre>
+<p>这里最容易踩的坑是 JavaScript 的空值合并运算符 <code>??</code>：<code>null ?? prev</code> 会落回旧值，导致后端发 <code>eta_s: null</code> 时旧值清不掉。改成 <code>'eta_s' in p</code> 判断字段是否显式出现，再配合 <code>DetectBar</code> 的 1 秒本地 <code>setInterval</code> 与 CSS 扫光，用户一眼就能看出程序在哪个阶段、已经跑了几秒。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>决策点</th><th>采用方案</th><th>替代方案</th><th>取舍理由</th></tr>
+<tr><td>旧结构法代码处置</td><td>桌面端全面切换并精简，后端保留 <code>--method structural</code> legacy 通道</td><td>本片直接删除 <code>detect.py</code> / <code>elevation.py</code> 等旧源码与旧单测</td><td>保留旧通道可继续守护现有 31 项回归与 v2 冻结基线对照，零风险平稳过渡；待后续发版前可随时整包清理</td></tr>
+<tr><td>第 ② 步「标树大小」</td><td>从工具栏与命令条隐藏，仅保留旧任务遗留分区的 <code>×</code> 删除按钮</td><td>继续保留按钮并灰置说明</td><td>YOLO26 不读 CHM 树龄阈值，留着入口会误导现场用户；保留遗留删除入口防止老任务关不掉旧框</td></tr>
+<tr><td>后处理阶段剩余时间</td><td>清空 <code>eta_s</code>，改显「阶段中文文案 + 每秒递增已用时间 + 后台计算中…」</td><td>根据固定秒数硬猜后处理倒计时</td><td>后处理耗时随地块大小与空地复杂度差异极大，硬猜容易停在 0 秒或倒着涨；如实播报当前步骤和活体计时最可信</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与已知限制</h2>
+<ul>
+  <li><b>全量回归（54BJ862）</b>：<code>.venv\Scripts\python.exe scripts\check_all.py</code> <b>31 / 31 全通过</b>（347.4 s），涵盖 <code>tsc --noEmit</code>、<code>npm test</code>（含新增 <code>eta_s: null</code> 清空旧 ETA、YOLO26 <code>paramDrift</code>、4 按钮 <code>workflow</code> 与 <code>settingsDraft</code> 测试）、<code>cargo test</code>（99/99，含 YOLO26 预检单测）、<code>test_sidecar_contract</code>（127 项）与 <code>e2e_export_bundle</code>。</li>
+  <li><b>生产构建与模型探测</b>：<code>npm run build</code> 通过（8.77 s）；<code>scripts/desktop_entry.py --self-test</code> 正确检出 <code>cv2 5.1.0</code> 与 <code>models/yolo26-palm/best.onnx</code>。</li>
+  <li><b>桌面端真机实测</b>：用户已在桌面端实测 WGR17 全幅检测并确认 Slice B4 验收通过，同时促成本次分阶段进度条修复。</li>
+</ul>
+<div class="callout warn">
+  <b>已知限制与边界</b>
+  <p>1. <code>desktop/runtime/</code> 本机冻结快照尚未重新打包，发版或测安装版前须运行 <code>2. 构建安装包.bat</code>，<code>-CheckStale</code> 会因源码与模型指纹变化自动重打。<br>
+  2. 后处理单步（如 <code>finalize_features</code> 耗时 25–37 秒）内部目前按阶段整步上报，没有更细的逐块百分比；界面靠每秒递增的「已用时间」和进度条扫光提供持续活跃反馈。<br>
+  3. 命令行仍保留 <code>--method structural</code> 用于历史基线比对；桌面端用户若需对比旧结果，可直接在任务中心切换打开旧结果文件。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想调整 YOLO26 各阶段进度权重</b> → 改 <code>scripts/sidecar.py:619</code>（滑窗区间 <code>0.05..0.50</code>）与 <code>scripts/yolo26_engine.py:820-904</code> 的各 <code>report_stage(..., ratio, ...)</code> 数值。</li>
+  <li><b>想调整默认安全半径或允许滑条范围</b> → 改 <code>desktop/src/store/useAppStore.ts:242-245</code> 的 <code>clampTreeSafetyRadiusM</code> 与 <code>desktop/src-tauri/src/preflight.rs:582</code> 的区间校验（当前 <code>2.0..=8.0</code> m）。</li>
+  <li><b>想更新内置 YOLO26 模型权重</b> → 替换 <code>models/yolo26-palm/best.onnx</code> 与 <code>classes.json</code> 后跑 <code>2. 构建安装包.bat</code>，<code>scripts/build_desktop_runtime.ps1:130</code> 的内容指纹会自动触发重打。</li>
+  <li><b>想在命令行临时跑旧结构法做 A/B 对照</b> → 显式加 <code>--method structural</code> 运行 <code>scripts/process_image.py</code> 即可。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>JavaScript 空值合并运算符（<code>??</code>）与 <code>in</code> 运算符</b>：当需要区分「字段没传（保留旧状态）」与「字段显式传 <code>null</code>（清空旧状态）」时，不能直接写 <code>p.x ?? prev</code>，必须先用 <code>'x' in p</code> 判断键是否存在。详见 <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing">MDN Nullish coalescing 文档</a>。</li>
+  <li><b>PyInstaller 冻结态路径解析（<code>sys.frozen</code> / <code>sys._MEIPASS</code>）</b>：打包为 <code>--onedir</code> 后，资源既可能位于可执行文件同级目录，也可能位于 <code>_internal</code>（<code>_MEIPASS</code>），用统一解析函数按优先级探测可避免开发态正常、安装版找不到模型。详见 <a href="https://pyinstaller.org/en/stable/runtime-information.html">PyInstaller Runtime Information 文档</a>。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
