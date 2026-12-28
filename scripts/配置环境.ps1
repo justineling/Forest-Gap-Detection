@@ -21,7 +21,8 @@
    -DataDrive        存放工具链的盘符，默认自动选择剩余空间最大的非系统盘（如 D）
    -InstallRoot      工具安装目录，默认 $env:FGD_TOOLS_ROOT，未设置则 <DataDrive>:\dev-cache
    -SkipAI           跳过 PyTorch 等大体积 AI 运行时
-   -SkipModels       跳过模型权重下载
+   -SkipModels       跳过模型权重检查/下载
+   -WithLegacyModels 额外下载早期调研模型 DeepForest / SAM 2.1（~430 MB，默认不下载）
    -SkipNode         跳过前端 Node.js 环境
    -SkipRust         跳过 Rust 工具链
    -UseChinaMirror   使用国内镜像源（pip / npm / rustup）
@@ -34,6 +35,7 @@ param(
     [switch]$CheckOnly,
     [switch]$SkipAI,
     [switch]$SkipModels,
+    [switch]$WithLegacyModels,
     [switch]$SkipNode,
     [switch]$SkipRust,
     [switch]$UseChinaMirror,
@@ -101,7 +103,7 @@ if ([string]::IsNullOrWhiteSpace($ReportPath)) {
     # 报告是**每台机器各自生成**的（组件可用性因机器而异），
     # 加机器名后缀可避免两台机器互相覆盖。
     $machineTag = if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { 'unknown' }
-    $ReportPath = Join-Path $projRootGuess "docs\05-环境与部署\环境检测报告-$machineTag.md"
+    $ReportPath = Join-Path $projRootGuess "docs\环境与部署\环境检测报告-$machineTag.md"
 }
 $script:LogFile = Join-Path $InstallRoot 'logs\setup-env.log'
 
@@ -718,6 +720,19 @@ if (-not $pythonForVenv) {
 # ---------------------------------------------------------------
 Title '阶段 6/6 · 模型权重与前端依赖'
 # ---------------------------------------------------------------
+# 主线 YOLO26 权重校验（2026-12-28 起默认引擎为 YOLO26，不再默认下载废弃的 430 MB DeepForest/SAM）
+$y26Onnx = Join-Path $projRoot 'models\yolo26-palm\best.onnx'
+if (Test-Path -LiteralPath $y26Onnx) {
+    $y26Mb = [Math]::Round((Get-Item -LiteralPath $y26Onnx).Length / 1MB, 1)
+    Ok "YOLO26 主线权重已就绪（$y26Mb MB · models\yolo26-palm\best.onnx）"
+    Add-Result 'YOLO26 油棕权重' '已安装' "$y26Mb MB"
+} else {
+    Warn '未找到默认引擎必需的 models\yolo26-palm\best.onnx（需从 Google Drive yolo26-palm/ 拷回）'
+    Info '挂载 Google Drive 后可直接运行：powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sync_gdrive_assets.ps1'
+    Add-Result 'YOLO26 油棕权重' '缺失' '需从 Google Drive 同步'
+    Add-Manual 'YOLO26 油棕权重' 'Google Drive: Forest Gap Detection/yolo26-palm/' '运行 scripts\sync_gdrive_assets.ps1 或手动拷入 models\yolo26-palm\'
+}
+
 $models = @(
     @{ path='models\deepforest-tree\model.safetensors'; name='DeepForest 树冠检测权重';
        url='https://huggingface.co/weecology/deepforest-tree/resolve/main/model.safetensors';
@@ -729,19 +744,20 @@ $models = @(
        url='https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_base_plus.pt';
        size=323606802; note='Apache 2.0 许可 · 308 MB' }
 )
-if ($SkipModels) { Info '已指定 -SkipModels，跳过模型下载' }
-else {
+if ($SkipModels -or -not $WithLegacyModels) {
+    Info '主线已切至 YOLO26，默认跳过已废弃的 DeepForest / SAM 2.1（~430 MB）；需时可加 -WithLegacyModels'
+} else {
     foreach ($m in $models) {
         $full = Join-Path $projRoot $m.path
         if ((Test-Path $full) -and ((Get-Item $full).Length -eq $m.size)) {
             Ok "$($m.name) 已就绪（$([Math]::Round((Get-Item $full).Length/1MB,1)) MB）"
-            Add-Result $m.name '已安装' "$([Math]::Round($m.size/1MB,1)) MB"
+            Add-Result $m.name '已安装' "$([Math]::Round($m.size/1MB,1)) MB" '可选'
         } else {
             Act "下载 $($m.name)  $($m.note)"
             if (Get-Download -Url $m.url -OutFile $full -ExpectedBytes $m.size -Label $m.name) {
-                Add-Result $m.name '已安装' "$([Math]::Round($m.size/1MB,1)) MB"
+                Add-Result $m.name '已安装' "$([Math]::Round($m.size/1MB,1)) MB" '可选'
             } else {
-                Add-Result $m.name '失败' '请手动下载'
+                Add-Result $m.name '失败' '请手动下载' '可选'
                 Add-Manual $m.name $m.url "手动下载后放到：$full"
             }
         }

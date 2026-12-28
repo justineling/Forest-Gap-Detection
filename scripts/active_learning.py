@@ -42,7 +42,7 @@ from scipy import ndimage as ndi
 
 from landcover import LandcoverParams, _features, detect_grass
 
-IMG_DEFAULT = r"D:/WGR/WGR17.tif"
+IMG_DEFAULT = "drone data/WGR17/WGR17.tif"
 
 # 用户已指认的草地真值点（度 / 分 / 秒）——必须纳入标注集
 TRUTH_POINTS = [

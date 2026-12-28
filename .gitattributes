@@ -1,18 +1,22 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# 跨设备统一换行规则（Windows / macOS / Linux）
+* text=auto eol=lf
 
-# Windows 脚本必须用 CRLF，否则批处理可能解析异常
+# Windows 批处理与 PowerShell 脚本保留 CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 
-# 二进制文件不做任何转换
-*.tif  binary
+# 二进制文件不做换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.tif binary
 *.tiff binary
-*.ovr  binary
-*.safetensors binary
-*.pt   binary
 *.onnx binary
-*.png  binary
-*.jpg  binary
-*.zip  binary
+*.pt binary
+*.zip binary
+*.exe binary
+*.dll binary

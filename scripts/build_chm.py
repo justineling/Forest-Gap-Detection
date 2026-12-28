@@ -218,10 +218,10 @@ def build_chm(dsm_path: str, segment_path: str | None, ortho_path: str,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="从 DSM 生成与正射影像对齐的 CHM")
-    ap.add_argument("--dsm", default=r"D:/WGR/dsm.tif")
-    ap.add_argument("--segment", default=r"D:/WGR/segment.tif",
+    ap.add_argument("--dsm", default="drone data/WGR17/dsm.tif")
+    ap.add_argument("--segment", default="drone data/WGR17/segment.tif",
                     help="DJI Terra 语义分割，用于 mask 水体；留空则不做")
-    ap.add_argument("--ortho", default=r"D:/WGR/WGR17.tif")
+    ap.add_argument("--ortho", default="drone data/WGR17/WGR17.tif")
     ap.add_argument("--out", default="output/chm.tif")
     ap.add_argument("--window-m", type=float, default=30.0,
                     help="DTM 最小值滤波窗口（米），须大于最大冠幅，默认 30")

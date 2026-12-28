@@ -41,7 +41,7 @@
 
 ## 换新电脑
 
-1. 克隆仓库，双击 `scripts\一键配置环境.bat`。它会装 Python 3.12、Node、Rust 和依赖，并从官方地址下载 DeepForest、SAM 2.1 两个通用模型。
+1. 克隆仓库，双击 `scripts\一键配置环境.bat`。它会装 Python 3.12、Node、Rust 与依赖，并核查 `models\yolo26-palm\best.onnx`（默认跳过已废弃的 430 MB DeepForest/SAM；需时可传 `-WithLegacyModels`）。项目级 AI 配置（`.claude/settings.json` 与 `.claude/dual-explain.json`）已随仓库同步，无需另配。
 2. 配置 git 本地选项（不随克隆走）：
 
    ```powershell
@@ -50,7 +50,7 @@
    git config fetch.pruneTags false
    ```
 
-3. 从仓库所有者的 Google Drive 取没进 git 的文件。文件夹叫 `Forest Gap Detection`，不公开，登录由仓库所有者来做，先看里面的 `先看这里.txt`：
+3. 从仓库所有者的 Google Drive 取没进 git 的文件。文件夹叫 `Forest Gap Detection`，不公开，登录由仓库所有者来做，先看里面的 `先看这里.txt`（挂载 Google Drive 桌面版后可直接跑一键同步脚本 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sync_gdrive_assets.ps1`）：
 
    | Google Drive 里的位置 | 放到仓库的哪里 | 大小 | 什么时候需要 |
    |---|---|---|---|

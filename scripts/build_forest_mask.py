@@ -281,9 +281,9 @@ def main() -> int:
         description="按 DJI 树心密度生成「非种植区（未开发林）」候选掩膜")
     ap.add_argument("--chm", default="output/chm.tif",
                     help="参考网格（scripts/build_chm.py 产出），用于对齐")
-    ap.add_argument("--tree-info", default=r"D:\WGR\tree_info.json",
+    ap.add_argument("--tree-info", default="drone data/WGR17/tree_info.json",
                     help="DJI Terra 树心表")
-    ap.add_argument("--ortho", default=r"D:\WGR\WGR17.tif")
+    ap.add_argument("--ortho", default="drone data/WGR17/WGR17.tif")
     ap.add_argument("--out", default="output/forest-mask.geojson")
     ap.add_argument("--threshold", type=float, default=70.0,
                     help="树心密度阈值（株/ha），低于此判为非种植。"

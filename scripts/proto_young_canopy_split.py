@@ -26,6 +26,7 @@ import argparse
 import dataclasses
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -66,7 +67,7 @@ DEFAULT_OUT_DIR = (
 )
 DEFAULT_WGR15_GAPS = ROOT / "output" / "wgr15" / "wgr15-gaps.geojson"
 DEFAULT_WGR15_CHM = ROOT / "output" / "wgr15" / "wgr15-chm.tif"
-DEFAULT_WGR15_TIF = Path(r"D:\WGR\drone original data\WGR15\WGR15.tif")
+DEFAULT_WGR15_TIF = Path(os.environ.get("FGD_WGR15_TIF") or (ROOT / "drone data" / "WGR15" / "WGR15.tif"))
 
 
 def _load_geojson(path: Path) -> tuple[dict, list[dict]]:

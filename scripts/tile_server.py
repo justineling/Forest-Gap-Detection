@@ -242,14 +242,12 @@ R_EARTH = 6378137.0
 # 两边算法不一致会出现"预检说够、点下去立刻被拦"的错位。
 OVR_SPACE_FACTOR = 1.5
 
-# 原始数据可能在不同机器的不同目录（公司机 D:/WGR、家里机仓库内 drone data/）。
-# 2026-12-04 起仓库内按区块分子文件夹（drone data/WGR17/），排在最前；旧平铺放法保留兼容。
+# 原始数据优先从仓库内按区块分子文件夹（drone data/WGR17/）与环境变量读取；保留旧平铺兼容。
 SOURCE_CANDIDATES = [
+    *([Path(os.environ["FGD_WGR17_TIF"])] if os.environ.get("FGD_WGR17_TIF") else []),
     ROOT / "drone data" / "WGR17" / "WGR17.tif",
     ROOT / "drone data" / "WGR17-002.tif",
     ROOT / "drone data" / "WGR17.tif",
-    Path(r"D:/WGR/WGR17.tif"),
-    Path(r"D:/WGR/WGR17-002.tif"),
 ]
 
 
@@ -1257,10 +1255,11 @@ def _find_gdaladdo() -> str | None:
     exe = _sh.which("gdaladdo")
     if exe:
         return exe
+    pf = os.environ.get("ProgramFiles", "")
+    sd = os.environ.get("SystemDrive", "")
     candidates = [
-        Path(r"C:/Program Files/GDAL/gdaladdo.exe"),
-        Path(r"C:/OSGeo4W64/bin/gdaladdo.exe"),
-        Path(r"C:/OSGeo4W/bin/gdaladdo.exe"),
+        *([Path(pf) / "GDAL" / "gdaladdo.exe"] if pf else []),
+        *([Path(f"{sd}\\OSGeo4W64\\bin\\gdaladdo.exe"), Path(f"{sd}\\OSGeo4W\\bin\\gdaladdo.exe")] if sd else []),
         ROOT / ".venv" / "Scripts" / "gdaladdo.exe",
     ]
     for c in candidates:
