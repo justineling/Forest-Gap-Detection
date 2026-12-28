@@ -3,75 +3,405 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>专业版：GPS 小苗 KML 解析、多区块自动裁切与安全区融合（Slice B3）</title>
+<title>Slice B3：GPS 小苗 KML 导入、多区块自动裁切与树心安全区融合 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
 <style>
-:root{--bg:#f8f7f4;--surface:#fff;--text:#1f1d1a;--muted:#625d55;--border:#e5e1da;--accent:#4338ca;--accent-soft:#eef2ff;--code-bg:#f3f1ec;--sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--accent:#a5b4fc;--accent-soft:#1e1b38;--code-bg:#25221e}}
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.72 var(--sans)}
-.wrap{max-width:880px;margin:auto;padding:36px 18px 72px}
-.crumb{font-size:14px;color:var(--muted);margin-bottom:14px}
-.crumb a{color:var(--accent);text-decoration:none}
-.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border)}
-h1{margin:10px 0 8px;font-size:27px;line-height:1.3}
-.lead{color:var(--muted);font-size:16px;margin:0 0 24px}
-h2{margin:28px 0 10px;font-size:20px;border-bottom:1px solid var(--border);padding-bottom:5px}
-code{font-family:var(--mono);font-size:0.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
-pre{background:var(--code-bg);border:1px solid var(--border);border-radius:10px;padding:13px 15px;overflow:auto;font:13.5px/1.55 var(--mono)}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin:14px 0}
-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
-th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}
-th{background:var(--surface);font-weight:700}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+<style>
+/* 专业版的二次元外观：背景、标题和边框跟小白版一套，正文的写法和排版不变。
+   只有小白版写成剧情时才放进页面，见 scripts/story_style.py。规则：手绘天空、宋体标题、一像素淡金线，字始终在实色面板上 */
+.skin{--serif:"Noto Serif SC","Source Han Serif SC","Songti SC",STZhongsong,SimSun,serif;
+  --gold:#a67c3d;--hair:#d9c08f;--text:#3a2f52;--muted:#5f5478;--border:#e3dcef;--code-bg:#f4f1fa;--radius:5px;
+  --shade:color-mix(in srgb,var(--accent) 58%,#0d0a20);--glow:0 16px 36px -18px color-mix(in srgb,var(--shade) 60%,transparent)}
+.skin.t-sora{--bg:#f6fbff;--accent:#1f56a8;--accent-soft:#e4f1ff;--pop:#b3dcff}
+.skin.t-sakura{--bg:#fff8fa;--accent:#a8325f;--accent-soft:#ffe9f0;--pop:#ffc3d6}
+.skin.t-yoru{--bg:#faf8ff;--accent:#5638a6;--accent-soft:#eee7ff;--pop:#d5c8fa}
+.skin.t-mori{--bg:#f8fdfa;--accent:#1c6957;--accent-soft:#e0f5ec;--pop:#b6e6d5}
+.skin::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--bg) 86%,transparent),color-mix(in srgb,var(--bg) 86%,transparent)),var(--sky) center/cover}
+
+.skin .hero{position:relative;isolation:isolate;overflow:hidden;background:none;border-bottom:1px solid var(--hair)}
+.skin .hero::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,color-mix(in srgb,var(--shade) 74%,transparent),transparent 78%),var(--sky) 50% 38%/cover}
+.skin .hero-inner{position:relative;min-height:300px;padding-block:44px 36px;display:flex;flex-direction:column;justify-content:center}
+.skin .hero-inner>:not(.hero-art){max-width:min(740px,68%)}
+.skin .hero-art{position:absolute;z-index:-1;right:0;top:6px;width:330px;-webkit-mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);filter:drop-shadow(0 0 12px #ffffff80)}
+.skin .badge{color:#fff;background:var(--shade);border:1px solid var(--hair);border-radius:3px;font-family:var(--serif);letter-spacing:.1em}
+.skin .switch{color:#fff;background:color-mix(in srgb,var(--shade) 62%,transparent);border-color:var(--hair);border-radius:3px}
+.skin h1{font-family:var(--serif);font-size:clamp(28px,4.4vw,42px);font-weight:900;letter-spacing:.03em;color:#fff;text-shadow:0 2px 14px var(--shade),0 0 3px var(--shade)}
+.skin .meta{align-self:flex-start;padding:7px 16px;color:#fff;background:color-mix(in srgb,var(--shade) 84%,transparent);border:1px solid var(--hair);border-width:1px 0}
+
+.skin main>section{padding:24px 28px;margin-bottom:30px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin h2{font-family:var(--serif);font-size:24px;letter-spacing:.03em;border-bottom:1px solid var(--hair)}
+.skin h3{font-family:var(--serif);font-size:19px}
+.skin #toc>div{padding:14px 18px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin pre,.skin .callout,.skin .quiz,.skin .howto li,.skin .glossary>div,.skin .line-explain{border-color:color-mix(in srgb,var(--hair) 72%,transparent)}
+.skin .callout{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 5%,var(--surface))}
+.skin .tldr>div{border-color:var(--hair);background:linear-gradient(var(--accent-soft),var(--surface) 62%)}
+.skin .tldr b{color:var(--accent)}
+.skin .steps li::before{color:#fff;background:var(--shade);border-radius:3px}
+.skin footer{border-top-color:var(--hair)}
+
+@media (prefers-color-scheme:dark){
+.skin{--gold:#dcbd80;--hair:#8d7a54;--surface:#1f1a38;--text:#f1ecff;--muted:#b8aed6;--border:#40376a;--code-bg:#2b2350}
+.skin.t-sora{--bg:#121a30;--accent:#9ccdf5;--accent-soft:#263a63}
+.skin.t-sakura{--bg:#1d1228;--accent:#f29cbc;--accent-soft:#4a2a4c}
+.skin.t-yoru{--bg:#171230;--accent:#c5b3f5;--accent-soft:#3a2f6b}
+.skin.t-mori{--bg:#11201f;--accent:#8fdcc2;--accent-soft:#1f4a42}
+.skin{--shade:color-mix(in srgb,var(--accent) 22%,#0d0a20)}
+.skin .hero::before{filter:brightness(.7)}
+}
+@media (max-width:760px){
+.skin .hero-inner{min-height:0;padding-block:28px 24px}.skin .hero-inner>:not(.hero-art){max-width:none}
+.skin .hero-art{width:210px;right:-34px;opacity:.5}
+.skin main>section{padding:18px 16px}
+}
 </style>
 </head>
-<body>
-<div class="wrap">
-  <div class="crumb"><a href="../index.html">← 返回 AI 讲解目录</a> · <a href="beginner.html">切换小白版</a></div>
-  <span class="badge">专业版 · 2026-12-11 · ADR 0002 / Slice B3</span>
-  <h1>GPS 小苗点位（KML/KMZ/GeoJSON）多区块自动裁切与 YOLO26 安全区混合引擎</h1>
-  <p class="lead">实测真实 Garmin 导出的 <code>20261124_WGR_Tree.kml</code>（1,387 个无区块标签点位，跨 2 个区块，最近邻距离中位 7.82 m）后，构建前后端对称的点位解析、空间自动裁切、双击去重与安全区融合链路。</p>
-
-  <h2>1. 真实数据剖析（20261124_WGR_Tree.kml）</h2>
-  <div class="card">
-    <ul>
-      <li><strong>文件结构</strong>：标准 KML 2.2（Garmin GPX 导出），单一 <code>&lt;Folder&gt;&lt;name&gt;Waypoints&lt;/name&gt;</code> 内平铺 1,387 个 <code>&lt;Placemark&gt;&lt;Point&gt;&lt;coordinates&gt;</code>，不含任何区块字段。</li>
-      <li><strong>空间聚类与 GPS 误差</strong>：经 150 m 连通分量聚类分为 2 个相邻区块（Cluster 0: 87 点 SW；Cluster 1: 1,300 点 NE，均位于 WGR15/WGR17 外）；最近邻距离分布 <code>P5=5.96 m · P25=7.07 m · P50=7.82 m · P75=8.36 m</code>，对应手持 GPS 约 ±1.2 m 水平抖动。</li>
-      <li><strong>设计结论</strong>：无需人工按区块切分 KML，直接以当前影像有效范围（及可选 ROI）外扩 <code>12 m</code> 自动空间裁切；默认小苗保护半径复用 <code>R_safe = 0.52 × a</code>（4.45~4.78 m，可由 <code>--seedling-radius-m</code> 覆写），既完全包容 ±1.5 m GPS 偏移又不会误压 8.5~9.2 m 外的隔壁真缺株。</li>
-    </ul>
+<body data-mode="pro" class="skin t-mori" style="--sky:url(../pics/scene/mori.webp)">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>Slice B3：GPS 小苗 KML 导入、多区块自动裁切与树心安全区融合</h1>
+    <p class="meta">2026-12-11 / 2026-12-28 重渲 · Forest Gap Detection · ✅ 已验证：check_all 31/31 全过 · WGR15 撞苗率 11.89% → 0.00%</p>
+    <img class="hero-art" src="../pics/mature/claude/stand.webp" alt="">
   </div>
+</header>
 
-  <h2>2. 全栈实现清单</h2>
-  <ul>
-    <li><strong>Python 核心解析与裁切</strong>：<code>scripts/seedling_kml.py</code> 支持 <code>.kml</code> / <code>.kmz</code> / <code>.geojson</code>（<code>Point</code> / <code>MultiPoint</code>），经 <code>prep(clip_poly_utm.buffer(12.0))</code> 自动滤除他区点并用 <code>cKDTree(1.5 m)</code> 合并原地重复打点；附带独立 CLI（<code>--clip-to &lt;block.tif&gt; --out &lt;block.kml&gt;</code>）可一键导出单区块 KML，自测已接入 <code>check_all.py [12p]</code>。</li>
-    <li><strong>引擎融合</strong>：<code>scripts/yolo26_engine.py::compute_safety_zone_gaps</code> 扩展 <code>extra_points_utm</code> / <code>extra_radius_m</code>，将小苗保护圆与 YOLO26 树位安全圆合并扣除；当纯新苗区 YOLO26 检出 &lt; 200 株时，自动并入小苗点拟合种植格网；野生林自动掩膜的油棕保护圈同步保护已导小苗区。</li>
-    <li><strong>CLI 与 Sidecar</strong>：<code>process_image.py</code> 新增 <code>--seedling-kml</code> / <code>--seedling-radius-m</code>；<code>sidecar.py</code> 新增 <code>seedling_kml_path</code> / <code>seedling_radius_m</code>（不进瓦片缓存指纹）并正式挂载 <code>method=yolo26</code> 通道。</li>
-    <li><strong>Rust 宿主与桌面端第 ② 步</strong>：<code>detect_runner.rs</code> 镜像 <code>zones_geojson</code> 机制将 <code>seedlings_geojson</code> 写临时文件传给 sidecar；前端新增 <code>desktop/src/lib/seedlingKml.ts</code>（网格哈希 O(N) 去重 + 按 <code>meta.bounds</code> 自动裁切）及 <code>tests/seedlingKml.test.ts</code>，在 <code>workflow.ts</code> / <code>ZonePanel.tsx</code> / <code>MapCanvas.tsx</code> 落地「导入小苗 GPS」入口、青蓝圆点图层与跨区块自动清空。</li>
-  </ul>
-
-  <h2>3. WGR15 多区块混装全幅实测</h2>
-  <table>
-    <thead>
-      <tr><th>对比维度（54BJ862 · WGR15）</th><th>Slice B2（仅 YOLO26）</th><th>Slice B3（YOLO26 + 混装多区块 GPS KML）</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>输入 KML 统计</td><td>无</td><td>全文件 14,698 点 → <strong>自动忽略他区 1,387 点</strong>、合并重复 458 点、启用 12,853 株</td></tr>
-      <tr><td>放样点距树心 &lt; 2.0 m 碰撞率</td><td>11.89%（673 / 5,662）</td><td><strong>0.00%（0 / 6,172）</strong></td></tr>
-      <tr><td>放样点距树心 &lt; 3.5 m 碰撞率</td><td>28.42%（1,609 / 5,662）</td><td><strong>0.08%（5 / 6,172）</strong></td></tr>
-    </tbody>
-  </table>
-
-  <h2>4. CLI 用法</h2>
-  <pre># 1) 直接把整园多区块 KML 喂给 YOLO26 引擎（自动筛出当前区块点位）
-.venv\Scripts\python.exe scripts\process_image.py `
-  --input "drone data\WGR15\WGR15.tif" --method yolo26 `
-  --seedling-kml "drone data\GPS Point\20261124_WGR_Tree.kml" `
-  --target-density 148 --workers 4 --out-json "output\wgr15\wgr15-gaps.geojson"
-
-# 2) 独立裁切导出当前区块专属 KML（供 Google Earth / ArcGIS 核对）
-.venv\Scripts\python.exe scripts\seedling_kml.py `
-  --input "drone data\GPS Point\20261124_WGR_Tree.kml" `
-  --clip-to "drone data\WGR15\WGR15.tif" `
-  --out "output\wgr15\wgr15-seedlings.kml"</pre>
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>无人机正射图看不清刚补种的低矮油棕幼苗，YOLO26 会把已种小苗的空地当成缺株重复放样；同时现场 Garmin 导出的 GPS KML 把多个 Block 的点平铺混装、没有区块字段。</p></div>
+  <div><b>方案</b><p>新增前后端对称的 GPS 小苗解析与自动空间裁切模块，导入时按当前影像范围自动筛出本区块点位并合并 1.5 m 双击重复点，后端将小苗保护圆与 YOLO26 活树保护圆合并扣除。</p></div>
+  <div><b>改动规模</b><p>提交 <code>2034bbf</code>：25 个文件，<code>+1,307 / −39</code> 行（Python 核心、Rust 宿主、桌面端第 ② 步与单测）。</p></div>
+  <div><b>验证</b><p><code>check_all.py</code> 31/31 全通过（354.9 s）；WGR15 混装 14,698 点全幅实测滤除 1,387 个他区点，&lt; 2.0 m 撞苗率由 11.89% 降至 0.00%。</p></div>
 </div>
+</section>
+
+<section>
+<h2>🔍 背景与约束</h2>
+<p>在 Slice B2 落地后，<code>--method yolo26</code> 能从 RGB 正射图直接检出中大型油棕树，并用树位安全区求补算出空地。但刚下地几个月的幼苗叶片极小、常淹没在杂草里，纯视觉检出率低，需要叠加现场工人用 Garmin 手持 GPS 踩点导出的小苗 KML。</p>
+<p>检查真实数据 <code>drone data/GPS Point/20261124_WGR_Tree.kml</code>（527,805 字节，SHA-256 前缀 <code>304086577c11</code>）后，发现了三个直接决定架构的约束：</p>
+<ul>
+  <li><b>多区块混装且无区块字段</b>：文件是标准 KML 2.2，单一 <code>&lt;Folder&gt;&lt;name&gt;Waypoints&lt;/name&gt;</code> 下平铺 <code>1,387</code> 个 <code>&lt;Placemark&gt;&lt;Point&gt;</code>，不含 Block 标签；按 150 m 连通分量聚类分属 2 个相邻区块（西南 87 点、东北 1,300 点，均在 WGR15/WGR17 之外）。要求用户手工拆文件极易漏点或导错块。</li>
+  <li><b>手持 GPS 存在约 ±1.2 m 水平抖动</b>：真实点位最近邻距离分布为 <code>P5=5.96 m · P25=7.07 m · P50=7.82 m · P75=8.36 m</code>，且工人偶尔会在同一株苗上连续按两次保存，产生 1 m 以内的重复点。</li>
+  <li><b>命令行长度限制与前后端解耦</b>：一个区块可能有上万株小苗，不能直接拼进命令行参数；同时前端需要在点击“开始检测”之前就把筛选结果画到地图上让用户核对。</li>
+</ul>
+</section>
+
+<section>
+<h2>🗺️ 数据流与架构</h2>
+<p>小苗点位支持两条入口：桌面端第 ② 步交互式导入，以及命令行 <code>--seedling-kml</code> 直接运行。两条路径最终汇合到 <code>scripts/yolo26_engine.py</code> 的安全区扣除阶段。</p>
+<pre class="mermaid">flowchart LR
+  A["Garmin KML / KMZ / GeoJSON"] --> B["前端 seedlingKml.ts&lt;br/&gt;包围盒+13m 筛点 + 1.5m 去重"]
+  B --> C["MapCanvas 青蓝圆点图层&lt;br/&gt;ZonePanel 株数与忽略提示"]
+  C --> D["Rust detect_runner.rs&lt;br/&gt;写临时 .geojson 转传路径"]
+  D --> E["sidecar.py -&gt; process_image.py"]
+  A -. "CLI --seedling-kml" .-> E
+  E --> F["seedling_kml.py&lt;br/&gt;UTM 精确多边形+12m 裁切 + cKDTree 1.5m 去重"]
+  F --> G["yolo26_engine.py&lt;br/&gt;并入安全区 / 野生林护圈 / 格网兜底"]
+  G --> H["finalize_features 输出可补种空地与放样点"]</pre>
+</section>
+
+<section>
+<h2>📦 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/seedling_kml.py</code></td><td>新增</td><td>解析 KML / KMZ / GeoJSON，按 UTM 有效区 +12 m 自动裁切、1.5 m cKDTree 去重，含独立裁切 CLI 与 <code>--selftest</code></td><td>★★★</td></tr>
+<tr><td><code>scripts/yolo26_engine.py</code></td><td>修改</td><td><code>compute_safety_zone_gaps</code> 合并小苗安全圆；<code>&lt; 200</code> 株纯新苗区格网拟合兜底；野生林掩膜同步保护小苗区</td><td>★★★</td></tr>
+<tr><td><code>desktop/src/lib/seedlingKml.ts</code></td><td>新增</td><td>浏览器端零依赖 KML / GeoJSON 点位解析、按影像 <code>bounds_wgs84</code> 外扩 0.00012° 筛点与 O(N) 空间哈希 1.5 m 去重</td><td>★★★</td></tr>
+<tr><td><code>desktop/src-tauri/src/detect_runner.rs</code></td><td>修改</td><td>将前端传入的 <code>seedlings_geojson</code> 落盘为临时文件并注入 <code>seedling_kml_path</code> 传给 sidecar</td><td>★★★</td></tr>
+<tr><td><code>scripts/process_image.py</code> / <code>scripts/sidecar.py</code></td><td>修改</td><td>注册 <code>--seedling-kml</code> / <code>--seedling-radius-m</code> 与 sidecar 参数，正式打通 <code>method=yolo26</code> 通道</td><td>★★</td></tr>
+<tr><td><code>desktop/src/hooks/useWorkspaceData.ts</code></td><td>修改</td><td>提供 <code>onImportSeedlings</code> 导入与统计提示；切换影像/区块时自动调用 <code>setSeedlings(null)</code> 清空旧区块小苗</td><td>★★</td></tr>
+<tr><td><code>desktop/src/components/ZonePanel.tsx</code> / <code>MapCanvas.tsx</code></td><td>修改</td><td>第 ② 步新增“导入小苗 GPS”按钮与统计行，地图叠加青蓝带白边 <code>seedling-points</code> 圆点图层</td><td>★★</td></tr>
+<tr><td><code>desktop/src/store/useAppStore.ts</code> / <code>useDetectController.ts</code> / <code>workflow.ts</code> / <code>backend.ts</code></td><td>修改</td><td>接线小苗状态、在提交检测时附带 <code>seedlings_geojson</code> 并在步骤摘要中统计</td><td>★</td></tr>
+<tr><td><code>scripts/test_yolo26_engine.py</code> / <code>scripts/check_all.py</code> / <code>desktop/tests/seedlingKml.test.ts</code></td><td>修改/新增</td><td>补齐用例 [6] 小苗安全区融合、<code>[12p]</code> 解析自测与前端单测</td><td>★★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔧 核心代码讲解</h2>
+
+<h3>1. UTM 空间裁切与 1.5 m 双击去重</h3>
+<p class="code-cap"><code>scripts/seedling_kml.py:208-243</code></p>
+<pre><code class="language-python">    # 1. 空间裁切：自动过滤出当前区块内的点（快速包围盒预筛 + 精确 prepared 多边形测试）
+    kept_idx: list[int] = []
+    if clip_poly_utm is not None and not clip_poly_utm.is_empty:
+        region = clip_poly_utm.buffer(float(margin_m), quad_segs=6) if margin_m &gt; 0 else clip_poly_utm
+        bx0, by0, bx1, by1 = region.bounds
+        preg = prep(region)
+        for i in range(total):
+            x, y = float(xs[i]), float(ys[i])
+            if bx0 &lt;= x &lt;= bx1 and by0 &lt;= y &lt;= by1 and preg.contains(Point(x, y)):
+                kept_idx.append(i)
+    else:
+        kept_idx = list(range(total))
+# …
+    # 2. 原地重复打点合并（&lt; 1.5 m 视为同一株小苗的重复点击）
+    if dedup_m &gt; 0 and len(xy_in) &gt; 1:
+        kd = cKDTree(xy_in)
+        suppressed = np.zeros(len(xy_in), dtype=bool)
+        uniq_idx: list[int] = []
+        for i in range(len(xy_in)):
+            if suppressed[i]:
+                continue
+            uniq_idx.append(i)
+            for j in kd.query_ball_point(xy_in[i], float(dedup_m)):
+                if j &gt; i:
+                    suppressed[j] = True</code></pre>
+<p>这里有两个容易改坏的细节：一是裁切前先对 <code>clip_poly_utm</code> 外扩 <code>margin_m=12.0</code> m，确保长在区块边缘、但安全圆会伸进区块内部的小苗不会被提前切掉；二是先用四边包围盒 <code>bx0 &lt;= x &lt;= bx1</code> 廉价挡掉绝大多数他区点，再用 <code>shapely.prepared.prep(region)</code> 做精确点在多边形内测试（避免斜向航拍图角落黑边里的邻居区块点漏进来）。去重采用有序贪心抑制（只标记 <code>j &gt; i</code>），保证结果确定性且不会把相邻 7–9 m 的两棵正常苗错并。</p>
+
+<h3>2. 小苗保护圆并入 YOLO26 树位安全区</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:608-621</code></p>
+<pre><code class="language-python">    if target_area_utm is None or target_area_utm.is_empty:
+        return []
+    circles: list[Polygon] = []
+    if tree_points_utm is not None and len(tree_points_utm) &gt; 0:
+        r_main = float(safety_radius_m)
+        circles.extend(Point(float(x), float(y)).buffer(r_main, quad_segs=10) for x, y in tree_points_utm)
+    if extra_points_utm is not None and len(extra_points_utm) &gt; 0:
+        r_ext = float(extra_radius_m if (extra_radius_m is not None and extra_radius_m &gt; 0) else safety_radius_m)
+        circles.extend(Point(float(x), float(y)).buffer(r_ext, quad_segs=10) for x, y in extra_points_utm)
+    if circles:
+        occupied = unary_union(circles)
+        diff = target_area_utm.difference(occupied)
+    else:
+        diff = target_area_utm</code></pre>
+<p><code>compute_safety_zone_gaps</code> 是纯 UTM 几何函数，零影像依赖。把 <code>extra_points_utm</code> 的圆直接放进同一个 <code>circles</code> 列表再一次 <code>unary_union</code>，比先扣大树再扣小苗少做一次多边形差集，且当大树与小苗保护圆交叠时能自然熔成完整禁种面，避免在两圆缝隙里留下无意义的狭长残片。</p>
+
+<h3>3. 管线三处联动：裁切、纯新苗区格网兜底与野生林护圈</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:765-804</code></p>
+<pre><code class="language-python">    # 2b. Slice B3：读取可选 GPS 小苗 KML/KMZ/GeoJSON，自动按当前区块（+12 m 边缘）裁切
+    seedling_utm = np.empty((0, 2), dtype=np.float64)
+    seedling_meta: dict | None = None
+    seedling_kml = str(getattr(args, "seedling_kml", "") or "").strip()
+    if seedling_kml:
+        from seedling_kml import load_seedling_points_utm
+        seedling_utm, _spts, s_stats = load_seedling_points_utm(
+            seedling_kml, work_crs_str, clip_poly_utm=target_utm, margin_m=12.0, dedup_m=1.5, say=say,
+        )
+        seedling_meta = {"source": Path(seedling_kml).name, **s_stats}
+
+    # 3. 直接用 YOLO26 树心拟合种植格网（纯新苗区 YOLO26 &lt; 200 株时自动并入小苗点兜底），并确定树位安全半径
+    grid_input_utm = (
+        np.vstack([tops_utm, seedling_utm])
+        if (len(tops_utm) &lt; 200 and len(seedling_utm) &gt; 0)
+        else tops_utm
+    )
+# …
+    # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜（同步保护已导小苗区）；include 无视森林掩膜
+    all_palm_guard_utm = (
+        np.vstack([tops_utm, seedling_utm])
+        if (len(tops_utm) &gt; 0 and len(seedling_utm) &gt; 0)
+        else (tops_utm if len(tops_utm) &gt; 0 else seedling_utm)
+    )</code></pre>
+<p>这里最容易漏改的是第 3 步和第 4b 步：如果只在第 5 步扣安全区，那么在整块都是刚种小苗的新翻耕区块里，YOLO26 检出的大树不足 200 株，格网周期图拟合会因样本太少而失败；同样，若第 4b 步不把 <code>seedling_utm</code> 并入 <code>all_palm_guard_utm</code>，长着茂密杂草的新苗片区可能会被自动野生林掩膜误标成 <code>undeveloped</code>。把小苗同步并入这两处，才算真正闭环。</p>
+
+<h3>4. Rust 宿主临时文件中转与前后端两段筛点</h3>
+<p class="code-cap"><code>desktop/src-tauri/src/detect_runner.rs:210-236</code></p>
+<pre><code class="language-rust">    // GPS 小苗点位（Slice B3）：将前端按区块过滤后的 GeoJSON 点集写入临时文件并传给 sidecar
+    if let Some(seedlings) = payload.get("seedlings_geojson").cloned() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.remove("seedlings_geojson");
+        }
+        let non_empty = seedlings
+            .get("features")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        if non_empty {
+            let tmp = std::env::temp_dir().join(format!(
+                "fgd-seedlings-{}-{}.geojson",
+                std::process::id(),
+                tasks::now_unix()
+            ));
+            let text =
+                serde_json::to_string(&amp;seedlings).map_err(|e| format!("小苗点位序列化失败：{e}"))?;
+            std::fs::write(&amp;tmp, text).map_err(|e| format!("写小苗点位临时文件失败：{e}"))?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "seedling_kml_path".to_string(),
+                    serde_json::Value::String(tmp.to_string_lossy().to_string()),
+                );
+            }
+        }
+    }</code></pre>
+<p>前端 <code>desktop/src/lib/seedlingKml.ts:226-248</code> 在导入时先用 <code>bounds_wgs84</code> 外扩 <code>0.00012°</code>（约 13 m）做粗筛并立即画到地图上，再由 Rust 镜像现有 <code>zones_geojson</code> 的写法把 GeoJSON 写成临时文件，把路径放进 <code>seedling_kml_path</code> 交给 <code>sidecar.py</code>，后端再用精确旋转影像多边形做第二次精确裁切。注意 <code>useWorkspaceData.ts:94,381,420</code> 在切换影像/任务时会清空 <code>seedlings</code>，防止上一区块的点带进下一区块。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>决策点</th><th>采用方案</th><th>替代方案</th><th>取舍理由</th></tr>
+<tr><td>多区块 KML 处理</td><td>直接导入全园 KML，按当前影像地理范围 +12 m 自动空间裁切</td><td>要求用户先在 Google Earth / GIS 里按 Block 手工切分</td><td>真实 Garmin 文件没有 Block 字段，手工切分耗时且易误切；同时保留 <code>seedling_kml.py --clip-to</code> CLI 满足需导出单区块 KML 核对的场景</td></tr>
+<tr><td>小苗保护半径</td><td>默认复用 <code>R_safe = 0.52 × a</code>（4.45–4.78 m），支持 <code>--seedling-radius-m</code> 覆写</td><td>按幼苗实际冠幅设 1.5–2.0 m 小圆</td><td>手持 GPS 抖动达 ±1.2 m，小圆容易让放样点擦边落到小苗 2 m 内；0.52 × 株距既完全吃掉 GPS 误差，又不会压到 8.5–9.2 m 外的隔壁真缺株</td></tr>
+<tr><td>点位传递方式</td><td>Rust 写临时 <code>.geojson</code> 文件，只向 sidecar 传文件路径</td><td>把全部坐标塞进 CLI 参数或 stdin 长 JSON</td><td>复用 <code>zones_geojson</code> 已有约定，规避 Windows 命令行长度限制，且 Python 端 CLI 与桌面端共用同一份 <code>load_seedling_file</code> 入口</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>✅ 验证、边界与已知限制</h2>
+<div class="table-wrap"><table>
+<tr><th>对比维度（54BJ862 · WGR15 全幅）</th><th>Slice B2（仅 YOLO26）</th><th>Slice B3（YOLO26 + 混装 14,698 点 KML）</th></tr>
+<tr><td>输入与自动裁切</td><td>无小苗输入</td><td>全文件 14,698 点 → 自动忽略他区 1,387 点、合并双击 458 点、启用 12,853 株</td></tr>
+<tr><td>放样点距树心 &lt; 2.0 m 撞苗率</td><td>11.89%（673 / 5,662）</td><td><b>0.00%（0 / 6,172）</b></td></tr>
+<tr><td>放样点距树心 &lt; 3.5 m 碰撞率</td><td>28.42%（1,609 / 5,662）</td><td><b>0.08%（5 / 6,172）</b></td></tr>
+</table></div>
+<ul>
+  <li><b>真实他区 KML 拦截</b>：将 <code>drone data/GPS Point/20261124_WGR_Tree.kml</code>（1,387 点）直接对照 <code>WGR15.tif</code> 运行，准确过滤全部 1,387 个他区点并提示 0 株命中。</li>
+  <li><b>自动化测试</b>：<code>scripts/seedling_kml.py --selftest</code> 5/5 通过（已入 <code>check_all.py [12p]</code>）；<code>scripts/test_yolo26_engine.py</code> 6/6 通过（用例 [6] 验证 3×3 缺株中心放 1 株带 1.17 m 偏移的小苗 → 0 撞苗、8/8 邻居缺株保留）；<code>desktop/tests/seedlingKml.test.ts</code> 全部通过；全量 <code>scripts/check_all.py</code> 31/31 通过（354.9 s）。</li>
+</ul>
+<div class="callout warn">
+  <b>已知限制与边界</b>
+  <p>1. 桌面端导入按钮暂不直接在浏览器侧解压 <code>.kmz</code>（会明确提示先解压 <code>.kml</code>，命令行 <code>scripts/seedling_kml.py</code> 与 <code>--seedling-kml</code> 原生支持 <code>.kmz</code>）。<br>
+  2. 前端导入预览用经纬度包围盒粗筛，后端运行时会再用旋转后的精确有效影像多边形二次裁切，若整园 KML 刚好落在本图斜向黑边角内，预览株数可能略高于后端实际启用株数。<br>
+  3. <code>seedling_kml_path</code> 当前只在 <code>--method yolo26</code> 引擎生效；若手持 GPS 在浓密林荫下出现 &gt; 3 m 极端漂移，保护圆中心会随点位偏移。</p>
+</div>
+</section>
+
+<section>
+<h2>🧭 掌控指南</h2>
+<ul class="howto">
+  <li><b>想调整小苗边界缓冲或双击去重距离</b> → 改 <code>scripts/seedling_kml.py:185-186</code> 的 <code>margin_m</code>（默认 <code>12.0</code>）与 <code>dedup_m</code>（默认 <code>1.5</code>）；前端预览同步改 <code>desktop/src/lib/seedlingKml.ts:228</code> 的 <code>pad</code>（<code>0.00012</code>）与 <code>:243</code> 的 <code>1.5</code>。</li>
+  <li><b>想单独调整小苗保护半径（与大树不同）</b> → 命令行传 <code>--seedling-radius-m &lt;米&gt;</code>（定义见 <code>scripts/process_image.py:1604</code>，生效于 <code>scripts/yolo26_engine.py:785-786</code>）。</li>
+  <li><b>想把多区块大 KML 裁成单个区块的干净 KML 给 Google Earth 看</b> → 直接跑 <code>.venv\Scripts\python.exe scripts\seedling_kml.py --input &lt;大KML&gt; --clip-to &lt;区块.tif&gt; --out &lt;单块.kml&gt;</code>。</li>
+  <li><b>想排查桌面端传给后端的小苗点位</b> → 检查 <code>desktop/src-tauri/src/detect_runner.rs:221-228</code> 写入系统临时目录的 <code>fgd-seedlings-*.geojson</code>，以及后端日志里 <code>seedling_kml</code> 打印的 <code>total_in_file / in_block / outside_block / deduped / used</code> 统计。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+  <li><b>预备几何（Prepared Geometry）</b>：Shapely 的 <code>prep(polygon)</code> 为多边形建空间索引，把上万次 <code>contains(Point)</code> 从线性扫描提速一个量级。详见 <a href="https://shapely.readthedocs.io/en/stable/manual.html#prepared-geometry-operations">Shapely Prepared Geometry 文档</a>。</li>
+  <li><b>KD 树（cKDTree）</b>：SciPy 的 <code>cKDTree.query_ball_point</code> 用于 1.5 m 邻域检索合并重复点，避免 O(N²) 两两测距。详见 <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.html">SciPy cKDTree 文档</a>。</li>
+  <li><b>KML 2.2 XML 命名空间</b>：Garmin 导出的 KML 带默认命名空间 <code>http://www.opengis.net/kml/2.2</code>，ElementTree 解析时必须剥离命名空间前缀（见 <code>scripts/seedling_kml.py:53</code> <code>_local_tag</code>），否则 <code>findall("Placemark")</code> 会返回空列表。详见 <a href="https://developers.google.com/kml/documentation/kmlreference">Google KML Reference</a>。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
 </body>
 </html>
