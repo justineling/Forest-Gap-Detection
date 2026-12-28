@@ -766,11 +766,13 @@ def run_yolo26_pipeline(
     out_json: Path,
     say=None,
     on_progress=None,
+    on_stage=None,
 ) -> int:
     """执行 YOLO26 树心安全区完整检测管线并写出标准 GeoJSON（schema v0.3）。"""
     import process_image as PI
 
     say = say or PI.log
+    report_stage = on_stage or (lambda *_a, **_kw: None)
     t_all = time.perf_counter()
     src_crs = str(ds.crs or "EPSG:4326")
     work_crs_str = PI.work_crs()
@@ -814,6 +816,7 @@ def run_yolo26_pipeline(
     seedling_meta: dict | None = None
     seedling_kml = str(getattr(args, "seedling_kml", "") or "").strip()
     if seedling_kml:
+        report_stage("seedlings", 0.52, "正在裁切与去重 GPS 小苗点位…")
         from seedling_kml import load_seedling_points_utm
         seedling_utm, _spts, s_stats = load_seedling_points_utm(
             seedling_kml, work_crs_str, clip_poly_utm=target_utm, margin_m=12.0, dedup_m=1.5, say=say,
@@ -821,6 +824,7 @@ def run_yolo26_pipeline(
         seedling_meta = {"source": Path(seedling_kml).name, **s_stats}
 
     # 3. 直接用 YOLO26 树心拟合种植格网（纯新苗区 YOLO26 < 200 株时自动并入小苗点兜底），并确定树位安全半径
+    report_stage("grid_survey", 0.56, f"已识别 {len(live_trees):,} 株活树，正在拟合种植格网…")
     grid_input_utm = (
         np.vstack([tops_utm, seedling_utm])
         if (len(tops_utm) < 200 and len(seedling_utm) > 0)
@@ -839,11 +843,13 @@ def run_yolo26_pipeline(
     )
 
     # 4. 快扫扣除道路 / 水体 / 办公硬化区（~0.35 m/px，未设 --no-landcover 时启用）
+    report_stage("landcover", 0.68, "正在识别道路 / 水体 / 办公硬化区…")
     unplantable_items, plantable_target_utm = extract_unplantable_utm(
         ds, work_crs_str, px_m, args, target_utm=target_utm, say=say,
     )
 
     # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜（同步保护已导小苗区）；include 无视森林掩膜
+    report_stage("wild_forest", 0.78, "正在生成像素级野生林掩膜…")
     all_palm_guard_utm = (
         np.vstack([tops_utm, seedling_utm])
         if (len(tops_utm) > 0 and len(seedling_utm) > 0)
@@ -861,6 +867,7 @@ def run_yolo26_pipeline(
         args._skip_legacy_forest_mask = True
 
     # 5. 扣去已占树位安全区（YOLO26 活树 + GPS 小苗点） → 原始空地多边形并初分类
+    report_stage("safety_zone", 0.84, "正在扣除树位安全区并生成空地…")
     raw_gaps_utm = compute_safety_zone_gaps(
         plantable_target_utm, tops_utm, r_safe,
         extra_points_utm=seedling_utm if len(seedling_utm) > 0 else None,
@@ -888,9 +895,11 @@ def run_yolo26_pipeline(
         features.append(feat_f)
 
     # 6. 无缝复用 finalize_features（林区掩膜 / 人工排除区与道路水体 / 局部相位 / Layer 2 六边形裁剪）
+    report_stage("finalize", 0.90, "正在执行分区硬切、局部相位与六边形规整…")
     features, counts, area_total = PI.finalize_features(features, grid, args, src_crs, say=say)
 
-    # 6. 按标准 schema v0.3 落盘输出
+    # 7. 按标准 schema v0.3 落盘输出
+    report_stage("export", 0.97, "正在写入检测结果文件…")
     gj = PI.build_full_geojson(
         args, in_path, px_m, area_ha, grid, report,
         features, counts, area_total,

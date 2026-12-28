@@ -1250,9 +1250,33 @@ kbd {
 }
 
 .db-fill {
+  position: relative;
   height: 100%;
   background: var(--accent);
   transition: width 0.35s ease;
+  overflow: hidden;
+}
+
+/* 运行期间在已填充进度条上加一条微弱扫光，确保耗时后处理阶段用户一眼看出程序仍在工作 */
+.detect-bar.running .db-fill:not(.planning)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: db-shimmer 1.6s linear infinite;
+}
+@keyframes db-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 /* 还没拿到 total（正在规划瓦片）→ 走一条来回扫的条，避免停在 0% 让人以为卡死 */
@@ -1275,7 +1299,8 @@ kbd {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .db-fill.planning {
+  .db-fill.planning,
+  .detect-bar.running .db-fill:not(.planning)::after {
     animation: none;
   }
 }

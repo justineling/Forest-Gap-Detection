@@ -379,6 +379,8 @@ export interface DetectRun {
   etaS: number | null
   gapsFound: number
   gapAreaSqm: number
+  /** 当前阶段可读说明（如「正在拟合种植格网…」），用于避免后台后处理阶段进度条看似卡死 */
+  message: string | null
   startedAt: number | null
   /** 最近一次结束；null = 本次会话还没跑过 */
   finished: DetectFinished | null

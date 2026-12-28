@@ -437,6 +437,7 @@ const IDLE_DETECT: DetectRun = {
   etaS: null,
   gapsFound: 0,
   gapAreaSqm: 0,
+  message: null,
   startedAt: null,
   finished: null,
 }
@@ -2601,9 +2602,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
         total: p.total ?? s.detect.total,
         ratio: p.ratio ?? s.detect.ratio,
         elapsedS: p.elapsed_s ?? s.detect.elapsedS,
-        etaS: p.eta_s ?? s.detect.etaS,
+        // 显式传入 eta_s: null 时必须清空旧 ETA（不能用 ?? 保留上一步的 0 秒）
+        etaS: 'eta_s' in p ? (p.eta_s ?? null) : s.detect.etaS,
         gapsFound: p.gaps_found ?? s.detect.gapsFound,
         gapAreaSqm: p.gap_area_sqm ?? s.detect.gapAreaSqm,
+        message: 'message' in p ? (p.message || null) : s.detect.message,
       },
     })),
 

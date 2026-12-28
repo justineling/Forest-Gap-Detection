@@ -358,6 +358,21 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
     String(S3.getState().detect.total),
   )
 
+  // 5b) 后处理阶段显式传 eta_s: null + message 时必须清空旧 ETA 并展示阶段文案（不卡在「预计剩余 0 秒」）
+  S3.getState().detectProgress({
+    stage: 'grid_survey',
+    done: 0,
+    total: 0,
+    ratio: 0.56,
+    eta_s: null,
+    message: '正在拟合种植格网…',
+  })
+  check(
+    S3.getState().detect.etaS === null && S3.getState().detect.message === '正在拟合种植格网…',
+    '显式 eta_s=null 清空旧剩余时间并更新阶段文案',
+    `etaS=${S3.getState().detect.etaS}, msg=${S3.getState().detect.message}`,
+  )
+
   // 6) 结束
   S3.getState().detectFinish({
     ok: true,

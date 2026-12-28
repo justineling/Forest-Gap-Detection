@@ -614,17 +614,32 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             def _emit_y26_progress(done_w: int, total_w: int) -> None:
                 elapsed_now = round(time.time() - t_start, 1)
                 frac = min(1.0, max(0.0, done_w / max(1, total_w)))
-                eta_s = round(elapsed_now * (1.0 - frac) / frac, 1) if frac > 0.05 else None
+                # 实测滑窗推理约占全流程前半段（0.05 -> 0.50），后续还有格网/路水/野生林/规整等后处理；
+                # 按全流程 ratio 估 ETA，且滑窗结束时清空 eta_s（不报误导性的「预计剩余 0 秒」）
+                ratio = round(0.05 + 0.45 * frac, 4)
+                eta_s = (
+                    round(elapsed_now * (1.0 - ratio) / ratio, 1)
+                    if (0.08 <= ratio < 0.50 and done_w < total_w)
+                    else None
+                )
                 emit("progress", stage="yolo26", done=done_w, total=total_w,
-                     ratio=round(0.05 + 0.85 * frac, 4),
+                     ratio=ratio,
                      elapsed_s=elapsed_now, eta_s=eta_s,
-                     message=f"YOLO26 滑窗识别 {done_w}/{total_w}…")
+                     message=f"YOLO26 树冠识别 {done_w}/{total_w}")
+
+            def _emit_y26_stage(sub_stage: str, ratio: float, msg: str) -> None:
+                elapsed_now = round(time.time() - t_start, 1)
+                emit("progress", stage=sub_stage, done=0, total=0,
+                     ratio=round(min(0.99, max(0.05, ratio)), 4),
+                     elapsed_s=elapsed_now, eta_s=None,
+                     message=msg)
 
             run_yolo26_pipeline(
                 ds, in_path, px_m, area_ha, args,
                 out_json=out_json,
                 say=lambda msg: emit("log", level="info", stage="yolo26", message=msg),
                 on_progress=_emit_y26_progress,
+                on_stage=_emit_y26_stage,
             )
             gj = json.loads(out_json.read_text(encoding="utf-8"))
             all_feats = [g for blk in (gj.get("blocks") or []) for g in (blk.get("gaps") or [])]
