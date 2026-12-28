@@ -14,6 +14,7 @@
 
 /** 结果文件里与界面参数一一对应的那几项（缺的项 = 旧结果没记，不参与比较） */
 export interface ResultParams {
+  method?: string
   chmAuto?: boolean
   chmCore?: number
   chmVeto?: number
@@ -21,6 +22,8 @@ export interface ResultParams {
   minAreaSqm?: number
   targetDensity?: number
   allowOffRow?: boolean
+  forestMode?: 'exclude' | 'include'
+  treeSafetyRadiusM?: number
 }
 
 /** 参与比较的界面参数（`DetectParams` 的子集，避免反向依赖 store） */
@@ -32,9 +35,18 @@ export interface DriftInput {
   minAreaSqm: number
   targetDensity: number
   allowOffRow: boolean
+  forestMode?: 'exclude' | 'include'
+  treeSafetyRadiusM?: number
 }
 
-export type DriftKey = 'chm' | 'minGapWidthM' | 'minAreaSqm' | 'targetDensity' | 'allowOffRow'
+export type DriftKey =
+  | 'chm'
+  | 'minGapWidthM'
+  | 'minAreaSqm'
+  | 'targetDensity'
+  | 'allowOffRow'
+  | 'forestMode'
+  | 'treeSafetyRadiusM'
 
 export interface ParamDrift {
   key: DriftKey
@@ -59,19 +71,28 @@ export function parseResultParams(raw: unknown): ResultParams | null {
   if (!raw || typeof raw !== 'object') return null
   const p = raw as Record<string, unknown>
   const out: ResultParams = {}
-  if (typeof p.elevation_auto_chm === 'boolean') out.chmAuto = p.elevation_auto_chm
-  const core = num(p.elevation_core_chm)
-  const veto = num(p.elevation_veto_chm)
-  const width = num(p.min_gap_width_m)
+  const method = typeof p.method === 'string' ? p.method.trim().toLowerCase() : ''
+  const isYolo = method === 'yolo26'
+  if (!isYolo) {
+    if (typeof p.elevation_auto_chm === 'boolean') out.chmAuto = p.elevation_auto_chm
+    const core = num(p.elevation_core_chm)
+    const veto = num(p.elevation_veto_chm)
+    const width = num(p.min_gap_width_m)
+    if (core !== undefined) out.chmCore = core
+    if (veto !== undefined) out.chmVeto = veto
+    if (width !== undefined) out.minGapWidthM = width
+  }
   const area = num(p.min_area_sqm)
   const density = num(p.target_density_per_ha)
-  if (core !== undefined) out.chmCore = core
-  if (veto !== undefined) out.chmVeto = veto
-  if (width !== undefined) out.minGapWidthM = width
+  const sr = num(p.tree_safety_radius_m)
   if (area !== undefined) out.minAreaSqm = area
   if (density !== undefined) out.targetDensity = density
   if (typeof p.allow_off_row === 'boolean') out.allowOffRow = p.allow_off_row
-  return Object.keys(out).length > 0 ? out : null
+  if (p.forest_mode === 'exclude' || p.forest_mode === 'include') out.forestMode = p.forest_mode
+  if (sr !== undefined && sr >= 0) out.treeSafetyRadiusM = sr
+  if (Object.keys(out).length === 0) return null
+  if (method) out.method = method
+  return out
 }
 
 const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol
@@ -153,6 +174,28 @@ export function detectParamDrift(result: ResultParams | null, cur: DriftInput): 
       effect: 'partial',
     })
   }
+  const curForest = cur.forestMode ?? 'exclude'
+  if (result.forestMode !== undefined && result.forestMode !== curForest) {
+    const fmtF = (v: 'exclude' | 'include'): string => (v === 'include' ? '森林计入种植' : '剔除野生森林')
+    out.push({
+      key: 'forestMode',
+      label: '野生森林处理',
+      result: fmtF(result.forestMode),
+      current: fmtF(curForest),
+      effect: 'rerun',
+    })
+  }
+  const curRadius = cur.treeSafetyRadiusM ?? 0
+  if (result.treeSafetyRadiusM !== undefined && !near(result.treeSafetyRadiusM, curRadius, 0.05)) {
+    const fmtR = (v: number): string => (v <= 0 ? '自动 (0.52×株距)' : `${v.toFixed(1)} m`)
+    out.push({
+      key: 'treeSafetyRadiusM',
+      label: '树位安全半径',
+      result: fmtR(result.treeSafetyRadiusM),
+      current: fmtR(curRadius),
+      effect: 'rerun',
+    })
+  }
   return out
 }
 
@@ -182,5 +225,7 @@ export function revertPatch(result: ResultParams | null): Partial<DriftInput> {
   if (result.minAreaSqm !== undefined) patch.minAreaSqm = result.minAreaSqm
   if (result.targetDensity !== undefined) patch.targetDensity = result.targetDensity
   if (result.allowOffRow !== undefined) patch.allowOffRow = result.allowOffRow
+  if (result.forestMode !== undefined) patch.forestMode = result.forestMode
+  if (result.treeSafetyRadiusM !== undefined) patch.treeSafetyRadiusM = result.treeSafetyRadiusM
   return patch
 }

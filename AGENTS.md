@@ -2,7 +2,7 @@
 
 ## 先读这里
 
-- **🔥 正在进行中（2026-12-10，阶段 A 已合入 `main` 并打本地标签 `v0.3.0-slice.1~3`，视觉模型在 `feat/yolo26-vision-engine` 分支推进）**：
+- **🔥 正在进行中（2026-12-28，阶段 A 与阶段 B Slice B0–B4 已全部验收结项并合入 `main`，标签 `v0.3.0-slice.1~3`、`v0.4.0-slice.b1~b4`，下一步可排期 Slice A4 或 P1）**：
   - **全量功能清单与切片路线（开工必读）**：[`docs/需求与架构/功能清单与迭代路线.md`](docs/需求与架构/功能清单与迭代路线.md) —— 阶段 A（人工分区 A1–A3 已结项 `[x]`）与阶段 B（YOLO26 视觉模型 + GPS 小苗 KML 混合引擎）的统一三态追踪表。
   - **人工分区方向总入口**：[`docs/项目评审/人工分区方向交接指引_20261205.md`](docs/项目评审/人工分区方向交接指引_20261205.md) —— 为什么转向人工分区、WGR17 通用修复、人工分区第 1~3 片实景验收数据、待用户拍板事项与常用命令。
   - [`docs/项目评审/批次2交接与多区块回归指引_20261204.md`](docs/项目评审/批次2交接与多区块回归指引_20261204.md) —— 批次 2 算法升级背景与早期 MSI 实测。
@@ -50,22 +50,21 @@
    git config fetch.pruneTags false
    ```
 
-3. 从仓库所有者的 Google Drive 取没进 git 的文件。文件夹叫 `Forest Gap Detection`，不公开，登录由仓库所有者来做，
-   先看里面的 `先看这里.txt`：
+3. 从仓库所有者的 Google Drive 取没进 git 的文件。文件夹叫 `Forest Gap Detection`，不公开，登录由仓库所有者来做，先看里面的 `先看这里.txt`：
 
    | Google Drive 里的位置 | 放到仓库的哪里 | 大小 | 什么时候需要 |
    |---|---|---|---|
    | `WGR\WGR Block 15\` | `drone data\WGR15\` | 约 5.1 GB | 检测和实景测试 |
    | `WGR\WGR Block 17\` | `drone data\WGR17\` | 约 5.9 GB | 检测和实景测试 |
+   | `WGR\GPS Point\` | `drone data\GPS Point\` | 约 0.5 MB | Slice B3 现场小苗 GPS KML 导入与多区块自动裁切实测 |
    | `output\_baseline\` | `output\_baseline\` | 约 90 MB | 全量自检要用冻结基线。已在 git 里的 `validation-*.json` 和 `baseline-fingerprint.json` 不要覆盖 |
    | `output\wgr15\`、`output\wgr17\` 里的 `*-chm.tif`、`*-forest-mask.geojson` | 同名目录 | 约 130 MB | 可选，省去 10~30 分钟重建 |
-   | `yolo26-palm\` | `models\yolo26-palm\` | 约 16 MB | 做阶段 B（YOLO26 视觉模型）时。重训要显卡，结果也不会完全一样 |
-   | `训练笔记本\` | 不用放进仓库，在浏览器里用 Colab 打开 | 不到 0.1 MB | 重新训练或微调 `yolo26-palm` 时 |
+   | `yolo26-palm\` | `models\yolo26-palm\` | 约 16 MB | 默认 YOLO26 视觉引擎必需（锁定 v1 权重，重训需显卡） |
+   | `训练笔记本\` | 不用拷（浏览器用 Colab 打开） | < 0.1 MB | 需重训或微调 YOLO26 时使用（仓库 `scripts/*_colab.ipynb` 也有同源副本） |
 
-4. 跑 `.venv\Scripts\python.exe scripts\data_paths.py`，两个区块都显示“找到”；再跑 `scripts\check_baseline.py` 和
-   `scripts\check_all.py`，都通过再开始改。原图缺失时有些测试会显示 `[SKIP]`，不算验证过。
+4. 跑 `.venv\Scripts\python.exe scripts\data_paths.py`，两个区块都显示“找到”；再跑 `scripts\check_baseline.py` 和 `scripts\check_all.py`，都通过再开始改。原图缺失时有些测试会显示 `[SKIP]`，不算验证过。
 
-原始数据、冻结基线或模型权重换了新版，要重新传到 Google Drive 的同一位置，并更新 `先看这里.txt`。
+原始数据、小苗 GPS KML、冻结基线或模型权重换了新版，要重新传到 Google Drive 的同一位置，并更新 `先看这里.txt`。
 哪些文件走 git、哪些走 Google Drive、哪些不能同步，见 [跨机器协同工作流](docs/环境与部署/跨机器协同工作流.md)。
 
 ## 开发流程与交付清单
@@ -74,9 +73,8 @@
 
 1. 跑 `.venv/Scripts/python.exe scripts/check_all.py`，全过才算完成；改了算法，所有区块都要做全幅回归。
 2. 文档放在同一个提交里：功能清单的状态、`docs/文档索引.md`、本文开头的“正在进行中”。
-3. 三类工作：切片由用户验收后标 `[x]`，再打附注标签（如 `v0.3.0-slice.1`）；缺陷修复跑完回归就提交；文档和脚本整理不打标签。
-4. 只在本地提交，不 push。用 `git log --oneline --decorate "@{u}..HEAD"` 和 `git branch -vv` 看没推送的提交、标签和分支，
-   提醒用户推送。没推送的内容，另一台电脑拿不到。
+3. 三类工作：切片由用户验收后标 `[x]`，再经 `commit_guard.js` 打附注标签（如 `v0.4.0-slice.b4`）；缺陷修复跑完回归就提交；文档和脚本整理不打标签。
+4. 只在本地提交，不 push（除非用户明确要求）。用 `git log --oneline --decorate "@{u}..HEAD"` 和 `git branch -vv` 看没推送的提交、标签和分支，提醒用户推送。没推送的内容，另一台电脑拿不到。
 
 ## 环境要点
 
@@ -87,4 +85,9 @@
 - 本机瓦片服务要求会话令牌：桌面端自动处理；浏览器开发模式要把 `tile_server.py` 启动时打印的令牌设成 `VITE_FGD_TOKEN`（见 `desktop/README.md` 第一节）。
 - **开发模式（`1. 启动桌面端.bat` / `npm run tauri dev`）默认直接跑仓库源码**（`.venv` + `scripts/*.py`，2026-12-02 起，`config.rs` 的 `PREFER_DEV_SOURCE`），改了 `scripts/` 立刻生效；数据根是仓库根（`output/`）。
   安装包走打包运行时：`2. 构建安装包.bat` 会先用 `build_desktop_runtime.ps1 -CheckStale` 按**内容指纹**核对，源码 / 依赖库有任何变化就自动重打，确保装进去的是最新代码。
+- **被 `.gitignore` 忽略的资产与外部凭据台账**（2026-12-10 补齐，详见 [`models/README.md`](models/README.md) 与 [`docs/环境与部署/跨机器协同工作流.md`](docs/环境与部署/跨机器协同工作流.md)）：
+  - `models/yolo26-palm/`（`best.pt` / `best.onnx` / `classes.json`，~16 MB）：不进 Git，通过 Google Drive 跨机同步，缺省可用 `scripts/train_yolo26_oilpalm_colab.ipynb` + `scripts/finetune_yolo26_local_colab.ipynb` 重建；`models/README.md` 本身受 Git 跟踪（`!models/README.md`）。
+  - `datasets/`、`runs/`：不进 Git；`datasets/local-finetune-wgr.zip` 可由 `scripts/build_local_finetune_dataset.py` 一键重建。
+  - `drone data/GPS Point/20261124_WGR_Tree.kml`（~515 KB，SHA-256 `304086577c11`）：现场 Garmin 手持 GPS 小苗点位，不进 Git，已备份到 Google Drive `WGR/GPS Point/`。
+  - **Roboflow API Key**（外部凭据）：严禁写入仓库，仅存在个人 Colab Secrets（`ROBOFLOW_API_KEY`）或本机环境变量。
 - 每完成一次有实质内容的改动，在 `docs/项目讲解/ai-explained/` 生成专业版 + 小白版讲解（dual-explain）。

@@ -154,13 +154,28 @@ def _self_test() -> int:
             out[name] = f"IMPORT_FAIL: {type(e).__name__}: {e}"
             ok = False
 
-    # 可选 OpenCV 加速后端（记录版本便于诊断是否启用 3.8x CPU 加速）
+    # 可选 OpenCV 加速后端（YOLO26 ONNX 推理与 3.8x CPU 加速必备）
     try:
         import cv2 as _cv2
 
         out["cv2"] = getattr(_cv2, "__version__", "?")
     except Exception:  # noqa: BLE001
         out["cv2"] = None
+        ok = False
+
+    # YOLO26 引擎、小苗 KML 解析模块与模型权重自检（Slice B4）
+    try:
+        import eval_yolo26_palm as _y26_eval  # noqa: F401
+        import seedling_kml as _skml  # noqa: F401
+        import yolo26_engine as _y26
+
+        onnx_p = _y26.resolve_yolo_onnx()
+        out["yolo26_onnx"] = str(onnx_p)
+        out["yolo26_onnx_exists"] = onnx_p.is_file()
+    except Exception as e:  # noqa: BLE001
+        out["yolo26_onnx"] = f"IMPORT_FAIL: {type(e).__name__}: {e}"
+        out["yolo26_onnx_exists"] = False
+        ok = False
 
     # 坐标转换：本园区的 EPSG:4326 → EPSG:32649（UTM 49N）
     try:

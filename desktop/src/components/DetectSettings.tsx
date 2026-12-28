@@ -2,24 +2,12 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import {
   DEFAULT_DETECT_PARAMS,
   DEFAULT_MIN_AREA_SQM,
-  DEFAULT_MIN_GAP_WIDTH_M,
+  clampTreeSafetyRadiusM,
   recommendWorkers,
   useAppStore,
 } from '../store/useAppStore'
 import { useEscapeClose, useFocusTrap } from '../lib/dialogKeys'
 import { useI18n } from '../lib/useI18n'
-import {
-  CHM_CORE_MAX,
-  CHM_CORE_MIN,
-  CHM_MIN_VETO,
-  CHM_PRESETS,
-  CHM_STEP,
-  chmError,
-  clampChm,
-  matchPreset,
-  presetByKey,
-} from '../lib/chm'
-import type { ChmPreset } from '../lib/chm'
 import {
   CLEARANCE_PRESETS,
   DENSITY_PRESETS,
@@ -183,7 +171,6 @@ export default function DetectSettings({
   const recommendedWorkers = recommendWorkers()
   const tabSummary = getSettingsTabSummary(changes, p, {
     recommendedWorkers,
-    defaultMinGapWidthM: DEFAULT_MIN_GAP_WIDTH_M,
     defaultMinAreaSqm: DEFAULT_MIN_AREA_SQM,
   })
   const hasChange = (k: (typeof changes)[number]['key']): boolean =>
@@ -215,9 +202,6 @@ export default function DetectSettings({
       const nextDetect: DetectParams = {
         ...prev.detectParams,
         ...patch,
-        ...(patch.chmCore !== undefined && patch.chmVeto !== undefined
-          ? { chmPreset: matchPreset(patch.chmCore, patch.chmVeto) }
-          : {}),
       }
       return rebaseDraftThreshold({ ...prev, detectParams: nextDetect }, plantingGrid)
     })
@@ -232,12 +216,6 @@ export default function DetectSettings({
       }
       return patch.targetDensity !== undefined ? rebaseDraftThreshold(next, plantingGrid) : next
     })
-  }
-
-  const setDraftChmPreset = (preset: ChmPreset): void => {
-    const spec = CHM_PRESETS.find((x) => x.key === preset)
-    if (!spec) return
-    patchDraftDetect({ chmCore: spec.core, chmVeto: spec.veto, chmPreset: preset })
   }
 
   const setDraftBasis = (basis: ThresholdBasis): void => {
@@ -337,25 +315,12 @@ export default function DetectSettings({
     }
   }
 
-  const activePreset = matchPreset(p.chmCore, p.chmVeto)
-  const activeSpec = presetByKey(activePreset)
-  const err = !p.chmAuto ? chmError(p.chmCore, p.chmVeto) : null
-  const nonDefaultGeom =
-    Math.abs(p.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6 ||
-    Math.abs(p.minAreaSqm - DEFAULT_MIN_AREA_SQM) > 1e-6
+  const manualSafetyRadius = (p.treeSafetyRadiusM ?? 0) > 0
+  const nonDefaultArea = Math.abs(p.minAreaSqm - DEFAULT_MIN_AREA_SQM) > 1e-6
   const cpuCores =
     typeof navigator !== 'undefined' && navigator.hardwareConcurrency
       ? navigator.hardwareConcurrency
       : 0
-
-  const onCore = (v: number) => {
-    const r = clampChm(v, p.chmVeto, 'core')
-    patchDraftDetect({ chmCore: r.core, chmVeto: r.veto, chmPreset: matchPreset(r.core, r.veto) })
-  }
-  const onVeto = (v: number) => {
-    const r = clampChm(p.chmCore, v, 'veto')
-    patchDraftDetect({ chmCore: r.core, chmVeto: r.veto, chmPreset: matchPreset(r.core, r.veto) })
-  }
 
   const ruleDirty = tabSummary.rulesDirty
   const showRerunCta = !onStart && locked && unlocked && needsRerun
@@ -441,15 +406,11 @@ export default function DetectSettings({
             </button>
             <button
               type="button"
-              className={`ds-chip${hasChange('chm') ? ' is-dirty' : !p.chmAuto ? ' is-warn' : ''}${tab === (p.chmAuto ? 'basic' : 'advanced') ? ' is-current' : ''}`}
-              onClick={() => selectTab(p.chmAuto ? 'basic' : 'advanced')}
+              className={`ds-chip${hasChange('forestMode') ? ' is-dirty' : p.forestMode === 'include' ? ' is-warn' : ''}${tab === 'basic' ? ' is-current' : ''}`}
+              onClick={() => selectTab('basic')}
             >
-              <span className="ds-chip-k">林龄 CHM</span>
-              <b className="mono">
-                {p.chmAuto
-                  ? '自动混龄适配'
-                  : `手动 ${p.chmCore.toFixed(1)}/${p.chmVeto.toFixed(1)} m`}
-              </b>
+              <span className="ds-chip-k">野生森林</span>
+              <b>{p.forestMode === 'include' ? '计入种植范围' : '自动剔除森林'}</b>
             </button>
             <button
               type="button"
@@ -520,7 +481,7 @@ export default function DetectSettings({
                 <span>{item.label}</span>
                 {count > 0 && (
                   <span
-                    className={!p.chmAuto ? 'ds-tab-count is-warn mono' : 'ds-tab-count mono'}
+                    className={manualSafetyRadius ? 'ds-tab-count is-warn mono' : 'ds-tab-count mono'}
                     title={`${count} 项高级参数偏离默认`}
                   >
                     {count}
@@ -654,6 +615,48 @@ export default function DetectSettings({
                 )}
               </div>
 
+              {/* 行 2b：野生森林处理（2 选 1：排除野生林 / 将森林也计入种植范围） */}
+              <div className="ds-row">
+                <div className="ds-label-row">
+                  <span className="ds-label">
+                    野生森林处理
+                    <span className="ds-sub">决定未开发天然林是否算进可补种范围</span>
+                  </span>
+                  <HelpTip text="默认「不计入种植范围」会自动剔除未开发野生杂树林（不再算作可补种空地）；若计划把林地一并清芭开发种植，可切换「计入种植范围（无视 forest-mask）」。" />
+                </div>
+                <div className="seg">
+                  <button
+                    type="button"
+                    className={(p.forestMode ?? 'exclude') === 'exclude' ? 'seg-btn active' : 'seg-btn'}
+                    disabled={!editable}
+                    onClick={() => patchDraftDetect({ forestMode: 'exclude' })}
+                    title="未开发野生林不计入种植范围，自动剔除（默认推荐）"
+                  >
+                    不计入种植范围（默认 · 剔除森林）
+                  </button>
+                  <button
+                    type="button"
+                    className={p.forestMode === 'include' ? 'seg-btn active' : 'seg-btn'}
+                    disabled={!editable}
+                    onClick={() => patchDraftDetect({ forestMode: 'include' })}
+                    title="无视自动野生林掩膜与 forest-mask，将森林区域一并计入种植范围"
+                  >
+                    计入种植范围（无视 forest-mask）
+                  </button>
+                </div>
+                <div className="ds-hint">
+                  {p.forestMode === 'include'
+                    ? '已将野生森林计入种植范围：本次检测会忽略所有 forest-mask 与自动野生林掩膜，适合整片林地清芭开发规划。'
+                    : '默认排除未开发野生杂树林：不把它算成缺株空地，也不在野生林里排补种点。'}
+                </div>
+                {rp?.forestMode !== undefined && (unlocked || changedVsResult('forestMode')) && (
+                  <ResultMark
+                    value={rp.forestMode === 'include' ? '森林计入种植' : '剔除野生森林'}
+                    changed={changedVsResult('forestMode')}
+                  />
+                )}
+              </div>
+
               {/* 行 3：检测范围 */}
               <div className="ds-row">
                 <div className="ds-label-row" style={{ marginBottom: 0 }}>
@@ -670,61 +673,9 @@ export default function DetectSettings({
                     <span className={roi && p.useRoi ? 'ds-roi-badge is-active' : 'ds-roi-badge'}>
                       {roi ? (p.useRoi ? '已圈选 · 仅圈内' : '已圈选 · 整幅检测') : '未圈选 · 整幅影像'}
                     </span>
-                    <HelpTip text="开启后仅分析第二步圈选多边形内的瓦片，大幅缩短耗时。未圈选时先在地图「② 圈选范围」。" />
+                    <HelpTip text="开启后仅分析第二步圈选多边形内的区域，缩短耗时。未圈选时先在地图「② 圈选范围」。" />
                   </div>
                 </div>
-              </div>
-
-              {/* 行 4：CHM 树高判定（单行状态，不原地展开滑条） */}
-              <div className="ds-row">
-                <div className="ds-label-row">
-                  <span className="ds-label">
-                    CHM 树高判定
-                    <span className="ds-sub">{p.chmAuto ? 'Layer 0 混龄自动适配' : '已启用手动覆写'}</span>
-                  </span>
-                  <HelpTip
-                    up
-                    text="默认自动混龄适配：按局部 62 m 冠层高度平滑调节树/非树门槛（幼林 2.0/0.45 m ↔ 成熟 5.2/1.2 m），无需手选。仅在排障或复核旧基线时才切到「高级参数」手动覆写。"
-                  />
-                </div>
-                <div className={p.chmAuto ? 'ds-chm-row' : 'ds-chm-row is-manual'}>
-                  <span className="ds-chm-text">
-                    {p.chmAuto
-                      ? '✨ 自动混龄适配已开启（幼林 2.0/0.45 m ↔ 成熟 5.2/1.2 m）'
-                      : `⚙ 手动覆写：${activeSpec ? activeSpec.label : '自定义'} · ${p.chmCore.toFixed(1)} / ${p.chmVeto.toFixed(1)} m`}
-                  </span>
-                  <div className="ds-chm-actions">
-                    {!p.chmAuto && (
-                      <button
-                        type="button"
-                        className="btn tiny"
-                        disabled={!editable}
-                        onClick={() => patchDraftDetect({ chmAuto: true })}
-                      >
-                        切回自动
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn tiny ghost"
-                      onClick={() => selectTab('advanced')}
-                    >
-                      {p.chmAuto ? '手动覆写 →' : '调整 →'}
-                    </button>
-                  </div>
-                </div>
-                {rp && (unlocked || changedVsResult('chm')) && (
-                  <ResultMark
-                    value={
-                      rp.chmAuto
-                        ? '自动混龄适配'
-                        : rp.chmCore !== undefined && rp.chmVeto !== undefined
-                          ? `手动 ${rp.chmCore.toFixed(1)} / ${rp.chmVeto.toFixed(1)} m`
-                          : '手动阈值'
-                    }
-                    changed={changedVsResult('chm')}
-                  />
-                )}
               </div>
             </>
           )}
@@ -864,119 +815,85 @@ export default function DetectSettings({
             <>
               {lockBanner ?? (
                 <div className="ds-scope-strip">
-                  排障与性能调优 · 日常作业保持默认即可（改进程数仅影响速度）
+                  YOLO26 引擎与性能调优 · 日常作业保持默认即可（改线程数仅影响速度）
                 </div>
               )}
 
-              {/* 1. 手动覆写 CHM */}
+              {/* 1. 树位 / 小苗安全保护半径 */}
               <div className="ds-row ds-row-first">
-                <div className="ds-label-row" style={{ marginBottom: !p.chmAuto ? 10 : 0 }}>
+                <div className="ds-label-row" style={{ marginBottom: manualSafetyRadius ? 10 : 0 }}>
                   <label className="chk" style={{ marginBottom: 0 }}>
                     <input
                       type="checkbox"
-                      checked={!p.chmAuto}
+                      checked={manualSafetyRadius}
                       disabled={!editable}
-                      onChange={(e) => patchDraftDetect({ chmAuto: !e.target.checked })}
+                      onChange={(e) =>
+                        patchDraftDetect({
+                          treeSafetyRadiusM: e.target.checked ? 4.5 : 0,
+                        })
+                      }
                     />
-                    <span>手动覆写 CHM 高度阈值（排障 / 复核旧基线用）</span>
+                    <span>手动固定树位 / 小苗安全半径（默认自动 0.52×株距）</span>
                   </label>
-                  <HelpTip text="正常作业保持不勾选即可。只有在对比老版本固定阈值（如成熟林 5.2 / 1.2 m）或局部 DSM 严重畸变时，才启用固定手动覆写。" />
+                  <HelpTip text="YOLO26 识别到的大树与导入的 GPS 小苗周围都会画安全保护圈，圈内不排补种点。默认自动按 0.52 × 实测株距（约 4.4~4.8 m）计算，既包容手持 GPS 误差也不误压隔壁真缺株。" />
                 </div>
 
-                {!p.chmAuto && (
+                {manualSafetyRadius ? (
                   <div className="ds-adv-subpanel">
-                    <div className="seg" style={{ marginBottom: 10 }}>
-                      {CHM_PRESETS.map((spec) => (
-                        <button
-                          key={spec.key}
-                          type="button"
-                          className={activePreset === spec.key ? 'seg-btn active' : 'seg-btn'}
-                          disabled={!editable}
-                          onClick={() => setDraftChmPreset(spec.key as ChmPreset)}
-                          title={`${spec.realHeight}｜救援 ${spec.core} m / 否决 ${spec.veto} m`}
-                        >
-                          {spec.label}
-                        </button>
-                      ))}
-                    </div>
                     <div className="ds-slider-head">
-                      <span className="ds-slider-label">救援线（≥ 判为树）</span>
-                      <span className="ds-slider-val mono">{p.chmCore.toFixed(1)} m</span>
+                      <span className="ds-slider-label">固定保护圆半径</span>
+                      <span className="ds-slider-val mono">
+                        {(p.treeSafetyRadiusM ?? 4.5).toFixed(1)} m
+                      </span>
                     </div>
                     <input
                       type="range"
                       className="ds-range"
-                      min={CHM_CORE_MIN}
-                      max={CHM_CORE_MAX}
-                      step={CHM_STEP}
-                      value={p.chmCore}
-                      onChange={(e) => onCore(Number(e.target.value))}
-                      aria-label="CHM 救援线（米）"
+                      min={2.0}
+                      max={8.0}
+                      step={0.1}
+                      value={p.treeSafetyRadiusM ?? 4.5}
+                      onChange={(e) =>
+                        patchDraftDetect({
+                          treeSafetyRadiusM: clampTreeSafetyRadiusM(Number(e.target.value)),
+                        })
+                      }
+                      aria-label="树位安全保护半径（米）"
                       disabled={!editable}
                     />
-
-                    <div className="ds-slider-head" style={{ marginTop: 10 }}>
-                      <span className="ds-slider-label">否决线（&lt; 判为非树）</span>
-                      <span className="ds-slider-val mono">{p.chmVeto.toFixed(1)} m</span>
+                    <div className="ds-hint">
+                      半径偏小会放宽边缘空地但容易贴近小苗；半径偏大则更保守。取消勾选即可恢复自动计算。
                     </div>
-                    <input
-                      type="range"
-                      className="ds-range"
-                      min={CHM_MIN_VETO}
-                      max={Math.max(CHM_MIN_VETO, p.chmCore - 0.5)}
-                      step={CHM_STEP}
-                      value={p.chmVeto}
-                      onChange={(e) => onVeto(Number(e.target.value))}
-                      aria-label="CHM 否决线（米）"
-                      disabled={!editable}
-                    />
-
-                    {err ? (
-                      <div className="ds-err">{err}</div>
-                    ) : (
-                      <div className="ds-hint">
-                        固定阈值：{p.chmCore.toFixed(1)} / {p.chmVeto.toFixed(1)} m，确认并重跑后生效。
-                      </div>
-                    )}
+                  </div>
+                ) : (
+                  <div className="ds-hint">
+                    当前自动计算：0.52 × 实测株距（典型 8.5~9.2 m 株距对应 4.45~4.78 m）。
                   </div>
                 )}
+                {rp?.treeSafetyRadiusM !== undefined &&
+                  (unlocked || changedVsResult('treeSafetyRadiusM')) && (
+                    <ResultMark
+                      value={
+                        rp.treeSafetyRadiusM <= 0
+                          ? '自动 (0.52×株距)'
+                          : `${rp.treeSafetyRadiusM.toFixed(1)} m`
+                      }
+                      changed={changedVsResult('treeSafetyRadiusM')}
+                    />
+                  )}
               </div>
 
-              {/* 2. 空地形状与底层去噪 */}
+              {/* 2. 底层去噪最小面积 */}
               <div className="ds-row">
                 <div className="ds-label-row">
                   <span className="ds-label">
-                    空地形状与底层去噪
-                    <span className="ds-sub">
-                      默认 {DEFAULT_MIN_GAP_WIDTH_M.toFixed(1)} m / {DEFAULT_MIN_AREA_SQM} m²
-                    </span>
+                    底层去噪最小面积
+                    <span className="ds-sub">默认 {DEFAULT_MIN_AREA_SQM} m²</span>
                   </span>
-                  <HelpTip text="断颈宽度剪断相邻树冠间窄于该值的叶尖细缝；底层去噪下限滤除极小像素碎斑（区别于「补种口径」中的实时起种门槛）。" />
+                  <HelpTip text="检测期过滤极小残片的下限（区别于「补种口径」里随时可调的起种门槛）。常规油棕园保持 30 m² 即可。" />
                 </div>
                 <div className="ds-slider-head">
-                  <span className="ds-slider-label">细缝断颈宽度</span>
-                  <span className="ds-slider-val mono">{p.minGapWidthM.toFixed(1)} m</span>
-                </div>
-                <input
-                  type="range"
-                  className="ds-range"
-                  min={0.4}
-                  max={4.0}
-                  step={0.1}
-                  value={p.minGapWidthM}
-                  onChange={(e) => patchDraftDetect({ minGapWidthM: Number(e.target.value) })}
-                  aria-label="树冠细缝断颈宽度（米）"
-                  disabled={!editable}
-                />
-                {rp?.minGapWidthM !== undefined && (unlocked || changedVsResult('minGapWidthM')) && (
-                  <ResultMark
-                    value={`${rp.minGapWidthM.toFixed(1)} m`}
-                    changed={changedVsResult('minGapWidthM')}
-                  />
-                )}
-
-                <div className="ds-slider-head" style={{ marginTop: 10 }}>
-                  <span className="ds-slider-label">底层去噪最小面积</span>
+                  <span className="ds-slider-label">最小空地面积下限</span>
                   <span className="ds-slider-val mono">{p.minAreaSqm} m²</span>
                 </div>
                 <input
@@ -996,22 +913,21 @@ export default function DetectSettings({
                     changed={changedVsResult('minAreaSqm')}
                   />
                 )}
-
-                {nonDefaultGeom && (
-                  <div className="ds-hint ds-inline-warn">已调整底层形状参数，重新检测后生效。</div>
+                {nonDefaultArea && (
+                  <div className="ds-hint ds-inline-warn">已调整底层去噪下限，重新检测后生效。</div>
                 )}
               </div>
 
-              {/* 3. 并行进程数 */}
+              {/* 3. 并行线程数 */}
               <div className="ds-row">
                 <div className="ds-label-row">
                   <span className="ds-label">
-                    并行进程数
+                    并行线程数
                     <span className="ds-inline-muted">仅影响速度</span>
                   </span>
                   <HelpTip
                     up
-                    text="控制并行分析瓦片的 Python 进程数。软件默认按本机 CPU 核数推荐；改此项不会让已完成分块失效。"
+                    text="控制 YOLO26 滑窗推理的并发线程数。软件默认按本机 CPU 核数推荐。"
                   />
                 </div>
                 <div className="seg">
@@ -1038,24 +954,6 @@ export default function DetectSettings({
                 <div className="ds-hint">
                   {curWorkers.hint}
                   {workersRecommended ? '（已按本机推荐）' : ''}
-                </div>
-              </div>
-
-              {/* 4. 自动前置生成 */}
-              <div className="ds-row">
-                <div className="ds-label-row" style={{ marginBottom: 0 }}>
-                  <label className="chk" style={{ marginBottom: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={p.autoBuildDerived}
-                      onChange={(e) => patchDraftDetect({ autoBuildDerived: e.target.checked })}
-                    />
-                    <span>缺 CHM / 林地边界时自动前置生成（推荐）</span>
-                  </label>
-                  <HelpTip
-                    up
-                    text="检测到影像旁存在 dsm.tif 时自动补齐高度图与掩膜后再检测，避免水体/灌木误判；仅明确取消勾选才跳过。"
-                  />
                 </div>
               </div>
             </>

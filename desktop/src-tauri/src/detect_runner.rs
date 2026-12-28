@@ -207,6 +207,33 @@ pub(crate) fn spawn_detect_process(
             }
         }
     }
+    // GPS 小苗点位（Slice B3）：将前端按区块过滤后的 GeoJSON 点集写入临时文件并传给 sidecar
+    if let Some(seedlings) = payload.get("seedlings_geojson").cloned() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.remove("seedlings_geojson");
+        }
+        let non_empty = seedlings
+            .get("features")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        if non_empty {
+            let tmp = std::env::temp_dir().join(format!(
+                "fgd-seedlings-{}-{}.geojson",
+                std::process::id(),
+                tasks::now_unix()
+            ));
+            let text =
+                serde_json::to_string(&seedlings).map_err(|e| format!("小苗点位序列化失败：{e}"))?;
+            std::fs::write(&tmp, text).map_err(|e| format!("写小苗点位临时文件失败：{e}"))?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "seedling_kml_path".to_string(),
+                    serde_json::Value::String(tmp.to_string_lossy().to_string()),
+                );
+            }
+        }
+    }
     let base = data_base(app);
     let input_str = payload
         .get("input")
@@ -250,12 +277,28 @@ pub(crate) fn spawn_detect_process(
             })
             .unwrap_or(false)
     };
+    let include_forest = payload
+        .get("forest_mode")
+        .and_then(|v| v.as_str())
+        .map(|s| s.eq_ignore_ascii_case("include"))
+        .unwrap_or(false);
     let chm_ok = param_file_exists("chm_path");
-    let mask_ok = param_file_exists("forest_mask_path");
+    let mask_ok = include_forest || param_file_exists("forest_mask_path");
     let segment_ok = param_file_exists("segment_path");
     let gaps_out_path = job_gaps_path(&base, &job);
     if let Some(obj) = payload.as_object_mut() {
         obj.remove("auto_build_derived");
+        if obj
+            .get("method")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true)
+        {
+            obj.insert(
+                "method".to_string(),
+                serde_json::Value::String("yolo26".to_string()),
+            );
+        }
         obj.insert("job".to_string(), serde_json::Value::String(job.clone()));
         obj.insert(
             "out_json".to_string(),
@@ -275,7 +318,9 @@ pub(crate) fn spawn_detect_process(
                 serde_json::Value::String(chm_candidate.to_string_lossy().to_string()),
             );
         }
-        if !mask_ok {
+        if include_forest {
+            obj.insert("forest_mask_path".to_string(), serde_json::Value::String(String::new()));
+        } else if !mask_ok {
             if let Some(m) = mask_candidate {
                 obj.insert(
                     "forest_mask_path".to_string(),
@@ -308,6 +353,7 @@ pub(crate) fn spawn_detect_process(
             "work_dir",
             "cache_dir",
             "forest_mask_path",
+            "yolo_onnx",
         ] {
             if let Some(v) = payload.get_mut(key) {
                 if let Some(txt) = v.as_str() {
@@ -572,14 +618,22 @@ pub(crate) fn start_job_with_auto_chm(
     let task_id_opt = queue_task.as_ref().map(|(tid, _)| tid.clone());
     let is_queued_run = queue_task.is_some();
 
+    let method = params
+        .get("method")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("yolo26");
+    let is_yolo = method.eq_ignore_ascii_case("yolo26");
     let auto_build = params
         .get("auto_build_derived")
         .and_then(|v| v.as_bool())
-        .unwrap_or(true);
+        .unwrap_or(false);
     let has_chm = usable_chm(&base, &job, &img_pb).is_some();
     let has_mask = find_forest_mask(img_pb.parent(), &base, Some(&job)).is_some();
     let has_tree_info = find_companion(img_pb.parent(), &base, "tree_info.json").is_some();
-    let need_derived = auto_build && (!has_chm || (!has_mask && has_tree_info));
+    // YOLO26 引擎直读同目录 dsm.tif 精化像素级野生林掩膜，不再耗时前置生成 chm.tif 与旧版 forest-mask
+    let need_derived = !is_yolo && auto_build && (!has_chm || (!has_mask && has_tree_info));
 
     let dsm_path = if need_derived {
         find_companion(img_pb.parent(), &base, "dsm.tif")

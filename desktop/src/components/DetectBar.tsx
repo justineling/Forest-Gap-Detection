@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { cancelDetect } from '../api/backend'
 
@@ -40,6 +41,15 @@ export default function DetectBar() {
   const detectReset = useAppStore((s) => s.detectReset)
   const pushLog = useAppStore((s) => s.pushLog)
 
+  // 运行期间每秒推进一次本地计时，确保后处理耗时阶段「已用时间」持续跳动、不会像宕机一样卡住
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    if (!detect.running) return
+    setNowMs(Date.now())
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [detect.running, detect.startedAt])
+
   // 空闲且没有结束态 → 不占位置
   if (!detect.running && !detect.finished) return null
 
@@ -55,11 +65,24 @@ export default function DetectBar() {
 
   if (detect.running) {
     const pct = Math.min(100, Math.max(0, Math.round((detect.ratio || 0) * 100)))
-    const planning = detect.total <= 0
+    const planning = pct <= 0 && detect.total <= 0
+    const liveElapsedS =
+      detect.startedAt != null
+        ? Math.max(detect.elapsedS, Math.floor((nowMs - detect.startedAt) / 1000))
+        : detect.elapsedS
     const parts: string[] = []
-    if (!planning) parts.push(`${detect.done} / ${detect.total} 块`)
-    parts.push(`已用 ${fmtDur(detect.elapsedS)}`)
-    if (detect.etaS != null && !planning) parts.push(`预计剩余 ${fmtDur(detect.etaS)}`)
+    if (detect.message) {
+      parts.push(detect.message)
+    } else if (detect.total > 0) {
+      parts.push(`${detect.done} / ${detect.total} 块`)
+    }
+    parts.push(`已用 ${fmtDur(liveElapsedS)}`)
+    // 只在有可靠正剩余时间（≥ 2 秒）时才显示预计剩余，绝不显示误导性的「预计剩余 0 秒」
+    if (detect.etaS != null && detect.etaS >= 2 && pct < 95) {
+      parts.push(`预计剩余约 ${fmtDur(detect.etaS)}`)
+    } else if (!planning) {
+      parts.push('后台计算中…')
+    }
     if (detect.gapsFound > 0) parts.push(`已发现 ${detect.gapsFound} 块空地`)
 
     return (

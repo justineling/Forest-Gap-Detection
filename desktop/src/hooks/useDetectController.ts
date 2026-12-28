@@ -3,6 +3,7 @@ import { isTauri, preflightDetect, runDetect } from '../api/backend'
 import type { SettingsTab } from '../components/DetectSettings'
 import { useAppStore } from '../store/useAppStore'
 import { zonesToFeatureCollection } from '../lib/zones'
+import { seedlingsToFeatureCollection } from '../lib/seedlingKml'
 import type { PreflightResult } from '../types'
 
 /**
@@ -82,18 +83,20 @@ export function useDetectController(job: string | null) {
    */
   const buildDetectParams = useCallback((): Record<string, unknown> => {
     const dp = useAppStore.getState().detectParams
+    const seedlings = useAppStore.getState().seedlings
     return {
       input: meta?.source ?? 'drone data/WGR17-002.tif',
       ...(job ? { job } : {}),
+      method: 'yolo26',
       workers: dp.workers,
       target_density_per_ha: dp.targetDensity,
-      elevation_auto_chm: dp.chmAuto,
-      elevation_core_chm: dp.chmCore,
-      elevation_veto_chm: dp.chmVeto,
-      min_gap_width_m: dp.minGapWidthM,
       min_area: dp.minAreaSqm,
-      auto_build_derived: dp.autoBuildDerived,
+      tree_safety_radius_m: dp.treeSafetyRadiusM ?? 0,
       allow_off_row: dp.allowOffRow,
+      forest_mode: dp.forestMode ?? 'exclude',
+      ...(seedlings && seedlings.inBlockCount > 0
+        ? { seedlings_geojson: seedlingsToFeatureCollection(seedlings) }
+        : {}),
     }
   }, [meta, job])
 
@@ -105,15 +108,19 @@ export function useDetectController(job: string | null) {
         const dp = useAppStore.getState().detectParams
         const launchParams = {
           ...params,
-          auto_build_derived: dp.autoBuildDerived,
+          method: 'yolo26',
+          tree_safety_radius_m: dp.treeSafetyRadiusM ?? 0,
           allow_off_row: dp.allowOffRow,
+          forest_mode: dp.forestMode ?? 'exclude',
         }
         // 分区不受 useRoi 开关管：「这里不种」不随「只跑圈内」变化
         const zones = useAppStore.getState().zones
+        const seedlings = useAppStore.getState().seedlings
         const r = await runDetect({
           params: launchParams,
           roi: withRoi && roi ? roi : undefined,
           zones: zonesToFeatureCollection(zones),
+          seedlings: seedlingsToFeatureCollection(seedlings),
         })
         if (!r.ok) {
           pushLog(r.message)
@@ -121,25 +128,20 @@ export function useDetectController(job: string | null) {
           return
         }
         detectBegin()
-        const presetLabel =
-          dp.chmPreset === 'custom'
-            ? '自定义'
-            : ({ mature: '成熟林', mid: '中龄林', young: '幼龄林' } as const)[
-                dp.chmPreset as 'mature' | 'mid' | 'young'
-              ]
-        const geomSuffix =
-          Math.abs(dp.minGapWidthM - 1.6) > 1e-6 || Math.abs(dp.minAreaSqm - 30) > 1e-6
-            ? ` · 断颈 ${dp.minGapWidthM.toFixed(1)}m / 底层去噪 ${dp.minAreaSqm}m²`
-            : ''
+        const radiusLabel =
+          (dp.treeSafetyRadiusM ?? 0) > 0
+            ? `安全半径 ${(dp.treeSafetyRadiusM ?? 0).toFixed(1)} m`
+            : '自动安全半径'
+        const areaSuffix =
+          Math.abs(dp.minAreaSqm - 30) > 1e-6 ? ` · 底层去噪 ${dp.minAreaSqm} m²` : ''
         const rowModeLabel = dp.allowOffRow ? '允许离行(≤2.2m)' : '严格对行'
-        const chmLabel = dp.chmAuto
-          ? 'CHM 自动混龄适配'
-          : `CHM ${presetLabel} ${dp.chmCore.toFixed(1)}/${dp.chmVeto.toFixed(1)} m`
+        const forestLabel = dp.forestMode === 'include' ? '森林计入种植' : '自动剔除野生林'
+        const seedlingSuffix =
+          seedlings && seedlings.inBlockCount > 0 ? ` · 小苗 GPS ${seedlings.inBlockCount} 株` : ''
         pushLog(
-          `检测已启动（${dp.workers} 进程 · 目标密度 ${dp.targetDensity}` +
-            ` · ${chmLabel}` +
-            ` · ${rowModeLabel}` +
-            `${geomSuffix}` +
+          `YOLO26 视觉引擎已启动（${dp.workers} 线程 · 目标密度 ${dp.targetDensity}` +
+            ` · ${forestLabel} · ${radiusLabel}` +
+            ` · ${rowModeLabel}${areaSuffix}${seedlingSuffix}` +
             ` · ${withRoi && roi ? '只跑圈选范围' : '整幅影像'}` +
             `${zones.length ? ` · 排除区 ${zones.length} 个` : ''}）`,
         )

@@ -307,6 +307,9 @@ export interface EstimateResult {
 //     （`ev.done` 取不到就是 undefined，UI 静默不更新）。
 // ============================================================================
 
+/** 野生森林处理模式：exclude（默认）= 森林不计入种植范围；include = 将森林也计入种植范围（无视 forest-mask） */
+export type ForestMode = 'exclude' | 'include'
+
 /** 用户可以调的三个检测参数（持久化到 localStorage） */
 export interface DetectParams {
   /** 并行进程数：1=串行，0=自动 min(6, cpu//2) */
@@ -334,6 +337,10 @@ export interface DetectParams {
   autoBuildDerived: boolean
   /** N2 放样树行策略 2 选 1：false（默认）=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m) */
   allowOffRow: boolean
+  /** 野生森林处理 2 选 1：exclude（默认）= 森林不计入种植范围；include = 将森林也计入种植范围（无视 forest-mask） */
+  forestMode: ForestMode
+  /** YOLO26 树位 / 小苗安全半径（m）：0（默认）= 自动 0.52×实测株距（约 4.4~4.8 m）；2.0~8.0 = 手动固定 */
+  treeSafetyRadiusM: number
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */
@@ -372,6 +379,8 @@ export interface DetectRun {
   etaS: number | null
   gapsFound: number
   gapAreaSqm: number
+  /** 当前阶段可读说明（如「正在拟合种植格网…」），用于避免后台后处理阶段进度条看似卡死 */
+  message: string | null
   startedAt: number | null
   /** 最近一次结束；null = 本次会话还没跑过 */
   finished: DetectFinished | null

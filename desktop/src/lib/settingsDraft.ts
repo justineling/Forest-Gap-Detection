@@ -28,6 +28,8 @@ export type SettingsChangeKey =
   | 'autoBuildDerived'
   | 'targetDensity'
   | 'allowOffRow'
+  | 'forestMode'
+  | 'treeSafetyRadiusM'
   | 'clearanceM'
   | 'thresholdBasis'
   | 'minThreshold'
@@ -255,6 +257,28 @@ export function diffSettings(
       affectsResult: true,
     })
   }
+  if ((cp.forestMode ?? 'exclude') !== (dp.forestMode ?? 'exclude')) {
+    const fmtF = (v: string | undefined): string => (v === 'include' ? '计入种植范围（无视森林掩膜）' : '不计入种植范围（剔除森林）')
+    out.push({
+      key: 'forestMode',
+      label: '野生森林处理',
+      from: fmtF(cp.forestMode),
+      to: fmtF(dp.forestMode),
+      affectsResult: true,
+    })
+  }
+  const cpRadius = cp.treeSafetyRadiusM ?? 0
+  const dpRadius = dp.treeSafetyRadiusM ?? 0
+  if (!near(cpRadius, dpRadius, 0.05)) {
+    const fmtR = (v: number): string => (v <= 0 ? '自动 (0.52×株距)' : `${v.toFixed(1)} m`)
+    out.push({
+      key: 'treeSafetyRadiusM',
+      label: '树位安全半径',
+      from: fmtR(cpRadius),
+      to: fmtR(dpRadius),
+      affectsResult: true,
+    })
+  }
   if (!near(current.clearanceM, draft.clearanceM, 0.01)) {
     out.push({
       key: 'clearanceM',
@@ -315,34 +339,21 @@ export function getSettingsTabSummary(
   detectParams: DetectParams,
   defaults: {
     recommendedWorkers: number
-    defaultMinGapWidthM: number
+    defaultMinGapWidthM?: number
     defaultMinAreaSqm: number
   },
 ): SettingsTabSummary {
   const has = (k: SettingsChangeKey): boolean => changes.some((c) => c.key === k)
-  const nonDefaultGeom =
-    Math.abs(detectParams.minGapWidthM - defaults.defaultMinGapWidthM) > 1e-6 ||
-    Math.abs(detectParams.minAreaSqm - defaults.defaultMinAreaSqm) > 1e-6
+  const nonDefaultRadius = (detectParams.treeSafetyRadiusM ?? 0) > 0
+  const nonDefaultArea = Math.abs(detectParams.minAreaSqm - defaults.defaultMinAreaSqm) > 1e-6
   const nonDefaultWorkers = detectParams.workers !== defaults.recommendedWorkers
   const advancedNonDefaultCount =
-    Number(!detectParams.chmAuto) +
-    Number(nonDefaultGeom) +
-    Number(nonDefaultWorkers) +
-    Number(!detectParams.autoBuildDerived)
+    Number(nonDefaultRadius) + Number(nonDefaultArea) + Number(nonDefaultWorkers)
 
   return {
-    basicDirty:
-      has('targetDensity') ||
-      has('allowOffRow') ||
-      has('useRoi') ||
-      (has('chm') && detectParams.chmAuto === true),
+    basicDirty: has('targetDensity') || has('allowOffRow') || has('forestMode') || has('useRoi'),
     rulesDirty: has('clearanceM') || has('minThreshold') || has('thresholdBasis'),
-    advancedDirty:
-      has('chm') ||
-      has('minGapWidthM') ||
-      has('minAreaSqm') ||
-      has('workers') ||
-      has('autoBuildDerived'),
+    advancedDirty: has('treeSafetyRadiusM') || has('minAreaSqm') || has('workers'),
     advancedNonDefaultCount,
   }
 }

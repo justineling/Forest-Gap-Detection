@@ -394,6 +394,17 @@ def main() -> int:
                  "test_zones（读分区 / 不画不变 / 区内不留可种空地 / 来源标注）")
     rec("zones", ok, dt)
 
+    # ---- 12p. YOLO26 视觉树心安全区引擎 + GPS 小苗 KML 回归（ADR 0002，Slice B2/B3）----
+    # 守的是"健康林零误报、缺株精准扣空地、无 CHM 也能拟合树阵网格、多区块小苗 KML 自动裁切、与 A3 分区联动"。
+    # 纯合成几何，秒级，进 --fast。
+    print("\n[12p] YOLO26 树心安全区与 GPS 小苗 KML 回归")
+    t0 = time.time()
+    ok1, _ = run([str(PY), "scripts/test_yolo26_engine.py"], ROOT,
+                 "test_yolo26_engine（安全半径 / 缺株空地 / 树心网格 / A3 分区 / 森林开关）")
+    ok2, _ = run([str(PY), "scripts/seedling_kml.py", "--selftest"], ROOT,
+                 "seedling_kml --selftest（Garmin KML/KMZ/GeoJSON 解析与多区块自动裁切）")
+    rec("yolo26-engine", ok1 and ok2, time.time() - t0)
+
     # ---- 13. 契约测试 ----
     if not args.fast:
         print("\n[13] 契约测试")

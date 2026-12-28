@@ -1588,8 +1588,23 @@ def build_argparser() -> argparse.ArgumentParser:
     ap.add_argument("--min-valid-ratio", type=float, default=0.05,
                     help="瓦片有效数据低于该比例则跳过。默认 0.05")
 
-    # --- 分割参数（与 detect.py 对齐）---
-    ap.add_argument("--method", choices=["structural", "deepforest"], default="structural")
+    # --- 分割参数（与 detect.py 对齐；2026-12-10 新增 yolo26 树心安全区视觉引擎）---
+    ap.add_argument("--method", choices=["yolo26", "structural", "deepforest"], default="yolo26",
+                    help="检测引擎：yolo26（默认，YOLO26 视觉树心安全区 + GPS 小苗融合）；"
+                         "structural（legacy 旧结构法，已弃用、仅用于历史基线对照）")
+    ap.add_argument("--yolo-onnx", default="",
+                    help="YOLO26 ONNX 权重路径（method=yolo26 时生效，默认 models/yolo26-palm/best.onnx）")
+    ap.add_argument("--yolo-conf", type=float, default=0.25,
+                    help="YOLO26 检出置信度门槛（默认 0.25）")
+    ap.add_argument("--yolo-tile-m", type=float, default=100.0,
+                    help="YOLO26 地面滑窗边长（米，默认 100 m ≈ 15.6 cm/px）")
+    ap.add_argument("--tree-safety-radius-m", type=float, default=0.0,
+                    help="树位安全保护半径（米；0 = 自动按 0.52 × 株距推导，夹在 4.0~5.2 m）")
+    ap.add_argument("--seedling-kml", default="",
+                    help="现场 GPS 采集的小苗点位文件（.kml / .kmz / .geojson，WGS84）。"
+                         "支持整园多区块混合 KML，程序会自动按当前影像范围裁切出本区块点位并与 YOLO26 活树合并生成安全保护区")
+    ap.add_argument("--seedling-radius-m", type=float, default=0.0,
+                    help="GPS 小苗安全保护半径（米；0 = 自动与油棕树共用 0.52 × 株距）")
     ap.add_argument("--sigma", type=float, default=5.0)
     ap.add_argument("--pct", type=float, default=DEFAULT_EXG_PCT,
                     help=f"分位基准（默认 {DEFAULT_EXG_PCT:.0f}%%），与 --exg-lo/--exg-hi "
@@ -1682,6 +1697,9 @@ def build_argparser() -> argparse.ArgumentParser:
                     "需补种空地会改判为 undeveloped 且不计入需补种。"
                     "可用 scripts/build_forest_mask.py 自动生成后在 ArcGIS 里复核。"
                     "留空则不启用")
+    ap.add_argument("--forest-mode", default="exclude", choices=["exclude", "include"],
+                    help="野生森林处理开关：exclude（默认）= 森林不计入种植范围（YOLO26 模式下自动生成像素级野生林掩膜，旧引擎应用 --forest-mask）；"
+                    "include = 将森林也计入种植范围（无视自动森林掩膜与 --forest-mask）")
     ap.add_argument("--roi", default="",
                     help="只检测该多边形内的区域（.geojson / .kml，EPSG:4326）。"
                     "圈外瓦片**直接跳过不读盘**（提速主来源），圈外不产出任何要素。"
@@ -1819,6 +1837,11 @@ def main() -> int:
     px_m = (abs(xs[1] - xs[0]) / ds.width + abs(ys[1] - ys[0]) / ds.height) / 2.0
     area_ha = (abs(xs[1] - xs[0]) * abs(ys[1] - ys[0])) / 1e4
     log(f"地面分辨率 {px_m*100:.2f} cm/像素   覆盖 {area_ha:.1f} 公顷")
+
+    # 阶段 B Slice B2（2026-12-10）：YOLO26 树心安全区视觉引擎独立分支，下游复用 finalize_features
+    if args.method == "yolo26":
+        from yolo26_engine import run_yolo26_pipeline
+        return run_yolo26_pipeline(ds, in_path, px_m, area_ha, args, out_json=out_json, say=log)
 
     # --- 瓦片规划 ---
     # overlap 按参考分辨率换算（见 REF_PX_M）
@@ -3606,7 +3629,11 @@ def finalize_features(features: list[dict], grid: GridModel, args, src_crs,
         f"（来自 {info['merged_from']} 块碎块），{info['dropped_small']} 块合并后仍"
         f" < {args.min_area:g} m² 已丢弃；{info.get('welded', 0)} 处点接触的多瓣焊成一块（R17）")
     features = regularize_roads_and_enforce_priority(features, grid, args, src_crs, say=say)
-    if getattr(args, "forest_mask", None):
+    forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
+    if forest_mode == "include":
+        if getattr(args, "forest_mask", None):
+            say("森林处理模式 = 计入种植范围（include）：已无视 forest-mask，森林区域一并计入可补种范围")
+    elif getattr(args, "forest_mask", None) and not bool(getattr(args, "_skip_legacy_forest_mask", False)):
         features, _a, n_msk, a_msk = _apply_forest_mask(
             features, args.forest_mask, 0.0, say=say, grid=grid, args=args,
             src_crs=src_crs)
@@ -4399,6 +4426,10 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "anchor_slot_ratio": float(getattr(args, "anchor_slot_ratio", DEFAULT_ANCHOR_SLOT_RATIO)),
             "anchor_slot_radius_m": round(resolve_anchor_radius(grid, args), 3),
             "forest_mask_path": args.forest_mask or None,
+            "forest_mode": str(getattr(args, "forest_mode", "exclude") or "exclude").lower(),
+            "seedling_kml_path": getattr(args, "seedling_kml", "") or None,
+            "seedling_radius_m": float(getattr(args, "seedling_radius_m", 0.0) or 0.0),
+            "tree_safety_radius_m": float(getattr(args, "tree_safety_radius_m", 0.0) or 0.0),
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
             "allow_off_row": bool(getattr(args, "allow_off_row", False)),

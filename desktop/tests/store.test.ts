@@ -358,6 +358,21 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
     String(S3.getState().detect.total),
   )
 
+  // 5b) 后处理阶段显式传 eta_s: null + message 时必须清空旧 ETA 并展示阶段文案（不卡在「预计剩余 0 秒」）
+  S3.getState().detectProgress({
+    stage: 'grid_survey',
+    done: 0,
+    total: 0,
+    ratio: 0.56,
+    eta_s: null,
+    message: '正在拟合种植格网…',
+  })
+  check(
+    S3.getState().detect.etaS === null && S3.getState().detect.message === '正在拟合种植格网…',
+    '显式 eta_s=null 清空旧剩余时间并更新阶段文案',
+    `etaS=${S3.getState().detect.etaS}, msg=${S3.getState().detect.message}`,
+  )
+
   // 6) 结束
   S3.getState().detectFinish({
     ok: true,
@@ -387,9 +402,11 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
   check(
     p0.workers === recommendWorkers() &&
       p0.targetDensity === 150 &&
-      p0.autoBuildDerived === true &&
-      p0.allowOffRow === false,
-    `默认参数：进程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株 / 默认自动生成 CHM / 严格对行`,
+      p0.autoBuildDerived === false &&
+      p0.allowOffRow === false &&
+      p0.forestMode === 'exclude' &&
+      p0.treeSafetyRadiusM === 0,
+    `默认参数：线程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株 / YOLO26 默认剔除野生林与自动安全半径 / 严格对行`,
     JSON.stringify(p0),
   )
   check(

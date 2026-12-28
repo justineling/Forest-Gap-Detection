@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { SeedlingLayer } from '../lib/seedlingKml'
 import type {
   EstimateResult,
   GapClass,
@@ -228,6 +229,7 @@ export function clampWorkers(v: unknown): number {
 
 export const DEFAULT_MIN_GAP_WIDTH_M = 1.6
 export const DEFAULT_MIN_AREA_SQM = 30
+export const DEFAULT_TREE_SAFETY_RADIUS_M = 0
 
 export function clampMinGapWidthM(v: number): number {
   if (!Number.isFinite(v)) return DEFAULT_MIN_GAP_WIDTH_M
@@ -239,23 +241,32 @@ export function clampMinAreaSqm(v: number): number {
   return Math.round(Math.min(200, Math.max(5, v)))
 }
 
+export function clampTreeSafetyRadiusM(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return DEFAULT_TREE_SAFETY_RADIUS_M
+  return Math.round(Math.min(8.0, Math.max(2.0, v)) * 10) / 10
+}
+
 export const DEFAULT_DETECT_PARAMS: DetectParams = {
   // 默认值随机器变 —— 固定 4 会让 4 核笔记本过载、32 核工作站浪费
   workers: recommendWorkers(),
   targetDensity: 150,
   useRoi: true,
-  // Layer 0（2026-12-04）：默认自动识别幼龄/混龄/成熟 CHM 阈值，免去人工手选；关闭才按下方固定阈值运行。
+  // 旧结构法遗留字段（保留兼容旧 tasks.json / localStorage，YOLO26 默认引擎不再展示）
   chmAuto: true,
   chmCore: 5.2,
   chmVeto: 1.2,
   chmPreset: 'mature',
-  // 底层形态学断颈与像素去噪下限（默认 1.6 m / 30 m²，改动后瓦片缓存指纹变更需重跑）
   minGapWidthM: DEFAULT_MIN_GAP_WIDTH_M,
+  // 底层像素去噪下限（默认 30 m²）
   minAreaSqm: DEFAULT_MIN_AREA_SQM,
-  // 高度图与林地掩膜优先自动前置生成，仅用户明确关闭时跳过
-  autoBuildDerived: true,
+  // YOLO26 默认直读同目录 dsm.tif，不再自动耗时前置生成旧版 CHM/掩膜
+  autoBuildDerived: false,
   // N2 放样树行策略 2 选 1：false=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m)
   allowOffRow: false,
+  // 野生森林处理 2 选 1：exclude=森林不计入种植范围（默认）；include=森林也计入种植范围（无视 forest-mask）
+  forestMode: 'exclude',
+  // YOLO26 树位 / 小苗安全保护半径：0 = 自动 0.52×实测株距（约 4.4~4.8 m）
+  treeSafetyRadiusM: DEFAULT_TREE_SAFETY_RADIUS_M,
 }
 
 function loadDetectParams(): DetectParams {
@@ -267,7 +278,6 @@ function loadDetectParams(): DetectParams {
     const o = JSON.parse(raw) as Partial<DetectParams>
     const mergedCore = typeof o.chmCore === 'number' ? o.chmCore : DEFAULT_DETECT_PARAMS.chmCore
     const mergedVeto = typeof o.chmVeto === 'number' ? o.chmVeto : DEFAULT_DETECT_PARAMS.chmVeto
-    // 旧版未存 chmAuto：若仍是默认 5.2/1.2 则平滑升格为自动模式；若曾自定义非默认阈值则保留手动覆写
     const migratedChmAuto =
       typeof o.chmAuto === 'boolean' ? o.chmAuto : isDefaultChm(mergedCore, mergedVeto)
     return {
@@ -275,10 +285,12 @@ function loadDetectParams(): DetectParams {
       ...o,
       chmAuto: migratedChmAuto,
       workers: clampWorkers(o.workers),
-      autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
+      autoBuildDerived: false,
       allowOffRow: typeof o.allowOffRow === 'boolean' ? o.allowOffRow : false,
+      forestMode: o.forestMode === 'include' ? 'include' : 'exclude',
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
+      treeSafetyRadiusM: clampTreeSafetyRadiusM(o.treeSafetyRadiusM ?? DEFAULT_TREE_SAFETY_RADIUS_M),
     }
   } catch {
     return { ...DEFAULT_DETECT_PARAMS }
@@ -425,6 +437,7 @@ const IDLE_DETECT: DetectRun = {
   etaS: null,
   gapsFound: 0,
   gapAreaSqm: 0,
+  message: null,
   startedAt: null,
   finished: null,
 }
@@ -598,6 +611,8 @@ export interface AppState {
   roiRev: number
   /** 人工分区（第 1 片只有排除区），见 types.ts 的 Zone */
   zones: Zone[]
+  /** 现场 GPS 小苗点位（Slice B3，已按当前区块范围自动裁切） */
+  seedlings: SeedlingLayer | null
 
   // —— 估算（需求 5）——
   estimateResult: EstimateResult | null
@@ -768,6 +783,9 @@ export interface AppState {
   removeZone: (id: string) => void
   /** 整体换掉分区（打开任务、切区块时用） */
   setZones: (zones: Zone[]) => void
+  /** 设置/清空当前区块的 GPS 小苗点位（Slice B3） */
+  setSeedlings: (layer: SeedlingLayer | null) => void
+  clearSeedlings: () => void
   setClearance: (m: number) => void
   /** U5：按最小株数设置起种门槛（<=1 视为不限、门槛面积 0） */
   setMinPlantTrees: (trees: number) => void
@@ -1091,6 +1109,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   roi: null,
   roiRev: 0,
   zones: [],
+  seedlings: null,
 
   estimateResult: null,
   estimating: false,
@@ -1986,6 +2005,12 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }),
 
   setZones: (zones) => set({ zones }),
+  setSeedlings: (seedlings) => set({ seedlings }),
+  clearSeedlings: () =>
+    set((s) => ({
+      seedlings: null,
+      logs: appendLog(s.logs, '已清除当前区块的小苗 GPS 点位'),
+    })),
 
   setClearance: (m) =>
     set((s) => {
@@ -2577,9 +2602,11 @@ export const useAppStore = create<AppState>()((set, get) => ({
         total: p.total ?? s.detect.total,
         ratio: p.ratio ?? s.detect.ratio,
         elapsedS: p.elapsed_s ?? s.detect.elapsedS,
-        etaS: p.eta_s ?? s.detect.etaS,
+        // 显式传入 eta_s: null 时必须清空旧 ETA（不能用 ?? 保留上一步的 0 秒）
+        etaS: 'eta_s' in p ? (p.eta_s ?? null) : s.detect.etaS,
         gapsFound: p.gaps_found ?? s.detect.gapsFound,
         gapAreaSqm: p.gap_area_sqm ?? s.detect.gapAreaSqm,
+        message: 'message' in p ? (p.message || null) : s.detect.message,
       },
     })),
 

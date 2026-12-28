@@ -15,6 +15,7 @@ import type { DrawIntent } from '../components/MapCanvas'
 import { decideGapsLoad, shouldLoadAfterWizard, shouldLoadJobResultOnSwitch } from '../lib/gapsLoad'
 import { pickGeneratedAt, shouldAskResume } from '../lib/resume'
 import { parseKmlOrGeoJsonRoi } from '../lib/roiImport'
+import { parseSeedlingKmlOrGeoJson } from '../lib/seedlingKml'
 import { useAppStore } from '../store/useAppStore'
 import type { GapCollection, GapFeature, PlantingGrid } from '../types'
 
@@ -90,6 +91,7 @@ export function useWorkspaceData({
     setGaps([])
     // 分区属于某个任务 / 区块：换任务时先清掉，由打开任务的流程再按任务记录恢复
     useAppStore.getState().setZones([])
+    useAppStore.getState().setSeedlings(null)
     useAppStore.getState().setResultParams(null)
     setGapsError(null)
     skipNextLoad.current = false
@@ -376,6 +378,7 @@ export function useWorkspaceData({
     setGapsError(null)
     setRoi(null)
     useAppStore.getState().setZones([])
+    useAppStore.getState().setSeedlings(null)
   }, [setGaps, setRoi])
 
   const onPickNewResume = useCallback(() => {
@@ -414,6 +417,7 @@ export function useWorkspaceData({
       setGapsError(null)
       setRoi(null)
       useAppStore.getState().setZones([])
+      useAppStore.getState().setSeedlings(null)
       skipNextLoad.current = true
       const sameImage = !!st.image && st.image === (appStatus?.image ?? null)
       pushLog(
@@ -477,6 +481,44 @@ export function useWorkspaceData({
     }
   }, [setRoi, pushLog])
 
+  const onImportSeedlings = useCallback(async () => {
+    const path = await pickRoiFile()
+    if (!path) {
+      if (!isTauri()) {
+        pushLog('浏览器模式不能读取本地文件 —— 请用「启动桌面端.bat」打开桌面应用后再导入小苗 GPS')
+      }
+      return
+    }
+    try {
+      const text = await readTextFile(path)
+      const bounds = useAppStore.getState().meta?.bounds_wgs84 ?? null
+      const layer = parseSeedlingKmlOrGeoJson(text, path, bounds)
+      if (layer.inBlockCount === 0) {
+        const msg =
+          `「${layer.filename}」共 ${layer.totalInFile.toLocaleString()} 个 GPS 点，但均不在当前区块范围内` +
+          `（属于其他区块，已自动忽略）`
+        pushLog(msg)
+        useAppStore.getState().showToast(msg)
+        return
+      }
+      useAppStore.getState().setSeedlings(layer)
+      const extra = layer.dedupedCount > 0 ? `，合并重复打点 ${layer.dedupedCount} 个` : ''
+      const msg =
+        `已导入小苗 GPS「${layer.filename}」：自动筛出本区块 ${layer.inBlockCount.toLocaleString()} 株` +
+        (layer.outsideBlockCount > 0
+          ? `（已忽略其他区块 ${layer.outsideBlockCount.toLocaleString()} 个${extra}）`
+          : extra
+            ? `（${extra.slice(1)}）`
+            : '')
+      pushLog(msg)
+      useAppStore.getState().showToast(msg)
+    } catch (e) {
+      const msg = `导入小苗 GPS 失败：${e instanceof Error ? e.message : String(e)}`
+      pushLog(msg)
+      useAppStore.getState().showToast(msg)
+    }
+  }, [pushLog])
+
   return {
     appStatus,
     notices,
@@ -504,5 +546,6 @@ export function useWorkspaceData({
     onWizardDone,
     onSwitchBlock,
     onImportRoi,
+    onImportSeedlings,
   }
 }

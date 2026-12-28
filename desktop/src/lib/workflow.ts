@@ -292,6 +292,8 @@ export type ActionKind =
   | 'drawExclude'
   /** 标注树的大小（人工分区第 2 片）：告诉程序这片地是大树/刚清完的空地、中等树还是新种小苗 */
   | 'drawAge'
+  /** 导入现场 GPS 小苗 KML/GeoJSON（Slice B3），自动按当前区块范围筛点 */
+  | 'pickSeedlings'
   /** 清掉已圈的 Target Block，改回跑整幅（第 3 步的"反悔"入口） */
   | 'clearRoi'
   | 'detect'
@@ -365,8 +367,8 @@ export function nextAction(
       disabled: true,
       pill: isEn ? 'Detecting' : '检测中',
       body: isEn
-        ? 'Analyzing imagery. Track live progress in the bar above (~6 min for full block).'
-        : '正在分析影像。上面有进度条 —— 全量约 6 分钟，可以先干别的。',
+        ? 'Analyzing imagery with YOLO26. Track live progress in the bar above (~2 min for full block).'
+        : 'YOLO26 视觉引擎正在分析影像。上面有实时进度条 —— 全幅约 2 分钟。',
     }
   }
 
@@ -378,15 +380,14 @@ export function nextAction(
       kind: 'detect',
       pill: isEn ? 'Set Range' : '确定范围',
       body: isEn
-        ? 'Run on the full image (~6 min), or draw/import a target block first to run twice as fast.'
-        : '直接跑整幅（约 6 分钟）。想快一倍就先圈出这次要检测的区块 —— 只会分析圈内，圈完再点开始检测。',
-      // 第三个次按钮「画排除区」（2026-12-05，人工分区第 1 片）：不圈范围、只扣掉几块
-      // （水塘、不打算种的地）也是常见用法，入口不能藏到画完检测范围之后。
+        ? 'Run YOLO26 on the full image (~2 min), or draw a range / exclusion / import GPS seedlings first.'
+        : '直接用 YOLO26 跑整幅（约 2 分钟）；也可先圈定范围、画排除区或导入刚种小苗的 GPS KML，再点开始检测。',
+      // Slice B4：YOLO26 默认引擎下隐藏仅服务旧 CHM 规则的「标树大小」，只留业务 4 项入口。
       secondaries: [
         { label: isEn ? 'Draw Range' : '圈定范围', kind: 'drawRoi' },
         { label: isEn ? 'Draw Exclusion' : '画排除区', kind: 'drawExclude' },
-        { label: isEn ? 'Mark Tree Size' : '标树大小', kind: 'drawAge' },
         { label: isEn ? 'Import KML' : '导入 KML', kind: 'pickRoi' },
+        { label: isEn ? 'Import Seedlings' : '导入小苗 GPS', kind: 'pickSeedlings' },
       ],
     }
   }

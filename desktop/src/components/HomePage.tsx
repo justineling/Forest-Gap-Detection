@@ -27,15 +27,15 @@ import {
   type TaskFilterTab,
 } from '../lib/tasks'
 import { formatArea } from '../lib/estimate'
-import { CHM_PRESETS, matchPreset, presetByKey, type ChmPreset } from '../lib/chm'
 import { useI18n } from '../lib/useI18n'
 import {
   clampMinAreaSqm,
-  clampMinGapWidthM,
+  clampTreeSafetyRadiusM,
   DEFAULT_MIN_AREA_SQM,
-  DEFAULT_MIN_GAP_WIDTH_M,
+  DEFAULT_TREE_SAFETY_RADIUS_M,
   useAppStore,
 } from '../store/useAppStore'
+import type { ForestMode } from '../types'
 import DetectSettings from './DetectSettings'
 import FieldCheckinDialog from './FieldCheckinDialog'
 import ChangeCompareDialog from './ChangeCompareDialog'
@@ -92,15 +92,14 @@ export default function HomePage({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameVal, setRenameVal] = useState('')
 
-  // 单任务独立参数弹窗（支持混跑幼龄林/成熟林及控制是否启用该任务已存 ROI）
+  // 单任务独立参数弹窗（YOLO26 业务参数 + 控制是否启用该任务已存 ROI）
   const [cfgTask, setCfgTask] = useState<TaskView | null>(null)
-  const [cfgChmAuto, setCfgChmAuto] = useState(true)
-  const [cfgPreset, setCfgPreset] = useState<ChmPreset>('mature')
+  const [cfgForestMode, setCfgForestMode] = useState<ForestMode>('exclude')
   const [cfgDensity, setCfgDensity] = useState('150')
   const [cfgUseRoi, setCfgUseRoi] = useState(true)
   /** 任务专属放样策略（检测时也用：决定零点连片降为林间空隙），每个任务可以不同 */
   const [cfgOffRow, setCfgOffRow] = useState(false)
-  const [cfgMinGapWidth, setCfgMinGapWidth] = useState(String(DEFAULT_MIN_GAP_WIDTH_M))
+  const [cfgSafetyRadius, setCfgSafetyRadius] = useState('0')
   const [cfgMinArea, setCfgMinArea] = useState(String(DEFAULT_MIN_AREA_SQM))
   const [cfgSaving, setCfgSaving] = useState(false)
 
@@ -125,14 +124,11 @@ export default function HomePage({
 
   const openTaskConfig = (t: TaskView) => {
     const dp = t.detect_params
-    const core = dp?.chmCore ?? detectParams.chmCore
-    const veto = dp?.chmVeto ?? detectParams.chmVeto
-    setCfgChmAuto(dp?.chmAuto ?? detectParams.chmAuto)
-    setCfgPreset(dp?.chmPreset ?? matchPreset(core, veto))
+    setCfgForestMode(dp?.forestMode ?? detectParams.forestMode ?? 'exclude')
     setCfgDensity(String(dp?.targetDensity ?? detectParams.targetDensity))
     setCfgUseRoi(dp?.useRoi ?? true)
     setCfgOffRow(dp?.allowOffRow ?? detectParams.allowOffRow)
-    setCfgMinGapWidth(String(dp?.minGapWidthM ?? detectParams.minGapWidthM))
+    setCfgSafetyRadius(String(dp?.treeSafetyRadiusM ?? detectParams.treeSafetyRadiusM ?? DEFAULT_TREE_SAFETY_RADIUS_M))
     setCfgMinArea(String(dp?.minAreaSqm ?? detectParams.minAreaSqm))
     setCfgTask(t)
   }
@@ -144,17 +140,16 @@ export default function HomePage({
       if (resetToGlobal) {
         await updateTask({ task_id: cfgTask.id, clear_detect_params: true })
       } else {
-        const spec = presetByKey(cfgPreset)
         const parsedDensity = Number(cfgDensity)
         const density =
           Number.isFinite(parsedDensity) && parsedDensity >= 50 && parsedDensity <= 300
             ? parsedDensity
             : detectParams.targetDensity
-        const parsedGapWidth = Number(cfgMinGapWidth)
-        const minGapWidthM =
-          cfgMinGapWidth.trim() !== '' && Number.isFinite(parsedGapWidth)
-            ? clampMinGapWidthM(parsedGapWidth)
-            : detectParams.minGapWidthM
+        const parsedRadius = Number(cfgSafetyRadius)
+        const treeSafetyRadiusM =
+          cfgSafetyRadius.trim() !== '' && Number.isFinite(parsedRadius)
+            ? clampTreeSafetyRadiusM(parsedRadius)
+            : (detectParams.treeSafetyRadiusM ?? DEFAULT_TREE_SAFETY_RADIUS_M)
         const parsedMinArea = Number(cfgMinArea)
         const minAreaSqm =
           cfgMinArea.trim() !== '' && Number.isFinite(parsedMinArea)
@@ -164,13 +159,10 @@ export default function HomePage({
           task_id: cfgTask.id,
           detect_params: {
             ...(cfgTask.detect_params ?? {}),
-            chmAuto: cfgChmAuto,
-            chmPreset: cfgPreset,
-            chmCore: spec ? spec.core : (cfgTask.detect_params?.chmCore ?? detectParams.chmCore),
-            chmVeto: spec ? spec.veto : (cfgTask.detect_params?.chmVeto ?? detectParams.chmVeto),
+            forestMode: cfgForestMode,
             targetDensity: density,
             allowOffRow: cfgOffRow,
-            minGapWidthM,
+            treeSafetyRadiusM,
             minAreaSqm,
             useRoi: cfgUseRoi,
           },
@@ -254,12 +246,13 @@ export default function HomePage({
   const buildBatchParams = () => {
     const dp = useAppStore.getState().detectParams
     return {
+      method: 'yolo26',
       workers: dp.workers,
       target_density_per_ha: dp.targetDensity,
-      elevation_auto_chm: dp.chmAuto,
-      elevation_core_chm: dp.chmCore,
-      elevation_veto_chm: dp.chmVeto,
+      min_area: dp.minAreaSqm,
+      tree_safety_radius_m: dp.treeSafetyRadiusM ?? 0,
       allow_off_row: dp.allowOffRow,
+      forest_mode: dp.forestMode ?? 'exclude',
     }
   }
 
@@ -650,11 +643,9 @@ export default function HomePage({
             {activeSelectedIds.length > 0 && (
               <>
                 <span className="dim mono home-batch-params">
-                  {detectParams.workers}W · {detectParams.targetDensity} /ha ·{' '}
-                  {detectParams.chmAuto
-                    ? 'CHM 自动'
-                    : `CHM ${detectParams.chmCore.toFixed(1)}/${detectParams.chmVeto.toFixed(1)}`}{' '}
-                  · {detectParams.allowOffRow ? '可离行≤2.2m' : '严格对行'}
+                  YOLO26 · {detectParams.workers}T · {detectParams.targetDensity} /ha ·{' '}
+                  {detectParams.forestMode === 'include' ? '森林计入' : '剔除野生林'} ·{' '}
+                  {detectParams.allowOffRow ? '可离行≤2.2m' : '严格对行'}
                 </span>
                 <button
                   type="button"
@@ -841,17 +832,18 @@ export default function HomePage({
                     <span className={t.image_exists ? 'tc-tag ok' : 'tc-tag err'}>
                       {t.image_exists ? (isEn ? 'TIF OK' : '影像就绪') : isEn ? 'TIF Missing' : '影像缺失'}
                     </span>
-                    <span className={t.chm_exists ? 'tc-tag ok' : t.has_dsm ? 'tc-tag signal' : 'tc-tag dim'}>
-                      {t.chm_exists
-                        ? 'CHM ✓'
-                        : t.has_dsm
-                          ? isEn
-                            ? 'Auto-CHM Ready'
-                            : '将自动建 CHM'
-                          : isEn
-                            ? 'No CHM'
-                            : '无 CHM'}
-                    </span>
+                    {(t.chm_exists || t.has_dsm) && (
+                      <span
+                        className="tc-tag ok"
+                        title={
+                          isEn
+                            ? 'Optional elevation aid available for wild-forest mask refinement'
+                            : '已发现可选高程文件（CHM/DSM），用于精化像素级野生林掩膜'
+                        }
+                      >
+                        {t.chm_exists ? 'CHM ✓' : 'DSM ✓'}
+                      </span>
+                    )}
                     {t.roi_geojson && (
                       <span
                         className="tc-tag signal"
@@ -865,26 +857,21 @@ export default function HomePage({
                         className="tc-tag signal"
                         title={isEn ? 'Task-specific detection parameters configured' : '已配置该任务专属参数（批量运行时优先使用）'}
                       >
-                        {t.detect_params.chmAuto === false
-                          ? (presetByKey(
-                              t.detect_params.chmPreset ??
-                                matchPreset(
-                                  t.detect_params.chmCore ?? detectParams.chmCore,
-                                  t.detect_params.chmVeto ?? detectParams.chmVeto,
-                                ),
-                            )?.label ?? (isEn ? 'Custom CHM' : '手动CHM'))
+                        {t.detect_params.forestMode === 'include'
+                          ? isEn
+                            ? 'Include Forest'
+                            : '森林计入'
                           : isEn
-                            ? 'Auto CHM'
-                            : 'CHM自动'}
+                            ? 'Exclude Forest'
+                            : '剔除森林'}
                         {t.detect_params.targetDensity
                           ? ` · ${t.detect_params.targetDensity}/ha`
                           : ''}
                         {t.detect_params.allowOffRow ? (isEn ? ' · off-row' : ' · 离行') : ''}
-                        {t.detect_params.minGapWidthM != null &&
-                        Math.abs(t.detect_params.minGapWidthM - DEFAULT_MIN_GAP_WIDTH_M) > 1e-6
+                        {(t.detect_params.treeSafetyRadiusM ?? 0) > 0
                           ? isEn
-                            ? ` · neck ${t.detect_params.minGapWidthM}m`
-                            : ` · 断颈 ${t.detect_params.minGapWidthM}m`
+                            ? ` · R=${t.detect_params.treeSafetyRadiusM}m`
+                            : ` · 保护半径 ${t.detect_params.treeSafetyRadiusM}m`
                           : ''}
                         {t.detect_params.minAreaSqm != null &&
                         t.detect_params.minAreaSqm !== DEFAULT_MIN_AREA_SQM
@@ -1048,46 +1035,23 @@ export default function HomePage({
 
             <div className="hm-body">
               <div className="hm-field">
-                <span>{isEn ? 'CHM Canopy Adaptation' : '林龄与 CHM 树高判定'}</span>
-                <div className="home-banner info">
-                  {cfgChmAuto
-                    ? isEn
-                      ? '✨ Auto Mixed-Age Adaptation enabled (automatically fits seedlings, young & mature palms).'
-                      : '✨ 默认「自动混龄适配」：同一张影像内自动区分幼苗与成熟油棕，无需手动选档。'
-                    : isEn
-                      ? `⚙️ Manual override active (${presetByKey(cfgPreset)?.label ?? 'Custom'}).`
-                      : `⚙️ 当前已手动覆写为固定档位：${presetByKey(cfgPreset)?.label ?? '自定义'}。`}
+                <span>{isEn ? 'Wild Forest Handling' : '野生森林处理'}</span>
+                <div className="seg">
+                  <button
+                    type="button"
+                    className={cfgForestMode === 'exclude' ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setCfgForestMode('exclude')}
+                  >
+                    {isEn ? 'Exclude Forest (Default)' : '不计入种植（自动剔除森林）'}
+                  </button>
+                  <button
+                    type="button"
+                    className={cfgForestMode === 'include' ? 'seg-btn active' : 'seg-btn'}
+                    onClick={() => setCfgForestMode('include')}
+                  >
+                    {isEn ? 'Include Forest' : '计入种植范围（无视掩膜）'}
+                  </button>
                 </div>
-                <details open={!cfgChmAuto}>
-                  <summary className="dim" style={{ cursor: 'pointer', fontSize: 12 }}>
-                    {isEn ? 'Advanced: manual CHM override (troubleshooting)' : '高级：手动覆写林龄档位（仅排障用）'}
-                  </summary>
-                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <label className="chk" style={{ marginBottom: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={!cfgChmAuto}
-                        onChange={(e) => setCfgChmAuto(!e.target.checked)}
-                      />
-                      <span>{isEn ? 'Override auto CHM with fixed age preset' : '覆盖自动模式，固定使用以下林龄档位'}</span>
-                    </label>
-                    {!cfgChmAuto && (
-                      <div className="seg">
-                        {CHM_PRESETS.map((spec) => (
-                          <button
-                            key={spec.key}
-                            type="button"
-                            className={cfgPreset === spec.key ? 'seg-btn active' : 'seg-btn'}
-                            onClick={() => setCfgPreset(spec.key as ChmPreset)}
-                            title={`${spec.realHeight}｜救援 ${spec.core}m / 否决 ${spec.veto}m`}
-                          >
-                            {spec.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </details>
               </div>
 
               <label className="hm-field">
@@ -1122,20 +1086,20 @@ export default function HomePage({
 
               <div className="hm-grid-2">
                 <label className="hm-field">
-                  <span>{isEn ? 'Narrow-Neck Cutoff (m, 0.4–4.0)' : '细缝断颈宽度（m，0.4~4.0）'}</span>
+                  <span>{isEn ? 'Tree Safety Radius (m, 0=Auto)' : '树位安全半径（m，0=自动）'}</span>
                   <input
                     type="number"
-                    min={0.4}
-                    max={4.0}
+                    min={0}
+                    max={8.0}
                     step={0.1}
-                    value={cfgMinGapWidth}
-                    onChange={(e) => setCfgMinGapWidth(e.target.value)}
-                    placeholder={String(DEFAULT_MIN_GAP_WIDTH_M)}
+                    value={cfgSafetyRadius}
+                    onChange={(e) => setCfgSafetyRadius(e.target.value)}
+                    placeholder="0"
                   />
                   <span className="dim">
                     {isEn
-                      ? `Default ${DEFAULT_MIN_GAP_WIDTH_M} m · narrower necks are split`
-                      : `默认 ${DEFAULT_MIN_GAP_WIDTH_M} m · 比此更窄的林缝会被切断`}
+                      ? '0 = Auto (0.52×pitch ≈ 4.4–4.8 m), or fix 2.0–8.0 m'
+                      : '0 = 自动（0.52×株距 ≈ 4.4~4.8 m），或固定 2.0~8.0 m'}
                   </span>
                 </label>
 
@@ -1152,8 +1116,8 @@ export default function HomePage({
                   />
                   <span className="dim">
                     {isEn
-                      ? `Default ${DEFAULT_MIN_AREA_SQM} m² · smaller pixel noise dropped`
-                      : `默认 ${DEFAULT_MIN_AREA_SQM} m² · 小于此像素噪点直接丢弃`}
+                      ? `Default ${DEFAULT_MIN_AREA_SQM} m² · smaller fragments dropped`
+                      : `默认 ${DEFAULT_MIN_AREA_SQM} m² · 小于此残片直接丢弃`}
                   </span>
                 </label>
               </div>
@@ -1173,13 +1137,11 @@ export default function HomePage({
                 </label>
               )}
 
-              {!cfgTask.chm_exists && cfgTask.has_dsm && (
-                <div className="home-banner info">
-                  {isEn
-                    ? 'DSM found next to image: batch queue will auto-generate CHM before detection.'
-                    : '检测到影像旁有 dsm.tif：批量运行时会自动前置生成高度图（CHM），再执行空地检测。'}
-                </div>
-              )}
+              <div className="home-banner info">
+                {isEn
+                  ? 'YOLO26 vision engine runs directly on RGB orthomosaic (uses sibling dsm.tif automatically if present, no CHM pre-build needed).'
+                  : '默认使用 YOLO26 视觉引擎直跑 RGB 航拍图（若有同目录 dsm.tif 自动精化野生林，无需耗时前置生成 CHM）。'}
+              </div>
             </div>
 
             <div className="hm-foot">
