@@ -1151,7 +1151,7 @@ function browserPreviewTasks(): TaskView[] {
       queue_position: null,
       progress_pct: null,
       progress_stage: null,
-      detect_params: { chmPreset: 'young', chmCore: 3.0, chmVeto: 0.8, targetDensity: 136 },
+      detect_params: { forestMode: 'include', targetDensity: 136, treeSafetyRadiusM: 4.4 },
       roi_geojson: null,
     },
     {

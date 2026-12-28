@@ -97,6 +97,29 @@ console.log('\nB. 漂移判定')
   check(revertAuto.chmAuto === true, 'revertPatch 对自动结果回填 chmAuto=true')
   const revertLegacy = revertPatch(parseResultParams(RAW_PARAMS))
   check(revertLegacy.chmAuto === false && revertLegacy.chmCore === 5.2, '旧结果缺 elevation_auto_chm 时回填 chmAuto=false 锁定历史参数')
+
+  // YOLO26 引擎结果不触发旧 CHM / 断颈宽度漂移，准确追踪 treeSafetyRadiusM 与 forestMode（Slice B4）
+  const rpYolo = parseResultParams({
+    method: 'yolo26',
+    min_area_sqm: 30.0,
+    min_gap_width_m: 1.6,
+    elevation_core_chm: 5.2,
+    elevation_veto_chm: 1.2,
+    target_density_per_ha: 148.0,
+    allow_off_row: false,
+    forest_mode: 'exclude',
+    tree_safety_radius_m: 0.0,
+  })
+  check(
+    rpYolo?.chmCore === undefined && rpYolo?.minGapWidthM === undefined && rpYolo?.treeSafetyRadiusM === 0,
+    '★ YOLO26 结果不带旧 CHM / 断颈漂移，解析 tree_safety_radius_m',
+  )
+  const yoloDrift = detectParamDrift(rpYolo, { ...CUR, chmCore: 2.0, minGapWidthM: 3.0, treeSafetyRadiusM: 4.5 })
+  check(
+    yoloDrift.length === 1 && yoloDrift[0].key === 'treeSafetyRadiusM',
+    '★ YOLO26 下改旧 CHM/断颈不误报漂移，仅报安全半径漂移',
+    yoloDrift.map((x) => x.key).join(','),
+  )
 }
 
 console.log('\nC. 起种门槛换算依据')

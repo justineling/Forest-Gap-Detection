@@ -288,6 +288,17 @@ pub(crate) fn spawn_detect_process(
     let gaps_out_path = job_gaps_path(&base, &job);
     if let Some(obj) = payload.as_object_mut() {
         obj.remove("auto_build_derived");
+        if obj
+            .get("method")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true)
+        {
+            obj.insert(
+                "method".to_string(),
+                serde_json::Value::String("yolo26".to_string()),
+            );
+        }
         obj.insert("job".to_string(), serde_json::Value::String(job.clone()));
         obj.insert(
             "out_json".to_string(),
@@ -342,6 +353,7 @@ pub(crate) fn spawn_detect_process(
             "work_dir",
             "cache_dir",
             "forest_mask_path",
+            "yolo_onnx",
         ] {
             if let Some(v) = payload.get_mut(key) {
                 if let Some(txt) = v.as_str() {
@@ -606,14 +618,22 @@ pub(crate) fn start_job_with_auto_chm(
     let task_id_opt = queue_task.as_ref().map(|(tid, _)| tid.clone());
     let is_queued_run = queue_task.is_some();
 
+    let method = params
+        .get("method")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("yolo26");
+    let is_yolo = method.eq_ignore_ascii_case("yolo26");
     let auto_build = params
         .get("auto_build_derived")
         .and_then(|v| v.as_bool())
-        .unwrap_or(true);
+        .unwrap_or(false);
     let has_chm = usable_chm(&base, &job, &img_pb).is_some();
     let has_mask = find_forest_mask(img_pb.parent(), &base, Some(&job)).is_some();
     let has_tree_info = find_companion(img_pb.parent(), &base, "tree_info.json").is_some();
-    let need_derived = auto_build && (!has_chm || (!has_mask && has_tree_info));
+    // YOLO26 引擎直读同目录 dsm.tif 精化像素级野生林掩膜，不再耗时前置生成 chm.tif 与旧版 forest-mask
+    let need_derived = !is_yolo && auto_build && (!has_chm || (!has_mask && has_tree_info));
 
     let dsm_path = if need_derived {
         find_companion(img_pb.parent(), &base, "dsm.tif")

@@ -339,6 +339,8 @@ export interface DetectParams {
   allowOffRow: boolean
   /** 野生森林处理 2 选 1：exclude（默认）= 森林不计入种植范围；include = 将森林也计入种植范围（无视 forest-mask） */
   forestMode: ForestMode
+  /** YOLO26 树位 / 小苗安全半径（m）：0（默认）= 自动 0.52×实测株距（约 4.4~4.8 m）；2.0~8.0 = 手动固定 */
+  treeSafetyRadiusM: number
 }
 
 /** sidecar 的 progress 事件（原样收下，缺失字段一律当 undefined） */

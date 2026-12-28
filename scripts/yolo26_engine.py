@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -44,6 +45,43 @@ from grid_prior import (
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_YOLO_ONNX = ROOT / "models" / "yolo26-palm" / "best.onnx"
 DEFAULT_YOLO_CLASSES = ROOT / "models" / "yolo26-palm" / "classes.json"
+
+
+def resolve_yolo_onnx(explicit: str = "") -> Path:
+    """解析 YOLO26 ONNX 模型路径，兼容开发态源码与 PyInstaller 打包运行时。
+
+    1. 显式传入路径优先（相对路径依次按可执行目录、仓库根、FGD_DATA_ROOT 补全）；
+    2. 未显式传入时，依次探测冻结运行时目录、仓库 `models/yolo26-palm/best.onnx`
+       与 `FGD_DATA_ROOT`。
+    """
+    rel_default = Path("models") / "yolo26-palm" / "best.onnx"
+    search_bases: list[Path] = [ROOT]
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        search_bases.insert(0, exe_dir)
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            search_bases.insert(1, Path(meipass))
+    data_root = os.environ.get("FGD_DATA_ROOT", "").strip()
+    if data_root:
+        search_bases.append(Path(data_root))
+
+    raw = str(explicit or "").strip()
+    if raw:
+        p = Path(raw)
+        if p.is_absolute():
+            return p
+        for base in search_bases:
+            cand = (base / p).resolve()
+            if cand.is_file():
+                return cand
+        return (ROOT / p).resolve()
+
+    for base in search_bases:
+        cand = base / rel_default
+        if cand.is_file():
+            return cand.resolve()
+    return DEFAULT_YOLO_ONNX
 
 
 def _polygon_parts(geom) -> list[Polygon]:
@@ -424,6 +462,7 @@ def detect_palms_onnx(
     dedup_m: float = 3.5,
     workers: int = 1,
     say=None,
+    on_progress=None,
 ) -> tuple[list[dict], list[dict], dict]:
     """对整幅或 ROI 内正射影像运行 YOLO26 ONNX 滑窗推理，返回 (活树列表, 死树列表, 统计)。"""
     say = say or (lambda *_a, **_kw: None)
@@ -521,19 +560,27 @@ def detect_palms_onnx(
     t0 = time.perf_counter()
     raw_dets: list[dict] = []
     n_active = 0
+    n_total = max(1, len(windows))
+    done_win = 0
     try:
         if n_workers == 1:
             for item in windows:
                 res, used = run_one(item)
+                done_win += 1
                 if used:
                     n_active += 1
                     raw_dets.extend(res)
+                if on_progress is not None and (done_win == n_total or done_win % 4 == 0):
+                    on_progress(done_win, n_total)
         else:
             with ThreadPoolExecutor(max_workers=n_workers) as ex:
                 for res, used in ex.map(run_one, windows):
+                    done_win += 1
                     if used:
                         n_active += 1
                         raw_dets.extend(res)
+                    if on_progress is not None and (done_win == n_total or done_win % 4 == 0):
+                        on_progress(done_win, n_total)
     finally:
         for d_h in opened_ds:
             try:
@@ -718,6 +765,7 @@ def run_yolo26_pipeline(
     *,
     out_json: Path,
     say=None,
+    on_progress=None,
 ) -> int:
     """执行 YOLO26 树心安全区完整检测管线并写出标准 GeoJSON（schema v0.3）。"""
     import process_image as PI
@@ -745,9 +793,7 @@ def run_yolo26_pipeline(
         target_utm = valid_poly_utm
 
     # 2. 运行 YOLO26 ONNX 滑窗推理提取油棕树心
-    onnx_path = Path(getattr(args, "yolo_onnx", "") or DEFAULT_YOLO_ONNX)
-    if not onnx_path.is_absolute():
-        onnx_path = (ROOT / onnx_path).resolve()
+    onnx_path = resolve_yolo_onnx(getattr(args, "yolo_onnx", "") or "")
     classes_path = onnx_path.parent / "classes.json"
     live_trees, dead_trees, det_meta = detect_palms_onnx(
         in_path, ds, onnx_path, classes_path, work_crs_str,
@@ -758,6 +804,7 @@ def run_yolo26_pipeline(
         dedup_m=3.5,
         workers=int(getattr(args, "workers", 1)),
         say=say,
+        on_progress=on_progress,
     )
 
     tops_utm = np.array([[t["utm_x"], t["utm_y"]] for t in live_trees], dtype=np.float64) if live_trees else np.empty((0, 2))

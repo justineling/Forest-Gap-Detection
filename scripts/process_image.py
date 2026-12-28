@@ -1589,7 +1589,9 @@ def build_argparser() -> argparse.ArgumentParser:
                     help="瓦片有效数据低于该比例则跳过。默认 0.05")
 
     # --- 分割参数（与 detect.py 对齐；2026-12-10 新增 yolo26 树心安全区视觉引擎）---
-    ap.add_argument("--method", choices=["structural", "deepforest", "yolo26"], default="structural")
+    ap.add_argument("--method", choices=["yolo26", "structural", "deepforest"], default="yolo26",
+                    help="检测引擎：yolo26（默认，YOLO26 视觉树心安全区 + GPS 小苗融合）；"
+                         "structural（legacy 旧结构法，已弃用、仅用于历史基线对照）")
     ap.add_argument("--yolo-onnx", default="",
                     help="YOLO26 ONNX 权重路径（method=yolo26 时生效，默认 models/yolo26-palm/best.onnx）")
     ap.add_argument("--yolo-conf", type=float, default=0.25,
@@ -4427,6 +4429,7 @@ def build_full_geojson(args, in_path: Path, px_m: float, area_ha: float,
             "forest_mode": str(getattr(args, "forest_mode", "exclude") or "exclude").lower(),
             "seedling_kml_path": getattr(args, "seedling_kml", "") or None,
             "seedling_radius_m": float(getattr(args, "seedling_radius_m", 0.0) or 0.0),
+            "tree_safety_radius_m": float(getattr(args, "tree_safety_radius_m", 0.0) or 0.0),
             "node_tol_ratio": args.node_tol_ratio,
             "elongate_ratio": args.elongate_ratio,
             "allow_off_row": bool(getattr(args, "allow_off_row", False)),

@@ -198,6 +198,25 @@ pub(crate) fn find_legacy_chm(image_dir: Option<&Path>, base: &Path) -> Option<P
     cands.into_iter().find(|p| p.is_file())
 }
 
+/// 查找 YOLO26 ONNX 权重（兼容开发态仓库根与打包后 py-runtime/desktop_entry 目录）。
+pub(crate) fn find_yolo_onnx(base: &Path, explicit: Option<&serde_json::Value>) -> Option<PathBuf> {
+    if let Some(p) = absolutize(base, explicit) {
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let rel = Path::new("models").join("yolo26-palm").join("best.onnx");
+    let mut cands: Vec<PathBuf> = vec![base.join(&rel)];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            cands.push(dir.join(&rel));
+            cands.push(dir.join("py-runtime").join("desktop_entry").join(&rel));
+            cands.push(dir.join("resources").join("py-runtime").join("desktop_entry").join(&rel));
+        }
+    }
+    cands.into_iter().find(|p| p.is_file())
+}
+
 /// 预检的**纯逻辑**（不碰 AppHandle，便于单元测试）。
 ///
 /// 所有路径都相对 `base`（dev=仓库根，bundled=数据根）解析。
@@ -207,6 +226,15 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
     let mut items: Vec<PreflightItem> = Vec::new();
     let mut patch: Vec<(&'static str, String)> = Vec::new();
     let mut has_error = false;
+
+    let method = params
+        .get("method")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "yolo26".to_string());
+    let is_yolo = method == "yolo26";
+    patch.push(("method", method.clone()));
 
     // ---- 1. 正射影像（必需）----
     // 影像所在目录是"同伴文件"的第一搜索位置，先留个引用
@@ -267,13 +295,41 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         },
     };
 
-    // ---- 2. CHM（缺失会静默退化；若启用自动前置生成且旁有 dsm.tif，自动生成不再阻断）----
+    // ---- 1b. YOLO26 视觉模型（默认引擎必需）----
+    if is_yolo {
+        match find_yolo_onnx(base, params.get("yolo_onnx")) {
+            Some(p) => {
+                let mb = file_size_mb(&p);
+                items.push(pf_item(
+                    "yolo_model",
+                    "YOLO26 视觉模型",
+                    &p,
+                    "ok",
+                    format!("{mb:.1} MB · 已就绪（单株油棕树冠识别）"),
+                ));
+                patch.push(("yolo_onnx", p.to_string_lossy().to_string()));
+            }
+            None => {
+                has_error = true;
+                items.push(pf_item(
+                    "yolo_model",
+                    "YOLO26 视觉模型",
+                    &base.join("models").join("yolo26-palm").join("best.onnx"),
+                    "error",
+                    "找不到 models/yolo26-palm/best.onnx —— 请从 Google Drive 的 yolo26-palm/ 拷回后再检测",
+                ));
+            }
+        }
+    }
+
+    // ---- 2. CHM / 高程辅助 ----
     let auto_build_derived = params
         .get("auto_build_derived")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let dsm_for_auto: Option<PathBuf> = if auto_build_derived {
-        find_companion(image_dir, &base, "dsm.tif")
+    let sibling_dsm = find_companion(image_dir, &base, "dsm.tif");
+    let dsm_for_auto: Option<PathBuf> = if !is_yolo && auto_build_derived {
+        sibling_dsm.clone()
     } else {
         None
     };
@@ -302,7 +358,9 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
             Some(p) => {
                 let mb = file_size_mb(&p);
                 let shared = p == output_dir(&base).join("chm.tif");
-                let detail = if shared {
+                let detail = if is_yolo {
+                    format!("{mb:.0} MB（可选高程辅助 · 用于精化像素级野生林掩膜）")
+                } else if shared {
                     format!(
                         "{mb:.0} MB（升级前的通用高度图 —— 建议按区块重算）"
                     )
@@ -310,9 +368,43 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
                     format!("{mb:.0} MB（自动关联）")
                 };
                 items.push(pf_item(
-                    "chm_path", "冠层高度模型（CHM）", &p, "ok", detail,
+                    "chm_path",
+                    if is_yolo { "高程辅助（CHM / DSM）" } else { "冠层高度模型（CHM）" },
+                    &p,
+                    "ok",
+                    detail,
                 ));
                 patch.push(("chm_path", p.to_string_lossy().to_string()));
+            }
+            None if is_yolo && foreign_chm => items.push(pf_item(
+                "chm_path",
+                "高程辅助（CHM / DSM）",
+                Path::new(""),
+                "warn",
+                format!(
+                    "找到的 {}-chm.tif 属于别的影像，已忽略（YOLO26 将优先改用同目录 dsm.tif 或纯 RGB）",
+                    job.as_deref().unwrap_or("区块")
+                ),
+            )),
+            None if is_yolo => {
+                if let Some(dsm) = sibling_dsm.as_ref() {
+                    let mb = file_size_mb(dsm);
+                    items.push(pf_item(
+                        "chm_path",
+                        "高程辅助（CHM / DSM）",
+                        dsm,
+                        "ok",
+                        format!("{mb:.0} MB（直读 dsm.tif 精化像素级野生林掩膜，免前置生成 CHM）"),
+                    ));
+                } else {
+                    items.push(pf_item(
+                        "chm_path",
+                        "高程辅助（CHM / DSM）",
+                        Path::new(""),
+                        "info",
+                        "未找到 CHM / dsm.tif —— 野生林掩膜将使用纯 RGB 判据（不影响 YOLO26 油棕树冠识别）",
+                    ));
+                }
             }
             None if foreign_chm => {
                 if dsm_for_auto.is_some() {
@@ -376,6 +468,13 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
                 ));
                 patch.push(("segment_path", p.to_string_lossy().to_string()));
             }
+            None if is_yolo => items.push(pf_item(
+                "segment_path",
+                "语义分割结果（可选）",
+                Path::new(""),
+                "info",
+                "未提供 segment.tif —— 水体与道路由像素快扫与人工排除分区识别",
+            )),
             None => items.push(pf_item(
                 "segment_path", "语义分割结果", Path::new(""), "warn",
                 "在影像同目录与 output/ 下都没找到 segment.tif —— \
@@ -385,7 +484,7 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         }
     }
 
-    // ---- 4. 森林掩膜（forest_mode=include 时无视森林掩膜；默认 exclude 时自动发现）----
+    // ---- 4. 野生森林处理（YOLO26 默认启用像素级自动野生林掩膜，不再依赖旧 forest-mask 文件）----
     let include_forest = params
         .get("forest_mode")
         .and_then(|v| v.as_str())
@@ -394,10 +493,18 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
     if include_forest {
         items.push(pf_item(
             "forest_mask",
-            "森林掩膜",
+            "野生森林处理",
             Path::new(""),
             "info",
-            "已选「将森林计入种植范围」：本次无视森林掩膜",
+            "已选「计入种植范围」：本次无视自动野生林掩膜与 forest-mask",
+        ));
+    } else if is_yolo {
+        items.push(pf_item(
+            "forest_mask",
+            "野生森林处理",
+            Path::new(""),
+            "ok",
+            "已启用像素级自动野生林掩膜（自动剔除未开发林，无需旧版 forest-mask 文件）",
         ));
     } else {
         let fm = absolutize(&base, params.get("forest_mask_path"))
@@ -540,7 +647,7 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         items.push(pf_item("zones", "排除区", Path::new(""), "ok", detail));
     }
     let n_age = n_age_mature + n_age_mid + n_age_young;
-    if n_age > 0 {
+    if !is_yolo && n_age > 0 {
         let mut parts = Vec::new();
         if n_age_mature > 0 {
             parts.push(format!("大树/空地 {n_age_mature}"));
@@ -557,6 +664,23 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
                 "{n_age} 个树大小分区（{}）：框内按你标的树大小认树，框外自动判断",
                 parts.join(" · ")
             ),
+        ));
+    }
+
+    // ---- 6c. GPS 小苗点位（Slice B3/B4：仅导入时列出）----
+    let n_seedlings = params
+        .get("seedlings_geojson")
+        .and_then(|s| s.get("features"))
+        .and_then(|f| f.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    if n_seedlings > 0 {
+        items.push(pf_item(
+            "seedlings",
+            "GPS 小苗点位",
+            Path::new(""),
+            "ok",
+            format!("已导入 {n_seedlings} 株本区块小苗，将与 YOLO26 活树合并扣除安全区"),
         ));
     }
 
@@ -581,58 +705,87 @@ pub(crate) fn preflight_core(base: &Path, params: &serde_json::Value) -> Preflig
         ));
     }
 
-    // ---- 8. CHM 高度阈值（缺陷台账 P1-3）----
-    //
-    // 互锁：`0.2 ≤ veto ≤ core − 0.5`。
-    // 为什么必须拦：如果把否决线拉到救援线之上（例如 core=3.0 / veto=4.0），
-    // 树高 3.5 m 会同时满足「≥ core」和「< veto」，结果取决于代码里两个 if
-    // 的先后顺序 —— 属于**静默不可预期**，比报错糟糕得多。
-    let chm_core = params
-        .get("elevation_core_chm")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(5.2);
-    let chm_veto = params
-        .get("elevation_veto_chm")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(1.2);
-    if !(0.5..=15.0).contains(&chm_core) {
-        has_error = true;
-        items.push(pf_item(
-            "chm", "CHM 高度阈值", Path::new(""), "error",
-            format!("救援线 {chm_core:.1} m 超出 0.5~15 m"),
-        ));
-    } else if chm_veto < 0.2 {
-        has_error = true;
-        items.push(pf_item(
-            "chm", "CHM 高度阈值", Path::new(""), "error",
-            format!("否决线 {chm_veto:.1} m 不能低于 0.2 m"),
-        ));
-    } else if chm_veto > chm_core - 0.5 {
-        has_error = true;
-        items.push(pf_item(
-            "chm", "CHM 高度阈值", Path::new(""), "error",
-            format!(
-                "否决线（{chm_veto:.1} m）必须比救援线（{chm_core:.1} m）低至少 0.5 m"
-            ),
-        ));
+    // ---- 8. 安全半径（YOLO26）或旧 CHM 高度阈值（legacy structural）----
+    if is_yolo {
+        let sr = params
+            .get("tree_safety_radius_m")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        if sr < 0.0 || (sr > 0.0 && !(2.0..=8.0).contains(&sr)) {
+            has_error = true;
+            items.push(pf_item(
+                "safety_radius",
+                "树位安全半径",
+                Path::new(""),
+                "error",
+                format!("安全半径 {sr:.1} m 超出 2.0~8.0 m（设 0 表示自动 0.52×株距）"),
+            ));
+        } else if sr > 0.0 {
+            items.push(pf_item(
+                "safety_radius",
+                "树位安全半径",
+                Path::new(""),
+                "info",
+                format!("手动固定 {sr:.1} m（大树与小苗保护圆半径）"),
+            ));
+        } else {
+            items.push(pf_item(
+                "safety_radius",
+                "树位安全半径",
+                Path::new(""),
+                "ok",
+                "自动（0.52 × 实测株距，约 4.4~4.8 m）",
+            ));
+        }
     } else {
-        let label = match chm_preset_label(chm_core, chm_veto) {
-            Some(n) => format!("{n}档"),
-            None => "自定义".to_string(),
-        };
-        let is_default = (chm_core - 5.2).abs() < 0.05 && (chm_veto - 1.2).abs() < 0.05;
-        items.push(pf_item(
-            "chm", "CHM 高度阈值", Path::new(""),
-            if is_default { "ok" } else { "info" },
-            format!(
-                "救援 {chm_core:.1} m / 否决 {chm_veto:.1} m（{label}）{}",
-                if is_default {
-                    ""
-                } else {
-                    " —— 非 Stage 14 基线，结果不可与历史交付数字直接对比"
-                }
-            ),
-        ));
+        // 互锁：`0.2 ≤ veto ≤ core − 0.5`（仅旧结构法）
+        let chm_core = params
+            .get("elevation_core_chm")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(5.2);
+        let chm_veto = params
+            .get("elevation_veto_chm")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.2);
+        if !(0.5..=15.0).contains(&chm_core) {
+            has_error = true;
+            items.push(pf_item(
+                "chm", "CHM 高度阈值", Path::new(""), "error",
+                format!("救援线 {chm_core:.1} m 超出 0.5~15 m"),
+            ));
+        } else if chm_veto < 0.2 {
+            has_error = true;
+            items.push(pf_item(
+                "chm", "CHM 高度阈值", Path::new(""), "error",
+                format!("否决线 {chm_veto:.1} m 不能低于 0.2 m"),
+            ));
+        } else if chm_veto > chm_core - 0.5 {
+            has_error = true;
+            items.push(pf_item(
+                "chm", "CHM 高度阈值", Path::new(""), "error",
+                format!(
+                    "否决线（{chm_veto:.1} m）必须比救援线（{chm_core:.1} m）低至少 0.5 m"
+                ),
+            ));
+        } else {
+            let label = match chm_preset_label(chm_core, chm_veto) {
+                Some(n) => format!("{n}档"),
+                None => "自定义".to_string(),
+            };
+            let is_default = (chm_core - 5.2).abs() < 0.05 && (chm_veto - 1.2).abs() < 0.05;
+            items.push(pf_item(
+                "chm", "CHM 高度阈值", Path::new(""),
+                if is_default { "ok" } else { "info" },
+                format!(
+                    "救援 {chm_core:.1} m / 否决 {chm_veto:.1} m（{label}）{}",
+                    if is_default {
+                        ""
+                    } else {
+                        " —— 非 Stage 14 基线，结果不可与历史交付数字直接对比"
+                    }
+                ),
+            ));
+        }
     }
 
     // ---- 组装 resolved ----

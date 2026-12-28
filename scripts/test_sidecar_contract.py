@@ -256,6 +256,7 @@ def test_warnings(tmpdir: Path) -> None:
     make_synthetic(tif, w=1536, h=1536)
     events, rc, _ = run_sidecar({
         "input": str(tif), "job": "contract-warn",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "out_json": str(tmpdir / "warn-gaps.geojson"),
         "unknown_field_abc": 1,
@@ -275,6 +276,7 @@ def test_success_path(tmpdir: Path) -> None:
 
     events, rc, _ = run_sidecar({
         "input": str(tif), "job": "contract-ok",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "out_json": str(out),
         "progress_every": 3,
@@ -370,6 +372,7 @@ def test_resume(tmpdir: Path) -> None:
     tif = tmpdir / "resume.tif"
     make_synthetic(tif, w=2048, h=2048)
     job = {"input": str(tif), "job": "contract-resume",
+           "method": "structural",
            "work_dir": str(tmpdir / "jobs"),
            "out_json": str(tmpdir / "resume-gaps.geojson"),
            "min_area": 10.0, "min_canopy_blob": 200}
@@ -412,6 +415,7 @@ def test_failed_cache(tmpdir: Path) -> None:
     make_synthetic(tif, w=2048, h=2048)
     job = {
         "input": str(tif), "job": "contract-failed-cache",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "out_json": str(tmpdir / "failed-cache-gaps.geojson"),
         "min_area": 10.0, "min_canopy_blob": 200,
@@ -531,6 +535,7 @@ def test_evidence_contract(tmpdir: Path) -> None:
 
     events, rc, _ = run_sidecar({
         "input": str(tif), "job": "contract-evidence",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "out_json": str(tmpdir / "evidence-gaps.geojson"),
         "chm_path": str(chm),
@@ -571,6 +576,7 @@ def test_grid_cell_contract(tmpdir: Path) -> None:
     out = tmpdir / "r12-gaps.geojson"
     events, rc, _ = run_sidecar({
         "input": str(tif), "job": "contract-r12",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"), "out_json": str(out),
         "min_area": 10.0, "min_canopy_blob": 200,
     }, expect_exit=0)
@@ -615,9 +621,10 @@ def test_undefined_behavior(tmpdir: Path) -> None:
     tif = tmpdir / "edge.tif"
     make_synthetic(tif, w=2048, h=2048)
 
-    # grid_only：不应产出结果文件
+    # grid_only：不应产出结果文件（旧结构法契约）
     events, rc, _ = run_sidecar({
         "input": str(tif), "job": "contract-gridonly",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "grid_only": True}, expect_exit=0)
     res = [e for e in events if e["event"] == "result"][0]
@@ -633,6 +640,7 @@ def test_undefined_behavior(tmpdir: Path) -> None:
     out2 = tmpdir / "limit-gaps.geojson"
     events, rc, _ = run_sidecar({
         "input": str(big), "job": "contract-limit",
+        "method": "structural",
         "work_dir": str(tmpdir / "jobs"),
         "out_json": str(out2),
         "limit": 2,
@@ -640,6 +648,13 @@ def test_undefined_behavior(tmpdir: Path) -> None:
     res = [e for e in events if e["event"] == "result"][0]
     check(res["tiles"]["total"] == 2,
           f"limit=2 时 total==2（实际 {res['tiles']['total']}）")
+
+    # Slice B4：默认引擎切换为 yolo26（契约静态校验）
+    sys.path.insert(0, str(_SCRIPT_DIR))
+    import sidecar as SC  # noqa: E402
+    args_def, _w_def = SC.normalize_params({"input": str(tif)})
+    check(args_def.method == "yolo26",
+          f"normalize_params 默认引擎为 yolo26（实际 {args_def.method}）")
 
 
 def main() -> int:

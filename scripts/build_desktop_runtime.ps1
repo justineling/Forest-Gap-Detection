@@ -121,6 +121,13 @@ function Get-SourceFingerprint {
     foreach ($it in $items) {
         $files[$it.Name] = (Get-FileHash -LiteralPath $it.FullName -Algorithm SHA256).Hash.ToLower()
     }
+    # Slice B4：将 YOLO26 模型权重纳入内容指纹，换新版权重时 -CheckStale 自动判定过期重打
+    foreach ($rel in @('models/yolo26-palm/best.onnx', 'models/yolo26-palm/classes.json')) {
+        $mp = Join-Path $Root ($rel -replace '/', '\')
+        if (Test-Path -LiteralPath $mp) {
+            $files[$rel] = (Get-FileHash -LiteralPath $mp -Algorithm SHA256).Hash.ToLower()
+        }
+    }
     $deps = $null
     if (Test-Path $Py) {
         $freeze = @(Invoke-Native { & $Py -m pip freeze --disable-pip-version-check 2>$null }) | Sort-Object
@@ -237,6 +244,9 @@ Invoke-Native {
         --collect-submodules scipy.spatial `
         --hidden-import shapefile `
         --hidden-import cv2 `
+        --hidden-import yolo26_engine `
+        --hidden-import eval_yolo26_palm `
+        --hidden-import seedling_kml `
         --exclude-module torch `
         --exclude-module torchvision `
         --exclude-module av `
@@ -260,6 +270,23 @@ if (-not (Test-Path $OutExe)) {
     Say ('  [错误] 打包结束但找不到 ' + $OutExe) ('  [ERROR] build finished but not found: ' + $OutExe)
     exit 1
 }
+
+# Slice B4：将 YOLO26 ONNX 权重与类别表随运行时一起打入安装包（开箱即用 YOLO26 默认引擎）
+$ModelSrcDir = Join-Path $Root 'models\yolo26-palm'
+$ModelDstDir = Join-Path $DistDir 'desktop_entry\models\yolo26-palm'
+$OnnxSrc = Join-Path $ModelSrcDir 'best.onnx'
+$ClsSrc = Join-Path $ModelSrcDir 'classes.json'
+if (-not (Test-Path -LiteralPath $OnnxSrc)) {
+    Say ('  [错误] 找不到 YOLO26 权重：' + $OnnxSrc + '（请先从 Google Drive yolo26-palm/ 拷回）') `
+        ('  [ERROR] YOLO26 model missing: ' + $OnnxSrc + ' (copy from Google Drive yolo26-palm/ first)')
+    exit 1
+}
+New-Item -ItemType Directory -Force -Path $ModelDstDir | Out-Null
+Copy-Item -LiteralPath $OnnxSrc -Destination (Join-Path $ModelDstDir 'best.onnx') -Force
+if (Test-Path -LiteralPath $ClsSrc) {
+    Copy-Item -LiteralPath $ClsSrc -Destination (Join-Path $ModelDstDir 'classes.json') -Force
+}
+Say ('  已随包内置 YOLO26 模型：' + $ModelDstDir) ('  Bundled YOLO26 model: ' + $ModelDstDir)
 
 $sizeMb = [math]::Round(((Get-ChildItem -Recurse (Split-Path $OutExe) | Measure-Object -Property Length -Sum).Sum / 1MB), 1)
 Write-Host ''
@@ -364,6 +391,7 @@ if ($Smoke) {
         $params = @{
             input = $Img
             job = 'smoke-frozen'
+            method = 'structural'
             workers = 2
             limit = 4
             force = $true

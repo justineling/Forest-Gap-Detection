@@ -236,19 +236,6 @@ export default function ZonePanel({ drawing, onDraw, onImportSeedlings, defaultC
         >
           + {isEn ? 'Exclude' : '排除'}
         </button>
-        <button
-          type="button"
-          className={`btn tiny zp-add-age${drawing === 'age' ? ' active' : ''}`}
-          disabled={busy}
-          onClick={() => onDraw('age')}
-          title={
-            isEn
-              ? 'Mark tall palms / cleared land, medium palms, or young seedlings'
-              : '告诉程序这片地是大树/刚清完的空地、中等树还是新种小苗'
-          }
-        >
-          + {isEn ? 'Tree Size' : '标树大小'}
-        </button>
         {onImportSeedlings && (
           <button
             type="button"
@@ -280,8 +267,8 @@ export default function ZonePanel({ drawing, onDraw, onImportSeedlings, defaultC
             : '红/灰/蓝框 = 不种 / 道路 / 水体（直接切开空地、不排点）。')}
         {hasAge &&
           (isEn
-            ? 'Yellow/Purple/Green = recognize trees by your marked size (auto elsewhere).'
-            : '黄/紫/绿框 = 按你标的树大小认树（未圈处自动判断）。')}
+            ? 'Legacy tree-size zones are unused by YOLO26 and can be removed. '
+            : '旧版「标树大小」分区在 YOLO26 下不再使用，可点 × 清除。')}
         {parts.length > 0 && !useRoi && (
           <span className="zp-warn">
             {isEn

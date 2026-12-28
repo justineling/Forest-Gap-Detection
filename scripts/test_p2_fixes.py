@@ -176,6 +176,7 @@ def main() -> int:
         cache_dir = tmp / "cache_r5"
         out_r5 = tmp / "out_r5.geojson"
         rc1, _out1 = _run_process_image([
+            "--method", "structural",
             "--input", str(ortho), "--chm", str(chm),
             "--job", "p2_r5", "--cache-dir", str(cache_dir), "--grid-only",
         ])
@@ -185,6 +186,7 @@ def main() -> int:
               "★ --grid-only 生成的 grid-survey.json 含有 consensus", f"rc={rc1}")
 
         rc2, _out2 = _run_process_image([
+            "--method", "structural",
             "--input", str(ortho), "--chm", str(chm),
             "--no-landcover", "--no-water-segment",
             "--job", "p2_r5_rt", "--cache-dir", str(tmp / "cache_r5_rt"),
@@ -273,6 +275,7 @@ def main() -> int:
         gfB.write_text(json.dumps({"planting_grid": gB.to_dict()}), encoding="utf-8")
         o1_cache = tmp / "o1_cache"
         rc_a, _ = _run_process_image([
+            "--method", "structural",
             "--input", str(ortho), "--no-elevation",
             "--no-landcover", "--no-water-segment",
             "--job", "o1job", "--cache-dir", str(o1_cache),
@@ -280,6 +283,7 @@ def main() -> int:
         ])
         fp_a = json.loads((o1_cache / "grid-survey.json").read_text(encoding="utf-8"))["fingerprint"]
         rc_b, _ = _run_process_image([
+            "--method", "structural",
             "--input", str(ortho), "--no-elevation",
             "--no-landcover", "--no-water-segment",
             "--job", "o1job", "--cache-dir", str(o1_cache),

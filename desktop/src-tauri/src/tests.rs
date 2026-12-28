@@ -231,13 +231,14 @@ fn relative_paths_are_absolutized() {
 
 #[test]
 fn missing_chm_is_warn_not_error() {
-    // chm 缺失会退化但不该拦（用户可能就是想跑纯 RGB 版本）
+    // chm 缺失会退化但不该拦（旧结构法兼容验证）
     let base = scratch("nochm");
     touch(&base.join("img.tif"), 2_000_000);
     let r = preflight_core(
         &base,
         &serde_json::json!({
             "input": "img.tif",
+            "method": "structural",
             "chm_path": "output/chm.tif",
             "segment_path": "drone data/segment.tif",
             "forest_mask_path": "",
@@ -257,11 +258,12 @@ fn preflight_auto_build_derived_marks_dsm_backed_chm_and_mask_as_info() {
     touch(&base.join("tree_info.json"), 1_000);
     touch(&base.join("segment.tif"), 200_000);
 
-    // 启用 auto_build_derived 且旁有 dsm.tif + tree_info.json → CHM 与掩膜不报 warn（自动前置生成）
+    // 旧结构法启用 auto_build_derived 且旁有 dsm.tif + tree_info.json → CHM 与掩膜不报 warn
     let r = preflight_core(
         &base,
         &serde_json::json!({
             "input": "img.tif",
+            "method": "structural",
             "auto_build_derived": true
         }),
     );
@@ -275,6 +277,7 @@ fn preflight_auto_build_derived_marks_dsm_backed_chm_and_mask_as_info() {
         &base,
         &serde_json::json!({
             "input": "img.tif",
+            "method": "structural",
             "auto_build_derived": false
         }),
     );
@@ -290,7 +293,7 @@ fn forest_mask_is_auto_discovered() {
     touch(&base.join("output/forest-mask-50m-exg60.geojson"), 100);
     let r = preflight_core(
         &base,
-        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+        &serde_json::json!({ "input": "img.tif", "method": "structural", "work_dir": "output/jobs" }),
     );
     assert_eq!(item(&r, "forest_mask").status, "ok");
     let resolved = r.resolved.get("forest_mask_path").unwrap().as_str().unwrap();
@@ -307,7 +310,7 @@ fn missing_forest_mask_warns_about_extra_points() {
     touch(&base.join("img.tif"), 2_000_000);
     let r = preflight_core(
         &base,
-        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+        &serde_json::json!({ "input": "img.tif", "method": "structural", "work_dir": "output/jobs" }),
     );
     let it = item(&r, "forest_mask");
     assert_eq!(it.status, "warn");
@@ -371,6 +374,7 @@ fn companion_chm_found_next_to_image() {
         &base,
         &serde_json::json!({
             "input": block.join("ortho.tif").to_string_lossy(),
+            "method": "structural",
             "work_dir": "output/jobs"
         }),
     );
@@ -393,6 +397,7 @@ fn companion_segment_found_in_output_subdir() {
         &base,
         &serde_json::json!({
             "input": block.join("ortho.tif").to_string_lossy(),
+            "method": "structural",
             "work_dir": "output/jobs"
         }),
     );
@@ -415,6 +420,7 @@ fn forest_mask_found_next_to_image() {
         &base,
         &serde_json::json!({
             "input": block.join("ortho.tif").to_string_lossy(),
+            "method": "structural",
             "work_dir": "output/jobs"
         }),
     );
@@ -430,7 +436,7 @@ fn missing_companion_says_where_it_looked() {
     touch(&base.join("img.tif"), 2_000_000);
     let r = preflight_core(
         &base,
-        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+        &serde_json::json!({ "input": "img.tif", "method": "structural", "work_dir": "output/jobs" }),
     );
     let it = item(&r, "chm_path");
     assert_eq!(it.status, "warn");
@@ -441,12 +447,13 @@ fn missing_companion_says_where_it_looked() {
     );
 }
 
-// ---- CHM 高度阈值（缺陷台账 P1-3）----
+// ---- CHM 高度阈值（缺陷台账 P1-3，旧结构法兼容）----
 
-/// 造一个「除了 CHM 阈值以外全都正常」的参数集
+/// 造一个「除了 CHM 阈值以外全都正常」的旧结构法参数集
 fn chm_params(core: f64, veto: f64) -> serde_json::Value {
     serde_json::json!({
         "input": "img.tif",
+        "method": "structural",
         "work_dir": "output/jobs",
         "workers": 4,
         "target_density_per_ha": 150,
@@ -462,7 +469,7 @@ fn default_chm_is_ok_and_labeled() {
     // 不传 CHM 参数 → 走 Stage 14 默认 5.2 / 1.2
     let r = preflight_core(
         &base,
-        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+        &serde_json::json!({ "input": "img.tif", "method": "structural", "work_dir": "output/jobs" }),
     );
     let it = item(&r, "chm");
     assert_eq!(it.status, "ok", "默认阈值不该报错：{}", it.detail);
@@ -529,6 +536,61 @@ fn custom_chm_is_labeled_custom() {
 }
 
 #[test]
+fn yolo26_default_preflight_requires_model_and_has_no_legacy_warnings() {
+    let base = scratch("y26-pf");
+    touch(&base.join("img.tif"), 2_000_000);
+
+    // 1. 缺 best.onnx 时拦住
+    let r_miss = preflight_core(
+        &base,
+        &serde_json::json!({ "input": "img.tif", "work_dir": "output/jobs" }),
+    );
+    assert!(!r_miss.ok, "缺 YOLO26 模型必须拦住");
+    assert_eq!(item(&r_miss, "yolo_model").status, "error");
+    assert_eq!(r_miss.resolved.get("method").and_then(|v| v.as_str()), Some("yolo26"));
+
+    // 2. 放上 best.onnx 后，即使无 chm / segment / forest-mask 也 0 warn 放行
+    touch(&base.join("models/yolo26-palm/best.onnx"), 9_000_000);
+    touch(&base.join("dsm.tif"), 500_000);
+    let r_ok = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif",
+            "work_dir": "output/jobs",
+            "seedlings_geojson": {
+                "type": "FeatureCollection",
+                "features": [
+                    { "type": "Feature", "properties": {}, "geometry": { "type": "Point", "coordinates": [111.2, 1.18] } },
+                    { "type": "Feature", "properties": {}, "geometry": { "type": "Point", "coordinates": [111.201, 1.18] } }
+                ]
+            }
+        }),
+    );
+    assert!(r_ok.ok, "有模型时默认 YOLO26 预检应直接通过");
+    assert!(!r_ok.items.iter().any(|it| it.status == "warn"), "默认 YOLO26 不应报旧 CHM/掩膜告警");
+    assert_eq!(item(&r_ok, "yolo_model").status, "ok");
+    assert_eq!(item(&r_ok, "chm_path").status, "ok");
+    assert!(item(&r_ok, "chm_path").detail.contains("dsm.tif"));
+    assert_eq!(item(&r_ok, "forest_mask").status, "ok");
+    assert_eq!(item(&r_ok, "seedlings").status, "ok");
+    assert!(item(&r_ok, "seedlings").detail.contains("2 株"));
+    assert_eq!(item(&r_ok, "safety_radius").status, "ok");
+
+    // 3. 安全半径越界拦截
+    let r_bad = preflight_core(
+        &base,
+        &serde_json::json!({
+            "input": "img.tif",
+            "work_dir": "output/jobs",
+            "tree_safety_radius_m": 9.5
+        }),
+    );
+    assert!(!r_bad.ok, "安全半径越界应拦住");
+    assert_eq!(item(&r_bad, "safety_radius").status, "error");
+    fs::remove_dir_all(&base).ok();
+}
+
+#[test]
 fn roi_geojson_counts_as_roi() {
     let base = scratch("roi");
     touch(&base.join("img.tif"), 2_000_000);
@@ -550,7 +612,7 @@ fn zones_listed_only_when_drawn() {
     let drawn = preflight_core(
         &base,
         &serde_json::json!({
-            "input": "img.tif", "work_dir": "output/jobs",
+            "input": "img.tif", "method": "structural", "work_dir": "output/jobs",
             "zones_geojson": { "type": "FeatureCollection", "features": [
                 { "type": "Feature", "properties": { "kind": "exclude" },
                   "geometry": { "type": "Polygon", "coordinates": [] } },

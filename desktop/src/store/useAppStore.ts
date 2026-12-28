@@ -229,6 +229,7 @@ export function clampWorkers(v: unknown): number {
 
 export const DEFAULT_MIN_GAP_WIDTH_M = 1.6
 export const DEFAULT_MIN_AREA_SQM = 30
+export const DEFAULT_TREE_SAFETY_RADIUS_M = 0
 
 export function clampMinGapWidthM(v: number): number {
   if (!Number.isFinite(v)) return DEFAULT_MIN_GAP_WIDTH_M
@@ -240,25 +241,32 @@ export function clampMinAreaSqm(v: number): number {
   return Math.round(Math.min(200, Math.max(5, v)))
 }
 
+export function clampTreeSafetyRadiusM(v: number): number {
+  if (!Number.isFinite(v) || v <= 0) return DEFAULT_TREE_SAFETY_RADIUS_M
+  return Math.round(Math.min(8.0, Math.max(2.0, v)) * 10) / 10
+}
+
 export const DEFAULT_DETECT_PARAMS: DetectParams = {
   // 默认值随机器变 —— 固定 4 会让 4 核笔记本过载、32 核工作站浪费
   workers: recommendWorkers(),
   targetDensity: 150,
   useRoi: true,
-  // Layer 0（2026-12-04）：默认自动识别幼龄/混龄/成熟 CHM 阈值，免去人工手选；关闭才按下方固定阈值运行。
+  // 旧结构法遗留字段（保留兼容旧 tasks.json / localStorage，YOLO26 默认引擎不再展示）
   chmAuto: true,
   chmCore: 5.2,
   chmVeto: 1.2,
   chmPreset: 'mature',
-  // 底层形态学断颈与像素去噪下限（默认 1.6 m / 30 m²，改动后瓦片缓存指纹变更需重跑）
   minGapWidthM: DEFAULT_MIN_GAP_WIDTH_M,
+  // 底层像素去噪下限（默认 30 m²）
   minAreaSqm: DEFAULT_MIN_AREA_SQM,
-  // 高度图与林地掩膜优先自动前置生成，仅用户明确关闭时跳过
-  autoBuildDerived: true,
+  // YOLO26 默认直读同目录 dsm.tif，不再自动耗时前置生成旧版 CHM/掩膜
+  autoBuildDerived: false,
   // N2 放样树行策略 2 选 1：false=严格对行(≤1.0 m)；true=允许脱离树行(≤2.2 m)
   allowOffRow: false,
   // 野生森林处理 2 选 1：exclude=森林不计入种植范围（默认）；include=森林也计入种植范围（无视 forest-mask）
   forestMode: 'exclude',
+  // YOLO26 树位 / 小苗安全保护半径：0 = 自动 0.52×实测株距（约 4.4~4.8 m）
+  treeSafetyRadiusM: DEFAULT_TREE_SAFETY_RADIUS_M,
 }
 
 function loadDetectParams(): DetectParams {
@@ -270,7 +278,6 @@ function loadDetectParams(): DetectParams {
     const o = JSON.parse(raw) as Partial<DetectParams>
     const mergedCore = typeof o.chmCore === 'number' ? o.chmCore : DEFAULT_DETECT_PARAMS.chmCore
     const mergedVeto = typeof o.chmVeto === 'number' ? o.chmVeto : DEFAULT_DETECT_PARAMS.chmVeto
-    // 旧版未存 chmAuto：若仍是默认 5.2/1.2 则平滑升格为自动模式；若曾自定义非默认阈值则保留手动覆写
     const migratedChmAuto =
       typeof o.chmAuto === 'boolean' ? o.chmAuto : isDefaultChm(mergedCore, mergedVeto)
     return {
@@ -278,11 +285,12 @@ function loadDetectParams(): DetectParams {
       ...o,
       chmAuto: migratedChmAuto,
       workers: clampWorkers(o.workers),
-      autoBuildDerived: typeof o.autoBuildDerived === 'boolean' ? o.autoBuildDerived : true,
+      autoBuildDerived: false,
       allowOffRow: typeof o.allowOffRow === 'boolean' ? o.allowOffRow : false,
       forestMode: o.forestMode === 'include' ? 'include' : 'exclude',
       minGapWidthM: clampMinGapWidthM(o.minGapWidthM ?? DEFAULT_MIN_GAP_WIDTH_M),
       minAreaSqm: clampMinAreaSqm(o.minAreaSqm ?? DEFAULT_MIN_AREA_SQM),
+      treeSafetyRadiusM: clampTreeSafetyRadiusM(o.treeSafetyRadiusM ?? DEFAULT_TREE_SAFETY_RADIUS_M),
     }
   } catch {
     return { ...DEFAULT_DETECT_PARAMS }

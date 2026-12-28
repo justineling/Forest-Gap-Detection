@@ -115,7 +115,7 @@ PARAM_SPEC: dict[str, tuple[type, object]] = {
     "merge_only":       (bool,  False),
     "grid_only":        (bool,  False),
     "min_valid_ratio":  (float, 0.05),
-    "method":           (str,   "structural"),
+    "method":           (str,   "yolo26"),
     # 分割判据
     "sigma":            (float, 5.0),
     "pct":              (float, 40.0),
@@ -424,6 +424,8 @@ def params_echo(args: SimpleNamespace) -> dict:
         "forest_mode": args.forest_mode,
         "seedling_kml_path": args.seedling_kml or None,
         "seedling_radius_m": args.seedling_radius_m,
+        "tree_safety_radius_m": args.tree_safety_radius_m,
+        "yolo_onnx": args.yolo_onnx or None,
         "grass_recheck": not args.no_grass_recheck,
         "grass_grid": not args.no_grass_grid,
         "progress_every": args.progress_every,
@@ -600,7 +602,7 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
         emit("log", level="info", stage="open_image",
              message=f"地面分辨率 {px_m*100:.2f} cm/像素，覆盖 {area_ha:.1f} 公顷")
 
-        # --- YOLO26 视觉树心安全区引擎通道（ADR 0002 · Slice B2/B3）---
+        # --- YOLO26 视觉树心安全区引擎通道（ADR 0002 · 默认引擎）---
         if args.method == "yolo26":
             from yolo26_engine import run_yolo26_pipeline
 
@@ -608,10 +610,21 @@ def run_pipeline(args: SimpleNamespace, t_start: float) -> dict:
             emit("progress", stage="yolo26", done=0, total=1, ratio=0.05,
                  elapsed_s=round(time.time() - t_start, 1),
                  message="YOLO26 视觉树心识别与安全区空地计算中…")
+
+            def _emit_y26_progress(done_w: int, total_w: int) -> None:
+                elapsed_now = round(time.time() - t_start, 1)
+                frac = min(1.0, max(0.0, done_w / max(1, total_w)))
+                eta_s = round(elapsed_now * (1.0 - frac) / frac, 1) if frac > 0.05 else None
+                emit("progress", stage="yolo26", done=done_w, total=total_w,
+                     ratio=round(0.05 + 0.85 * frac, 4),
+                     elapsed_s=elapsed_now, eta_s=eta_s,
+                     message=f"YOLO26 滑窗识别 {done_w}/{total_w}…")
+
             run_yolo26_pipeline(
                 ds, in_path, px_m, area_ha, args,
                 out_json=out_json,
                 say=lambda msg: emit("log", level="info", stage="yolo26", message=msg),
+                on_progress=_emit_y26_progress,
             )
             gj = json.loads(out_json.read_text(encoding="utf-8"))
             all_feats = [g for blk in (gj.get("blocks") or []) for g in (blk.get("gaps") or [])]

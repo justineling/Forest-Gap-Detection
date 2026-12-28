@@ -42,7 +42,7 @@ console.log('A. diffSettings 全字段与容差校验')
   copy.clearanceM += 0.004
   check(diffSettings(base, copy, SAMPLE_GRID).length === 0, '浮点微调（容差内）不误报改动')
 
-  // 全 11 项逐一触发（含关闭 chmAuto 切入手动覆写）
+  // 全 12 项逐一触发（含安全半径与野生林处理）
   const edited = cloneSettingsDraft(base)
   edited.detectParams = {
     workers: 6,
@@ -54,15 +54,16 @@ console.log('A. diffSettings 全字段与容差校验')
     chmPreset: 'mid',
     minGapWidthM: 2.0,
     minAreaSqm: 45,
-    autoBuildDerived: false,
+    autoBuildDerived: true,
     allowOffRow: true,
     forestMode: 'include',
+    treeSafetyRadiusM: 4.2,
   }
   edited.clearanceM = 1.0
   edited.thresholdBasis = 'design'
   const withThr = setDraftMinTrees(edited, 5, SAMPLE_GRID)
   const changes = diffSettings(base, withThr, SAMPLE_GRID)
-  check(changes.length === 12, '全部 12 项均修改时 diff 报告 12 项', `实际 ${changes.length}`)
+  check(changes.length === 13, '全部 13 项均修改时 diff 报告 13 项', `实际 ${changes.length}`)
   check(hasResultAffectingChanges(changes), '包含 01/02 组项时 hasResultAffectingChanges 为 true')
 
   const only03 = cloneSettingsDraft(base)
@@ -135,22 +136,20 @@ console.log('\nC. 三标签页脏状态与高级偏离默认计数')
   const edited = cloneSettingsDraft(base)
   edited.detectParams = {
     ...edited.detectParams,
-    chmAuto: false,
-    chmCore: 5.2,
-    chmVeto: 1.2,
+    treeSafetyRadiusM: 4.4,
     workers: 2,
     targetDensity: 148,
+    forestMode: 'include',
   }
   edited.clearanceM = 1.0
   const ch = diffSettings(base, edited, SAMPLE_GRID)
   const s1 = getSettingsTabSummary(ch, edited.detectParams, {
     recommendedWorkers: 4,
-    defaultMinGapWidthM: 1.6,
     defaultMinAreaSqm: 30,
   })
   check(
     s1.basicDirty && s1.rulesDirty && s1.advancedDirty && s1.advancedNonDefaultCount === 2,
-    '手动覆写 CHM + 改进程 + 改密度 + 改退让 → 三页均标脏且高级计数为 2',
+    '手动安全半径 + 改线程 + 改密度/森林 + 改退让 → 三页均标脏且高级计数为 2',
     `count=${s1.advancedNonDefaultCount}`,
   )
 }

@@ -387,9 +387,11 @@ console.log('\n⑦ 检测进度与参数 —— 进度条的数据源必须可�
   check(
     p0.workers === recommendWorkers() &&
       p0.targetDensity === 150 &&
-      p0.autoBuildDerived === true &&
-      p0.allowOffRow === false,
-    `默认参数：进程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株 / 默认自动生成 CHM / 严格对行`,
+      p0.autoBuildDerived === false &&
+      p0.allowOffRow === false &&
+      p0.forestMode === 'exclude' &&
+      p0.treeSafetyRadiusM === 0,
+    `默认参数：线程数按本机核数推荐（本机 ${recommendWorkers()}）/ 150 株 / YOLO26 默认剔除野生林与自动安全半径 / 严格对行`,
     JSON.stringify(p0),
   )
   check(
