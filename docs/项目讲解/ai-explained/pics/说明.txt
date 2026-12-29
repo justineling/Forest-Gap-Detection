@@ -1,2 +1,6 @@
 这些立绘和背景给同一个文件夹里的讲解页面共用，删掉后页面就没有图了。
-只供自己人看：仓库或页面要公开之前，先删掉这个文件夹，把页面换成不带立绘的样式。
+
+图片来源：
+- 成熟版立绘和换装：https://github.com/lmy414/ai-chan-sheets ，作者 lmy414
+- Q 版立绘：https://github.com/lokicorvus/crosspet ，作者 lokicorvus 与贡献者
+- 手绘背景：https://unicorncreates.itch.io/ ，作者 Unicorn Creates

@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图斑外形规整：锯齿、尖角与林中小洞 · 小白版</title>
+<style>
+/* 画风：日系动画官网 + 视觉小说。大面积淡色配深色字；鲜艳的颜色只给标题字、名牌和小图标 */
+:root{color-scheme:light dark;
+--ink:#3a2f52;--mute:#6d6285;--card:#fff;--line:#e8e2f2;--sun:#ffd45e;--hit:#ffe066;--hitink:#3a2f52;--caption:#fffdf3;--head:#f4f1fa;
+--main:#e8638f;--deep:#a8325f;--pop:#ffc3d6;--soft:#fff3f7;--bg:#fff8fa;--dot:#ffdbe6;--band1:#ffd3e1;--band2:#dfe6ff;--pick:#ffc9da;--petal:#ffb3cb;--logo1:#ff4f8b;--logo2:#ff9f7a;
+--sky1:#ff9fba;--sky2:#ffc2d1;--sky3:#fff5e6;--cloud:#fff5e6;--cloud2:#f28ba8;--far:#e0567f;--hill1:#a3355a;--hill2:#241a22;--tree1:#f58aa6;--tree2:#241a22;--wall:#fff5e6;--wall2:#241a22;--glass:#241a22;--wood:#241a22;--night:0;
+--crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg id='a'%3E%3Cpath id='p' d='M0 -6C-20 -18 -17 -40 -6 -48L0 -41L6 -48C17 -40 20 -18 0 -6Z'/%3E%3C/g%3E%3Cuse href='%23p' transform='rotate(72)'/%3E%3Cuse href='%23p' transform='rotate(144)'/%3E%3Cuse href='%23p' transform='rotate(216)'/%3E%3Cuse href='%23p' transform='rotate(288)'/%3E%3C/svg%3E");
+--c0:#665b75;--c1:#7043c9;--c2:#b5386a;--c3:#0a776c;--c4:#9a5600;--c5:#1c60c0}
+:root:has([data-theme=sora]){--main:#3b8ee6;--deep:#1f56a8;--pop:#b3dcff;--soft:#eff8ff;--bg:#f6fbff;--dot:#d3eafd;--band1:#c3e4ff;--band2:#fff0c4;--pick:#b9ddfb;--petal:#a9d8ff;--logo1:#1768e0;--logo2:#2fc3f5;
+--sky1:#2f7fe0;--sky2:#5fb0f5;--sky3:#d8efff;--cloud2:#8cc4f0;--far:#2a5cab;--hill1:#234a8f;--tree1:#3f72d6;
+--crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cpath d='M0 -46L13 -16L46 -13L21 9L29 42L0 24L-29 42L-21 9L-46 -13L-13 -16Z' stroke='%23000' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root:has([data-theme=yoru]){--main:#8a68dc;--deep:#5638a6;--pop:#d5c8fa;--soft:#f6f2ff;--bg:#faf8ff;--dot:#e5dcfb;--band1:#dccfff;--band2:#ffdcec;--pick:#d5c8fa;--petal:#cdbbff;--logo1:#6a3fd8;--logo2:#f075b8;
+--sky1:#2c1f5c;--sky2:#4b3596;--sky3:#a184e4;--cloud:#a184e4;--cloud2:#6d4fc0;--far:#2f2262;--hill1:#3a2a78;--tree1:#7c58cf;--glass:#ffcf5e;--night:1;
+--crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cpath d='M12 -44A44 44 0 1 0 42 22A36 36 0 0 1 12 -44ZM24 -22l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5z'/%3E%3C/svg%3E")}
+:root:has([data-theme=mori]){--main:#2f9a80;--deep:#1c6957;--pop:#b6e6d5;--soft:#effaf5;--bg:#f8fdfa;--dot:#d3efe3;--band1:#c5efde;--band2:#fdf3cc;--pick:#b6e6d5;--petal:#a5dcb0;--logo1:#0f8f6e;--logo2:#7cc83e;
+--sky1:#4fb89a;--sky2:#8ed9bd;--sky3:#fff5e6;--cloud2:#62c8ad;--far:#2f9a80;--hill1:#1c6957;--tree1:#3fae85;
+--crest:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cpath d='M-40 42C-44 -10 -10 -44 44 -44C44 10 14 40 -26 34Q-6 8 16 -12Q-14 8 -40 42Z'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){
+:root,:root:has([data-theme]){--ink:#f1ecff;--mute:#b8aed6;--card:#262044;--line:#40376a;--soft:#30285a;--bg:#171230;--dot:#2a2250;--caption:#2e2750;--head:#372e60;
+--sky1:#2a1526;--sky2:#5a2742;--sky3:#c25a80;--cloud:#c25a80;--cloud2:#8a3659;--far:#451c33;--hill1:#35162a;--hill2:#171017;--wall:#8a3659;--wall2:#171017;--glass:#ffcf5e;--wood:#171017;--night:1;
+--main:#f29cbc;--pop:#7d4a6c;--band1:#64406b;--band2:#3f3b78;--pick:#7d4a6c;--petal:#d782a8;--tree1:#a8446b;--tree2:#171017;
+--c0:#c3b8da;--c1:#c5adff;--c2:#ff9abc;--c3:#6fdccb;--c4:#f7bd6d;--c5:#99c2ff}
+:root:has([data-theme=sora]){--main:#9ccdf5;--pop:#3c6691;--band1:#2f5480;--band2:#46407a;--pick:#3c6691;--petal:#6ea6dc;--sky1:#13223f;--sky2:#23457f;--sky3:#5a95e6;--cloud:#6f9fdc;--cloud2:#3a66ab;--far:#182d55;--hill1:#142544;--wall:#4a78bf}
+:root:has([data-theme=yoru]){--main:#c5b3f5;--pop:#6350a0;--band1:#52418f;--band2:#6b4070;--pick:#6350a0;--petal:#9a82dc;--sky1:#1b1440;--sky2:#35256f;--sky3:#7c58cf;--cloud:#7c62c4;--cloud2:#4f3a94;--far:#221848;--hill1:#2a1d58;--tree1:#5c42a8}
+:root:has([data-theme=mori]){--main:#8fdcc2;--pop:#2f6f60;--band1:#2a5f55;--band2:#3f4270;--pick:#2f6f60;--petal:#5fae8c;--sky1:#0f2c26;--sky2:#1d5648;--sky3:#4fb89a;--cloud:#5fb39a;--cloud2:#2f7a66;--far:#153f35;--hill1:#12332b;--tree1:#2b7d62}}
+*{box-sizing:border-box}
+body{margin:0;overflow-x:clip;color:var(--ink);background:var(--bg);font:16px/1.8 "Yuanti SC","Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif}
+/* 背景的网点：漫画纸的质感，只留在页面两侧 */
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(var(--dot) 34%,transparent 37%) 0 0/13px 13px,radial-gradient(var(--dot) 34%,transparent 37%) 6.5px 6.5px/13px 13px;-webkit-mask:linear-gradient(100deg,#000,transparent 30% 70%,#000);mask:linear-gradient(100deg,#000,transparent 30% 70%,#000)}
+main{max-width:1120px;margin:0 auto;padding:0 20px 60px}
+h2{position:relative;isolation:isolate;display:flex;align-items:center;gap:12px;font-size:27px;font-weight:900;line-height:1.35;margin:76px 0 20px;padding:8px 20px 8px 16px}
+h2::before{content:"";flex:none;width:32px;height:32px;background:linear-gradient(140deg,var(--logo2),var(--logo1));-webkit-mask:var(--crest) center/contain no-repeat;mask:var(--crest) center/contain no-repeat;transform:rotate(-8deg)}
+h2::after{content:"";position:absolute;z-index:-1;inset:0;transform:skewX(-14deg);border-radius:6px;background:radial-gradient(var(--card) 30%,transparent 34%) 0 0/11px 11px,linear-gradient(90deg,var(--band1),var(--band2));-webkit-mask:linear-gradient(90deg,#000 10%,transparent 82%);mask:linear-gradient(90deg,#000 10%,transparent 82%)}
+h3{font-size:22px;line-height:1.4;margin:0 0 6px}
+h4{font-size:16px;margin:0 0 6px}
+p{margin:0 0 14px;max-width:46em}
+ul,ol{padding-left:1.4em;margin:0 0 14px}
+li::marker{color:var(--main)}
+code,.mono{font-family:Consolas,"Cascadia Mono",monospace;font-size:.93em}
+code{overflow-wrap:anywhere;background:var(--head);border-radius:6px;padding:1px 6px}
+a{color:var(--c5)}
+img,svg{max-width:100%;height:auto}
+.mute{color:var(--mute)}
+.c0{color:var(--c0)}.c1{color:var(--c1)}.c2{color:var(--c2)}.c3{color:var(--c3)}.c4{color:var(--c4)}.c5{color:var(--c5)}
+/* 面板：细描边加一层柔光，像游戏里的窗口 */
+.card,.ep,details,.road div,main>.scroll:not(.card){background:var(--card);border:1.5px solid var(--main);border-radius:16px;box-shadow:0 0 0 4px var(--card),0 0 0 5.5px var(--pop),0 12px 28px -8px color-mix(in srgb,var(--deep) 26%,transparent)}
+.card{padding:16px 18px}
+main>.scroll:not(.card){padding:10px 12px;margin:8px 4px 24px}
+.source{position:relative;color:var(--mute);font-size:14.5px;border:1.5px dashed var(--main);border-radius:12px;padding:11px 18px 11px 40px;background:var(--card);max-width:none;margin-top:22px}
+.source::before{content:"※";position:absolute;left:15px;font-weight:900;color:var(--main)}
+.scroll{overflow-x:auto;margin-bottom:16px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;color:var(--ink);background:var(--head)}
+th:first-child{border-radius:10px 0 0 10px}th:last-child{border-radius:0 10px 10px 0}
+tr:last-child>td{border-bottom:0}
+
+/* 片头：一整幅主视觉 */
+.opening,.ending{position:relative;isolation:isolate;overflow:hidden}
+.opening{margin:0 calc(50% - 50vw) 0;padding:58px max(20px,calc(50vw - 540px)) 200px;min-height:640px;display:flex;flex-direction:column;align-items:flex-start;background:var(--sky2);clip-path:polygon(0 0,100% 0,100% calc(100% - 46px),0 100%)}
+.scene{position:absolute;inset:0;z-index:-2;width:100%;height:100%;max-width:none}
+.opening>:not(.stage,.scene,.petals){max-width:min(560px,54%)}
+.tag{position:relative;margin:0 0 10px 8px;padding:3px 20px;font-size:14.5px;font-weight:700;letter-spacing:.04em;color:#fff;isolation:isolate}
+.tag::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--deep);border:2px solid #fff;border-radius:4px;transform:skewX(-16deg)}
+h1{margin:0 0 20px;font-size:52px;line-height:1.24;font-weight:900;color:var(--logo1);text-shadow:3px 0 #fff,-3px 0 #fff,0 3px #fff,0 -3px #fff,2px 2px #fff,-2px 2px #fff,2px -2px #fff,-2px -2px #fff}
+/* 标题 logo：三层同样的字叠起来，最外层深色描边、中间白边、上面渐变色 */
+h1.logo{display:grid;text-shadow:none;max-width:min(680px,94vw)!important;font-size:clamp(34px,calc(min(600px,90vw)/var(--u)),104px);line-height:1.2;transform:rotate(-3deg) skewX(-5deg);transform-origin:0 50%;padding:6px 10px}
+.logo>span{grid-area:1/1}
+.logo i{display:inline-block;font-style:normal;white-space:pre;transform:translateY(var(--y)) rotate(var(--r))}
+.logo .out{color:var(--deep);-webkit-text-stroke:.3em var(--deep);filter:drop-shadow(0 .06em 0 color-mix(in srgb,var(--deep) 60%,#000)) drop-shadow(0 8px 14px #0003)}
+.logo .mid{color:#fff;-webkit-text-stroke:.17em #fff}
+.logo .top i{background:linear-gradient(180deg,var(--logo2) 12%,var(--logo1) 78%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.opening>p:not(.tag){color:var(--ink);background:color-mix(in srgb,var(--card) 90%,transparent);border-radius:14px;padding:13px 20px;margin:0;box-shadow:0 0 0 1.5px var(--card),0 8px 24px -8px #0005}
+.stage{position:absolute;right:max(0px,calc(50vw - 590px));bottom:0;z-index:-1;display:flex;align-items:flex-end}
+.stage svg{display:block;width:473px;filter:drop-shadow(7px 8px 0 #241a2240)}
+.stage span+span{margin-left:-152px;position:relative}.stage span+span svg{width:255px}
+.petals{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+body>.petals{position:fixed;z-index:-1}
+.petals i{position:absolute;top:-30px;left:var(--l);width:var(--s);height:calc(var(--s)*.82);background:linear-gradient(120deg,#fff9,transparent 60%) var(--petal);border-radius:100% 8% 100% 20%;animation:fall var(--t) linear var(--d) infinite}
+@keyframes fall{0%{transform:translate(0,0) rotate(0) rotateY(0)}100%{transform:translate(-170px,calc(100vh + 60px)) rotate(420deg) rotateY(720deg)}}
+@keyframes float{50%{transform:translateY(-9px)}}
+@keyframes twinkle{50%{opacity:.25}}
+.stage:not(.duo) span+span svg{animation:float 3.6s ease-in-out infinite}
+.stage.duo svg{width:376px}.stage.duo span+span{margin-left:-118px}.stage.duo span+span svg{width:346px}
+.stage.pic{bottom:42px}.stage.pic svg{width:392px}.stage.pic span+span{margin-left:-128px}.stage.pic span+span svg{width:372px}.stage.pic svg{animation:breath 4s ease-in-out infinite;transform-origin:50% 100%}.stage.pic span+span svg{animation-delay:-1.7s}
+.stage.pic svg,.ending .pic svg{filter:drop-shadow(2.5px 0 #fff) drop-shadow(-2.5px 0 #fff) drop-shadow(0 -2.5px #fff) drop-shadow(6px 7px 0 #241a2238)}
+@keyframes breath{50%{transform:scale(1.006,.985)}}
+.eye{transform-box:fill-box;transform-origin:50% 62%;animation:blink 5.2s infinite}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.08)}}
+
+/* 登场人物：动画官网的角色介绍 */
+.cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr));gap:64px 24px;margin:66px 4px 24px}
+.who{--h0:var(--pop);--h1:var(--main);--h3:var(--deep);position:relative;isolation:isolate;display:grid;grid-template-columns:206px 1fr;align-content:center;column-gap:14px;min-height:208px;padding:18px 22px 18px 0}
+.who::before,.who::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:10px;transform:skewX(-5deg)}
+.who::before{background:var(--card);border:1.5px solid var(--h1);box-shadow:0 12px 28px -8px color-mix(in srgb,var(--h3) 40%,transparent)}
+.who::after{right:auto;width:168px;border-radius:10px 0 0 10px;background:radial-gradient(#ffffffa6 30%,transparent 34%) 0 0/12px 12px,linear-gradient(160deg,var(--h0),var(--h1))}
+.who .art{position:absolute;left:-12px;bottom:0;width:227px}
+.who .art svg{display:block;width:227px;filter:drop-shadow(3px 4px 0 #0002)}
+.who.scenic .art{left:4px;top:-30px;bottom:-1px;width:182px;overflow:hidden;transform:skewX(-5deg);border:3px solid #241a22;border-radius:9px;box-shadow:4px 5px 0 #241a2226;background:var(--h0)}
+.who.scenic .art img{display:block;width:calc(100% + 26px);max-width:none;height:100%;margin-left:-13px;object-fit:cover;object-position:50% 62%;transform:skewX(5deg)}
+.who.scenic::after{content:none}
+.who.high .art{background:radial-gradient(#ffffff8c 30%,transparent 34%) 0 0/12px 12px,linear-gradient(170deg,var(--h0),var(--h1))}
+.who.high .art img{position:absolute;left:50%;top:9px;width:318px;height:auto;margin-left:-159px;filter:drop-shadow(3px 4px 0 #241a2230)}
+.who b{grid-column:2;overflow-wrap:anywhere;align-self:end;font-size:26px;font-weight:900;line-height:1.3;letter-spacing:.06em}
+.who b::after{content:"";display:block;width:64px;height:5px;margin:5px 0 9px;background:linear-gradient(90deg,var(--h1),var(--h0));transform:skewX(-30deg);border-radius:2px}
+.who>span:last-child{grid-column:2;align-self:start;font-size:15px;line-height:1.7}
+
+/* 台词：分镜小格 + 视觉小说的对话框 */
+.say{max-width:none;margin:14px 0;padding:10px 16px;background:var(--card);border:1.5px solid var(--main);border-radius:14px}
+.say::before{content:attr(data-who) "：";font-weight:700}
+.js .say{--h0:var(--pop);--h1:var(--main);--h3:var(--deep);--skew:-7deg;display:flex;gap:16px;align-items:flex-end;margin:34px 0 18px;padding:0 6px;background:none;border:0}
+.js .say::before{content:none}
+.say .face{position:relative;flex:none;width:132px;height:112px}
+.say .face::before{content:"";position:absolute;inset:0;border:3px solid #241a22;border-radius:5px;transform:skewX(var(--skew));background:var(--mood);background-color:#fff5e6;box-shadow:4px 5px 0 #241a2226}
+.say .face svg{position:absolute;left:4px;bottom:2.5px;width:124px;clip-path:polygon(9% -30%,110% -30%,96% 100%,-2% 100%)}
+.say.right .face svg{clip-path:polygon(-10% -30%,91% -30%,102% 100%,4% 100%)}
+/* 情绪背景：微笑是网点，开心和得意是放射光，惊讶是集中线，哭是竖线，思考是斜纹。底色都浅，发色才跳得出来 */
+.say{--mood:radial-gradient(#fff 32%,transparent 35%) 0 0/11px 11px,var(--h0)}
+.say[data-face=happy]{--mood:repeating-conic-gradient(from 5deg at 50% 62%,#fff5e6 0 12deg,#ffd9a0 12deg 24deg)}
+.say[data-face=proud]{--mood:repeating-conic-gradient(from 5deg at 50% 62%,#fff5e6 0 13deg,#241a22 13deg 15deg)}
+.say[data-face=shock]{--mood:radial-gradient(ellipse at 50% 58%,#fff 38%,#fff0 66%),repeating-conic-gradient(from 0deg at 50% 58%,#241a22 0 1.6deg,#fff 1.6deg 5deg,#241a22 5deg 5.8deg,#fff 5.8deg 11deg,#241a22 11deg 13.2deg,#fff 13.2deg 17deg,#241a22 17deg 17.6deg,#fff 17.6deg 23deg)}
+.say[data-face=cry]{--mood:linear-gradient(#fff0 30%,#cfd9ee 86%),repeating-linear-gradient(90deg,#3d4a70 0 1.6px,#fff0 1.6px 7px,#3d4a70 7px 8px,#fff0 8px 12px),#93a5cd}
+.say[data-face=think]{--mood:repeating-linear-gradient(-55deg,#f3e6d2 0 9px,#fff5e6 9px 18px)}
+.say[data-face=shy]{--mood:radial-gradient(#ff9dbb80 26%,#fff0 30%) 0 0/15px 15px,linear-gradient(#fff0f4,#ffc6d6)}
+.say[data-face=pout]{--mood:repeating-linear-gradient(55deg,#ffd3c4 0 9px,#fff5e6 9px 18px)}
+.say[data-face=read]{--mood:repeating-linear-gradient(#fff5e6 0 11px,#e3cfae 11px 12.500px)}
+.say .bubble{position:relative;flex:0 1 auto;min-width:min(20em,100%);max-width:42em;min-height:76px;padding:22px 34px 14px 24px;background:var(--card);border:4px solid var(--h1);border-radius:16px;box-shadow:4px 5px 0 #241a2226}
+.say .name{position:absolute;left:18px;top:-20px;padding:1px 18px;font-size:14.5px;font-weight:700;letter-spacing:.08em;color:#fff;isolation:isolate}
+.say .name::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--h3);border:2px solid var(--card);border-radius:4px;transform:skewX(-14deg)}
+.say.right{--skew:7deg;flex-direction:row-reverse}
+.js .say.right{--skew:7deg}
+.say.right .name{left:auto;right:18px}
+.say:not(:has(+.say)) .bubble::after{content:"";position:absolute;right:15px;bottom:11px;border:6px solid transparent;border-top:8px solid var(--h1);border-bottom:0;animation:next 1.1s steps(2) infinite}
+@keyframes next{50%{transform:translateY(3px)}}
+.say[data-face=shock] .bubble{font-weight:700;font-size:1.06em}
+.ep:not([hidden]) .say .face{animation:cutin .38s cubic-bezier(.2,.9,.3,1.2) both}
+.ep:not([hidden]) .say.right .face{animation-name:cutin2}
+.ep:not([hidden]) .say[data-face=shock] .face svg{animation:shake .42s .3s linear}
+@keyframes cutin{from{transform:translateX(-26px);opacity:0}}@keyframes cutin2{from{transform:translateX(26px);opacity:0}}
+@keyframes shake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+
+@media (prefers-color-scheme:dark){.say .bubble,.who::before{border-color:color-mix(in srgb,var(--h1) 55%,#fff)}.say .name::before{border-color:color-mix(in srgb,var(--h1) 55%,#fff)}}
+
+/* 主线：一格接一格的路线图 */
+.road{display:grid;grid-template-columns:repeat(auto-fit,minmax(166px,1fr));gap:26px 24px;margin:34px 4px 26px;counter-reset:step}
+.road div{position:relative;padding:26px 16px 14px;counter-increment:step;background:linear-gradient(var(--soft),var(--card) 46%)}
+.road div::before{content:counter(step);position:absolute;top:-19px;left:14px;width:38px;height:38px;display:grid;place-items:center;font-size:17px;font-weight:900;color:#3a2f52;background:var(--sun);clip-path:polygon(50% 0,61% 12%,76% 5%,81% 20%,96% 24%,91% 39%,100% 50%,91% 61%,96% 76%,81% 80%,76% 95%,61% 88%,50% 100%,39% 88%,24% 95%,19% 80%,4% 76%,9% 61%,0 50%,9% 39%,4% 24%,19% 20%,24% 5%,39% 12%)}
+.road div+div::after{content:"";position:absolute;left:-21px;top:50%;border:8px solid transparent;border-left:11px solid var(--main);border-right:0;transform:translateY(-50%)}
+.road b{display:block;font-size:18.5px;line-height:1.5}
+.road span{font-size:14.5px;color:var(--mute)}
+.grid td:first-child{font-size:16px;font-weight:700}
+
+/* 正片 */
+.play{display:grid;grid-template-columns:216px minmax(0,1fr);gap:32px;align-items:start;margin:26px 4px 0}
+.play.nomap{grid-template-columns:minmax(0,1fr)}
+.map{position:sticky;top:16px;font-size:13.5px;max-height:calc(100vh - 32px);overflow:auto}
+.map .count{display:block;margin:-16px -18px 10px;padding:9px 18px;font-size:17px;font-weight:900;background:linear-gradient(100deg,var(--band1),var(--band2));border-bottom:1.5px solid var(--main)}
+.map .count small{float:right;font-size:13px;line-height:30px}
+.map h4{margin:12px 0 5px;font-size:13px;color:var(--mute)}
+.map i{display:block;margin-bottom:4px;font-style:normal;font-family:Consolas,"Microsoft YaHei",monospace;padding:2px 10px;border-radius:5px;border:1.5px solid transparent;overflow-wrap:anywhere}
+.js .map i{border:1.5px dashed var(--line);opacity:.62}
+.js .map i.done{opacity:1;border:1.5px solid var(--line)}
+.js .map i.now{opacity:1;font-weight:700;background:var(--soft);border:1.5px solid currentColor}
+.map i.now::after{content:"";float:right;width:14px;height:14px;margin-top:4px;background:currentColor;-webkit-mask:var(--crest) center/contain no-repeat;mask:var(--crest) center/contain no-repeat}
+/* 嫌疑：查到那一幕就划掉 */
+.js .map i[data-suspect]:is(.now,.done){text-decoration:line-through 2px;color:var(--mute)}
+.map.many{font-size:12.5px;padding-bottom:10px}.map.many h4{margin:7px 0 3px}.map.many i{margin-bottom:2px;padding:0 9px}
+.tabs{display:flex;flex-wrap:wrap;gap:9px 12px;margin:0 6px 22px;scroll-margin-top:14px}
+button{position:relative;font:inherit;font-weight:700;color:var(--ink);background:none;border:0;padding:5px 18px;cursor:pointer;isolation:isolate;transition:transform .12s}
+button::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--card);border:1.5px solid var(--main);border-radius:6px;transform:skewX(-12deg);box-shadow:0 3px 0 var(--pop)}
+button:hover:not(:disabled){transform:translateY(-3px)}
+button:hover:not(:disabled)::before{background:var(--soft)}
+button[aria-selected=true]::before,button[aria-selected=true]:hover::before{background:linear-gradient(100deg,var(--band1),var(--band2))}
+button[aria-selected=true]::before{border-width:2.5px}
+button:disabled{opacity:.35;cursor:default}
+button.has::after{content:"";position:absolute;top:-10px;right:-5px;width:22px;height:22px;background:var(--sun);filter:drop-shadow(0 0 1px #3a2f52);clip-path:polygon(50% 0,63% 34%,100% 38%,71% 61%,81% 97%,50% 76%,19% 97%,29% 61%,0 38%,37% 34%)}
+button:focus-visible,.id:focus-visible,summary:focus-visible{outline:3px solid var(--c5);outline-offset:2px}
+.ep{position:relative;padding:0 24px 22px;margin-bottom:20px}
+.ep[hidden]{display:none}
+/* 标题卡：每一话开头的那一帧 */
+.ep>h3{position:relative;isolation:isolate;overflow:hidden;margin:0 -24px 20px;padding:64px 26px 20px;font-size:32px;font-weight:900;letter-spacing:.03em;border-radius:14px 14px 0 0;border-bottom:1.5px solid var(--main);background:linear-gradient(100deg,var(--band1),var(--band2));text-shadow:2px 0 var(--card),-2px 0 var(--card),0 2px var(--card),0 -2px var(--card),2px 2px var(--card),-2px 2px var(--card),2px -2px var(--card),-2px -2px var(--card)}
+.ep>h3::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(var(--card) 34%,transparent 38%) 0 0/12px 12px,radial-gradient(var(--card) 34%,transparent 38%) 6px 6px/12px 12px;-webkit-mask:linear-gradient(250deg,#000,transparent 62%);mask:linear-gradient(250deg,#000,transparent 62%)}
+.ep>h3::after{content:"";position:absolute;z-index:-1;right:18px;top:-22px;width:150px;height:150px;background:linear-gradient(140deg,var(--logo2),var(--logo1));opacity:.3;-webkit-mask:var(--crest) center/contain no-repeat;mask:var(--crest) center/contain no-repeat;transform:rotate(14deg)}
+.ep::before{content:attr(data-tab);position:absolute;z-index:1;left:30px;top:20px;padding:2px 20px;font-size:16px;font-weight:900;letter-spacing:.08em;color:#fff;background:var(--deep);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.how{position:relative;font-size:14.5px;max-width:none;padding-left:26px}
+.how::before{content:"";position:absolute;left:2px;top:4px;width:17px;height:18px;background:var(--main);clip-path:polygon(62% 0,12% 58%,46% 58%,34% 100%,90% 38%,54% 38%)}
+.story{max-width:none;font-size:16.5px;padding:12px 20px;background:var(--caption);border:1.5px solid var(--ink);border-radius:2px;box-shadow:inset 0 0 0 3px var(--caption),inset 0 0 0 4px var(--line)}
+.nav{display:flex;justify-content:space-between;align-items:stretch;gap:20px;margin:30px 6px 0}
+.nav button{padding:8px 22px}
+.nav .next small{display:block;font-size:12.5px;font-weight:400;color:var(--mute);line-height:1.5}
+/* 小黑板：教室里的那块，知识点写在这里 */
+.note{position:relative;list-style:none;margin:88px 0 34px;padding:50px 24px 20px;color:#f4fff8;background:#2d5c50 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='34' fill='none' stroke='%23f4fff8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' opacity='.8'%3E%3Cpath d='M8 17Q28 0 50 17Q28 34 8 17M50 17L64 7V27ZM19 14v1M31 10q5 7 0 14M88 27Q72 15 81 9Q87 7 88 14Q90 7 96 9Q104 15 88 27M122 6l3 8 8 3-8 3-3 8-3-8-8-3 8-3z'/%3E%3C/svg%3E") right 16px top 11px no-repeat;border:9px solid #c9975f;border-bottom-width:17px;border-radius:8px;box-shadow:0 0 0 2px #8a5a35,inset 0 0 0 2px #8a5a35,inset 0 3px 26px #0005,0 12px 22px -8px #0006}
+.note::before{content:attr(data-title);position:absolute;top:11px;left:24px;font-weight:900;font-size:18px;color:#ffe58a}
+.note:not([data-title])::before{content:"知识点小黑板"}
+.note::after{content:"";position:absolute;left:26px;bottom:-12px;width:170px;height:7px;border-radius:4px;background:linear-gradient(90deg,#fff 0 38px,transparent 38px 46px,#ffb3cb 46px 74px,transparent 74px 82px,#ffe58a 82px 116px,transparent 116px 126px,#6b4a7a 126px)}
+.note li{position:relative;padding-left:26px;margin-bottom:9px}
+.note li:not(.duty,.peek)::before{content:"";position:absolute;left:0;top:7px;width:16px;height:16px;background:#ffb3cb;-webkit-mask:var(--crest) center/contain no-repeat;mask:var(--crest) center/contain no-repeat}
+.note b{color:#ffe58a}
+.note code{color:#c9f4ff;background:#1f453b}
+.note .peek{position:absolute;right:92px;top:-85px;width:104px;height:76px;margin:0;padding:0}
+.note .peek span{display:block;height:76px;overflow:hidden}.note .peek svg{display:block;width:104px;max-width:none}
+.note .peek::before,.note .peek::after{content:"";position:absolute;bottom:-9px;left:15px;width:23px;height:16px;border:1.8px solid var(--h3);border-radius:11px 11px 8px 8px;background:var(--paw)}.note .peek::after{left:auto;right:15px}
+.js .note.led{min-height:206px;padding-right:78px;background-position:right 72px top 11px}
+.note .duty{position:absolute;right:0;top:0;bottom:0;width:56px;margin:0;padding:12px 0 0;border-left:1.5px solid #f4fff870;display:flex;justify-content:center;writing-mode:vertical-rl;align-items:center;justify-content:flex-start;gap:10px;font-size:15px;letter-spacing:.16em;white-space:nowrap;overflow:hidden}
+.note .duty b{font-weight:400}
+/* 证据 */
+.tb{margin-top:26px}
+.tb h4{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;margin-bottom:8px}
+.tb h4>:first-child{font-size:17px;font-weight:700;padding:0 2px;border-bottom:3px solid currentColor}
+.tb h4 small{font-weight:400;color:var(--mute);font-size:14.5px}
+.tb td,.tb th{white-space:nowrap;padding:7px 12px;font-size:14px}
+.tb th{font-family:Consolas,"Microsoft YaHei",monospace}
+.tb th span{display:block;font-family:"Microsoft YaHei",system-ui,sans-serif;font-weight:400;font-size:12.5px;color:var(--mute)}
+.id{display:inline-block;font-family:Consolas,monospace;font-weight:700;line-height:1.5;border-radius:99px;padding:0 10px;background:var(--card);border:1.5px solid currentColor;white-space:nowrap}
+.js .id{cursor:pointer}
+.js .id:hover{transform:scale(1.06)}
+.id.on{background:var(--hit);color:var(--hitink);box-shadow:0 0 0 3px color-mix(in srgb,var(--hit) 45%,transparent),0 0 14px var(--hit)}
+.note .id{color:#ffe58a;background:#1f453b}.note .id.on{color:var(--hitink);background:var(--hit)}
+/* 代码：出处、逐行翻译；术语：点一下看解释；词典 */
+.code-cap{margin:20px 0 6px;font-size:14px;color:var(--mute)}.code-cap+pre{margin-top:0}
+.line-explain{margin:14px 0 18px;border:1.5px solid var(--main);border-radius:12px;overflow:hidden;background:var(--card)}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.line-explain>div+div{border-top:1px solid var(--line)}
+.line-explain code{display:block;padding:10px 14px;border-radius:0;white-space:pre-wrap;font-size:13.5px;line-height:1.65;color:#f3ecff;background:#1c1936}
+.line-explain span{padding:9px 14px;font-size:14.5px}
+.term{position:relative;border-bottom:2px dotted var(--main);cursor:help}
+.term:is(:hover,:focus)::after{content:attr(data-tip);position:fixed;z-index:8;left:var(--tx,20px);top:var(--ty,20px);width:max-content;max-width:min(270px,72vw);padding:9px 14px;font-size:14px;font-weight:400;line-height:1.65;white-space:normal;color:#fff;background:#2a2250;border:1px solid #d9c08f;border-radius:5px;box-shadow:0 10px 24px -10px #000a}
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:16px 4px 24px}
+.glossary>div{padding:13px 18px;background:var(--card);border:1.5px solid var(--main);border-radius:12px}
+.glossary dt{font-weight:700}.glossary dt small{margin-left:6px;font-weight:400;color:var(--mute)}.glossary dd{margin:5px 0 0;font-size:14.5px}
+/* 片头上面的一行链接，给成对的页面互相跳转用 */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 calc(50% - 50vw);padding:9px max(20px,calc(50vw - 540px));font-size:14px;color:#fff;background:#2a2250}
+.topbar b{padding:1px 14px;border:1px solid #d9c08f;border-radius:3px}.topbar a{color:#ffe6a8}.topbar span{color:#d9d2ef}
+.bar{height:16px;border-radius:99px;background:var(--soft);min-width:120px;overflow:hidden;border:1.5px solid var(--main)}
+.bar b{display:block;height:100%;border-radius:99px;background:currentColor repeating-linear-gradient(-55deg,#ffffff4d 0 8px,transparent 8px 16px)}
+pre{overflow-x:auto;margin:0 0 16px;padding:40px 18px 14px;font:13.5px/1.65 Consolas,monospace;color:#f3ecff;border-radius:12px;box-shadow:0 0 0 1.5px var(--main),0 10px 22px -8px #0006;background:radial-gradient(circle at 20px 15px,#ff7a9f 5px,transparent 6px),radial-gradient(circle at 38px 15px,#ffd45e 5px,transparent 6px),radial-gradient(circle at 56px 15px,#7fdcb8 5px,transparent 6px),linear-gradient(#4b3b70 30px,#2b2450 30px)}
+.ep pre{margin-top:22px}
+/* 小测验：打开答案会盖一朵老师画的花 */
+details{position:relative;padding:13px 20px;margin:0 4px 20px}
+summary{cursor:pointer;font-weight:700;list-style:none;padding-left:44px;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::before,details p::before{content:"Q";position:absolute;left:0;top:0;width:32px;height:28px;display:grid;place-items:center;font-weight:900;color:var(--ink);background:var(--pick);clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+details p{position:relative;margin:12px 0 4px;padding:0 0 0 44px}
+details p::before{content:"A";color:#3a2f52;background:var(--sun)}
+details[open]{padding-right:104px}
+details[open]::after{content:"";position:absolute;right:16px;top:calc(50% - 38px);width:76px;height:76px;transform:rotate(-12deg);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23f0506e' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M50 50C46 44 56 40 60 48C64 60 48 68 39 58C30 44 44 30 58 33C76 38 76 62 62 71C44 80 24 68 25 48C27 30 44 20 60 24M60 24C62 8 82 12 78 28C94 26 98 44 84 50C98 58 90 76 76 72C78 88 60 94 52 80C44 94 26 88 27 73C12 76 4 58 18 50C4 42 12 24 26 28C24 12 42 8 47 22'/%3E%3C/svg%3E") center/contain no-repeat;animation:stamp .3s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes stamp{from{transform:rotate(-30deg) scale(1.9);opacity:0}}
+/* 片尾：黄昏的片尾卡 */
+.ending{--sky1:#e8582f;--sky2:#f78f4a;--sky3:#ffd9a0;--cloud:#fff5e6;--cloud2:#f2b27a;--far:#b83c1e;--hill1:#6b2418;--hill2:#241a22;--tree1:#97301a;--tree2:#241a22;--wall:#241a22;--wall2:#120c10;--glass:#ffcf5e;--wood:#241a22;--night:0;margin-top:80px;padding:44px 26px 0;min-height:430px;display:flex;flex-direction:column;align-items:center;text-align:center;border-radius:16px;box-shadow:0 0 0 4px var(--card),0 0 0 5.5px var(--main),0 14px 30px -8px #0006}
+.ending>h3,.ending>p{position:relative;z-index:1;color:#3a2f52;background:#ffffffe0;border-radius:8px;padding:4px 22px;margin:0 0 10px}
+.ending>h3{font-size:26px;font-weight:900;letter-spacing:.08em}
+.ending .art{display:flex;justify-content:center;align-items:flex-end;margin-top:auto}
+.ending .art svg{display:block;width:250px;margin:0 -14px}
+.ending .art svg:nth-child(n+2){width:178px}
+.ending .art.duo svg{width:232px}
+.stage.pic.high{margin-right:-40px}.stage.pic svg.tall{width:476px;margin-bottom:-46px}.stage.pic.high span+span{margin-left:-206px}.stage.pic span+span svg.tall{width:448px}
+.ending .art svg.tall{width:330px;margin:0 -66px}
+.spark{position:fixed;z-index:9;width:18px;height:18px;margin:-9px;background:linear-gradient(140deg,var(--logo2),var(--logo1));pointer-events:none;-webkit-mask:var(--crest) center/contain no-repeat;mask:var(--crest) center/contain no-repeat;animation:pop .7s ease-out forwards}
+@keyframes pop{to{transform:translate(var(--x),var(--y)) rotate(200deg) scale(.3);opacity:0}}
+@media (max-width:1100px){.stage svg{width:374px}.stage span+span svg{width:209px}.stage span+span{margin-left:-122px}.stage.duo svg{width:310px}.stage.duo span+span svg{width:280px}.stage.duo span+span{margin-left:-126px}.stage.pic span+span{margin-left:-104px}.stage.pic svg.tall{width:380px}.stage.pic span+span svg.tall{width:358px}.stage.pic.high span+span{margin-left:-176px}}
+@media (max-width:860px){
+.play{grid-template-columns:minmax(0,1fr)}.map{position:static;max-height:none;columns:2}.map .count{column-span:all}.map div{break-inside:avoid}
+.opening{padding:44px 20px 0;min-height:0}.opening>:not(.stage,.scene,.petals){max-width:none}.stage{position:static;align-self:center;margin-top:14px}.stage svg{width:297px}.stage span+span svg{width:174px}.stage span+span{margin-left:-94px}.stage.duo svg{width:270px}.stage.duo span+span svg{width:246px}.stage.duo span+span{margin-left:-96px}.stage.pic{margin-bottom:44px}.stage.pic.high{margin-right:0}.stage.pic svg.tall{width:400px}.stage.pic span+span svg.tall{width:376px}.stage.pic.high span+span{margin-left:-170px}}
+@media (max-width:520px){
+main{padding:0 12px 40px}.opening{margin-inline:-12px;padding:34px 16px 0}h2{font-size:21px;padding-left:8px;margin-top:56px}.road,.cast{grid-template-columns:minmax(0,1fr)}.road div+div::after{display:none}
+.stage svg{width:260px}.stage span+span svg{width:152px}.stage.duo svg{width:min(218px,58vw)}.stage.duo span+span svg{width:min(200px,53vw)}.stage.duo span+span{margin-left:-76px}
+.who{grid-template-columns:146px 1fr;min-height:176px;padding-right:16px}.who::after{width:126px}.who .art,.who .art svg{width:165px}.who.scenic .art{width:132px}.who.high .art img{width:250px;margin-left:-125px}.stage.pic svg.tall{width:min(290px,76vw)}.stage.pic span+span svg.tall{width:min(272px,71vw)}.stage.pic.high span+span{margin-left:max(-128px,-34vw)}.ending .art svg.tall{width:min(240px,62vw);margin:0 -12%}.who b{font-size:22px}
+.ep{padding:0 14px 18px}.ep>h3{margin:0 -14px 16px;padding:60px 16px 16px;font-size:25px}.ep::before{left:16px}
+.line-explain>div{grid-template-columns:minmax(0,1fr)}.grid td:first-child{min-width:5.2em}
+.js .say{gap:9px;padding:0}.say .face{width:84px;height:74px}.say .face svg{width:78px;left:3px}.say .bubble{min-width:0;flex:1;padding:18px 20px 12px 15px}.say .name{left:10px;padding:0 13px;font-size:13.5px}.say.right .name{right:10px}
+.note{padding:48px 14px 14px}.note::before{left:14px}.js .note.led{min-height:0;padding-right:14px;background-image:none}.note .duty{display:none}.note .peek{right:14px}
+details[open]{padding-right:20px}details[open]::after{width:52px;height:52px;top:auto;bottom:6px;right:8px;opacity:.55}.nav{gap:10px;margin-inline:4px}.nav button{padding:8px 14px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.petals{display:none}}
+@media print{.tabs,.nav,.petals{display:none}.ep[hidden]{display:block}.map{position:static;max-height:none}}
+/* 草稿标记和依据，两种画风都用 */
+.draft{margin:0 calc(50% - 50vw);max-width:none;padding:9px 20px;text-align:center;font-size:15px;font-weight:700;color:#fff;background:#8a3b12}
+.basis{max-width:none;margin:14px 0 0;padding:2px 0 2px 14px;font-size:14px;color:var(--mute);border-left:3px solid var(--main)}
+.basis::before{content:"依据";margin-right:10px;font-weight:700;color:var(--ink)}
+
+/* ==== 成熟版立绘的画风：手绘背景、宋体标题、细金线 ====
+   人物是细致的厚涂，所以背景用同样是手绘的天空和森林，边框要细，不用网点、粗黑边和贴纸式的装饰。
+   .fine 由脚本加在 <html> 上；Q 版和模板画的人物不加，继续用上面的平涂海报 */
+.fine{--serif:"Noto Serif SC","Source Han Serif SC","Songti SC",STZhongsong,SimSun,serif;--gold:#a67c3d;--hair:#d9c08f;--pane:#fffffff2;--shade:color-mix(in srgb,var(--deep) 58%,#0d0a20)}
+.fine{--veil:color-mix(in srgb,var(--bg) 82%,transparent)}.fine:is(.t-yoru,.t-mori){--veil:color-mix(in srgb,var(--bg) 88%,transparent)}
+.fine body::before{background:linear-gradient(var(--veil),var(--veil)),var(--theme) center/cover;-webkit-mask:none;mask:none}
+.fine .scene{background:var(--theme) 50% 40%/cover;-webkit-mask:linear-gradient(#000 64%,transparent 89%);mask:linear-gradient(#000 64%,transparent 89%);animation:drift 46s ease-in-out infinite alternate}
+@keyframes drift{from{transform:scale(1.02)}to{transform:scale(1.1) translate(-1.4%,1%)}}
+.fine .opening{min-height:700px;padding-top:88px;clip-path:none;overflow:clip visible;background:none}
+.fine .stage.pic{bottom:0}
+/* 原图的翅膀和长发会碰到画布边缘，左右淡出；脚下也淡出，融进天空。光晕加在外层，才不会被遮罩切出方框 */
+.fine svg.tall{-webkit-mask:linear-gradient(90deg,transparent 1%,#000 13% 87%,transparent 99%);mask:linear-gradient(90deg,transparent 1%,#000 13% 87%,transparent 99%)}
+.fine .stage svg.tall{-webkit-mask-image:linear-gradient(90deg,transparent 1%,#000 13% 87%,transparent 99%),linear-gradient(#000 80%,transparent 98%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 1%,#000 13% 87%,transparent 99%),linear-gradient(#000 80%,transparent 98%);mask-composite:intersect}
+.fine .stage.pic svg,.fine .ending .pic svg{filter:none;animation:none}
+.fine .stage.pic span{filter:drop-shadow(0 0 14px #ffffff80) drop-shadow(0 10px 22px color-mix(in srgb,var(--shade) 55%,transparent));animation:breath 5s ease-in-out infinite;transform-origin:50% 100%}
+.fine .stage.pic span+span{animation-delay:-2.1s}
+.fine .stage.pic svg.tall{margin-bottom:0}
+.fine .tag{margin-left:0;padding:5px 20px;font-family:var(--serif);letter-spacing:.14em}
+.fine .tag::before{transform:none;background:var(--shade);border:1px solid var(--hair);border-radius:2px}
+.fine h1.logo{font-family:var(--serif);transform:none;letter-spacing:.03em;padding:4px 0;margin-bottom:26px}
+.fine .logo i{transform:none}
+.fine .logo .out{color:var(--shade);-webkit-text-stroke:.15em var(--shade);filter:drop-shadow(0 6px 18px color-mix(in srgb,var(--shade) 70%,transparent))}
+.fine .logo .mid{display:none}.fine .logo .top{position:relative}
+.fine .logo .top i{background:linear-gradient(180deg,#fff 46%,var(--pop));-webkit-background-clip:text;background-clip:text}
+.fine .opening>p:not(.tag){color:#fff;background:color-mix(in srgb,var(--shade) 84%,transparent);border:1px solid var(--hair);border-width:1px 0;border-radius:0;padding:18px 24px;box-shadow:0 14px 34px -12px #0009}
+.fine .opening code{color:#fff;background:#ffffff2b}
+.fine .petals i{opacity:.75}
+.fine:not(.t-sakura) .petals i{height:var(--s);border-radius:50%;background:radial-gradient(circle,#fff,color-mix(in srgb,var(--petal) 60%,transparent) 34%,transparent 70%)}
+
+.fine body>.petals i{background:radial-gradient(circle,color-mix(in srgb,var(--petal) 60%,transparent),transparent 68%)}.fine.t-sakura body>.petals i{background:var(--petal)}
+
+.fine h2,.fine h3,.fine .who b,.fine .say .name,.fine .note::before,.fine .map .count,.fine .road b{font-family:var(--serif)}
+.fine h2{padding:0;font-size:28px;letter-spacing:.05em}
+.fine h2::before{width:24px;height:24px;transform:none;background:var(--gold)}
+.fine h2::after{position:static;flex:1;height:1px;transform:none;border-radius:0;background:linear-gradient(90deg,var(--hair),transparent);-webkit-mask:none;mask:none}
+.fine :is(.card,.ep,details,.road div,main>.scroll:not(.card)){background:var(--pane);border:1px solid var(--hair);border-radius:5px;box-shadow:0 16px 36px -18px color-mix(in srgb,var(--shade) 60%,transparent)}
+.fine .source{border:1px solid var(--hair);border-width:1px 0;border-radius:0;background:var(--pane)}
+.fine .source::before{color:var(--gold)}
+.fine .id,.fine .map i{border-radius:4px}
+
+.fine .who{min-height:264px;grid-template-columns:206px 1fr;padding:22px 26px 22px 0}
+.fine .cast{gap:28px 26px;margin-top:30px}
+.fine .who::before{transform:none;border:1px solid var(--hair);border-radius:5px;background:var(--pane);box-shadow:0 16px 36px -18px color-mix(in srgb,var(--shade) 60%,transparent)}
+.fine .who.high .art{left:0;top:0;bottom:0;width:196px;transform:none;border:0;border-right:1px solid var(--hair);border-radius:4px 0 0 4px;box-shadow:none;background:linear-gradient(color-mix(in srgb,var(--h0) 30%,transparent),color-mix(in srgb,var(--h1) 34%,transparent)),var(--theme) 60% 40%/cover}
+.fine .who.high .art img{transform:none;top:12px;width:344px;margin-left:-172px;filter:drop-shadow(0 6px 12px #0005)}
+.fine .who b{letter-spacing:.05em}
+.fine .who b::after{height:1px;width:100%;margin:9px 0 11px;transform:none;background:linear-gradient(90deg,var(--h1),transparent)}
+
+.fine .road div::before{width:34px;height:34px;top:-17px;font-family:var(--serif);font-size:15px;color:#fff;background:var(--shade);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.fine .road div+div::after{border-left-color:var(--gold)}
+
+/* 台词：立绘窗口里是这一话的天空，情绪用光和色调表现 */
+.fine.js .say{gap:20px;margin:40px 0 22px}
+.fine .say .face{width:150px;height:138px}
+.fine .say .face::before{transform:none;border:1px solid var(--hair);border-radius:5px;box-shadow:0 10px 24px -12px #0008;background:var(--mood),var(--pic) 50% 45%/300%}
+.fine .say .face svg,.fine .say.right .face svg{left:3px;bottom:1px;width:144px;clip-path:inset(-30% 0 0 0 round 0 0 4px 4px);filter:drop-shadow(0 3px 8px #0004)}
+.fine .say{--mood:linear-gradient(#ffffff4d,#ffffff1a)}
+.fine .say:is([data-face=happy],[data-face=proud]){--mood:radial-gradient(circle at 50% 36%,#fff8dfe6,#ffe3a88c 55%,#ffc98059)}
+.fine .say[data-face=shock]{--mood:radial-gradient(circle at 50% 52%,#fff 26%,#ffffff8c 58%,#ffffff26),repeating-conic-gradient(from 0deg at 50% 52%,#2a234080 0 .7deg,#0000 .7deg 5deg)}
+.fine .say[data-face=cry]{--mood:linear-gradient(#6f7fb040,#26305ecc)}
+.fine .say[data-face=think]{--mood:linear-gradient(#ffffff80,#aaa6dc80)}
+.fine .say[data-face=read]{--mood:linear-gradient(#fffaf0b3,#ead9b699)}
+.fine .say[data-face=shy]{--mood:linear-gradient(#ffe3eb99,#ff9dbb8c)}
+.fine .say[data-face=pout]{--mood:linear-gradient(#ffe6d699,#ffae878c)}
+.fine .say .bubble{min-height:84px;padding:28px 34px 18px 28px;border:1px solid var(--h1);border-radius:5px;background:var(--pane);box-shadow:0 14px 30px -16px color-mix(in srgb,var(--h3) 70%,transparent)}
+.fine .say .name{top:-16px;padding:3px 20px;letter-spacing:.1em}
+.fine .say .name::before{transform:none;border:1px solid var(--hair);border-radius:2px}
+
+.fine .tabs{gap:9px}
+.fine button::before{transform:none;border:1px solid var(--hair);border-radius:4px;background:var(--pane);box-shadow:none}
+.fine button[aria-selected=true]{color:#fff}
+.fine button[aria-selected=true]::before,.fine button[aria-selected=true]:hover::before{border-width:1px;background:var(--shade)}
+.fine .map .count{color:#fff;border-bottom:1px solid var(--hair);background:linear-gradient(color-mix(in srgb,var(--shade) 80%,transparent),color-mix(in srgb,var(--shade) 80%,transparent)),var(--theme) 50% 60%/cover}
+/* 每一话的标题卡：这一话发生时的天空 */
+.fine .ep>h3{padding:96px 28px 22px;font-size:33px;letter-spacing:.05em;color:#fff;text-shadow:0 2px 12px #000a;border-radius:4px 4px 0 0;border-bottom:1px solid var(--hair);background:linear-gradient(to top,color-mix(in srgb,var(--shade) 92%,transparent),color-mix(in srgb,var(--shade) 78%,transparent) 42%,transparent),var(--pic) 50% 42%/cover}
+.fine .ep>h3::before,.fine .ep>h3::after{content:none}
+.fine .ep::before{left:28px;top:52px;padding:2px 16px;font-family:var(--serif);clip-path:none;background:var(--shade);border:1px solid var(--hair);border-radius:2px}
+.fine .how::before{background:var(--gold)}
+.fine .story{font-family:var(--serif);font-size:17px;padding:14px 22px;border:1px solid var(--hair);border-width:1px 0;border-radius:0;box-shadow:none}
+/* 小黑板：深色板面加一圈细金线，讲解的人在右上角的圆窗里 */
+.fine .note,.fine.js .note.led{min-height:0;margin:58px 0 30px;padding:62px 30px 20px;background:linear-gradient(150deg,#23474a,#15302f);border:1px solid #d9c08f;border-radius:5px;box-shadow:inset 0 0 0 5px #1b3b3b,inset 0 0 0 6px #d9c08f73,0 18px 34px -18px #000a}
+.fine .note::before{left:30px;top:22px;letter-spacing:.06em;color:#f6dea4}
+.fine .note::after{left:30px;right:30px;top:54px;bottom:auto;width:auto;height:1px;border-radius:0;background:linear-gradient(90deg,#d9c08f,transparent)}
+.fine .note li:not(.duty,.peek)::before{width:13px;height:13px;top:9px;background:#d9c08f}
+.fine .note code{background:#0d2323}
+.fine .note .duty{display:none}
+.fine .note .peek{right:28px;top:-40px;width:86px;height:86px;border:2px solid #d9c08f;border-radius:50%;overflow:hidden;background:linear-gradient(#ffffff4d,#ffffff1a),var(--pic) 50% 45%/300%;box-shadow:0 8px 18px -8px #000c}
+.fine .note .peek::before,.fine .note .peek::after{content:none}
+.fine .note .peek span{height:86px}.fine .note .peek svg{width:98px;margin:4px 0 0 -8px}
+
+.fine :is(.line-explain,.glossary>div){border:1px solid var(--hair);border-radius:5px;background:var(--pane)}
+.fine .glossary dt{font-family:var(--serif)}
+.fine .bar{height:9px;border:0;background:var(--head)}.fine .bar b{background:currentColor}
+.fine pre{padding:16px 20px;border:1px solid #d9c08f8c;border-radius:5px;background:#1c1936;box-shadow:none}
+.fine summary::before,.fine details p::before{font-family:var(--serif);color:#fff;background:var(--shade);clip-path:none;border-radius:3px}
+.fine details p::before{background:#8a6428}
+.fine details[open]{padding-right:20px}.fine details[open]::after{content:none}
+.fine .ending{min-height:470px;border-radius:5px;box-shadow:0 0 0 1px var(--hair),0 20px 40px -20px #000a;background:none;--shade:#3a1f45}
+.fine .ending .scene{background-image:var(--dusk);-webkit-mask:none;mask:none}
+.fine .ending>:is(h3,p){color:#fff;background:#3a1f45d9;border-radius:2px;padding:6px 26px}
+.fine .ending>h3{letter-spacing:.16em}
+.fine .ending .art{filter:drop-shadow(0 0 12px #ffffff80) drop-shadow(0 8px 18px #3a1f4580)}
+@media (prefers-color-scheme:dark){
+.fine{--gold:#dcbd80;--hair:#8d7a54;--pane:#1f1a38f5}
+.fine .scene{filter:brightness(.66)}.fine.t-yoru .opening .scene{filter:none}
+.fine .say .face::before,.fine .who.high .art,.fine .note .peek{filter:brightness(.86)}
+}
+@media (max-width:860px){.fine .opening{padding-top:52px;min-height:0}.fine .stage.pic{margin-bottom:0}}
+@media (max-width:520px){
+.fine .opening{padding-top:40px}.fine h2{font-size:22px}
+.fine .who{grid-template-columns:138px 1fr;min-height:216px;padding:16px 14px 16px 0}.fine .who.high .art{width:130px}.fine .who.high .art img{width:262px;margin-left:-131px}
+.fine.js .say{gap:10px}.fine .say .face{width:88px;height:84px}.fine .say .face svg,.fine .say.right .face svg{width:84px;left:2px}.fine .say .bubble{padding:22px 18px 14px 16px}.fine .say .name{padding:2px 12px}
+.fine .ep>h3{padding:84px 16px 16px;font-size:25px}.fine .ep::before{left:16px;top:44px}
+.fine .note,.fine.js .note.led{padding:58px 18px 16px}.fine .note::before,.fine .note::after{left:18px}.fine .note .peek{right:16px;width:70px;height:70px;top:-34px}.fine .note .peek svg{width:82px}}
+@media (prefers-reduced-motion:reduce){.fine .petals{display:none}}
+</style>
+</head>
+<body>
+<main>
+<nav class="topbar" aria-label="讲解导航"><b>小白版</b><a href="pro.html">看专业版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a><a href="../index.html">全部讲解</a><span>2026-12-29 · Forest Gap Detection · ✅ 已验证：check_all 31/31 全过 · 四区块全幅回归 · 用户看图确认</span></nav>
+
+<!-- story:begin -->
+<header class="opening" data-theme="yoru">
+<p class="tag">改动讲解 · 小白版 · 夜间画室篇 · 全 6 话</p>
+<h1>清稿的规矩：线可以改，画不能改</h1>
+<p>之前，新引擎画出来的空地图边线像楼梯、空位像海星、林子里全是小圈，因为程序把粗糙的中间结果直接当成了成品；现在边线整齐了，因为交图之前多了一步“清稿”。画室新人 Gemini 娘接下了清稿的活，跟着她走完六话，你会知道每一笔改了什么，以及为什么有几处故意没改。</p>
+</header>
+
+<h2>登场人物</h2>
+<div class="cast">
+<div class="who" data-who="Gemini 娘" data-kind="gemini"><b>Gemini 娘</b><span>画室新人，紫发猫耳，点子跳跃，看到不整齐的线就想一笔抹平。</span></div>
+<div class="who" data-who="ChatGPT 娘" data-kind="chatgpt"><b>ChatGPT 娘</b><span>画室主笔，冷静从容，交稿前要对着原图再核一遍。</span></div>
+</div>
+<p class="source"><b>哪些是真的？</b>两位 AI 娘是社区二创的形象，和官方无关，台词和画室是编的。代码来自本项目的 <code>scripts/yolo26_engine.py</code>；测试输出是 2026-12-29 跑 <code>scripts/test_yolo26_engine.py</code> 得到的；四个区块的数字来自同一天的评审记录 <code>docs/项目评审/新引擎盲测与图斑外形规整_20261229.md</code>。</p>
+
+<h2>剧情预告：先看主线</h2>
+<div class="road">
+<div><b class="c2">描直水边</b><span>楼梯一样的边线拉直</span></div>
+<div><b class="c4">盖六边形章</b><span>海星形的空位换整齐</span></div>
+<div><b class="c5">补漏填的点</b><span>林子里的小圈填平</span></div>
+<div><b class="c3">对照原图</b><span>改坏了就退回原稿</span></div>
+</div>
+
+<h2>对号入座：画室和代码</h2>
+<div class="scroll"><table class="grid">
+<tr><th>画室里</th><th>代码里</th><th>哪里不一样</th></tr>
+<tr><td>沿着马赛克格子描出来的线稿</td><td>水体、办公区的<span class="term" data-tip="一张和照片一样大的格子图，每格只写“是”或“不是”">掩膜</span>直接变成<span class="term" data-tip="用一串角点连成的闭合图形，地图上圈出来的一块地就用它来记">多边形</span></td><td>格子有真实大小，换算到地面约 0.35 米一格</td></tr>
+<tr><td>六边形印章</td><td><code>tidy_small_gap_shapes()</code> 给单株空缺换的外形</td><td>印章的大小和方向要跟着这块地的株距和种植行走，不是固定的一枚</td></tr>
+<tr><td>油漆桶漏填的小白点</td><td>野生林多边形里的小洞</td><td>有些白点是故意留的，不能见到就填</td></tr>
+<tr><td>对照原图，改坏了退回原稿</td><td>每个函数里的保底条件</td><td>程序不会“看”图，它比的是面积、位置和距离</td></tr>
+</table></div>
+
+<h2>正片：Gemini 娘的清稿之夜</h2>
+<p>一话一话往下点，左边会亮起这一话用到的代码。</p>
+<div class="play">
+<nav class="card map" aria-label="这次改动的零件">
+<div><h4>三支清稿笔</h4><i class="c2" data-name="tidy_mask_polygons">tidy_mask_polygons</i><i class="c4" data-name="tidy_small_gap_shapes">tidy_small_gap_shapes</i><i class="c5" data-name="fill_forest_pinholes">fill_forest_pinholes</i></div>
+<div><h4>核对用的尺子</h4><i class="c3" data-name="usable">usable</i><i class="c3" data-name="test_yolo26_engine.py">test_yolo26_engine.py</i></div>
+</nav>
+<div class="eps">
+
+<section class="ep" data-tab="第 0 话" data-uses="tidy_mask_polygons tidy_small_gap_shapes fill_forest_pinholes">
+<h3>这张图，拿不出手</h3>
+<p class="how">改动之前：中间结果直接当成品</p>
+<p class="story">傍晚，客户把空地图退了回来，上面写着：很多图形的形状我不满意。</p>
+<p class="say" data-who="Gemini 娘" data-face="shock">水边像楼梯，空位像海星，林子里全是小圈圈！是程序认错地方了吗？</p>
+<p class="say" data-who="ChatGPT 娘" data-face="think">分开看。认错地方是一回事，画得难看是另一回事。今晚只管难看的部分。</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li><b>楼梯</b>：照片是一格一格的，沿着格子边描线，就成了楼梯。</li>
+<li><b>海星</b>：程序先给每棵树画一个圆，圆里不许种。几个圆围着一个空位，剩下的边角就是尖的。</li>
+<li><b>小圈</b>：林子里有零星的树被当成油棕，每棵留了一圈保护范围，林子就被挖出了洞。</li>
+<li>空地被认成办公区或水，是另一类问题，<b>这次没有修</b>。</li>
+</ul>
+<div class="scroll"><table class="grid">
+<tr><th>改动之前</th><th>WGR08</th><th>WGR15</th><th>WGR17</th><th>WGR24</th></tr>
+<tr><td>一块水体有几个角（中间值）</td><td>52</td><td>45</td><td>43</td><td>38</td></tr>
+<tr><td>一个单株空缺有几个角（中间值）</td><td>15</td><td>15</td><td>14</td><td>14</td></tr>
+<tr><td>水体和办公区里的碎洞</td><td>134</td><td>54</td><td>16</td><td>383</td></tr>
+</table></div>
+</section>
+
+<section class="ep" data-tab="第 1 话" data-uses="tidy_mask_polygons">
+<h3>描直了水边，水沟却不见了</h3>
+<p class="how">第一支笔：<code>scripts/yolo26_engine.py:129-152</code></p>
+<p class="story">Gemini 娘的办法很直接：先把线往外推，填上缝；再往里收，磨掉刺；最后推回原来的大小。</p>
+<p class="say" data-who="Gemini 娘" data-face="happy">楼梯没了！那就用最大的力气，把水沟也都磨一遍！</p>
+<p class="say" data-who="ChatGPT 娘" data-face="shock" data-basis="评审记录第 4 节：WGR08、WGR24 各有一条真水沟整块消失，原位置排上了补种点">停。这里原来有一条小水沟，被你磨没了。地图上没有水，程序就会在那里排上要种的树。</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li>往里收的时候，太窄的东西会整个消失。开发时真的发生过：两个区块各有一条小水沟不见了。</li>
+<li>所以力气分三档：全力、一半、不磨。磨完还能盖住原来的 <b>85%</b> 才算数。</li>
+<li data-basis="scripts/yolo26_engine.py:141">三档都不行，就<b>用原来的形状</b>。难看一点，好过把水沟弄丢。</li>
+</ul>
+<p class="code-cap"><code>scripts/yolo26_engine.py:141-147</code></p>
+<div class="line-explain">
+<div><code>        best = [p]</code><span>先把原稿放在手边，后面都不行就用它</span></div>
+<div><code>        for shrink in (shrink_m, shrink_m * 0.5, 0.0):</code><span>力气从大到小试三次</span></div>
+<div><code>            cand = [q for q in _tidy_outline(p, grow_m, shrink, TIDY_MASK_HOLE_SQM, TIDY_MASK_SIMPLIFY_M)</code><span>磨一遍，得到候选的新形状</span></div>
+<div><code>                    if float(q.area) &gt;= min_area_sqm]</code><span>太小的碎块不要</span></div>
+<div><code>            if cand and unary_union(cand).intersection(p).area &gt;= TIDY_MASK_MIN_COVER * p.area:</code><span>新形状盖住原来的 85% 了吗？</span></div>
+<div><code>                best = cand</code><span>盖住了，就用这个</span></div>
+<div><code>                break</code><span>不用再试更轻的了</span></div>
+</div>
+</section>
+
+<section class="ep" data-tab="第 2 话" data-uses="tidy_small_gap_shapes">
+<h3>海星，换成六边形</h3>
+<p class="how">第二支笔：<code>scripts/yolo26_engine.py:234-255</code></p>
+<p class="story">下一张稿子上，一个个空位都伸着尖角。ChatGPT 娘从抽屉里拿出一枚六边形的印章。</p>
+<p class="say" data-who="Gemini 娘" data-face="think">为什么是六边形？圆形不是更可爱吗？</p>
+<p class="say" data-who="ChatGPT 娘" data-face="smile">油棕是按三角形排的，每棵树周围有六个邻居。一棵树的地盘，正好是一个六边形。</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li>印章的<b>中心</b>对准补种点，也就是建议种树的位置；<b>方向</b>对齐种植行；<b>大小</b>按株距算。</li>
+<li>大片空地原来就用六边形的画法，这样两种图形看起来是一套。</li>
+<li data-basis="scripts/yolo26_engine.py:255">印章只能盖在原来那块附近，最多宽出 1 米，还要让开水、路、办公区和野生林。</li>
+</ul>
+<svg viewBox="0 0 570 260" role="img" aria-label="示意图：左边是六个安全圈围出的海星形空位，右边换成以补种点为中心的六边形" style="width:100%;max-width:560px;display:block;margin:12px auto">
+<g fill="none" stroke="#5a9e6f" stroke-width="2" stroke-dasharray="5 4"><circle cx="201.0" cy="171.0" r="42.6"/><circle cx="130.0" cy="212.0" r="42.6"/><circle cx="59.0" cy="171.0" r="42.6"/><circle cx="59.0" cy="89.0" r="42.6"/><circle cx="130.0" cy="48.0" r="42.6"/><circle cx="201.0" cy="89.0" r="42.6"/></g>
+<path d="M70.7 130.0 L74.3 131.2 L78.2 132.9 L81.8 135.0 L85.2 137.4 L88.4 140.1 L91.3 143.1 L93.8 146.4 L96.1 150.0 L98.0 153.7 L99.5 157.6 L100.6 161.7 L101.3 165.8 L101.6 170.0 L101.5 174.1 L101.0 178.3 L100.3 181.4 L102.9 179.0 L106.3 176.5 L109.9 174.4 L113.7 172.6 L117.6 171.2 L121.7 170.2 L125.8 169.6 L130.0 169.4 L134.2 169.6 L138.3 170.2 L142.4 171.2 L146.3 172.6 L150.1 174.4 L153.7 176.5 L157.1 179.0 L159.7 181.4 L159.0 178.3 L158.5 174.1 L158.4 170.0 L158.7 165.8 L159.4 161.7 L160.5 157.6 L162.0 153.7 L163.9 150.0 L166.2 146.4 L168.7 143.1 L171.6 140.1 L174.8 137.4 L178.2 135.0 L181.8 132.9 L185.7 131.2 L189.3 130.0 L185.7 128.8 L181.8 127.1 L178.2 125.0 L174.8 122.6 L171.6 119.9 L168.7 116.9 L166.2 113.6 L163.9 110.0 L162.0 106.3 L160.5 102.4 L159.4 98.3 L158.7 94.2 L158.4 90.0 L158.5 85.9 L159.0 81.7 L159.7 78.6 L157.1 81.0 L153.7 83.5 L150.1 85.6 L146.3 87.4 L142.4 88.8 L138.3 89.8 L134.2 90.4 L130.0 90.6 L125.8 90.4 L121.7 89.8 L117.6 88.8 L113.7 87.4 L109.9 85.6 L106.3 83.5 L102.9 81.0 L100.3 78.6 L101.0 81.7 L101.5 85.9 L101.6 90.0 L101.3 94.2 L100.6 98.3 L99.5 102.4 L98.0 106.3 L96.1 110.0 L93.8 113.6 L91.3 116.9 L88.4 119.9 L85.2 122.6 L81.8 125.0 L78.2 127.1 L74.3 128.8 Z" fill="#f2a65a" fill-opacity=".55" stroke="#d97a1f" stroke-width="2"/>
+<circle cx="130" cy="130" r="4" fill="#c0392b"/>
+<path d="M266 130 H304 M294 122 L304 130 L294 138" fill="none" stroke="#9a86c9" stroke-width="3"/>
+<g fill="none" stroke="#5a9e6f" stroke-width="2" stroke-dasharray="5 4"><circle cx="511.0" cy="171.0" r="42.6"/><circle cx="440.0" cy="212.0" r="42.6"/><circle cx="369.0" cy="171.0" r="42.6"/><circle cx="369.0" cy="89.0" r="42.6"/><circle cx="440.0" cy="48.0" r="42.6"/><circle cx="511.0" cy="89.0" r="42.6"/></g>
+<path d="M464.0 88.4 L416.0 88.4 L391.9 130.0 L416.0 171.6 L464.0 171.6 L488.1 130.0 Z" fill="#f2a65a" fill-opacity=".55" stroke="#d97a1f" stroke-width="2"/>
+<circle cx="440" cy="130" r="4" fill="#c0392b"/>
+</svg>
+<p class="basis">示意图，不是真实数据：按代码里的比例画，绿色虚线是六棵邻居的安全圈，橙色是空位，红点是补种点。真实测试里，一个空位从 15 个角变成 6 个角，补种点移动 0.00 米。</p>
+</section>
+
+<section class="ep" data-tab="第 3 话" data-scene="sakura" data-uses="tidy_small_gap_shapes usable">
+<h3>一枚章，盖掉了两个空位</h3>
+<p class="how">加一把尺子：<code>scripts/yolo26_engine.py:259-264</code></p>
+<p class="story">Gemini 娘越盖越顺手，直到 ChatGPT 娘把原图叠了上来。</p>
+<p class="say" data-who="Gemini 娘" data-face="proud">盖好啦！一块一枚，整整齐齐！</p>
+<p class="say" data-who="ChatGPT 娘" data-face="think" data-basis="评审记录第 4 节：WGR17 有的块其实占两个株位">这一块原来是连着的两个空位。你盖了一枚，另一个就从图上消失了，可是那里也缺一棵树。</p>
+<p class="say" data-who="Gemini 娘" data-face="cry">我以为它们只是长得胖……</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li>盖完章，拿原来的形状<b>减去</b>新形状，看看少掉的部分。</li>
+<li data-basis="scripts/yolo26_engine.py:263-264">少掉的只是细边，没关系；如果少掉一整块 30 平方米以上的地，这枚章就作废。</li>
+<li>作废以后改用轻一点的办法：不盖章，只把尖角磨掉。</li>
+<li>这个毛病是核对 WGR17 的成绩时发现的，连同被磨断的林间空隙，四个区块合计约 40 处。</li>
+</ul>
+<p class="code-cap"><code>scripts/yolo26_engine.py:263-264</code></p>
+<div class="line-explain">
+<div><code>        rest = g.difference(q).buffer(-1.0, quad_segs=4).buffer(1.0, quad_segs=4)</code><span>原形减去新形，再缩 1 米、撑 1 米，把细边去掉，只留下成块的部分</span></div>
+<div><code>        return all(float(p.area) &lt; min_area_sqm for p in _polygon_parts(rest))</code><span>剩下的每一块都小于门槛（30 平方米），才算合格</span></div>
+</div>
+</section>
+
+<section class="ep" data-tab="第 4 话" data-uses="fill_forest_pinholes">
+<h3>漏填的白点，和故意留的白点</h3>
+<p class="how">第三支笔：<code>scripts/yolo26_engine.py:155-196</code></p>
+<p class="story">夜深了。最后一张是野生林，深绿色里散着一个个小圈，像油漆桶没填满。</p>
+<p class="say" data-who="Gemini 娘" data-face="happy">这个简单，见一个填一个！</p>
+<p class="say" data-who="ChatGPT 娘" data-face="smile" data-basis="scripts/yolo26_engine.py:178-181">先数一数圈里有什么。圈很大、油棕有 3 株以上，或者有人拿着 GPS 去现场记过小苗，这三种都要留着。</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li>一两株孤立的树留下的小圈，不超过 350 平方米，才填平。四个区块一共填了 224 个。</li>
+<li>成排的油棕多半是真种的，所以<b>图上还会看到少数圈，那是故意留的</b>。</li>
+<li>只填洞，林子外面的边线不动。</li>
+<li>填平的地方不再算可以种树。如果里面真有一个该补的空位，也会一起被扣掉，这是代价。</li>
+</ul>
+<p class="code-cap"><code>scripts/yolo26_engine.py:178-181</code></p>
+<div class="line-explain">
+<div><code>            if (float(h.area) &gt; FOREST_PINHOLE_SQM or count_in(h, tree_points_utm) &gt; FOREST_PINHOLE_MAX_TREES</code><span>洞太大，或者里面的油棕太多……</span></div>
+<div><code>                    or count_in(h, keep_points_utm) &gt; 0):</code><span>……或者里面有现场记过的小苗</span></div>
+<div><code>                holes.append(r)</code><span>这个洞留着</span></div>
+<div><code>                continue</code><span>看下一个洞</span></div>
+</div>
+</section>
+
+<section class="ep" data-tab="第 5 话" data-scene="sora" data-uses="test_yolo26_engine.py usable tidy_mask_polygons fill_forest_pinholes">
+<h3>天亮了，对照原图</h3>
+<p class="how">发动技能：<code>scripts/test_yolo26_engine.py</code></p>
+<p class="story">天亮前，两人把规矩一条一条拆掉，看看少了它会出什么事。</p>
+<p class="say" data-who="Gemini 娘" data-face="think">如果不对照原图，直接交稿呢？</p>
+<p class="say" data-who="ChatGPT 娘" data-face="smile" data-basis="在内存里各拆掉一条规则后跑 scripts/test_yolo26_engine.py，三次各失败 1 项">图照样整齐，只是水沟、空位和林中的大片空地，会各丢掉一些。整齐的图，不一定是对的图。</p>
+<ul class="note" data-title="ChatGPT 娘的小黑板">
+<li>四个区块里，<b>98.8% 以上的补种点原位不变</b>，没有水体整块消失。</li>
+<li>WGR17 考试集的分数低了一点：70.8% 变成 67.7%，少了 2 块。看图核对，空位还圈着，是打分用的取样点正好落在被去掉的尖角里。</li>
+<li>图好看了，不代表认得更准。盲测里约四成的补种点压在已有的树上，这个<b>还没有修</b>。</li>
+</ul>
+<div class="scroll"><table class="grid">
+<tr><th>拆掉哪条规矩</th><th>7 项外形测试的结果</th></tr>
+<tr><td>都不拆（现在的代码）</td><td>✅ 7 项全过</td></tr>
+<tr><td>水沟的“分档磨、盖住 85%、退回原稿”</td><td>❌ 1 项失败：两条水沟都没了</td></tr>
+<tr><td>“不许抹掉够种的空地”</td><td>❌ 1 项失败：133 平方米的块只剩 66</td></tr>
+<tr><td>小洞上限从 350 调到 3000 平方米</td><td>❌ 1 项失败：该留的大洞也被填了</td></tr>
+</table></div>
+</section>
+
+</div>
+</div>
+
+<h2>画室地图：改了哪里</h2>
+<div class="scroll"><table class="grid">
+<tr><th>文件</th><th>在画室里是谁</th><th>这次</th></tr>
+<tr><td><code>scripts/yolo26_engine.py</code></td><td>画稿的人：认树、圈水、圈空地，最后清稿</td><td>多了三支清稿笔和核对规矩</td></tr>
+<tr><td><code>scripts/test_yolo26_engine.py</code></td><td>质检台：故意拿容易画坏的稿子来考</td><td>多了 7 项外形测试</td></tr>
+</table></div>
+
+<h2>新词小词典</h2>
+<dl class="glossary">
+<div><dt>多边形 <small>Polygon</small></dt><dd>用一串角点连成的闭合图形。角越多，边线越碎。<br>这个项目里：空地、水体、野生林，在地图文件里都记成多边形。</dd></div>
+<div><dt>掩膜 <small>Mask</small></dt><dd>和照片对齐的格子图，每格只写“是”或“不是”。<br>这个项目里：先算出“这一格是不是水”，再沿着格子描成多边形。</dd></div>
+<div><dt>缓冲区 <small>Buffer</small></dt><dd>把图形整体向外撑或向内缩一段距离。<br>这个项目里：撑一下补缝，缩一下去刺。</dd></div>
+<div><dt>保底 <small>Fallback</small></dt><dd>新办法不合格时，退回原来的做法。<br>这个项目里：规整后不合格的块，保留原形。</dd></div>
+</dl>
+
+<h2>亲自清一次稿：动手试试</h2>
+<ol>
+<li>打开 <code>scripts/yolo26_engine.py</code>，把第 112 行的 <code>350.0</code> 改成 <code>3000.0</code>。</li>
+<li>在项目文件夹里运行 <code>.venv\Scripts\python.exe scripts\test_yolo26_engine.py</code>。</li>
+<li>你会看到“野生林只填小洞”那一项变成 <code>[FAIL]</code>，后面写着 <code>填平 2 个, 剩 2 洞</code>：一片该留的大空地也被填进了林子。</li>
+<li>改回 <code>350.0</code> 再跑一次，应该显示“全部通过”。</li>
+</ol>
+
+<h2>考考你：小测验</h2>
+<details data-basis="scripts/yolo26_engine.py:603-606"><summary>水沟的形状画没了，为什么会影响补种点？图不是只给人看的吗？</summary><p>不只给人看。程序会从可以种树的范围里减掉水体，再去排补种点。水体没了，那块地就被当成空地，会排上要种的树。</p></details>
+<details data-basis="scripts/yolo26_engine.py:289-294"><summary>换成六边形以后，为什么还要重新算一遍补种点？</summary><p>因为交图时补种点是按最终形状算的，形状变了，点也可能跟着动。重新算一遍，挪动超过 0.3 米的就退回原形，免得图好看了，种树的位置却变了。</p></details>
+
+<div class="ending"><h3>清稿完成，交图！</h3><p>线可以改，画不能改。想看精确到行号的说明，请看专业版。</p></div>
+<!-- story:end -->
+</main>
+<script type="application/json" id="cast">{"mature/gemini": {"cry": "../pics/mature/gemini/cry.webp", "happy": "../pics/mature/gemini/happy.webp", "shock": "../pics/mature/gemini/shock.webp", "smile": "../pics/mature/gemini/smile.webp", "stand": "../pics/mature/gemini/stand.webp", "think": "../pics/mature/gemini/think.webp"}, "mature/chatgpt": {"shock": "../pics/mature/chatgpt/shock.webp", "smile": "../pics/mature/chatgpt/smile.webp", "stand": "../pics/mature/chatgpt/stand.webp", "think": "../pics/mature/chatgpt/think.webp"}, "scene": {"sakura": "../pics/scene/sakura.webp", "sora": "../pics/scene/sora.webp", "yoru": "../pics/scene/yoru.webp"}}</script>
+<script>
+(() => {
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const make = (tag, cls, inner = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = inner; return e; };
+  const root = document.documentElement;
+  root.classList.add('js');
+
+  /* ---- 角色立绘：全部用 SVG 画，不引用外部图片 ----
+     剪影平涂画法：一个角色只用墨黑、米白、发色、点缀色。不描边，靠墨黑的切口分出发束和衣褶；眼睛半垂 */
+  const INK = '#241a22', PAPER = '#fff5e6';
+  // 头发：主色、浅色（边框和底纹用）、高光、名牌底色
+  const HAIR = { pink: ['#f58aa6', '#ffd0da', '#fff', '#a3355a'], blue: ['#5a95e6', '#c3dcfb', '#fff', '#2a4f9c'], purple: ['#a184e4', '#ddd0fa', '#fff', '#5b3a9e'], gold: ['#f8b558', '#ffe0ae', '#fff', '#9a5410'], brown: ['#b9774c', '#ecd0ba', '#fff', '#6b3a20'], black: ['#4d4872', '#c9c5e0', '#cfcbe8', '#2c2746'], silver: ['#d5d9ea', '#e9ebf5', '#fff', '#5a618c'], mint: ['#62c8ad', '#c4ecdf', '#fff', '#1b6b5c'], red: ['#e8582f', '#fbc9b4', '#fff', '#97301a'] };
+  // 眼睛：虹膜、下半圈亮色
+  const EYE = { blue: ['#2f6fd0', '#7fc4ff'], pink: ['#cf3f74', '#ff9dbb'], purple: ['#6b48c4', '#b99bff'], green: ['#1f8b69', '#7fdcae'], gold: ['#d1851a', '#ffd35f'], red: ['#c8362f', '#ff8f6b'], brown: ['#8a4f2c', '#d79a62'] };
+  // 制服：点缀色、点缀暗色、衣服底色、衣褶色
+  const WEAR = { pink: ['#e0567f', '#9c2f55', INK, PAPER], blue: ['#3f72d6', '#274a98', INK, PAPER], purple: ['#7c58cf', '#4f3494', INK, PAPER], green: ['#2b9474', '#19614c', INK, PAPER], gold: ['#e39a2d', '#9c6214', INK, PAPER], black: ['#8a2f45', '#5a1a2c', INK, PAPER], white: ['#6d86cc', '#46589a', PAPER, INK], red: ['#cf3b34', '#8a1f24', INK, PAPER] };
+  const SKIN = [PAPER, '#f6cdbb', '#ef6b7c'];
+  let serial = 0;
+
+  /* 笔触：strand 是一头宽一头尖的发束，slash 是两头尖的切口。都给出起点、两个控制点、终点 */
+  const n1 = v => Math.round(v * 10) / 10;
+  function stroke(w, p, open) {
+    const [x0, y0, a, b, c, d, x1, y1] = p;
+    const side = (x, y, dx, dy, k) => { const l = Math.hypot(dx, dy) || 1; return `${n1(x - dy / l * k)} ${n1(y + dx / l * k)}`; };
+    const at = s => [side(x0, y0, a - x0, b - y0, s * w / 2), side(a, b, c - x0, d - y0, s * w * .52), side(c, d, x1 - a, y1 - b, s * w * .4)];
+    const [p0, p1, p2] = at(1), [q0, q1, q2] = at(-1), end = `${x1} ${y1}`;
+    return open ? `M${x0} ${y0}C${p1} ${p2} ${end}C${q2} ${q1} ${x0} ${y0}Z` : `M${p0}C${p1} ${p2} ${end}C${q2} ${q1} ${q0}Z`;
+  }
+  const fill = (d, c, more = '') => `<path d="${d}" fill="${c}" ${more}/>`;
+  const slashes = (list, c) => fill(list.map(([w, ...p]) => stroke(w, p, true)).join(''), c);
+  // 每一束头发先垫一层错开的墨黑，再盖主色：露出来的边就是发束之间的切口
+  const strands = (list, c, dx = 2.4, dy = 2.6) => list.map(([w, ...p]) => fill(stroke(w, p), INK, `transform="translate(${dx} ${dy})"`) + fill(stroke(w, p), c)).join('');
+  const flip = list => list.map(([w, ...p]) => [w, ...p.map((v, i) => i % 2 ? v : 240 - v)]);
+  const line = (d, c = INK, w = 1.6) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const both = f => f + `<g transform="matrix(-1 0 0 1 240 0)">${f}</g>`;
+
+  /* 眼睛：以自己为原点，外眼角朝左，右眼镜像 */
+  const LID = {
+    smile: 'M-20 4L-17 0L-22 -1L-16 -4C-11 -12 2 -15 10 -10C13 -8.500 15 -6 16.500 -2C10 -6 3 -7 -3 -6C-9 -5 -12 -2 -13 3Z',
+    shock: 'M-19 -2L-16 -5L-20 -8L-15 -9C-10 -18 6 -20 13 -11C15 -9 16 -6 16 -3C11 -11 4 -14 -2 -13C-9 -12 -12 -7 -13 -1Z',
+    proud: 'M-21 1L-17 -2L-21 -5L-15 -6C-8 -10 6 -10 16 -3C8 -5 -4 -5 -13 1Z',
+    think: 'M-20 0L-16 -3L-20 -6L-14 -7C-7 -10 7 -10 16 -5C8 -5.500 -4 -5 -13 0Z',
+    happy: 'M-21 8L-17 4L-22 3L-16 0C-10 -11 7 -13 16 5C8 -4 -5 -4 -13 5Z',
+    cry: 'M-20 8L-16 4L-21 2L-14 1C-6 5 7 4 16 -4C13 5 6 10 -2 10C-7 10 -11 8 -14 6Z'
+  };
+  function eyes(face, e, id, X = 97, Y = 128, k = 1) {
+    const mood = LID[face] ? face : 'smile', open = mood !== 'happy' && mood !== 'cry';
+    const one = s => {
+      const c = `v${id}${s > 0 ? 'l' : 'r'}`, wide = mood === 'shock', low = mood === 'proud' || mood === 'think';
+      const hole = wide ? 'M-14 -3C-8 -17 9 -18 15 -5C16 6 9 13 1 13C-8 13 -14 7 -14 -3Z' : low ? 'M-14 0C-5 -7 8 -7 15 -4C15 6 9 12 1 12C-8 12 -13 7 -14 0Z' : 'M-14 1C-8 -10 8 -13 15 -3C15 7 9 13 1 13C-8 13 -13 8 -14 1Z';
+      const x = mood === 'think' ? s * 4 : 0, r = wide ? .74 : 1;
+      const iris = open ? `<clipPath id="${c}"><path d="${hole}"/></clipPath><g clip-path="url(#${c})"><path d="${hole}" fill="#fff"/><g transform="translate(${x + 1} 1) scale(${r})"><ellipse rx="9.500" ry="12" fill="${e[0]}"/><path d="M-9 3Q0 9 9 3Q7 12 0 12T-9 3Z" fill="${e[1]}"/><ellipse cy="-1" rx="4" ry="6" fill="${INK}"/>${wide ? '' : `<path d="M-10 -13H10V-5Q0 -8 -10 -5Z" fill="${INK}" opacity=".55"/>`}<path d="M${-s * 7} -7l4.500 -2.500 1.500 5 -4.500 2.500z" fill="#fff"/></g></g>${fill('M-9 13Q1 17 11 12Q1 15 -9 13Z', INK)}` : '';
+      const crease = open && k <= 1.1 ? fill(wide ? 'M-9 -20Q3 -25 14 -16Q3 -22.500 -9 -20Z' : low ? 'M-10 -11.500Q3 -15.500 15 -9Q3 -13.500 -10 -11.500Z' : 'M-9 -15.500Q3 -20.500 14 -12Q3 -18 -9 -15.500Z', INK) : '';
+      return `<g transform="translate(${s > 0 ? X : 240 - X} ${Y}) scale(${s * k} ${k})"><g class="${open ? 'eye' : ''}">${iris}${fill(LID[mood], INK)}</g>${crease}</g>`;
+    };
+    return one(1) + one(-1);
+  }
+  // 眉毛：左、右两笔
+  const BROW = {
+    smile: [[3, 84, 106, 92, 100, 100, 100, 108, 103], [3, 156, 106, 148, 100, 140, 100, 132, 103]],
+    happy: [[3, 84, 104, 92, 97, 100, 97, 108, 101], [3, 156, 104, 148, 97, 140, 97, 132, 101]],
+    shock: [[3, 84, 100, 92, 93, 100, 93, 108, 98], [3, 156, 100, 148, 93, 140, 93, 132, 98]],
+    cry: [[3.4, 82, 112, 90, 109, 100, 103, 108, 98], [3.4, 158, 112, 150, 109, 140, 103, 132, 98]],
+    proud: [[3.6, 82, 102, 92, 101, 100, 105, 110, 111], [3.6, 158, 98, 148, 98, 140, 102, 130, 109]],
+    think: [[3.2, 83, 108, 92, 107, 100, 107, 109, 109], [3.2, 157, 99, 148, 95, 140, 97, 131, 102]]
+  };
+  const MOUTH = {
+    smile: fill('M112 154Q120 160.500 129 152.500Q120 158 112 154Z', INK),
+    happy: fill('M109 151L131 150Q130 164 119 165Q111 163 109 151Z', INK) + fill('M113 160Q120 155 127 158.500Q124 164 119 164Q115 163.500 113 160Z', '#ee6d7d'),
+    shock: fill('M115 152L125 151L127 162L120 165L114 161Z', INK),
+    cry: fill('M112 159L116 154.500L120 157L125 153.500L129 158L125 156.500L120 160L116 157.500Z', INK),
+    proud: fill('M110 154Q121 160 131 149.500L133 151Q123 163 110 154Z', INK),
+    think: fill('M114 156.500L126 155L126.500 156.800L114.500 158.300Z', INK)
+  };
+  const BLUSH = fill('M79 149l5 -8 2 1 -5 8zM86 151l5 -8 2 1 -5 8zM147 151l5 -8 2 1 -5 8zM154 150l5 -8 2 1 -5 8z', '#ef6b7c');
+  const drop = (x, y, k = 1, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})"><path d="M0 -13C6 -3 8 2 8 6A8 8 0 0 1 -8 6C-8 2 -6 -3 0 -13Z" fill="#fff" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/></g>`;
+  // 漫符：漫画里表示情绪的小符号
+  const MARK = {
+    shock: `<g fill="#fff" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"><path d="M194 24L209 19L205 54L197 55ZM196 62L206 61L205 71L196 72Z"/><path d="M215 32L228 33L217 62L210 60ZM207 67L216 69L213 78L205 76Z"/></g>`,
+    think: `<g fill="#fff" stroke="${INK}" stroke-width="2.600"><circle cx="188" cy="54" r="4"/><circle cx="198" cy="40" r="6"/><ellipse cx="214" cy="17" rx="17" ry="12"/></g><g fill="${INK}"><circle cx="207" cy="17" r="2"/><circle cx="214" cy="17" r="2"/><circle cx="221" cy="17" r="2"/></g>`,
+    happy: `<g fill="#fff" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"><path d="M208 16l4 13 13 4 -13 4 -4 13 -4 -13 -13 -4 13 -4z"/><path d="M28 40l2.500 8 8 2.500 -8 2.500 -2.500 8 -2.500 -8 -8 -2.500 8 -2.500z"/></g>`,
+    proud: `<g fill="#fff" stroke="${INK}" stroke-width="2.200" stroke-linejoin="round"><path d="M206 34l4 13 13 4 -13 4 -4 13 -4 -13 -13 -4 13 -4z"/><path d="M192 12l2 7 7 2 -7 2 -2 7 -2 -7 -7 -2 7 -2z"/></g>`,
+    cry: `<g fill="none" stroke="#fff" stroke-width="3.600" stroke-linecap="round"><path d="M206 66q9 12 3 26M218 60q12 17 4 38M34 66q-9 12 -3 26M22 60q-12 17 -4 38"/></g>`
+  };
+
+  /* 头发。BANGS 是刘海，SIDE 是脸旁的发束，BACK 是身后的发束 */
+  const BANGS = {
+    girl: [[40, 128, 34, 88, 34, 56, 70, 57, 138], [40, 114, 34, 162, 30, 186, 66, 183, 140], [32, 130, 36, 100, 48, 78, 80, 74, 132], [30, 130, 38, 168, 46, 172, 84, 166, 134], [28, 132, 40, 112, 56, 96, 84, 91, 124], [26, 132, 42, 152, 62, 160, 88, 150, 118], [24, 132, 42, 124, 64, 116, 92, 106, 119], [24, 134, 42, 138, 66, 142, 92, 131, 126]],
+    short: [[40, 134, 32, 90, 26, 52, 60, 60, 124], [40, 112, 32, 164, 26, 188, 62, 180, 122], [32, 140, 34, 108, 42, 76, 70, 72, 122], [30, 142, 36, 118, 54, 92, 78, 86, 118], [28, 144, 38, 130, 62, 112, 86, 100, 116], [26, 146, 38, 144, 64, 134, 92, 118, 122], [26, 146, 38, 164, 60, 164, 90, 150, 122], [22, 146, 38, 176, 58, 178, 92, 170, 128]]
+  };
+  const SIDE = {
+    girl: [[20, 63, 100, 52, 132, 66, 160, 50, 198], [13, 72, 110, 70, 136, 80, 160, 70, 190]],
+    long: [[22, 63, 100, 46, 146, 72, 184, 52, 250], [14, 72, 110, 70, 146, 84, 180, 72, 226]],
+    short: [[16, 62, 98, 56, 118, 64, 132, 62, 152], [9, 72, 108, 70, 122, 74, 132, 74, 146]]
+  };
+  const CAP = 'M56 122C46 62 74 22 120 20C166 22 194 62 184 122L166 96L120 60L74 96Z';
+  const BACK = {
+    bob: [[44, 78, 76, 32, 112, 48, 150, 36, 188], [38, 84, 100, 48, 142, 66, 170, 50, 206], [32, 90, 120, 66, 156, 84, 178, 74, 212], [30, 104, 130, 90, 160, 100, 184, 96, 206]],
+    long: [[52, 78, 80, 26, 140, 58, 206, 16, 282], [44, 84, 110, 44, 170, 78, 230, 40, 304], [36, 96, 130, 70, 190, 92, 250, 70, 318], [20, 60, 120, 22, 160, 40, 200, 8, 236]],
+    twin: [[34, 104, 90, 74, 130, 92, 150, 84, 182]],
+    short: [[40, 84, 60, 44, 70, 52, 100, 36, 128], [36, 86, 90, 52, 104, 62, 130, 52, 154], [30, 92, 110, 74, 130, 82, 150, 74, 170], [26, 96, 40, 64, 30, 56, 48, 40, 64], [24, 80, 50, 50, 56, 44, 76, 28, 96]]
+  };
+  const TAIL = [[30, 58, 72, 14, 58, -2, 104, 10, 158], [38, 56, 78, 6, 112, 40, 176, 2, 236], [36, 58, 80, 24, 140, 66, 190, 22, 270], [30, 60, 82, 46, 146, 76, 206, 46, 292], [20, 62, 84, 66, 140, 88, 196, 74, 256], [16, 44, 170, 36, 214, 20, 232, 2, 226], [14, 58, 220, 62, 256, 42, 280, 18, 276]];
+  // 身后头发里的墨黑切口：越靠近脖子越多，读起来就是一束一束的
+  const TAIL_CUTS = [[8, 44, 96, 8, 134, 40, 172, 12, 222], [7, 62, 104, 34, 150, 62, 186, 34, 246], [9, 72, 112, 52, 160, 82, 200, 60, 268], [5, 30, 86, 6, 110, 14, 136, 8, 164], [6, 30, 206, 40, 226, 26, 244, 12, 248], [5, 52, 226, 62, 250, 50, 268, 32, 276]];
+  const BACK_CUTS = {
+    bob: [[7, 60, 92, 42, 126, 52, 160, 40, 190], [8, 70, 112, 58, 146, 72, 172, 62, 200], [6, 54, 72, 40, 96, 42, 118, 38, 138]],
+    long: [[8, 58, 96, 26, 156, 54, 206, 24, 268], [9, 70, 116, 44, 176, 74, 226, 48, 290], [8, 78, 150, 66, 200, 86, 246, 72, 300], [5, 46, 110, 26, 146, 34, 176, 18, 214]],
+    twin: [[6, 70, 104, 62, 126, 72, 144, 74, 166]],
+    short: [[6, 58, 80, 48, 96, 52, 110, 44, 124], [6, 66, 100, 58, 118, 64, 130, 58, 146], [4, 62, 46, 54, 54, 50, 60, 44, 66]]
+  };
+  // 头顶顺着发流切几刀，再点两道高光
+  const CUTS = [[5, 122, 26, 96, 34, 78, 54, 70, 84], [4.4, 126, 26, 110, 42, 100, 62, 96, 88], [4, 130, 26, 136, 46, 148, 62, 152, 88], [5, 132, 24, 156, 32, 172, 54, 176, 88], [3.4, 92, 36, 76, 48, 66, 64, 62, 82]];
+  const LIGHT = [[4.6, 84, 62, 94, 48, 106, 44, 118, 42], [3, 82, 76, 86, 66, 92, 60, 98, 57]];
+
+  const bow = (x, y, k, c, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})">${fill('M0 -2L-24 -20L-30 6L-20 14L0 4L20 14L30 6L24 -20ZM-3 2L-20 34L-8 28L0 8L8 28L20 34L3 2Z', c)}${fill('M-6 -1L-22 -8L-20 2ZM6 -1L22 -8L20 2ZM-5 -6L5 -6L6 6L-6 6Z', c === INK ? '#5c4a58' : INK)}</g>`;
+  const ITEM = {
+    beret: w => fill('M50 62C34 24 84 -6 136 4C180 12 200 40 184 66C174 52 156 46 120 46C86 46 62 52 50 62Z', w[0]) + fill('M50 62C62 50 86 44 120 44C156 44 174 50 184 66C186 60 187 55 186 50C172 38 150 34 120 34C88 34 62 42 49 54Z', INK) + slashes([[5, 70, 40, 84, 20, 104, 12, 126, 12], [5, 178, 40, 172, 26, 160, 18, 148, 16]], INK) + fill('M134 6L141 -9L148 -7L142 8Z', INK),
+    headphones: w => fill('M50 116C38 52 72 8 120 8S202 52 190 116L180 114C188 58 162 20 120 20S52 58 60 114Z', INK) + fill('M56 84C58 44 84 14 120 13L120 17C88 18 64 48 61 84Z', w[0]) + both(fill('M40 102L54 90L70 96L72 146L58 154L42 142Z', INK) + fill('M36 108L50 98L52 146L38 138Z', w[0]) + fill('M40 112L46 108L47 124L41 124Z', PAPER)),
+    ribbon: w => bow(172, 50, 1.05, INK, 24) + `<g transform="translate(172 50) rotate(24)">${fill('M-9 -4L-22 -14L-26 2ZM9 -4L22 -14L26 2Z', w[0])}</g>`,
+    glasses: () => `<g fill="none" stroke="${INK}" stroke-width="3"><path d="M76 116H115L112 142L104 147H86L79 141ZM125 116H164L161 141L154 147H136L128 142Z" stroke-linejoin="round"/><path d="M114 122H126" fill="none"/></g>` + fill('M84 138L94 119H99L89 138ZM133 138L143 119H146L136 138Z', '#fff', 'opacity=".85"'),
+    witch: w => fill('M14 70C54 34 186 34 226 70C196 90 44 90 14 70Z', INK) + fill('M66 58C82 18 102 -14 158 -22C140 -8 148 20 176 58C142 44 100 44 66 58Z', INK) + fill('M66 58Q120 38 176 58L171 45Q120 27 71 45Z', w[0]) + slashes([[7, 92, 34, 100, 10, 116, -8, 138, -14], [5, 40, 68, 70, 54, 100, 50, 124, 50]], '#5c4a58') + fill('M121 32l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1z', '#ffcf5e'),
+    ears: (w, h) => both(fill('M58 78C48 50 50 20 58 -2C78 8 98 26 108 46L84 60Z', h[0]) + fill('M66 58C60 38 60 26 64 14C76 22 86 32 92 44L80 52L78 44L74 56Z', INK))
+  };
+
+  function girl(w) {   // 尖领衬衫、大领结、短披肩
+    const [c, d, base, fold] = w;
+    return fill('M34 320C36 272 46 240 72 222C90 210 104 208 109 196H131C136 208 150 210 168 222C194 240 204 272 206 320Z', base)
+      + fill('M108 160H132V198L120 214L108 198Z', PAPER) + fill('M106 162L134 160L132 190L124 182L116 196L112 178L107 184Z', INK)
+      + both(fill('M103 200L70 200L52 236L64 268L78 246L92 250Z', d) + fill('M70 200L52 236L64 268L66 238Z', c) + fill('M98 208L78 212L70 232L84 236L94 246Z', INK))
+      + fill('M50 300L62 268L60 288L76 262L72 292L84 280L70 320H46ZM190 304L180 266L178 286L164 258L168 290L156 276L166 320H194ZM96 262L104 276L98 296ZM146 260L138 278L144 300Z', fold)
+      + fill('M107 190L88 210L104 240L120 216ZM133 190L153 208L138 240L120 216Z', PAPER) + fill('M107 190L104 224L120 216ZM133 190L137 222L120 216Z', INK, 'opacity=".16"') + line('M88 210L104 240L120 216L138 240L153 208', INK, 2)
+      + fill('M118 230L88 214L78 242L90 256L118 240ZM122 230L154 213L163 242L150 256L122 240ZM117 236L98 292L112 284L120 258L130 286L144 290L123 236Z', c)
+      + fill('M110 234L92 226L94 240ZM130 234L149 225L147 240ZM112 228H128L130 244H111ZM118 250L108 280L113 276Z', INK) + fill('M115 230H121L122 236H115Z', PAPER);
+  }
+  function boy(w) {   // 西装制服，配短发
+    const [c, d, base, fold] = w, lap = base === INK ? '#4a3a46' : '#d9d4e4';
+    return fill('M28 320C30 270 40 238 72 222C92 212 104 208 109 196H131C136 208 148 212 168 222C200 238 210 270 212 320Z', base)
+      + fill('M106 160H134V200L120 216L106 200Z', PAPER) + fill('M104 160L136 158L134 192L126 182L116 198L112 178L105 186Z', INK)
+      + fill('M106 194L92 214L108 320H132L148 214L134 194L120 216Z', PAPER) + fill('M113 216L127 216L131 228L126 320H114L109 228Z', c) + fill('M109 228L127 216L113 216ZM116 250L128 240L127 262L115 272Z', d)
+      + line('M106 194L94 214L108 230L120 216L132 230L146 214L134 194', INK, 2)
+      + both(fill('M94 204L72 218L64 240L80 248L74 260L110 320H114C108 284 98 244 94 204Z', lap) + fill('M94 204L88 232L110 320H114C108 284 98 244 94 204Z', INK))
+      + fill('M42 306L56 264L54 290L68 272L62 320H40ZM196 300L186 262L184 288L172 268L178 320H200Z', fold);
+  }
+  // 握起来的手：哭的时候揉脸，思考的时候托下巴
+  const fist = (x, y, r, w) => `<g transform="translate(${x} ${y}) rotate(${r})">${fill('M-17 34L-26 100H26L18 34Z', w[2])}${fill('M-19 42L-12 32L-6 40L0 31L7 40L13 32L20 42L16 54L8 48L0 56L-8 48L-16 54Z', w[2] === INK ? PAPER : w[0])}${fill('M-18 62L-8 74L-20 92ZM10 66L20 84L12 96Z', w[3])}${fill('M-15 34C-20 18 -20 4 -13 -6L-4 -12L4 -11L12 -8L17 2C18 14 16 26 13 34Z', PAPER)}${line('M-6 -10L-9 6M3 -11L1 7M11 -7L10 8M-14 10Q-2 14 6 10', INK, 1.8)}${line('M-15 34C-20 18 -20 4 -13 -6L-4 -12L4 -11L12 -8L17 2C18 14 16 26 13 34', INK, 1.8)}</g>`;
+
+  // 头往哪边歪、歪几度：正数往右，负数往左
+  const TILT = { smile: 3, happy: -6, shock: -2, cry: 7, proud: -7, think: 7, read: 4, shy: 6, pout: -4 };
+
+  function person(o, face, id) {
+    const h = HAIR[o.hair] || HAIR.pink, e = EYE[o.eye] || EYE.blue, w = WEAR[o.wear] || WEAR.pink, c = h[0];
+    const cut = BACK[o.cut] ? o.cut : 'bob', male = cut === 'short', item = ITEM[o.item], twin = cut === 'twin', hat = o.item === 'beret' || o.item === 'witch';
+    const bangs = BANGS[male ? 'short' : 'girl'], side = SIDE[cut === 'long' ? 'long' : male ? 'short' : 'girl'];
+    const back = BACK[cut], tilt = TILT[face] || 0;
+    const FACE = 'M70 96C67 122 72 142 86 157C97 167 109 174 119 179C130 174 143 167 154 157C168 142 173 122 170 96L120 60Z';
+    const head = s => `<g transform="rotate(${tilt} 120 186)">${s}</g>`;
+    return head((twin ? strands(TAIL, c, -2.6) + slashes(TAIL_CUTS, INK) + strands(flip(TAIL), c, 2.6) + slashes(flip(TAIL_CUTS), INK) : '')
+        + fill('M58 100C50 54 80 26 120 26S190 54 182 100L178 158L158 180L148 168L136 192L120 184L104 192L92 168L82 180L62 158Z', INK) + strands(back, c, -2.6) + strands(flip(back), c, 2.6) + slashes(BACK_CUTS[cut], INK) + slashes(flip(BACK_CUTS[cut]), INK))
+      + (male ? boy(w) : girl(w))
+      + head(fill(FACE, PAPER) + `<clipPath id="f${id}"><path d="${FACE}"/></clipPath><g clip-path="url(#f${id})">${fill('M66 90L70 150L84 158L80 134L90 118L96 92Z', INK)}${fill('M174 92L172 134L164 118L152 92Z', INK)}</g>`
+        + (male ? fill('M176 112L186 106L186 128L174 142Z', PAPER) + fill('M178 116L183 112L181 126Z', INK) : '')
+        + BLUSH + eyes(face, e, id) + slashes([[2.2, 119, 142, 120, 144, 121, 145, 122, 146]], INK) + (MOUTH[face] || MOUTH.smile)
+        + strands(side, c, 2.6, 2) + strands(flip(side), c, -2.6, 2)
+        + (hat ? '' : strands([male ? [9, 122, 26, 110, 8, 120, -4, 136, -8] : [11, 118, 26, 96, 0, 122, -16, 146, -2]], c, 1.6, 1.8)) + fill(CAP, c) + strands(bangs, c) + slashes(CUTS, INK) + slashes(LIGHT, h[2])
+        + slashes(BROW[face] || BROW.smile, INK) + (face === 'cry' ? drop(80, 146, 1.05, 10) + drop(161, 143, 1.05, -10) : '')
+        + (twin && o.item !== 'headphones' ? bow(57, 74, .82, INK, -28) + bow(183, 74, .82, INK, 28) : '')
+        + (item ? item(w, h) : ''))
+      + (face === 'cry' ? fist(76, 172, 16, w) + fist(168, 178, -20, w) : face === 'think' ? fist(142, 178, -14, w) : '');
+  }
+
+  // 配件是照人的头画的，戴到猫头上要挪位置；猫本来就有耳朵，不用再戴
+  const ON_CAT = { ribbon: 'translate(4 40)', beret: 'translate(0 56)', headphones: 'translate(-24 62) scale(1.2)', witch: 'translate(-6 46) scale(1.05)', glasses: 'translate(-42.500 -16) scale(1.354 1.26)' };
+  function cat(o, face, id) {
+    const h = HAIR[o.hair] || HAIR.black, e = EYE[o.eye] || EYE.gold, w = WEAR[o.wear] || WEAR.red, c = h[0];
+    const pale = h === HAIR.black ? '#8d88b4' : PAPER;
+    const HEAD = 'M46 148C42 112 74 90 120 90S198 112 194 148L214 160L200 164L212 176L192 176C180 196 154 206 120 206S60 196 48 176L28 176L40 164L26 160Z';
+    return `<g class="tail">${fill('M150 268C190 282 214 262 204 236C198 220 184 226 184 238C160 226 176 200 200 206C234 216 236 290 172 298Z', c)}${slashes([[6, 164, 284, 200, 284, 222, 262, 214, 232]], INK)}</g>`
+      + fill('M66 320C62 254 84 200 120 200S178 254 174 320Z', c) + fill('M86 214C74 244 70 280 74 320H88C84 284 88 246 100 216ZM166 236C174 262 176 292 174 320H160C164 292 164 262 160 236Z', INK)
+      + fill('M98 214L142 214L150 246L138 240L132 262L122 246L112 264L106 242L92 248Z', pale)
+      + both(fill('M50 142C36 108 36 76 46 44C70 56 94 76 104 100Z', c) + fill('M58 112C50 92 50 78 54 64C68 74 80 84 88 98L76 102L74 92L66 108Z', INK) + fill('M62 102C57 88 57 80 60 72C68 78 74 84 78 92L72 94L70 90Z', '#ef6b7c'))
+      + fill(HEAD, c) + fill('M46 176L60 174L56 184L72 182L68 194L88 190L92 202C70 198 54 190 48 176Z', INK)
+      + slashes([[6, 50, 128, 58, 110, 70, 102, 84, 98], [5, 190, 132, 184, 114, 174, 104, 160, 100]], INK) + slashes([[4, 66, 122, 74, 112, 84, 106, 98, 103]], h[2])
+      + fill('M120 162L104 168L92 164L84 178L94 180L92 190L106 190L112 202L120 196L129 202L134 190L148 190L146 180L156 178L148 164L136 168Z', pale)
+      + strands([[16, 116, 88, 100, 98, 104, 108, 98, 122], [16, 124, 88, 142, 98, 136, 110, 144, 120], [18, 120, 84, 116, 100, 124, 114, 118, 130]], c, 2, 2.4)
+      + `<g transform="translate(-10 24)">${fill('M79 149l5 -8 2 1 -5 8zM86 151l5 -8 2 1 -5 8z', '#ef6b7c')}</g><g transform="translate(10 24)">${fill('M147 151l5 -8 2 1 -5 8zM154 150l5 -8 2 1 -5 8z', '#ef6b7c')}</g>`
+      + eyes(face, e, id, 86, 150, 1.24) + (face === 'cry' ? drop(68, 172, 1, 8) + drop(172, 172, 1, -8) : '')
+      + fill('M114 167H126L120 173Z', INK) + `<g transform="translate(0 25)">${face === 'smile' || !MOUTH[face] ? fill('M108 149Q114 158 120 151.500Q126 158 132 149Q127 161 120 155Q113 161 108 149Z', INK) : MOUTH[face]}</g>`
+      + slashes([[2.4, 40, 170, 30, 168, 20, 168, 8, 172], [2.4, 42, 180, 32, 182, 24, 186, 14, 192], [2.4, 200, 170, 210, 168, 220, 168, 232, 172], [2.4, 198, 180, 208, 182, 216, 186, 226, 192]], INK)
+      + fill('M80 202L120 212L160 202L162 214L120 226L78 214Z', w[0]) + fill('M80 202L120 212L160 202L160 206L120 217L79 206Z', INK) + `<circle cx="120" cy="228" r="11" fill="${INK}"/><circle cx="120" cy="228" r="8.500" fill="#ffc64d"/>` + fill('M112 227H128V229.500H121.500V235H118.500V229.500H112Z', INK)
+      + (ON_CAT[o.item] ? `<g transform="${ON_CAT[o.item]}">${ITEM[o.item](w, h)}</g>` : '');
+  }
+
+  /* ---- AI 娘：用现成的立绘，图片在 assets/cast/，由 render.py 按用到的表情放进页面 ----
+     四个颜色给边框、名牌和卡片用：主色、浅色、高光、深色 */
+  const AI = {
+    deepseek: ['#3f74c4', '#c6dcf7', '#fff', '#23427f'], claude: ['#e0793f', '#fbd6bd', '#fff', '#8f3f1c'], chatgpt: ['#8d86cf', '#e2dff6', '#fff', '#4d468f'],
+    gemini: ['#8b5fe0', '#dccdfb', '#fff', '#53309f'], grok: ['#d39a35', '#fae3b4', '#fff', '#74500f'], doubao: ['#28adc6', '#c3eef5', '#fff', '#0c5c6d'],
+    kimi: ['#6470c6', '#d6dbf7', '#fff', '#353f8a'], qwen: ['#5b86e6', '#cfdefb', '#fff', '#2c4a98'], glm: ['#4a5170', '#d3d7e6', '#fff', '#2a2f47'], minimax: ['#ee7b6c', '#fcd5ce', '#fff', '#983a30'],
+    wenxin: ['#5560dc', '#d2d6fa', '#fff', '#2f3592'], mimo: ['#f08a24', '#fde0bf', '#fff', '#8a4300'], longcat: ['#34a853', '#cdeed4', '#fff', '#1c5f2d'], mistral: ['#cf4a35', '#f9d6c9', '#fff', '#86261a'], muse: ['#2f6fe0', '#cfe0fb', '#fff', '#1c4596']
+  };
+  const PIC = {};
+  try {
+    for (const [kind, set] of Object.entries(JSON.parse(document.getElementById('cast').textContent))) {
+      PIC[kind] = {};
+      for (const [face, v] of Object.entries(set)) PIC[kind][face] = /\.webp$/.test(v) ? new URL(v, document.baseURI).href   // 几个页面共用的图片文件夹
+        : URL.createObjectURL(new Blob([Uint8Array.from(atob(v), c => c.charCodeAt(0))], { type: 'image/webp' }));
+    }
+  } catch { /* 没有放立绘的页面，用下面画的人物 */ }
+  // 默认用成熟版，data-look="chibi" 用 Q 版，写造型名就用那一套；没有 Q 版的角色用成熟版
+  const picsOf = d => PIC[`mature/${d.kind}-${d.look}`] || PIC[`${d.kind}-${d.look}`] || (d.look === 'chibi' && PIC[d.kind]) || PIC['mature/' + d.kind];
+  const INSTEAD = { proud: 'happy', shy: 'smile', pout: 'cry', cry: 'pout', read: 'think' };   // 这一套没有的表情用哪张代替
+  // 分镜只取头和上身，情绪符号叠在右上角；片头和片尾用全身，成熟版的个子高，只取到膝盖
+  function picture(set, face, bust) {
+    const src = set[face] || set[INSTEAD[face]] || set.smile, mark = /shock|think/.test(face) ? MARK[face] : '';
+    if (set.stand) return bust ? `<svg class="tall" viewBox="0 -14 720 800" aria-hidden="true"><image href="${set.stand}" width="720" height="1200"/></svg>` : `<svg viewBox="0 -6 440 432" aria-hidden="true"><image href="${src}" width="440" height="480"/></svg>`;
+    const img = `<image href="${bust && set.full || src}" x="-40" width="720" height="640"/>`;   // Q 版的造型另有一张全身
+    return bust ? `<svg viewBox="0 -20 640 664" aria-hidden="true">${img}</svg>` : `<svg viewBox="64 -16 512 494" aria-hidden="true">${img}<g transform="translate(64 -16) scale(2.286) translate(-8 18)">${mark}</g></svg>`;
+  }
+
+  function draw(o, face = 'smile', bust = false) {
+    const set = picsOf(o);
+    if (set) return picture(set, face, bust);
+    const id = ++serial, isCat = o.kind === 'cat', e = EYE[o.eye] || (isCat ? EYE.gold : EYE.blue);
+    return `<svg viewBox="${bust ? '-12 -24 264 326' : isCat ? '8 26 224 216' : '8 -18 224 216'}" aria-hidden="true">${(isCat ? cat : person)(o, face, id)}${isCat ? `<g transform="translate(0 40)">${MARK[face] || ''}</g>` : MARK[face] || ''}</svg>`;
+  }
+
+  /* ---- 背景：海报式平涂。天空是网点渐变和同心圆，前景是墨黑剪影。颜色都用 CSS 变量，跟着配色和深色模式走 ---- */
+  const puff = (x, y, k, list, a, b) => `<g transform="translate(${x} ${y}) scale(${k})"><g fill="var(--${b})">${list.map(([p, q, r]) => `<circle cx="${p}" cy="${q}" r="${r}"/>`).join('')}</g><g fill="var(--${a})">${list.map(([p, q, r]) => `<circle cx="${p - r * .13}" cy="${q - r * .17}" r="${r * .86}"/>`).join('')}</g></g>`;
+  const TOWER = [[-210, 30, 46], [-160, -4, 58], [-104, -52, 62], [-60, -118, 60], [-4, -168, 66], [58, -126, 62], [96, -62, 66], [152, -14, 58], [204, 26, 44], [-60, 0, 90], [40, -20, 100], [0, -80, 80]];
+  const LOW = [[-120, 8, 28], [-76, -12, 38], [-20, -26, 46], [40, -14, 40], [88, 6, 30], [0, 6, 40]];
+  const TREE = [[-58, 6, 40], [-30, -40, 44], [22, -56, 48], [58, -10, 42], [6, 0, 54]];
+  const tree = (x, y, k) => `<path d="M${x - 9 * k} ${y + 120 * k}L${x - 4 * k} ${y}H${x + 5 * k}L${x + 10 * k} ${y + 120 * k}Z" fill="var(--wood)"/>` + puff(x, y, k, TREE, 'tree1', 'tree2');
+  const flower = (x, y, k, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})">${[0, 72, 144, 216, 288].map(a => `<path d="M0 -3C-13 -12 -11 -26 -4 -31L0 -26L4 -31C11 -26 13 -12 0 -3Z" transform="rotate(${a})" fill="#ffd9e6" stroke="#f294b8" stroke-width="1.600"/>`).join('')}<circle r="4" fill="#f0719c"/></g>`;
+  function school(x, y) {
+    const win = (a, b, n) => Array.from({ length: n * 3 }, (_, i) => `<rect x="${a + i % n * 30}" y="${b + (i / n | 0) * 34}" width="20" height="20"/>`).join('');
+    return `<g transform="translate(${x} ${y})"><path d="M-190 -112H190V20H-190Z" fill="var(--wall)"/><path d="M-196 -122H196V-110H-196Z" fill="var(--wall2)"/><path d="M-38 -176H38V20H-38Z" fill="var(--wall)"/><path d="M10 -176H38V20H10ZM176 -110H190V20H176Z" fill="var(--wall2)"/><path d="M-46 -176L0 -210L46 -176Z" fill="var(--far)"/><circle cy="-146" r="18" fill="#fff" stroke="var(--wall2)" stroke-width="5"/><path d="M0 -156V-146L8 -141" fill="none" stroke="#241a22" stroke-width="3" stroke-linecap="round"/><g fill="var(--glass)">${win(-176, -98, 4)}${win(58, -98, 4)}<rect x="-20" y="-112" width="40" height="22"/><rect x="-20" y="-78" width="40" height="22"/></g></g>`;
+  }
+  const pole = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})" fill="none" stroke="var(--wood)" stroke-linecap="round"><path d="M0 0V-330" stroke-width="10"/><path d="M-52 -296H52M-40 -262H40" stroke-width="7"/><path d="M-46 -296v-12M46 -296v-12M-34 -262v-11M34 -262v-11" stroke-width="6"/><path d="M12 -236h18v34h-18z" fill="var(--wood)" stroke-width="3"/></g>`;
+  function scene(theme) {
+    const n = ++serial, night = theme === 'yoru', end = theme === 'end';
+    const stars = Array.from({ length: 56 }, (_, i) => `<circle cx="${(i * 397) % 1600}" cy="${(i * 173) % 360}" r="${1 + (i * 7 % 5) * .45}"${i % 4 ? '' : ` style="animation:twinkle ${2 + i % 3}s ${-i * .3}s infinite"`}/>`).join('');
+    const hills = `<path d="M0 520Q260 430 560 500T1120 480T1600 500V700H0Z" fill="var(--far)"/>`;
+    const ground = `<path d="M0 590Q420 520 860 566T1600 548V700H0Z" fill="var(--hill1)"/><path d="M0 640Q360 588 800 616T1600 600V700H0Z" fill="var(--hill2)"/>`;
+    const sea = `<rect y="500" width="1600" height="120" fill="var(--sky1)" opacity=".75"/><g stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7">${Array.from({ length: 34 }, (_, i) => `<path d="M${(i * 211) % 1600} ${512 + (i * 37) % 66}h${16 + i % 4 * 12}"/>`).join('')}</g>`;
+    const city = `<g fill="var(--far)">${Array.from({ length: 27 }, (_, i) => `<rect x="${i * 62 - 10}" y="${556 - (60 + (i * 83) % 150)}" width="58" height="260"/>`).join('')}</g><g fill="var(--glass)" opacity=".85">${Array.from({ length: 130 }, (_, i) => { const b = (i * 7) % 27, t = 60 + (b * 83) % 150, y = 556 - t + 14 + (i * 31) % 190; return y < 560 ? `<rect x="${b * 62 + 2 + (i * 5) % 3 * 15}" y="${y}" width="7" height="9"/>` : ''; }).join('')}</g>`;
+    const wires = (a, b, c, d) => `<path d="M${a} ${b}Q${(a + c) / 2} ${Math.max(b, d) + 44} ${c} ${d}" fill="none" stroke="var(--wood)" stroke-width="2.200" opacity=".75"/>`;
+    const poles = pole(170, 640, 1.35) + pole(655, 580, .55) + [[-46, -308], [46, -308], [-34, -273], [34, -273]].map(([p, q]) => wires(-60, 150 + p, 170 + p * 1.35, 640 + q * 1.35) + wires(170 + p * 1.35, 640 + q * 1.35, 655 + p * .55, 580 + q * .55) + wires(655 + p * .55, 580 + q * .55, 1010 + p * .3, 520 + q * .3)).join('');
+    const branch = `<g><path d="M1640 -20C1500 30 1420 40 1290 34C1230 32 1190 46 1150 70M1430 36C1390 70 1370 90 1330 104M1540 10C1500 70 1480 100 1440 128" fill="none" stroke="var(--wood)" stroke-width="9" stroke-linecap="round"/>${[[1150, 70, 1.1], [1205, 44, .9], [1252, 52, 1.2], [1300, 26, 1], [1330, 104, 1.15], [1366, 78, .9], [1396, 44, 1.2], [1440, 128, 1.1], [1470, 84, .95], [1500, 40, 1.3], [1546, 66, 1], [1580, 22, 1.3], [1180, 84, .7], [1420, 96, .8]].map(([x, y, k], i) => flower(x, y, k, i * 37)).join('')}</g>`;
+    const rays = `<g fill="#fff" opacity=".22">${[0, 1, 2, 3, 4].map(i => `<path d="M${120 + i * 40} -40L${240 + i * 250} 700H${330 + i * 270}L${146 + i * 42} -40Z"/>`).join('')}</g>`;
+    const moon = `<circle cx="1180" cy="170" r="128" fill="#fff5e6"/><g fill="#f3dcae"><circle cx="1140" cy="140" r="20"/><circle cx="1212" cy="196" r="28"/><circle cx="1196" cy="112" r="12"/></g>`;
+    const back = night || end ? '' : puff(1330, 470, 1.35, TOWER, 'cloud', 'cloud2') + puff(120, 470, 1.1, TOWER, 'cloud', 'cloud2');
+    const mid = { sakura: hills + ground + school(430, 584) + tree(690, 520, .9) + tree(1010, 530, .8) + tree(130, 500, 1.2) + tree(1500, 480, 1.5) + branch,
+      sora: sea + ground + school(430, 584) + poles,
+      yoru: city + ground + tree(600, 540, .8) + tree(1540, 500, 1.3),
+      mori: hills + rays + ground + tree(520, 520, 1) + tree(700, 548, .7) + tree(980, 520, 1.1) + tree(40, 470, 1.7) + tree(1520, 460, 1.8),
+      end: hills + ground + school(300, 566) + pole(1290, 610, 1) + tree(80, 530, .9) }[theme];
+    // 真正的网点渐变：一列圆点越往下越小，横向铺满
+    const dots = Array.from({ length: 30 }, (_, i) => { const r = (9 * (1 - i / 30)).toFixed(1); return i % 2 ? `<circle cx="12" cy="${i * 12}" r="${r}"/>` : `<circle cy="${i * 12}" r="${r}"/><circle cx="24" cy="${i * 12}" r="${r}"/>`; }).join('');
+    const ox = end ? 800 : 1080, oy = end ? 420 : 330;
+    return `<svg class="scene" viewBox="0 0 1600 640" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><pattern id="s${n}" width="24" height="640" patternUnits="userSpaceOnUse"><g fill="var(--sky1)">${dots}</g></pattern></defs>
+<rect width="1600" height="640" fill="var(--sky2)"/><rect width="1600" height="640" fill="url(#s${n})"/><g fill="var(--sky3)"><circle cx="${ox}" cy="${oy}" r="430" opacity=".28"/><circle cx="${ox}" cy="${oy}" r="300" opacity=".5"/></g><g fill="#fff" style="opacity:var(--night)">${stars}</g>${night ? moon + '<path d="M420 60L250 128" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/><circle cx="250" cy="128" r="4" fill="#fff"/>' : ''}
+${back}${puff(560, 190, .9, LOW, 'cloud', 'cloud2')}${puff(900, 110, .7, LOW, 'cloud', 'cloud2')}${back ? '' : puff(1460, 260, .8, LOW, 'cloud', 'cloud2')}${mid}</svg>`;
+  }
+  const petals = (n, big) => make('div', 'petals', Array.from({ length: n }, (_, i) => `<i style="--l:${(i * 61.8 + 12) % 112}%;--s:${big + i * 7 % 9}px;--t:${11 + i * 5 % 9}s;--d:${-i * 2.300}s"></i>`).join(''));
+
+  /* ---- 登场人物、片头、台词 ---- */
+  const cast = $$('.who'), names = cast.map(w => w.dataset.who);
+  const lead = cast[0] && picsOf(cast[0].dataset), troupe = () => (cast[1] && cast[1].dataset.kind !== 'cat' ? ' duo' : '') + (lead ? ' pic' : '') + (lead && lead.stand ? ' high' : '');
+  const theme = (document.querySelector('.opening') || { dataset: {} }).dataset.theme || 'sakura';
+  // 成熟版配手绘背景：整页一张天空，每一话可以用 data-scene 换一张，片尾固定是黄昏
+  const sky = PIC.scene, fine = !!(sky && lead && lead.stand);
+  if (fine) {
+    root.classList.add('fine', 't-' + theme);
+    for (const [name, key] of [['--theme', theme], ['--pic', theme], ['--dusk', 'sakura']]) root.style.setProperty(name, `url(${sky[key]})`);
+    $$('.ep[data-scene]').forEach(e => sky[e.dataset.scene] && e.style.setProperty('--pic', `url(${sky[e.dataset.scene]})`));
+  }
+  const backdrop = name => fine ? [make('div', 'scene')] : [...make('div', '', scene(name)).children];
+  const art = (who, face, bust) => { const w = cast[names.indexOf(who)]; return w ? draw(w.dataset, face, bust) : ''; };
+  const tint = (el, who) => {   // 名牌和边框跟着角色的发色走
+    const w = cast[names.indexOf(who)];
+    if (!w) return;
+    const { kind, hair } = w.dataset, h = AI[kind] || HAIR[hair] || (kind === 'cat' ? HAIR.black : HAIR.pink);
+    [1, 0, 2, 3].forEach((n, i) => el.style.setProperty('--h' + i, h[n]));
+  };
+  cast.forEach(w => {
+    tint(w, w.dataset.who);
+    const pic = picsOf(w.dataset), card = pic && (pic.portrait || pic.stand);   // 介绍卡：Q 版放场景图，成熟版放立绘
+    w.classList.toggle('scenic', !!card);
+    w.classList.toggle('high', !!(pic && pic.stand));
+    w.prepend(make('span', 'art', card ? `<img src="${card}" alt="">` : art(w.dataset.who, w.dataset.face || 'smile', true)));
+  });
+  $$('.say').forEach(p => {
+    const who = p.dataset.who, bubble = make('span', 'bubble'), name = make('b', 'name');
+    name.textContent = who;
+    bubble.append(name, ...p.childNodes);
+    tint(p, who);
+    p.append(make('span', 'face', art(who, p.dataset.face)), bubble);
+    p.classList.toggle('right', names.indexOf(who) % 2 === 1);
+  });
+  // 标题 logo：字有大有小、有高有低，“的、了”这类虚字缩小；太长就分两行
+  function logo(h) {
+    const text = h.textContent.trim(), parts = text.match(/[\w.+#-]+|\s+|[^]/g) || [];
+    const size = parts.map(t => /^[的了和之与到在是]$/.test(t) ? .74 : /^\s/.test(t) ? .3 : 1);
+    const units = parts.reduce((n, t, i) => n + size[i] * (/^[\w.+#-]+$/.test(t) ? t.length * .62 : 1), 0);
+    h.textContent = '';
+    h.setAttribute('aria-label', text);
+    h.classList.add('logo');
+    h.style.setProperty('--u', Math.max(units > 11 ? units / 2 + 1.4 : units + .6, 5.5).toFixed(2));
+    for (const layer of ['out', 'mid', 'top']) {
+      const row = make('span', layer);
+      row.setAttribute('aria-hidden', 'true');
+      parts.forEach((t, i) => {
+        const c = make('i', '');
+        c.textContent = t;
+        c.style.cssText = `font-size:${size[i]}em;--y:${[0, .05, -.04, .03][i % 4]}em;--r:${[-3, 2, -1, 3][i % 4]}deg`;
+        row.append(c);
+      });
+      h.append(row);
+    }
+  }
+  $$('.opening').forEach(o => {
+    o.prepend(...backdrop(theme));
+    o.append(make('div', 'stage' + troupe(), cast.slice(0, 2).map((w, i) => `<span>${draw(w.dataset, i ? 'happy' : 'smile', true)}</span>`).join('')), petals(16, 13));
+    const h = o.querySelector('h1');
+    if (h && !h.children.length) logo(h);
+  });
+  if (cast.length) document.body.append(petals(12, 14));
+  $$('.ending').forEach(e => {
+    e.prepend(...backdrop('end'));
+    e.append(make('div', 'art' + troupe(), cast.map(w => draw(w.dataset, 'happy', true)).join('')), petals(9, 12));
+  });
+  // 小黑板：板书的人探出头来，右边写上值日生
+  $$('.note').forEach(n => {
+    const w = cast.find(c => (n.dataset.title || '').includes(c.dataset.who)) || cast[1] || cast[0];
+    if (!w) return;
+    const peek = make('li', 'peek', `<span>${draw(w.dataset, 'smile')}</span>`), duty = make('li', 'duty', '<span>日直</span><b></b>');
+    duty.lastChild.textContent = w.dataset.who;
+    [peek, duty].forEach(e => e.setAttribute('aria-hidden', 'true'));
+    tint(peek, w.dataset.who);
+    peek.style.setProperty('--paw', w.dataset.kind === 'cat' ? 'var(--h1)' : SKIN[0]);
+    n.classList.add('led');
+    n.append(peek, duty);
+  });
+
+  /* ---- 正片 ---- */
+  $$('.play').forEach(play => {
+    const eps = $$('.ep', play), items = $$('.map i', play), map = play.querySelector('.map');
+    const uses = eps.map(e => (e.dataset.uses || '').split(/\s+/).filter(Boolean));
+    const count = make('b', 'count'), board = map && map.dataset.title;   // 左边那一栏默认叫图鉴，复盘时叫线索板
+    const unit = /幕$/.test(eps[0].dataset.tab || '') ? '幕' : '话';
+    if (map) map.prepend(count); else play.classList.add('nomap');
+    if (map) map.classList.toggle('many', items.length > 16);
+
+    const tabs = make('div', 'tabs');
+    tabs.setAttribute('role', 'tablist');
+    const button = (text, to) => {
+      const b = make('button', '', '');
+      b.type = 'button';
+      b.textContent = text;
+      b.disabled = to < 0 || to >= eps.length;
+      b.onclick = () => go(to);
+      return b;
+    };
+    const tab = eps.map((e, i) => {
+      const b = button(e.dataset.tab, i);
+      b.setAttribute('role', 'tab');
+      tabs.append(b);
+      const nav = make('div', 'nav'), next = button(`下一${unit} ▶`, i + 1), to = eps[i + 1];
+      if (to) {   // 下回预告：先看到下一话的标题
+        const title = to.querySelector('h3');
+        next.className = 'next';
+        next.innerHTML = '<small>下回预告</small>';
+        next.append(`${to.dataset.tab}：${title ? title.textContent : ''} ▶`);
+      }
+      nav.append(button(`◀ 上一${unit}`, i - 1), next);
+      nav.onclick = ev => { if (ev.target.closest('button')) tabs.scrollIntoView({ block: 'start' }); };
+      e.append(nav);
+      return b;
+    });
+    eps[0].before(tabs);
+
+    function go(i) {
+      const seen = new Set(uses.slice(0, i).flat());
+      eps.forEach((e, j) => { e.hidden = j !== i; tab[j].setAttribute('aria-selected', j === i); });
+      items.forEach(n => {
+        n.classList.toggle('now', uses[i].includes(n.dataset.name));
+        n.classList.toggle('done', seen.has(n.dataset.name));
+      });
+      const got = items.filter(n => n.matches('.now,.done')).length;
+      count.innerHTML = `<span></span> <small>${board ? '' : '已解锁 '}${got} / ${items.length}</small>`;
+      count.firstChild.textContent = board || '图鉴';
+      const lit = items.filter(n => n.matches('.now'));
+      if (map && lit.length) {  // 图鉴太长时，自己滚到这一话亮起的地方
+        const box = map.getBoundingClientRect(), last = lit[lit.length - 1].getBoundingClientRect(), first = lit[0].getBoundingClientRect();
+        if (last.bottom > box.bottom - 12) map.scrollTop += Math.min(last.bottom - box.bottom + 20, first.top - box.top - 40);
+        else if (first.top < box.top + 40) map.scrollTop += first.top - box.top - 40;
+      }
+    }
+    play.mark = key => eps.forEach((e, i) => tab[i].classList.toggle('has', !!key && $$('.id', e).some(x => x.dataset.k === key)));
+    go(0);
+  });
+
+  // 术语：鼠标移上去、手机上点一下、键盘按 Tab 都能看到解释。用固定定位，放在会滚动的表格里也不会被切掉
+  const place = t => {
+    const r = t.getBoundingClientRect(), w = Math.min(270, innerWidth * .72) + 14;
+    t.style.setProperty('--tx', Math.max(8, Math.min(r.left, innerWidth - w)) + 'px');
+    t.style.setProperty('--ty', r.bottom + 7 + 'px');
+  };
+  $$('.term').forEach(t => { t.tabIndex = 0; t.onmouseenter = t.onfocus = () => place(t); });
+  addEventListener('scroll', () => $$('.term:is(:hover,:focus)').forEach(place), { passive: true });
+
+  /* ---- 编号连线 ---- */
+  const ids = $$('.id[data-k]');
+  function hit(el) {
+    const key = el.classList.contains('on') ? '' : el.dataset.k;
+    ids.forEach(x => x.classList.toggle('on', x.dataset.k === key));
+    $$('.play').forEach(p => p.mark(key));
+    if (!key || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    const r = el.getBoundingClientRect();
+    for (let i = 0; i < 7; i++) {
+      const s = make('i', 'spark'), a = i / 7 * Math.PI * 2;
+      s.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;--x:${Math.cos(a) * 58}px;--y:${Math.sin(a) * 44}px`;
+      s.onanimationend = () => s.remove();
+      document.body.append(s);
+    }
+  }
+  ids.forEach(el => {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.onclick = () => hit(el);
+    el.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); hit(el); } };
+  });
+})();
+</script>
+</body>
+</html>

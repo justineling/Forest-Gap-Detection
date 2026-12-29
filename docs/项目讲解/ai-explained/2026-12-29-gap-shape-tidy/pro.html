@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图斑外形规整：锯齿、尖角与林中小洞 · 专业版</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<style>
+:root{
+  --bg:#f8f7f4; --surface:#fff; --text:#1f1d1a; --muted:#625d55; --border:#e5e1da; --code-bg:#f3f1ec;
+  --info:#2563eb; --tip:#15803d; --warn:#b45309; --analogy:#7c3aed;
+  --accent:#4338ca; --accent-soft:#eef0ff;
+  --radius:10px;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"JetBrains Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+}
+body[data-mode="beginner"]{--accent:#c2410c;--accent-soft:#fff1e6}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141311;--surface:#1d1b18;--text:#ece8e1;--muted:#a59f95;--border:#34302a;--code-bg:#23211d;
+    --info:#60a5fa;--tip:#4ade80;--warn:#fbbf24;--analogy:#a78bfa;--accent:#a5b4fc;--accent-soft:#25264a}
+  body[data-mode="beginner"]{--accent:#fdba74;--accent-soft:#3a2516}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}
+body[data-mode="beginner"]{font-size:17px;line-height:1.85}
+a{color:var(--accent)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--border)}
+.hero-inner{max-width:1100px;margin:auto;padding:40px 16px 28px}
+.badges{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.badge{background:var(--accent);color:var(--surface);font-weight:700;font-size:13px;padding:2px 12px;border-radius:999px}
+.switch{font-size:14px;text-decoration:none;border:1px solid var(--border);padding:2px 12px;border-radius:999px}
+.switch:hover{border-color:var(--accent)}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.3;margin:14px 0 8px}
+.meta{color:var(--muted);margin:0;font-size:14px}
+
+.layout{max-width:1100px;margin:auto;padding:28px 16px 64px;display:grid;gap:28px}
+@media (min-width:1100px){.layout{grid-template-columns:200px minmax(0,1fr);gap:48px}}
+#toc{font-size:14px}
+#toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+#toc a{color:var(--muted);text-decoration:none}
+#toc a:hover{color:var(--accent)}
+@media (min-width:1100px){#toc>div{position:sticky;top:24px}#toc ol{display:block}#toc li{margin:6px 0}}
+main{min-width:0;max-width:780px}
+section{margin:0 0 48px}
+h2{font-size:22px;line-height:1.4;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent-soft);scroll-margin-top:16px}
+h3{font-size:18px;margin:28px 0 8px}
+
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:.1em .35em;border-radius:5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.6;margin:14px 0}
+pre code,pre code.hljs{background:transparent;padding:0;font-size:inherit}
+.code-cap{margin:22px 0 -6px;font-size:14px;color:var(--muted)}
+
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft)}
+
+.tldr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:720px){.tldr{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.tldr>div{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:var(--radius);padding:12px 14px}
+.tldr b{font-size:13px;color:var(--muted)}
+.tldr p{margin:4px 0 0;overflow-wrap:anywhere}
+
+.callout{--c:var(--info);background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:12px 16px;margin:16px 0}
+.callout.tip{--c:var(--tip)} .callout.warn{--c:var(--warn)} .callout.analogy{--c:var(--analogy)}
+.callout>b{color:var(--c)}
+.callout>b::before{margin-right:6px}
+.callout.info>b::before{content:"ℹ️"} .callout.tip>b::before{content:"💡"}
+.callout.warn>b::before{content:"⚠️"} .callout.analogy>b::before{content:"🎭"}
+.callout p{margin:6px 0 0}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin:18px 0}
+.steps li{counter-increment:s;position:relative;padding:3px 0 20px 48px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:15px}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--border)}
+.steps li:last-child::after{display:none}
+
+.line-explain{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin:16px 0}
+.line-explain>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);border-top:1px solid var(--border)}
+.line-explain>div:first-child{border-top:0}
+.line-explain>div>code{display:block;border-radius:0;padding:10px 14px;white-space:pre-wrap;word-break:break-word}
+.line-explain span{padding:10px 14px;font-size:15px;background:var(--surface)}
+@media (max-width:640px){.line-explain>div{grid-template-columns:1fr}}
+
+.term{border-bottom:1.5px dashed var(--accent);cursor:help;position:relative}
+.term:hover::after,.term:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:10;width:max-content;max-width:min(280px,80vw);background:var(--text);color:var(--bg);font-size:14px;line-height:1.6;padding:8px 12px;border-radius:8px;white-space:normal}
+
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.glossary>div{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.glossary dt{font-weight:700}
+.glossary dt small{color:var(--muted);font-weight:400;margin-left:4px}
+.glossary dd{margin:6px 0 0;font-size:15px}
+
+.quiz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin:10px 0}
+.quiz summary{cursor:pointer;font-weight:600}
+.quiz p{margin:10px 0 0;padding-top:10px;border-top:1px dashed var(--border)}
+
+.howto{list-style:none;padding:0}
+.howto li{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;margin:8px 0}
+
+.mermaid{background:var(--surface);text-align:center}
+.mermaid:not([data-processed]){white-space:pre;text-align:left;color:var(--muted)}
+
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center;padding:24px 16px}
+</style>
+<style>
+/* 专业版的二次元外观：背景、标题和边框跟小白版一套，正文的写法和排版不变。
+   只有小白版写成剧情时才放进页面，见 scripts/story_style.py。规则：手绘天空、宋体标题、一像素淡金线，字始终在实色面板上 */
+.skin{--serif:"Noto Serif SC","Source Han Serif SC","Songti SC",STZhongsong,SimSun,serif;
+  --gold:#a67c3d;--hair:#d9c08f;--text:#3a2f52;--muted:#5f5478;--border:#e3dcef;--code-bg:#f4f1fa;--radius:5px;
+  --shade:color-mix(in srgb,var(--accent) 58%,#0d0a20);--glow:0 16px 36px -18px color-mix(in srgb,var(--shade) 60%,transparent)}
+.skin.t-sora{--bg:#f6fbff;--accent:#1f56a8;--accent-soft:#e4f1ff;--pop:#b3dcff}
+.skin.t-sakura{--bg:#fff8fa;--accent:#a8325f;--accent-soft:#ffe9f0;--pop:#ffc3d6}
+.skin.t-yoru{--bg:#faf8ff;--accent:#5638a6;--accent-soft:#eee7ff;--pop:#d5c8fa}
+.skin.t-mori{--bg:#f8fdfa;--accent:#1c6957;--accent-soft:#e0f5ec;--pop:#b6e6d5}
+.skin::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(color-mix(in srgb,var(--bg) 86%,transparent),color-mix(in srgb,var(--bg) 86%,transparent)),var(--sky) center/cover}
+
+.skin .hero{position:relative;isolation:isolate;overflow:hidden;background:none;border-bottom:1px solid var(--hair)}
+.skin .hero::before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,color-mix(in srgb,var(--shade) 74%,transparent),transparent 78%),var(--sky) 50% 38%/cover}
+.skin .hero-inner{position:relative;min-height:300px;padding-block:44px 36px;display:flex;flex-direction:column;justify-content:center}
+.skin .hero-inner>:not(.hero-art){max-width:min(740px,68%)}
+.skin .hero-art{position:absolute;z-index:-1;right:0;top:6px;width:330px;-webkit-mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);mask:linear-gradient(90deg,transparent 1%,#000 14% 86%,transparent 99%);filter:drop-shadow(0 0 12px #ffffff80)}
+.skin .badge{color:#fff;background:var(--shade);border:1px solid var(--hair);border-radius:3px;font-family:var(--serif);letter-spacing:.1em}
+.skin .switch{color:#fff;background:color-mix(in srgb,var(--shade) 62%,transparent);border-color:var(--hair);border-radius:3px}
+.skin h1{font-family:var(--serif);font-size:clamp(28px,4.4vw,42px);font-weight:900;letter-spacing:.03em;color:#fff;text-shadow:0 2px 14px var(--shade),0 0 3px var(--shade)}
+.skin .meta{align-self:flex-start;padding:7px 16px;color:#fff;background:color-mix(in srgb,var(--shade) 84%,transparent);border:1px solid var(--hair);border-width:1px 0}
+
+.skin main>section{padding:24px 28px;margin-bottom:30px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin h2{font-family:var(--serif);font-size:24px;letter-spacing:.03em;border-bottom:1px solid var(--hair)}
+.skin h3{font-family:var(--serif);font-size:19px}
+.skin #toc>div{padding:14px 18px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--radius);box-shadow:var(--glow)}
+.skin pre,.skin .callout,.skin .quiz,.skin .howto li,.skin .glossary>div,.skin .line-explain{border-color:color-mix(in srgb,var(--hair) 72%,transparent)}
+.skin .callout{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 5%,var(--surface))}
+.skin .tldr>div{border-color:var(--hair);background:linear-gradient(var(--accent-soft),var(--surface) 62%)}
+.skin .tldr b{color:var(--accent)}
+.skin .steps li::before{color:#fff;background:var(--shade);border-radius:3px}
+.skin footer{border-top-color:var(--hair)}
+
+@media (prefers-color-scheme:dark){
+.skin{--gold:#dcbd80;--hair:#8d7a54;--surface:#1f1a38;--text:#f1ecff;--muted:#b8aed6;--border:#40376a;--code-bg:#2b2350}
+.skin.t-sora{--bg:#121a30;--accent:#9ccdf5;--accent-soft:#263a63}
+.skin.t-sakura{--bg:#1d1228;--accent:#f29cbc;--accent-soft:#4a2a4c}
+.skin.t-yoru{--bg:#171230;--accent:#c5b3f5;--accent-soft:#3a2f6b}
+.skin.t-mori{--bg:#11201f;--accent:#8fdcc2;--accent-soft:#1f4a42}
+.skin{--shade:color-mix(in srgb,var(--accent) 22%,#0d0a20)}
+.skin .hero::before{filter:brightness(.7)}
+}
+@media (max-width:760px){
+.skin .hero-inner{min-height:0;padding-block:28px 24px}.skin .hero-inner>:not(.hero-art){max-width:none}
+.skin .hero-art{width:210px;right:-34px;opacity:.5}
+.skin main>section{padding:18px 16px}
+}
+</style>
+</head>
+<body data-mode="pro" class="skin t-yoru" style="--sky:url(../pics/scene/yoru.webp)">
+<header class="hero">
+  <div class="hero-inner">
+    <div class="badges"><span class="badge">专业版</span><a class="switch" href="beginner.html">看小白版 →</a> <a class="switch" href="../../教程/1_教程首页.html">📚 项目教程</a></div>
+    <h1>图斑外形规整：锯齿、尖角与林中小洞</h1>
+    <p class="meta">2026-12-29 · Forest Gap Detection · ✅ 已验证：check_all 31/31 全过 · 四区块全幅回归 · 用户看图确认</p>
+    <img class="hero-art" src="../pics/mature/chatgpt/stand.webp" alt="">
+  </div>
+</header>
+
+<div class="layout">
+  <nav id="toc" aria-label="目录"><div><ol></ol></div></nav>
+  <main>
+<section>
+<h2>🎯 概览</h2>
+<div class="tldr">
+  <div><b>问题</b><p>用户核对 WGR08、WGR24 的结果图时指出，很多多边形的形状不能接受：水体和办公区边线呈锯齿、单株空缺像海星、野生林里有一个个小圈。</p></div>
+  <div><b>方案</b><p>在 YOLO26 引擎里加三个只改外形的函数，每个都带保底条件：水沟不能消失、补种点不能挪位、够种一棵的空地不能抹掉，做不到就退回原形。</p></div>
+  <div><b>改动规模</b><p>代码 2 个文件：<code>scripts/yolo26_engine.py</code>（+231 −8）、<code>scripts/test_yolo26_engine.py</code>（+82 −2）；另有 4 份文档。</p></div>
+  <div><b>验证</b><p>四个区块全幅改前改后对比；<code>scripts/check_all.py</code> 31 项全部通过（352.1 s，机器 54BJ862，未装 ruff，该项跳过）；用户看对比图确认。桌面端里的实际显示没有单独打开核对。</p></div>
+</div>
+</section>
+
+<section>
+<h2>🔍 三个现象，三个根因</h2>
+<div class="table-wrap"><table>
+<tr><th>#</th><th>你看到的</th><th>根因</th><th>修法</th></tr>
+<tr><td>1</td><td>水体、办公区边线像楼梯，里面很多碎洞</td><td>像素掩膜直接描边：影像上判成“水”的格子，格子边就成了多边形的边。原有的 <code>simplify</code> 只拉直很小的弯，去不掉锯齿</td><td><code>tidy_mask_polygons()</code></td></tr>
+<tr><td>2</td><td>单株空缺像海星，伸出细长尖角</td><td>空地是“检测范围减去每棵树的圆形安全区”。四周几个圆围着一个空位，剩下的残边就是向内弯的弧和尖角</td><td><code>tidy_small_gap_shapes()</code></td></tr>
+<tr><td>3</td><td>野生林里一个个小圈</td><td>林中零星的树被识别成油棕，算野生林时会给每棵识别到的油棕留一圈保护范围，于是林子里被挖出洞</td><td><code>fill_forest_pinholes()</code></td></tr>
+</table></div>
+<div class="callout info"><b>范围</b><p>这次只动外形，不动判别规则。空地被当成办公区或水体属于误判，按用户要求以后再修。两类改动混在一起，回归数字变了就分不清是哪一步造成的。</p></div>
+</section>
+
+<section>
+<h2>🗺️ 三个函数插在流程的哪里</h2>
+<pre class="mermaid">flowchart TD
+  A["YOLO26 识别树心"] --> B["水体 / 办公区快扫"]
+  B --> B1["① tidy_mask_polygons<br/>先规整，再从可种范围里扣掉"]
+  B1 --> C["野生林掩膜"]
+  C --> C1["③ fill_forest_pinholes<br/>先填洞，再从可种范围里扣掉"]
+  C1 --> D["可种范围减去每棵树的安全区"]
+  D --> E["finalize_features<br/>分类、编号、连片空地裁剪"]
+  E --> E1["② tidy_small_gap_shapes<br/>第 6b 步，只改小块的几何"]
+  E1 --> F["重算总面积，写出 GeoJSON"]</pre>
+<p>①③ 在上游，规整后的形状会参与后面的扣减，所以会影响旁边空地的边界。② 在最下游，类别和编号已经定好，它只改几何、面积和质心。</p>
+</section>
+
+<section>
+<h2>📦 改动清单</h2>
+<div class="table-wrap"><table>
+<tr><th>文件</th><th>问题</th><th>类型</th><th>作用</th><th>重要度</th></tr>
+<tr><td><code>scripts/yolo26_engine.py</code></td><td>1 / 2 / 3</td><td>修改</td><td>三个规整函数、一组尺寸常量、流程里的 6b 步；野生林结果的说明信息多了 <code>pinholes_filled</code></td><td>★★★</td></tr>
+<tr><td><code>scripts/test_yolo26_engine.py</code></td><td>1 / 2 / 3</td><td>修改</td><td>新增第 [7] 组 7 项测试</td><td>★★★</td></tr>
+<tr><td><code>docs/项目评审/新引擎盲测与图斑外形规整_20261229.md</code></td><td>—</td><td>新增</td><td>盲测成绩、四区块回归表、放弃的做法</td><td>★★</td></tr>
+<tr><td><code>AGENTS.md</code>、<code>docs/文档索引.md</code>、<code>docs/需求与架构/功能清单与迭代路线.md</code></td><td>—</td><td>修改</td><td>状态、索引和待办</td><td>★</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🔧 核心代码讲解</h2>
+
+<h3>0. ①② 共用的磨边动作</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:116-126</code></p>
+<pre><code class="language-python">def _tidy_outline(poly: Polygon, grow_m: float, shrink_m: float,
+                  min_hole_sqm: float, simplify_m: float) -&gt; list[Polygon]:
+    """把锯齿或带尖角的轮廓修成简洁多边形：补窄缝 → 去细刺 → 填碎洞 → 拉直边线。"""
+    g = (poly.buffer(grow_m, quad_segs=4)
+         .buffer(-(grow_m + shrink_m), quad_segs=4)
+         .buffer(shrink_m, quad_segs=4))
+    out: list[Polygon] = []
+    for q in _polygon_parts(g):
+        holes = [r for r in q.interiors if Polygon(r).area &gt;= min_hole_sqm]
+        out.extend(_polygon_parts(Polygon(q.exterior, holes).simplify(simplify_m, preserve_topology=True)))
+    return out</code></pre>
+<p><code>buffer(正数)</code> 把多边形向外撑，<code>buffer(负数)</code> 向内缩。三步连起来是：</p>
+<ul>
+<li>先撑 <code>grow_m</code>：窄缝被填上；</li>
+<li>一次缩 <code>grow_m + shrink_m</code>：抵消刚才的撑开，再多缩一截，比 <code>2 × shrink_m</code> 窄的细刺就没了；</li>
+<li>再撑回 <code>shrink_m</code>：主体恢复到原来的大小。</li>
+</ul>
+<p><b>先撑后缩，顺序不能换。</b>窄沟描出来常常断成几截，先撑能把它们连上；先缩的话，还没连上就被磨掉了，后面撑不回来。<code>quad_segs=4</code> 让圆角只用很少的点，否则锯齿没了却多出一堆圆弧顶点。</p>
+
+<h3>1. 水体 / 办公区：逐档放轻，保不住就用原形</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:138-152</code></p>
+<pre><code class="language-python">    grow_m, shrink_m = TIDY_MASK_M[cls]
+    tidied: list[Polygon] = []
+    for p in polys:
+        best = [p]
+        for shrink in (shrink_m, shrink_m * 0.5, 0.0):
+            cand = [q for q in _tidy_outline(p, grow_m, shrink, TIDY_MASK_HOLE_SQM, TIDY_MASK_SIMPLIFY_M)
+                    if float(q.area) &gt;= min_area_sqm]
+            if cand and unary_union(cand).intersection(p).area &gt;= TIDY_MASK_MIN_COVER * p.area:
+                best = cand
+                break
+        tidied.extend(best)
+    merged = unary_union(tidied)
+    if target_utm is not None and not target_utm.is_empty:
+        merged = merged.intersection(target_utm)
+    return [q for q in _polygon_parts(merged) if float(q.area) &gt;= min_area_sqm]</code></pre>
+<p>去刺力度按“全力、一半、不去刺”三档试，第一个能盖住原范围 85% 的就采用；都不行，<code>best</code> 还是最初的 <code>[p]</code>，也就是原形。</p>
+<div class="callout warn"><b>最容易改坏的地方</b><p>这里不只是好不好看。水体形状随后会从可种范围里扣掉（<code>scripts/yolo26_engine.py:603-606</code>）。水沟要是被磨没了，原来的位置就被当成空地，还会排上补种点。开发时 WGR08、WGR24 各出现过 1 处：一条刚过 30 m² 的真水沟，磨完掉到面积门槛以下，整块消失。</p></div>
+<p>水体的去刺力度（0.5 m）比办公区（1.0 m）小，原因也在这里：沟窄，办公区多是大块面。</p>
+
+<h3>2. 单株空缺：换成六边形，但要过三道检查</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:251-264</code></p>
+<pre><code class="language-python">    def candidates(g, pt):
+        """由整齐到保守逐个给出候选外形：先六边形，再去尖角（力度逐档放轻，
+        免得把哑铃形的块从细腰处磨成两截、只剩一半）。"""
+        if pt is not None:
+            yield Polygon([(pt.x + dx, pt.y + dy) for dx, dy in hex_xy]).intersection(g.buffer(1.0))
+        for shrink in (1.0, 0.5, 0.0):
+            yield unary_union(_tidy_outline(g, 0.6, shrink, TIDY_GAP_HOLE_SQM, TIDY_GAP_SIMPLIFY_M))
+
+    def usable(g, q, pt) -&gt; bool:
+        """规整结果能不能用：面积够、补种点仍在里面，且没有丢掉一块够种的空地。"""
+        if q is None or float(q.area) &lt; min_area_sqm or (pt is not None and not q.buffer(-0.5).contains(pt)):
+            return False
+        rest = g.difference(q).buffer(-1.0, quad_segs=4).buffer(1.0, quad_segs=4)
+        return all(float(p.area) &lt; min_area_sqm for p in _polygon_parts(rest))</code></pre>
+<p><code>candidates()</code> 从整齐到保守逐个给出候选外形，<code>usable()</code> 判断能不能用：</p>
+<ol>
+<li>面积不低于门槛（默认 30 m²）；</li>
+<li>补种点仍在里面，而且离边线至少 0.5 m（<code>q.buffer(-0.5).contains(pt)</code>）；</li>
+<li><b>没有丢掉一块够种的空地</b>：用原形减去新形，剩下的部分先缩 1 m 再撑 1 m 去掉细边，如果还有 30 m² 以上的整块，就说明抹掉了东西，换下一个候选。</li>
+</ol>
+<p>第三条是后来补的。有的块其实占两个株位，一律缩成一个六边形，旁边真缺的那棵就从图上消失了。核对 WGR17 考试集掉分时发现，连同被磨断的林间空隙，四块合计约 40 处。修法用的是现成的最小面积门槛，没有照着考试集调数值。</p>
+<p>六边形和原块的 <code>buffer(1.0)</code> 求交，意思是新外形最多比原块宽出 1 m，不会伸到远处。</p>
+
+<h3>3. 单株空缺：用交付时的同一个函数复核补种点</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:289-294</code></p>
+<pre><code class="language-python">    # 交付时补种点是按最终外形重新算的，这里用同一个函数复算一遍，挪了位置的退回原形
+    after = slot_points([done.get(id(f), f) for f in slots])
+    for f in slots:
+        gid = str(f["properties"].get("gap_id") or "")
+        if id(f) in done and (gid not in after or after[gid].distance(pts[gid]) &gt; TIDY_SLOT_MAX_SHIFT_M):
+            del done[id(f)]</code></pre>
+<p>交付时，补种点会按最终外形重新算。所以换完外形要用同一个 <code>generate_planting_points</code> 再算一遍，挪动超过 0.3 m，或者点没了，就把这一块退回原形。只看“点还在不在六边形里”不够：外形变了，算出来的点本身可能会变。</p>
+
+<h3>4. 野生林：只填洞，不动外边界</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:176-194</code></p>
+<pre><code class="language-python">        for r in p.interiors:
+            h = Polygon(r)
+            if (float(h.area) &gt; FOREST_PINHOLE_SQM or count_in(h, tree_points_utm) &gt; FOREST_PINHOLE_MAX_TREES
+                    or count_in(h, keep_points_utm) &gt; 0):
+                holes.append(r)
+                continue
+            n_filled += 1
+            if target_utm is not None and not target_utm.is_empty:
+                inside = h.intersection(target_utm)
+                if float(h.area - inside.area) &gt; 0.5:      # 洞里有路 / 水：只填其余部分
+                    holes.append(r)
+                    partial.append(inside)
+        q = Polygon(p.exterior, holes)
+        if partial:
+            # 外扩 5 cm 再合并，免得填进去的部分与林子之间留下发丝宽的缝。
+            # 不能整块再裁回 target_utm：那会把路边的像素锯齿带到林子外边界上
+            q = unary_union([q, *(x.buffer(0.05) for x in partial)])
+            q = unary_union([Polygon(x.exterior, [r for r in x.interiors if Polygon(r).area &gt;= 1.0])
+                             for x in _polygon_parts(q) if float(x.area) &gt;= 30.0])</code></pre>
+<p>三种洞保留：大于 350 m² 的、识别到 3 株以上油棕的（成排的多半是真种的）、里面有现场 GPS 小苗的。</p>
+<p><b>两个坑：</b></p>
+<ul>
+<li>洞里有路或水时，只填剩下的部分。填进去的先外扩 5 cm 再合并，否则两块之间会留一条发丝宽的缝；</li>
+<li>合并后<b>不能</b>整块再裁回 <code>target_utm</code>。那样会把路边的像素锯齿带到林子的外边界上，等于把问题 1 又请回来。</li>
+</ul>
+
+<h3>5. 主流程：允许范围要扣掉用户的排除区</h3>
+<p class="code-cap"><code>scripts/yolo26_engine.py:1108-1122</code></p>
+<pre><code class="language-python">    # 6b. 小块空地的圆弧尖角改成规整外形；允许范围要扣掉用户排除区，免得六边形又伸回去
+    allowed_utm = target_utm
+    if getattr(args, "zones", None):
+        try:
+            zones, _notes = PI.load_zones(args.zones, work_crs_str)
+            cut = [g for k in ("exclude", "exclude_water", "exclude_road") for g in (zones.get(k) or [])]
+            if cut:
+                allowed_utm = target_utm.difference(unary_union(cut))
+        except Exception as e:  # noqa: BLE001 —— 分区读不了时 finalize 已提示并跳过排除区，这里口径一致
+            say(f"小块外形规整未读到分区文件，按检测范围处理（{e}）")
+    features = tidy_small_gap_shapes(
+        features, grid, src_crs, allowed_utm=allowed_utm,
+        min_area_sqm=float(getattr(args, "min_area", 30.0)), say=say)
+    area_total = float(sum(f["properties"]["area_sqm"] for f in features
+                           if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES))</code></pre>
+<p>六边形可能比原块宽，原本避开排除区的块，换完外形有可能又伸回去，所以这里先从允许范围里减掉用户画的排除区。最后一行也不能漏：几何变了，总面积要重新加一遍，否则报告里的合计和各块对不上。</p>
+</section>
+
+<section>
+<h2>⚖️ 设计取舍</h2>
+<div class="table-wrap"><table>
+<tr><th>方案</th><th>优点</th><th>缺点</th><th>结论</th></tr>
+<tr><td>规整外形，带保底条件，不行就退回原形</td><td>图好看，补种点几乎不动</td><td>会有少数块仍是原来的样子</td><td>✅ 采用</td></tr>
+<tr><td>先删掉孤立油棕，再算野生林</td><td>林中小圈彻底没有</td><td>WGR08 约 7.7 公顷、WGR24 约 8.6 公顷被新划进野生林，其中有成片的稀疏种植区</td><td>❌ 试过，放弃</td></tr>
+<tr><td>所有水体用同一种去刺力度</td><td>代码简单</td><td>真水沟会消失，原位排上补种点</td><td>❌ 试过，放弃</td></tr>
+<tr><td>单株空缺一律缩成六边形</td><td>最整齐</td><td>占两个株位的块会丢掉一棵真缺的</td><td>❌ 试过，放弃</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>🧪 验证、边界与风险</h2>
+<p>改前改后用同一批识别出的树，只比外形改动的影响（机器 54BJ862，结果文件的块数和哈希见评审记录第 3 节）：</p>
+<div class="table-wrap"><table>
+<tr><th>项目（改前 → 改后）</th><th>WGR08</th><th>WGR15</th><th>WGR17</th><th>WGR24</th></tr>
+<tr><td>水体顶点数（中位）</td><td>52 → 11</td><td>45 → 12</td><td>43 → 15</td><td>38 → 11</td></tr>
+<tr><td>单株空缺顶点数（中位）</td><td>15 → 6</td><td>15 → 6</td><td>14 → 6</td><td>14 → 6</td></tr>
+<tr><td>水体 + 办公区碎洞</td><td>134 → 0</td><td>54 → 0</td><td>16 → 0</td><td>383 → 0</td></tr>
+<tr><td>补种点</td><td>5999 → 6014</td><td>5662 → 5668</td><td>3813 → 3814</td><td>5230 → 5257</td></tr>
+<tr><td>其中原位不变</td><td>99.3%</td><td>99.9%</td><td>99.9%</td><td>98.8%</td></tr>
+<tr><td>需补种面积（公顷）</td><td>33.26 → 33.31</td><td>38.77 → 38.77</td><td>22.60 → 22.36</td><td>28.82 → 28.88</td></tr>
+<tr><td>野生林面积（公顷）</td><td>21.11 → 21.24</td><td>49.77 → 49.87</td><td>11.40 → 11.45</td><td>41.22 → 43.39</td></tr>
+</table></div>
+<p>水体和办公区整块丢失 0 处，新补种点落进改前水体 0 处。WGR08、WGR24 的盲测成绩不变。</p>
+
+<h3>拆掉一条保底会怎样</h3>
+<p>用同一组测试跑，每次只拆一条：</p>
+<div class="table-wrap"><table>
+<tr><th>拆掉什么</th><th>第 [7] 组 7 项测试的结果</th></tr>
+<tr><td>什么都不拆（现在的代码）</td><td>7 项全过</td></tr>
+<tr><td>水体的逐档放轻、85% 覆盖和退回原形</td><td>1 项失败：细沟与小水沟都没了（<code>kept=0+0</code>）</td></tr>
+<tr><td><code>usable()</code> 的“不丢够种的空地”</td><td>1 项失败：占两个株位的块，面积 133 → 66 m²</td></tr>
+<tr><td>把 <code>FOREST_PINHOLE_SQM</code> 从 350 调到 3000</td><td>1 项失败：不该填的大洞也被填了（填平 2 个）</td></tr>
+</table></div>
+
+<div class="callout warn"><b>已知限制</b>
+<ul>
+<li><b>真值口径有 3 块差异。</b>WGR17 练习集召回 66.3% → 65.1%（少 1 块），考试集 70.8% → 67.7%（少 2 块）。逐个看图，空位仍圈着、补种点没变，只是打分用的取样点落在被去掉的尖角里。以后新旧结果对比时要记得。</li>
+<li><b>填平的洞不再算可种。</b>洞里如果真有一个该补的空位，会随林子一起被扣掉。四块合计填平 224 个，野生林面积 WGR24 增加最多（约 2.2 公顷）。</li>
+<li><b>擦到排除区边缘的块可能仍伸进去一点。</b>区内部分不到 30 m² 时整块保留，这是 2026-12-05 定下的老规则（<code>scripts/process_image.py:3797-3818</code>），这次没有改。用 WGR17 的一小片试跑时有 2 块是这样，区内各 15 和 18 m²。</li>
+<li><b>少数连片空地的几何自相交</b>，改动前就有，出在连片空地裁剪那一步，这次没碰。</li>
+<li><b>误判和漏认没有改善。</b>盲测里补种点约四成压在已有的树上，新引擎的结果还不能直接交付。</li>
+</ul></div>
+</section>
+
+<section>
+<h2>🎛️ 掌控指南</h2>
+<ul class="howto">
+  <li><b>想让水体或办公区更圆滑，或更贴原形</b> → 改 <code>scripts/yolo26_engine.py:105</code> 的 <code>TIDY_MASK_M</code>，括号里依次是外扩、去刺的米数。水体的去刺值调大时，先看有没有水沟消失。</li>
+  <li><b>想保留更小的碎洞</b> → 调小 <code>scripts/yolo26_engine.py:106</code> 的 <code>TIDY_MASK_HOLE_SQM</code>（现在 40 m²，约半个株位）。</li>
+  <li><b>林子里还有小圈想填，或填过头了</b> → 改 <code>scripts/yolo26_engine.py:112-113</code>。先看洞里有几株：超过 2 株是故意保留的。</li>
+  <li><b>某个单株空缺没变成六边形</b> → 多半是保底条件没过。看检测日志里“小块外形规整”那一行的保留块数，再在 <code>usable()</code>（<code>scripts/yolo26_engine.py:259</code>）里打印是哪一条拦下的。</li>
+  <li><b>改完怎么验</b> → 先跑 <code>.venv\Scripts\python.exe scripts\test_yolo26_engine.py</code> 看第 [7] 组，再对四个区块做全幅回归。这些尺寸四块共用，不要为某一块单独调。</li>
+  <li><b>桌面端看不到新形状</b> → 旧结果不会自动更新，要重新检测。安装包要先跑 <code>2. 构建安装包.bat</code> 重新打包。</li>
+</ul>
+</section>
+
+<section>
+<h2>📚 知识点与延伸</h2>
+<ul>
+<li><b>缓冲区（buffer）与形态学开闭运算</b>：先撑后缩叫“闭”，用来补缝；先缩后撑叫“开”，用来去刺。这里把两者合成三步。搜索关键词：<code>shapely buffer</code>、<code>morphological opening closing</code>。</li>
+<li><b>Douglas–Peucker 简化</b>：<code>simplify(容差)</code> 删掉偏离直线不超过容差的点。它能减少顶点，但去不掉比容差更大的锯齿，所以要先做上一步。</li>
+<li><b>由整齐到保守的候选 + 验收函数</b>：把“想要的样子”和“不能违反的条件”分成 <code>candidates()</code> 与 <code>usable()</code> 两个函数，以后加一种外形或加一条规则，都只动其中一个。</li>
+</ul>
+</section>
+  </main>
+</div>
+
+<footer>由 dual-explain 生成 · <a href="../index.html">全部讲解</a></footer>
+
+<script>
+(function () {
+  var list = document.querySelector('#toc ol');
+  document.querySelectorAll('main h2').forEach(function (h, i) {
+    if (!h.id) h.id = 's' + (i + 1);
+    var li = document.createElement('li'), a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    li.appendChild(a); list.appendChild(li);
+  });
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>window.hljs && hljs.highlightAll();</script>
+<script type="module">
+try {
+  const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict',
+    theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+  await mermaid.run({ querySelector: '.mermaid' });
+} catch (e) { /* 离线时保留 Mermaid 源码文本，内容依然可读 */ }
+</script>
+</body>
+</html>
