@@ -1355,6 +1355,22 @@ def run_yolo26_pipeline(
     features = tidy_small_gap_shapes(
         features, grid, src_crs, allowed_utm=allowed_utm,
         min_area_sqm=float(getattr(args, "min_area", 30.0)), say=say)
+
+    # 6c. 快扫太粗，认不出 1~2 m 宽的排水沟：回原图在空地里找，从图斑里扣掉，补种点就会让开
+    if not bool(getattr(args, "no_landcover", False)):
+        from narrow_ditches import carve_narrow_ditches, find_narrow_ditches
+
+        t_ditch = time.perf_counter()
+        report_stage("narrow_ditch", 0.93, "正在查找空地里的细排水沟…")
+        gaps_utm = [shp_transform(to_utm, shape(f["geometry"])) for f in features
+                    if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES]
+        ditches = find_narrow_ditches(ds, gaps_utm, grid, work_crs_str, workers=int(getattr(args, "workers", 1)))
+        features, ditch_info = carve_narrow_ditches(
+            features, ditches, grid, src_crs, allowed_utm=allowed_utm,
+            allow_off_row=bool(getattr(args, "allow_off_row", False)), say=say)
+        counts = {c: sum(f["properties"]["class"] == c for f in features) for c in counts}
+        say(f"细排水沟（耗时 {time.perf_counter() - t_ditch:.1f} s）：{ditch_info['ditches']} 段共 "
+            f"{ditch_info['length_m']:,.0f} m，从可补种图斑里扣掉 {ditch_info['cut_sqm'] / 1e4:.2f} ha")
     area_total = float(sum(f["properties"]["area_sqm"] for f in features
                            if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES))
 

@@ -7,7 +7,8 @@
 3. 扣掉 3×3 共 9 棵树 → 检出 1 块连片空地，由树心直接拟合出株距≈8.6 m 格网，
    放样排坑找回缺株点且 0 撞树；
 4. 叠加第 3 片手画排水沟（as="water"）→ 跨沟空地被硬切开且与水体零重叠、沟内 0 放样点；
-7. 图斑外形规整只改边线：锯齿 / 尖角 / 林中小洞被修掉，但补种点、类别、编号不变，窄沟不消失、不越界。
+7. 图斑外形规整只改边线：锯齿 / 尖角 / 林中小洞被修掉，但补种点、类别、编号不变，窄沟不消失、不越界；
+10. 空地里 1~2 米宽的排水沟被认出并让开，枯枝堆影子和小路不误认；没有沟时结果一字不差。
 
 跑法：.venv/Scripts/python.exe -X utf8 scripts/test_yolo26_engine.py
 """
@@ -24,12 +25,15 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import Point, Polygon, box, mapping, shape
+from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import transform as shp_transform
+from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import narrow_ditches as ND  # noqa: E402
+from grid_prior import GridModel  # noqa: E402
 import planting_points as PP  # noqa: E402
 import process_image as PI  # noqa: E402
 import yolo26_engine as YE  # noqa: E402
@@ -368,6 +372,93 @@ def main() -> int:
     check(kept["碎石路"] == 1.0 and kept["浑水河"] == 1.0, "较粗糙但够亮的碎石路、平滑的浑水都留下", info)
     n_px = int((road & ~masks["road"]).sum())
     check(got["road"][0] == 2 and abs(got["road"][1] - n_px * 0.16) < 1.0, "道路放回的块数和面积如实报告", str(got))
+
+    # ------------------------------------------------------------------
+    print("\n[10] 细排水沟（认沟、不认影子和小路，补种点让开）")
+    from rasterio.transform import from_origin
+    from scipy.ndimage import gaussian_filter
+
+    px, n = 0.1, 1700                                  # 170 m 见方，0.1 m 一格
+    ox, oy = 522000.0, 131170.0                        # 左上角
+    lean = math.radians(20.0)                          # 沟朝北偏东 20°
+    xx, yy = np.meshgrid((np.arange(n) + 0.5) * px, -(np.arange(n) + 0.5) * px)
+    across = (xx - 85) * math.cos(lean) - (yy + 85) * math.sin(lean)      # 离中心多远（横着沟量）
+    along = (xx - 85) * math.sin(lean) + (yy + 85) * math.cos(lean)       # 顺着沟量
+
+    def spot(a, b=0.0):
+        """横着沟 a 米、顺着沟 b 米处的坐标。"""
+        return (ox + 85 + a * math.cos(lean) + b * math.sin(lean), oy - 85 - a * math.sin(lean) + b * math.cos(lean))
+
+    noise = gaussian_filter(rng.normal(0, 1, (n, n)), 1.0)
+    ground = 140.0 + 22.0 * noise / noise.std()
+    fine = rng.normal(0, 1.5, (n, n))
+    lanes = {"黑水沟": (-40.0, -38.5), "灰水沟": (-10.0, -8.0), "影子": (18.0, 19.8), "枯枝堆": (19.8, 23.0),
+             "小路": (45.0, 48.0)}
+    wobble = 0.5 * np.sin(along * 0.21) + 0.4 * np.sin(along * 1.13) + 0.3 * np.sin(along * 2.9)   # 枯枝堆边线参差
+    scene = ground.copy()
+    for name, level in (("黑水沟", 45), ("灰水沟", 138), ("小路", 205)):     # 灰水沟和地面一样亮，只是平滑
+        scene = np.where((across >= lanes[name][0]) & (across < lanes[name][1]), level + fine, scene)
+    scene = np.where((across >= 18.0 + wobble) & (across < 19.8 + wobble), ground * 0.35, scene)
+    scene = np.where((across >= 19.8 + wobble) & (across < 23.0 + wobble), 200 + 2.2 * (ground - 140), scene)
+    img = np.clip(np.stack([scene * 1.02, scene, scene * 0.96]), 1, 255).astype(np.uint8)
+    utm = "EPSG:32649"
+    d_grid = SimpleNamespace(row_azimuth_deg=10.0)      # 从正东逆时针 10°：等价方向里有一个是北偏东 20°
+    field = box(ox + 5, oy - 165, ox + 165, oy - 5)
+    with MemoryFile() as mf:
+        with mf.open(driver="GTiff", width=n, height=n, count=3, dtype="uint8", crs=utm,
+                     transform=from_origin(ox, oy, px, px)) as dst:
+            dst.write(img)
+        with mf.open() as ds:
+            ditches = ND.find_narrow_ditches(ds, [field], d_grid, utm, workers=2)
+            again = ND.find_narrow_ditches(ds, [field], d_grid, utm, workers=1)
+    wet = unary_union(ditches) if ditches else Polygon()
+    got = {k: float(np.mean([wet.covers(Point(spot((a + b) / 2, t))) for t in np.arange(-60.0, 60.0, 1.0)]))
+           for k, (a, b) in lanes.items()}
+    info = "，".join(f"{k} {v:.0%}" for k, v in got.items())
+    check(got["黑水沟"] > 0.95 and got["灰水沟"] > 0.95, "比地面暗的沟、和地面一样亮的平滑沟都从头认到尾", info)
+    check(got["影子"] < 0.05 and got["枯枝堆"] < 0.05 and got["小路"] < 0.05, "枯枝堆的影子和小路不误认成沟", info)
+    length = sum(field.intersection(LineString([spot(a, -200), spot(a, 200)])).length for a in (-39.25, -9.0))
+    check(wet.area < 2.4 * length, "沟画得不过宽", f"平均 {wet.area / length:.1f} m（实际 1.5 和 2.0 m）")
+    check([p.wkt for p in ditches] == [p.wkt for p in again], "用几个线程结果都一样")
+
+    slot_at = Point(spot(-39.25))                       # 让一个格点正好落在黑水沟里
+    m_grid = GridModel(plant_pitch_m=8.9, row_pitch_m=8.9 * math.sin(math.radians(60)), row_azimuth_deg=0.0,
+                       skew_offset_m=4.45, origin_x_m=slot_at.x, origin_y_m=slot_at.y, quality=0.9,
+                       method="synthetic", density_per_ha=145.0)
+    to_ll = Transformer.from_crs(utm, "EPSG:4326", always_xy=True).transform
+    from_ll = Transformer.from_crs("EPSG:4326", utm, always_xy=True).transform
+
+    def gap(gid, cls, g):
+        return PI._gap_feature(gid, g, float(g.area), {"class": cls, "class_label": cls}, shp_transform(to_ll, g))
+
+    gx, gy = spot(-9.0)                                 # 灰水沟中间，P1 被它斜着切开
+    fx, fy = spot(33.0, 20.0)
+    base = [gap("P1", "open_patch", box(gx - 20, gy - 40, gx + 20, gy + 40)),
+            gap("P2", "vacant_slot", slot_at.buffer(5.0)),
+            gap("P3", "open_patch", box(fx - 8, fy - 15, fx + 8, fy + 15))]
+    pts0 = PP.generate_planting_points(base, m_grid, clearance_m=0.5, target_crs=utm)["points"]
+    out, stat = ND.carve_narrow_ditches(copy.deepcopy(base), ditches, m_grid, "EPSG:4326", say=lambda *_: None)
+    pts1 = PP.generate_planting_points(out, m_grid, clearance_m=0.5, target_crs=utm)["points"]
+    by = {f["properties"]["gap_id"]: f for f in out}
+    near = [wet.distance(Point(p["utm_x"], p["utm_y"])) for p in pts1]
+    inside0 = [p for p in pts0 if p["gap_id"] == "P1" and wet.distance(Point(p["utm_x"], p["utm_y"])) < 0.5]
+    check(len(inside0) > 0 and min(near) >= 0.49, "原来有点落在沟里，扣掉沟以后离沟都不少于 0.5 m",
+          f"原来 {len(inside0)} 个，现在最近 {min(near):.2f} m")
+    old = {(round(p["utm_x"], 2), round(p["utm_y"], 2)) for p in pts0 if p["gap_id"] != "P2"}
+    new = {(round(p["utm_x"], 2), round(p["utm_y"], 2)) for p in pts1 if p["gap_id"] != "P2"}
+    far = {q for q in old if wet.distance(Point(q)) > 2.5}
+    check(new <= old and far <= new, "离沟远的点一个不动，也没有凭空多出点", f"{len(old)} → {len(new)}")
+    check(sum(p["gap_id"] == "P2" for p in pts1) == 1 and by["P2"]["geometry"]["type"] == "Polygon",
+          "格点在沟里的单株空缺挪到沟边，仍是 1 株")
+    metric = {k: shp_transform(from_ll, shape(f["geometry"])) for k, f in by.items()}
+    check(by["P1"]["geometry"]["type"] == "MultiPolygon" and by["P1"]["properties"]["class"] == "open_patch"
+          and all(abs(f["properties"]["area_sqm"] - metric[k].area) < 0.5 and metric[k].is_valid for k, f in by.items()),
+          "被沟切开的空地还是同一块，面积跟着更新，图形有效")
+    added = [f for f in out if f["properties"]["gap_id"].startswith("Y26-D")]
+    check(len(added) == stat["ditches"] > 0 and all(f["properties"]["class"] == "water" for f in added)
+          and len(by) == len(out) and by["P3"] == base[2], "沟作为水体画出来，编号不重复，没碰到沟的图斑原样保留")
+    same, zero = ND.carve_narrow_ditches(base, [], m_grid, "EPSG:4326", say=lambda *_: None)
+    check(same is base and zero["ditches"] == 0, "没有沟时结果一字不差")
 
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")

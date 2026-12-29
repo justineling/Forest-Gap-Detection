@@ -247,6 +247,7 @@ Invoke-Native {
         --hidden-import yolo26_engine `
         --hidden-import eval_yolo26_palm `
         --hidden-import seedling_kml `
+        --hidden-import narrow_ditches `
         --exclude-module torch `
         --exclude-module torchvision `
         --exclude-module av `
