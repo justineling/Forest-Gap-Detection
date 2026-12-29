@@ -307,14 +307,13 @@ def main() -> int:
         img[:, r0:r0 + h, c0:c0 + w] = np.array(color, np.float32)[:, None, None] + rng.normal(0, rough, (h, w))
     img = np.clip(img, 1, 255).astype(np.uint8)
     low = cv2.resize(np.transpose(img, (1, 2, 0)), (side // 4, side // 4), interpolation=cv2.INTER_AREA)
-    masks = {k: np.zeros(low.shape[:2], bool) for k in ("water", "office", "road")}
+    masks = {k: np.zeros(low.shape[:2], bool) for k in ("water", "office")}
     seg = np.zeros(low.shape[:2], np.uint8)
     at = {n: (b[1] // 4 + b[3] // 8, b[2] // 4 + b[4] // 8) for n, b in blocks.items()}
     for name, (c, r0, c0, h, w, _rgb, _t) in blocks.items():
         masks[c][r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4] = True
         if name == "分割图认定的水":
             seg[r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4] = 5
-    masks["road"][280:284, :] = True
     palm = at["树间裸土"]
 
     def palm_dist(rows, cols):
@@ -334,9 +333,41 @@ def main() -> int:
           f"枯枝地={left['枯枝地']}, 屋顶={left['屋顶']}")
     check(left["压实场地"] and not left["树间裸土"], "同样平滑的浅色地面：空旷处算压实场地，油棕之间算裸土",
           f"压实场地={left['压实场地']}, 树间裸土={left['树间裸土']}")
-    check(got["water"][0] == 1 and got["office"][0] == 2 and abs(got["water"][1] - 64.0) < 1e-6
-          and int(masks["road"].sum()) == 4 * low.shape[1],
-          "放回的块数和面积如实报告，道路不受影响", str(got))
+    check(got["water"][0] == 1 and got["office"][0] == 2 and abs(got["water"][1] - 64.0) < 1e-6,
+          "放回的块数和面积如实报告", str(got))
+
+    # ------------------------------------------------------------------
+    print("\n[9] 道路复查（路边清场空地要从路网里切出来，路本身不能断）")
+    img = np.full((side, side), 100.0, np.float32) + rng.normal(0, 20, (side, side))
+    img = np.stack([img, img, img])
+    strips = {   # 名称: (行, 列, 高, 宽, RGB, 细纹理强度)
+        "路": (200, 0, 60, side, (225, 220, 210), 3.0),
+        "树荫断口": (200, 500, 60, 40, (170, 165, 160), 40.0),       # 4 m 长，两头都是路
+        "路边空地": (260, 100, 200, 200, (180, 176, 170), 26.0),     # 和路连成一块
+        "孤立空地": (700, 100, 60, 400, (180, 176, 170), 26.0),
+        "碎石路": (850, 0, 50, side, (212, 206, 196), 17.0),         # 粗糙一些，但明显更亮
+        "浑水河": (1000, 0, 80, side, (190, 165, 140), 2.0),
+    }
+    road = np.zeros((side // 4, side // 4), bool)
+    for r0, c0, h, w, color, rough in strips.values():
+        img[:, r0:r0 + h, c0:c0 + w] = np.array(color, np.float32)[:, None, None] + rng.normal(0, rough, (h, w))
+        road[r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4] = True
+    img = np.clip(img, 1, 255).astype(np.uint8)
+    low = cv2.resize(np.transpose(img, (1, 2, 0)), (side // 4, side // 4), interpolation=cv2.INTER_AREA)
+    masks = {"road": road.copy()}
+    with MemoryFile() as mf:
+        with mf.open(driver="GTiff", width=side, height=side, count=3, dtype="uint8") as dst:
+            dst.write(img)
+        with mf.open() as ds:
+            got = YE.recheck_unplantable_masks(ds, masks, low, 0.4, min_area_sqm=30.0)
+    kept = {n: float(masks["road"][r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4].mean())
+            for n, (r0, c0, h, w, _c, _r) in strips.items()}
+    info = "，".join(f"{n} {v:.0%}" for n, v in kept.items())
+    check(kept["路边空地"] < 0.25 and kept["孤立空地"] == 0.0, "路边和孤立的清场空地都放回，只剩一条路肩", info)
+    check(kept["路"] == 1.0 and kept["树荫断口"] == 1.0, "路面完整，短断口照样连着", info)
+    check(kept["碎石路"] == 1.0 and kept["浑水河"] == 1.0, "较粗糙但够亮的碎石路、平滑的浑水都留下", info)
+    n_px = int((road & ~masks["road"]).sum())
+    check(got["road"][0] == 2 and abs(got["road"][1] - n_px * 0.16) < 1.0, "道路放回的块数和面积如实报告", str(got))
 
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")

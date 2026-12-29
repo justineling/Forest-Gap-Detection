@@ -113,7 +113,7 @@ FOREST_PINHOLE_SQM = 350.0      # 一两株孤立“油棕”在林中留下的�
 FOREST_PINHOLE_MAX_TREES = 2
 
 
-# 水体 / 办公区候选块的复查门槛（只用于新引擎；所有区块共用）。
+# 水体 / 办公区 / 道路的复查门槛（只用于新引擎；所有区块共用）。
 # 低分辨率快扫只看颜色：树影被天光照成偏蓝，会当成水；清场后的枯枝、裸土又亮又灰，会当成硬化地。
 # 复查时回到约 0.1 m 分辨率看细纹理：水面和压实场地是平滑的，地上的枯枝在暗处、亮处都是粗糙的。
 RECHECK_PX_M = 0.10
@@ -124,6 +124,15 @@ DITCH_MAX_WIDTH_M = 3.5
 HARD_BRIGHT_MIN = 200.0         # 屋顶、白色路面、水面反光都比裸土亮；整幅偏暗时按亮度中位数折算，取两者较低的
 HARD_BRIGHT_RATIO = 1.95
 YARD_SMOOTH_MAX = 8.0           # 不够亮的压实场地：要平滑，而且离油棕至少一个株距（树间的浅色裸土不算）
+# 道路连成一张网，路边的空地常和路粘在一起，不能整块判断，要在网里把空地切出来。
+# 粗糙度 = 5×5 亮度标准差 ÷ 亮度（%），按亮度折算后，反光的白路不会因为亮而显得粗糙。
+ROAD_ROUGH_WIN_M = 2.5
+ROAD_ROUGH_MAX = 7.5            # 不超过此值的是压实路面（浑水也很平滑，一并留下）
+ROAD_CORE_MIN_SQM = 15.0        # 平滑面至少这么大才算路面，空地里零星的平整处不算
+ROAD_SHOULDER_M = 2.5           # 路面两侧这么宽算路肩，跟着路留下
+ROAD_BRIDGE_M = 5.0             # 树荫、车辙造成的断口，两头都是路面就接上
+ROAD_RUBBLE_ROUGH_MAX = 8.5     # 碎石路、土路粗糙一些，但更亮、或偏黄褐；清场空地是灰的
+ROAD_BROWN_MIN = 15.0           # 偏黄褐：红比蓝至少高这么多
 
 
 def _tidy_outline(poly: Polygon, grow_m: float, shrink_m: float,
@@ -573,16 +582,100 @@ def _is_narrow_ditch(part: np.ndarray, work_px_m: float) -> bool:
     return width_m <= DITCH_MAX_WIDTH_M and max(a, b) >= DITCH_MIN_ASPECT * max(1.0, min(a, b))
 
 
+def _road_roughness(ds: rasterio.DatasetReader, road: np.ndarray, lum: np.ndarray,
+                    sx: float, sy: float, work_px_m: float) -> np.ndarray:
+    """道路掩膜内每一格的粗糙度（%）：回原图按约 0.1 m 分辨率算细纹理，再在 2.5 m 见方内平均。
+
+    只读有道路的小片，平均时只算掩膜内的格子，路边的草和树影不会混进来。
+    """
+    from landcover import _texture_std
+
+    h, w = road.shape
+    step, zoom = 120, work_px_m / RECHECK_PX_M
+    tex = np.zeros((h, w), np.float32)
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            sl = np.s_[y:y + step, x:x + step]
+            if not road[sl].any():
+                continue
+            hh, ww = road[sl].shape
+            img = ds.read([1, 2, 3], window=Window(x * sx, y * sy, ww * sx, hh * sy),
+                          out_shape=(3, max(1, round(hh * zoom)), max(1, round(ww * zoom))),
+                          resampling=rasterio.enums.Resampling.average)
+            tex[sl] = cv2.resize(_texture_std(img.astype(np.float32).mean(axis=0), 5), (ww, hh),
+                                 interpolation=cv2.INTER_AREA)
+    k = max(1, round(ROAD_ROUGH_WIN_M / work_px_m)) | 1
+    tex[~road] = 0.0
+    light = np.where(road, lum, 0.0).astype(np.float32)
+    return 100.0 * cv2.blur(tex, (k, k)) / np.maximum(cv2.blur(light, (k, k)), 1e-3)
+
+
+def _open_ground_in_road(ds: rasterio.DatasetReader, road: np.ndarray, rgb: np.ndarray, lum: np.ndarray,
+                         sx: float, sy: float, work_px_m: float, *,
+                         bright_min: float, min_area_sqm: float) -> np.ndarray:
+    """从道路掩膜里切出其实是清场空地的部分（返回同尺寸掩膜）。
+
+    1. 找平滑路面，连同两侧路肩和短断口一起留下。
+    2. 剩下的部分按块看：四分之一以上和路面一样平滑的，是树荫下的窄路；不太粗糙、又亮或偏黄褐的，
+       是碎石路、土路。这两种留下，其余是空地。
+    3. 切完后没有连着任何路面的碎条，按同样标准处理。
+    """
+    from landcover import _disk_dilate, _disk_erode
+
+    def label(mask):
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+        return n, lab, stats
+
+    def cells(metres):
+        return max(1, round(metres / work_px_m))
+
+    cell_sqm = work_px_m ** 2
+    rough = _road_roughness(ds, road, lum, sx, sy, work_px_m)
+    _n, lab, stats = label(road & (rough <= ROAD_ROUGH_MAX))
+    is_core = stats[:, cv2.CC_STAT_AREA] * cell_sqm >= ROAD_CORE_MIN_SQM
+    is_core[0] = False
+    core = is_core[lab]
+    keep = _disk_dilate(core, cells(ROAD_SHOULDER_M))
+    keep = _disk_erode(_disk_dilate(keep, cells(ROAD_BRIDGE_M)), cells(ROAD_BRIDGE_M))
+
+    ground, rubble = np.zeros_like(road), np.zeros_like(road)
+
+    def sort_out(mask, least_sqm):
+        n, lab, stats = label(mask)
+        for i in range(1, n):
+            x, y, w, h, n_px = (int(v) for v in stats[i])
+            if n_px * cell_sqm < least_sqm:
+                continue
+            sl = np.s_[y:y + h, x:x + w]
+            part = lab[sl] == i
+            r25 = float(np.percentile(rough[sl][part], 25))
+            is_road = r25 <= ROAD_ROUGH_MAX
+            if not is_road and r25 <= ROAD_RUBBLE_ROUGH_MAX:
+                red, blue = rgb[sl][part][:, 0].astype(np.int16), rgb[sl][part][:, 2].astype(np.int16)
+                is_road = (float(np.median(lum[sl][part])) >= bright_min
+                           or float(np.median(red - blue)) >= ROAD_BROWN_MIN)
+            (rubble if is_road else ground)[sl][part] = True
+
+    sort_out(_disk_dilate(_disk_erode(road & ~keep, cells(1.0)), cells(1.0)) & road & ~keep, min_area_sqm)
+    n, lab, _stats = label(road & ~ground)
+    has_road = np.zeros(n, dtype=bool)
+    has_road[np.unique(lab[core | rubble])] = True
+    has_road[0] = True
+    sort_out(~has_road[lab], 0.0)
+    return ground
+
+
 def recheck_unplantable_masks(ds: rasterio.DatasetReader, masks: dict, rgb: np.ndarray, work_px_m: float, *,
                               min_area_sqm: float, seg=None, palm_dist_m=None,
                               plant_pitch_m: float = 8.9) -> dict[str, tuple[int, float]]:
-    """逐块复查快扫出来的水体和办公区，把认错的空地放回去；直接改写 `masks`，返回各类放回的块数与面积。
+    """复查快扫出来的水体、办公区和道路，把认错的空地放回去；直接改写 `masks`，返回各类放回的块数与面积。
 
     1. 水体：语义分割图也说是水、或又窄又长像条沟、或块里有一片连着的平滑面，三者有一条就留下；
        其余是树影和深色裸土。拿不准时偏向留下：把水当空地，会在水里排上补种点。
     2. 办公区：够亮就留下（屋顶、白路、反光）；不够亮的，平滑且周围没有油棕才算压实场地，
        其余是清场后的枯枝和浅色裸土。
-    3. 道路不复查；面积不到门槛的小块后面本来就会丢掉，这里也不看。
+    3. 道路：路连成网，不能整块判断，改为在网里切出粗糙的空地（见 `_open_ground_in_road`）。
+    4. 水体、办公区里面积不到门槛的小块，后面本来就会丢掉，这里也不看。
 
     `palm_dist_m(rows, cols)` 返回这些格子到最近油棕的距离（米）；没有树心时按“周围没有油棕”处理。
     只给新引擎用：旧引擎的冻结基线按原判据生成，不能跟着变。
@@ -625,6 +718,17 @@ def recheck_unplantable_masks(ds: rasterio.DatasetReader, masks: dict, rgb: np.n
         if drop.any():
             masks[cls] = m & ~drop[lab]
             released[cls] = (int(drop.sum()), float(stats[drop, cv2.CC_STAT_AREA].sum()) * work_px_m ** 2)
+
+    road = masks.get("road")
+    if road is not None and np.any(road):
+        ground = _open_ground_in_road(ds, road, rgb, lum, sx, sy, work_px_m,
+                                      bright_min=bright_min, min_area_sqm=min_area_sqm)
+        sizes = cv2.connectedComponentsWithStats(ground.astype(np.uint8), connectivity=8)[2][1:, cv2.CC_STAT_AREA]
+        sizes = sizes[sizes * work_px_m ** 2 >= min_area_sqm]     # 零星碎条不计数，免得数字吓人
+        if ground.any():
+            masks["road"] = road & ~ground
+        if len(sizes):
+            released["road"] = (len(sizes), float(sizes.sum()) * work_px_m ** 2)
     return released
 
 
@@ -642,7 +746,7 @@ def extract_unplantable_utm(
     """低分辨率单遍提取道路 / 水体 / 办公硬化区掩膜（~0.35 m/px，~3~5 s，零瓦片缝）。
 
     仅在未传 `--no-landcover` 时运行；若用户提供 `--segment`（DJI Terra 语义分割）
-    则自动并入水体第三证据。水体和办公区再回原图逐块复查一遍，把认错的空地放回可种范围
+    则自动并入水体第三证据。水体、办公区和道路再回原图复查一遍，把认错的空地放回可种范围
     （见 `recheck_unplantable_masks`）。返回 `([(cls, poly_utm), ...], 扣除后的 target_utm)`。
     """
     if bool(getattr(args, "no_landcover", False)):
@@ -684,7 +788,7 @@ def extract_unplantable_utm(
     min_area = float(getattr(args, "min_area", 30.0))
     simp_m = float(getattr(args, "simplify_m", 0.3))
 
-    # 3. 回原图复查水体和办公区，认错的空地放回去
+    # 3. 回原图复查水体、办公区和道路，认错的空地放回去
     palm_dist_m = None
     if palms_utm is not None and len(palms_utm) > 0:
         palm_tree = cKDTree(np.asarray(palms_utm, dtype=np.float64))
@@ -697,7 +801,7 @@ def extract_unplantable_utm(
         ds, masks, rgb, work_px_m, min_area_sqm=min_area, seg=seg_arr if lc_params.water_use_segment else None,
         palm_dist_m=palm_dist_m, plant_pitch_m=plant_pitch_m)
     if released:
-        names = {"water": "水体", "office": "办公区"}
+        names = {"water": "水体", "office": "办公区", "road": "道路"}
         detail = "，".join(f"{names[k]} {n} 块 / {a / 1e4:.2f} ha" for k, (n, a) in released.items())
         say(f"回原图复查：{detail} 其实是树影、裸土或枯枝地，放回可种范围")
 
