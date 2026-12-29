@@ -113,6 +113,19 @@ FOREST_PINHOLE_SQM = 350.0      # 一两株孤立“油棕”在林中留下的�
 FOREST_PINHOLE_MAX_TREES = 2
 
 
+# 水体 / 办公区候选块的复查门槛（只用于新引擎；所有区块共用）。
+# 低分辨率快扫只看颜色：树影被天光照成偏蓝，会当成水；清场后的枯枝、裸土又亮又灰，会当成硬化地。
+# 复查时回到约 0.1 m 分辨率看细纹理：水面和压实场地是平滑的，地上的枯枝在暗处、亮处都是粗糙的。
+RECHECK_PX_M = 0.10
+WATER_SMOOTH = (0.04, 0.3)      # 平滑点：5×5 亮度标准差 ≤ 0.04 × 亮度 + 0.3（按亮度折算，暗处的影子才不会显得平）
+WATER_SMOOTH_MIN_SQM = 0.5      # 有这么大一片连着的平滑面，就认作有水面；沟面常被叶子遮掉大半，不能要求更多
+DITCH_MIN_ASPECT = 5.0          # 窄沟里草叶多，几乎看不到平滑面，改按“又窄又长”认
+DITCH_MAX_WIDTH_M = 3.5
+HARD_BRIGHT_MIN = 200.0         # 屋顶、白色路面、水面反光都比裸土亮；整幅偏暗时按亮度中位数折算，取两者较低的
+HARD_BRIGHT_RATIO = 1.95
+YARD_SMOOTH_MAX = 8.0           # 不够亮的压实场地：要平滑，而且离油棕至少一个株距（树间的浅色裸土不算）
+
+
 def _tidy_outline(poly: Polygon, grow_m: float, shrink_m: float,
                   min_hole_sqm: float, simplify_m: float) -> list[Polygon]:
     """把锯齿或带尖角的轮廓修成简洁多边形：补窄缝 → 去细刺 → 填碎洞 → 拉直边线。"""
@@ -516,6 +529,105 @@ def detect_wild_forest_utm(
     }
 
 
+def _read_fine_patch(ds: rasterio.DatasetReader, part: np.ndarray, x0: int, y0: int, sx: float, sy: float,
+                     work_px_m: float, max_side_m: float = 120.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """回原图把一块候选读成约 0.1 m 分辨率，返回 (亮度, 5×5 亮度标准差, 块内掩膜)。
+
+    `part` 是低分辨率掩膜里的一块，(x0, y0) 是它的左上角，(sx, sy) 是低分辨率一格对应原图多少像素。
+    特别大的块只看中间一段，免得占内存。
+    """
+    from landcover import _texture_std
+
+    h, w = part.shape
+    n = max(8, int(max_side_m / work_px_m))
+    rows, cols = np.nonzero(part)
+    k = len(rows) // 2
+    ww, hh = min(w, n), min(h, n)
+    left = int(np.clip(cols[k] - ww // 2, 0, w - ww))
+    top = int(np.clip(rows[k] - hh // 2, 0, h - hh))
+    oh = max(8, int(hh * work_px_m / RECHECK_PX_M))
+    ow = max(8, int(ww * work_px_m / RECHECK_PX_M))
+    img = ds.read([1, 2, 3], window=Window((x0 + left) * sx, (y0 + top) * sy, ww * sx, hh * sy),
+                  out_shape=(3, oh, ow), resampling=rasterio.enums.Resampling.average)
+    lum = img.astype(np.float32).mean(axis=0)
+    inside = cv2.resize(part[top:top + hh, left:left + ww].astype(np.uint8), (ow, oh),
+                        interpolation=cv2.INTER_NEAREST) > 0
+    return lum, _texture_std(lum, 5), inside
+
+
+def _smooth_surface_sqm(lum: np.ndarray, tex: np.ndarray, inside: np.ndarray) -> float:
+    """块内最大一片连着的平滑面有多少平方米（水面的标志）。"""
+    k, b = WATER_SMOOTH
+    flat = ((tex <= k * lum + b) & inside).astype(np.uint8)
+    flat = cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n_cc, _, stats, _ = cv2.connectedComponentsWithStats(flat, connectivity=4)
+    return float(stats[1:, cv2.CC_STAT_AREA].max()) * RECHECK_PX_M ** 2 if n_cc > 1 else 0.0
+
+
+def _is_narrow_ditch(part: np.ndarray, work_px_m: float) -> bool:
+    """这块是不是又窄又长、像一条沟。"""
+    pad = np.pad(part.astype(np.uint8), 1)
+    width_m = 2.0 * float(cv2.distanceTransform(pad, cv2.DIST_L2, 5).max()) * work_px_m
+    outline = max(cv2.findContours(pad, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
+    a, b = cv2.minAreaRect(outline)[1]
+    return width_m <= DITCH_MAX_WIDTH_M and max(a, b) >= DITCH_MIN_ASPECT * max(1.0, min(a, b))
+
+
+def recheck_unplantable_masks(ds: rasterio.DatasetReader, masks: dict, rgb: np.ndarray, work_px_m: float, *,
+                              min_area_sqm: float, seg=None, palm_dist_m=None,
+                              plant_pitch_m: float = 8.9) -> dict[str, tuple[int, float]]:
+    """逐块复查快扫出来的水体和办公区，把认错的空地放回去；直接改写 `masks`，返回各类放回的块数与面积。
+
+    1. 水体：语义分割图也说是水、或又窄又长像条沟、或块里有一片连着的平滑面，三者有一条就留下；
+       其余是树影和深色裸土。拿不准时偏向留下：把水当空地，会在水里排上补种点。
+    2. 办公区：够亮就留下（屋顶、白路、反光）；不够亮的，平滑且周围没有油棕才算压实场地，
+       其余是清场后的枯枝和浅色裸土。
+    3. 道路不复查；面积不到门槛的小块后面本来就会丢掉，这里也不看。
+
+    `palm_dist_m(rows, cols)` 返回这些格子到最近油棕的距离（米）；没有树心时按“周围没有油棕”处理。
+    只给新引擎用：旧引擎的冻结基线按原判据生成，不能跟着变。
+    """
+    released: dict[str, tuple[int, float]] = {}
+    lum = rgb.astype(np.float32).mean(axis=2)
+    sx, sy = ds.width / float(rgb.shape[1]), ds.height / float(rgb.shape[0])
+    shown = lum[rgb.max(axis=2) > 0]
+    bright_min = min(HARD_BRIGHT_MIN, HARD_BRIGHT_RATIO * float(np.median(shown))) if shown.size else HARD_BRIGHT_MIN
+    for cls in ("water", "office"):
+        m = masks.get(cls)
+        if m is None or not np.any(m):
+            continue
+        n_cc, lab, stats, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+        drop = np.zeros(n_cc, dtype=bool)
+        for i in range(1, n_cc):
+            x, y, w, h, n_px = (int(v) for v in stats[i])
+            if n_px * work_px_m ** 2 < min_area_sqm:
+                continue
+            sl = np.s_[y:y + h, x:x + w]
+            part = lab[sl] == i
+            if cls == "water":
+                if seg is not None and float((seg[sl][part] == 5).mean()) >= 0.5:
+                    continue
+                keep = (_is_narrow_ditch(part, work_px_m)
+                        or _smooth_surface_sqm(*_read_fine_patch(ds, part, x, y, sx, sy, work_px_m))
+                        >= WATER_SMOOTH_MIN_SQM)
+            else:
+                if float(np.median(lum[sl][part])) >= bright_min:
+                    continue
+                rows, cols = np.nonzero(part)
+                step = max(1, len(rows) // 400)
+                keep = (palm_dist_m is None
+                        or float(np.median(palm_dist_m(rows[::step] + y, cols[::step] + x))) >= plant_pitch_m)
+                if keep:
+                    _lum, tex, inside = _read_fine_patch(ds, part, x, y, sx, sy, work_px_m)
+                    inner = cv2.erode(inside.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+                    keep = float(np.percentile(tex[inner] if int(inner.sum()) > 50 else tex, 25)) <= YARD_SMOOTH_MAX
+            drop[i] = not keep
+        if drop.any():
+            masks[cls] = m & ~drop[lab]
+            released[cls] = (int(drop.sum()), float(stats[drop, cv2.CC_STAT_AREA].sum()) * work_px_m ** 2)
+    return released
+
+
 def extract_unplantable_utm(
     ds: rasterio.DatasetReader,
     work_crs_str: str,
@@ -523,12 +635,15 @@ def extract_unplantable_utm(
     args,
     *,
     target_utm,
+    palms_utm=None,
+    plant_pitch_m: float = 8.9,
     say=None,
 ) -> tuple[list[tuple[str, Polygon]], object]:
     """低分辨率单遍提取道路 / 水体 / 办公硬化区掩膜（~0.35 m/px，~3~5 s，零瓦片缝）。
 
     仅在未传 `--no-landcover` 时运行；若用户提供 `--segment`（DJI Terra 语义分割）
-    则自动并入水体第三证据。返回 `([(cls, poly_utm), ...], 扣除后的 target_utm)`。
+    则自动并入水体第三证据。水体和办公区再回原图逐块复查一遍，把认错的空地放回可种范围
+    （见 `recheck_unplantable_masks`）。返回 `([(cls, poly_utm), ...], 扣除后的 target_utm)`。
     """
     if bool(getattr(args, "no_landcover", False)):
         return [], target_utm
@@ -568,6 +683,23 @@ def extract_unplantable_utm(
     to_utm = Transformer.from_crs(ds.crs or "EPSG:4326", work_crs_str, always_xy=True).transform
     min_area = float(getattr(args, "min_area", 30.0))
     simp_m = float(getattr(args, "simplify_m", 0.3))
+
+    # 3. 回原图复查水体和办公区，认错的空地放回去
+    palm_dist_m = None
+    if palms_utm is not None and len(palms_utm) > 0:
+        palm_tree = cKDTree(np.asarray(palms_utm, dtype=np.float64))
+
+        def palm_dist_m(rows, cols):
+            lon, lat = tr_ov * (np.asarray(cols) + 0.5, np.asarray(rows) + 0.5)
+            return palm_tree.query(np.column_stack(to_utm(lon, lat)))[0]
+
+    released = recheck_unplantable_masks(
+        ds, masks, rgb, work_px_m, min_area_sqm=min_area, seg=seg_arr if lc_params.water_use_segment else None,
+        palm_dist_m=palm_dist_m, plant_pitch_m=plant_pitch_m)
+    if released:
+        names = {"water": "水体", "office": "办公区"}
+        detail = "，".join(f"{names[k]} {n} 块 / {a / 1e4:.2f} ha" for k, (n, a) in released.items())
+        say(f"回原图复查：{detail} 其实是树影、裸土或枯枝地，放回可种范围")
 
     unplantable_items: list[tuple[str, Polygon]] = []
     cut_geoms: list[Polygon] = []
@@ -1052,7 +1184,8 @@ def run_yolo26_pipeline(
     # 4. 快扫扣除道路 / 水体 / 办公硬化区（~0.35 m/px，未设 --no-landcover 时启用）
     report_stage("landcover", 0.68, "正在识别道路 / 水体 / 办公硬化区…")
     unplantable_items, plantable_target_utm = extract_unplantable_utm(
-        ds, work_crs_str, px_m, args, target_utm=target_utm, say=say,
+        ds, work_crs_str, px_m, args, target_utm=target_utm,
+        palms_utm=np.vstack([tops_utm, seedling_utm]), plant_pitch_m=grid.plant_pitch_m, say=say,
     )
 
     # 4b. 野生森林处理开关：exclude（默认）自动生成像素级野生林掩膜（同步保护已导小苗区）；include 无视森林掩膜

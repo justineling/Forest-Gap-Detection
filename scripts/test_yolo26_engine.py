@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 from pyproj import Transformer
 from shapely.geometry import Point, Polygon, box, mapping, shape
@@ -284,6 +285,58 @@ def main() -> int:
     check(len(wet) == 1 and wet[0].intersection(brook).area < brook.area and wet[0].area > filled[0].area
           and all(Polygon(r).area >= 1.0 for r in wet[0].interiors) and wet[0].exterior.equals(wood.exterior),
           "林中小洞里有水沟时只填沟以外的部分，不产生碎片", f"parts={len(wet)}, 洞={len(wet[0].interiors)}")
+
+    # ------------------------------------------------------------------
+    print("\n[8] 水体 / 办公区复查（树影、枯枝地和裸土不能当成水或硬化地）")
+    # 造一张 0.1 m/px 的假影像，底色是林下灰褐地；每种地物一块，颜色都能骗过低分辨率快扫
+    from rasterio.io import MemoryFile
+    rng = np.random.default_rng(20261229)
+    side = 1200
+    img = np.stack([np.full((side, side), v, np.float32) for v in (112, 104, 92)]) + rng.normal(0, 6, (side, side))
+    blocks = {   # 名称: (类别, 行, 列, 高, 宽, RGB, 细纹理强度)
+        "树影": ("water", 60, 60, 80, 80, (42, 50, 56), 9.0),
+        "水塘": ("water", 60, 300, 80, 80, (42, 50, 56), 0.4),
+        "窄沟": ("water", 60, 560, 300, 25, (42, 50, 56), 9.0),
+        "分割图认定的水": ("water", 60, 800, 80, 80, (42, 50, 56), 9.0),
+        "枯枝地": ("office", 500, 60, 90, 90, (180, 178, 175), 24.0),
+        "屋顶": ("office", 500, 300, 90, 90, (225, 225, 222), 14.0),
+        "压实场地": ("office", 500, 700, 90, 90, (180, 178, 175), 3.0),
+        "树间裸土": ("office", 900, 300, 90, 90, (180, 178, 175), 3.0),
+    }
+    for _c, r0, c0, h, w, color, rough in blocks.values():
+        img[:, r0:r0 + h, c0:c0 + w] = np.array(color, np.float32)[:, None, None] + rng.normal(0, rough, (h, w))
+    img = np.clip(img, 1, 255).astype(np.uint8)
+    low = cv2.resize(np.transpose(img, (1, 2, 0)), (side // 4, side // 4), interpolation=cv2.INTER_AREA)
+    masks = {k: np.zeros(low.shape[:2], bool) for k in ("water", "office", "road")}
+    seg = np.zeros(low.shape[:2], np.uint8)
+    at = {n: (b[1] // 4 + b[3] // 8, b[2] // 4 + b[4] // 8) for n, b in blocks.items()}
+    for name, (c, r0, c0, h, w, _rgb, _t) in blocks.items():
+        masks[c][r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4] = True
+        if name == "分割图认定的水":
+            seg[r0 // 4:(r0 + h) // 4, c0 // 4:(c0 + w) // 4] = 5
+    masks["road"][280:284, :] = True
+    palm = at["树间裸土"]
+
+    def palm_dist(rows, cols):
+        return np.hypot(np.asarray(rows) - palm[0], np.asarray(cols) - palm[1]) * 0.4
+
+    with MemoryFile() as mf:
+        with mf.open(driver="GTiff", width=side, height=side, count=3, dtype="uint8") as dst:
+            dst.write(img)
+        with mf.open() as ds:
+            got = YE.recheck_unplantable_masks(ds, masks, low, 0.4, min_area_sqm=30.0, seg=seg,
+                                               palm_dist_m=palm_dist, plant_pitch_m=8.9)
+    left = {n: bool(masks[b[0]][at[n]]) for n, b in blocks.items()}
+    check(not left["树影"] and left["水塘"] and left["分割图认定的水"],
+          "树影放回空地；水塘和分割图认定的水留下", str({k: left[k] for k in ("树影", "水塘", "分割图认定的水")}))
+    check(left["窄沟"], "窄沟即使看不到平滑水面也留下", f"窄沟={left['窄沟']}")
+    check(not left["枯枝地"] and left["屋顶"], "清场后的枯枝地放回空地；屋顶留下",
+          f"枯枝地={left['枯枝地']}, 屋顶={left['屋顶']}")
+    check(left["压实场地"] and not left["树间裸土"], "同样平滑的浅色地面：空旷处算压实场地，油棕之间算裸土",
+          f"压实场地={left['压实场地']}, 树间裸土={left['树间裸土']}")
+    check(got["water"][0] == 1 and got["office"][0] == 2 and abs(got["water"][1] - 64.0) < 1e-6
+          and int(masks["road"].sum()) == 4 * low.shape[1],
+          "放回的块数和面积如实报告，道路不受影响", str(got))
 
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")
