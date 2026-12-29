@@ -6,7 +6,8 @@
 2. 扣掉正中 1 棵树 → 检出 1 块空地（约 40~55 m²），质心对准缺株位且与所有活树零碰撞；
 3. 扣掉 3×3 共 9 棵树 → 检出 1 块连片空地，由树心直接拟合出株距≈8.6 m 格网，
    放样排坑找回缺株点且 0 撞树；
-4. 叠加第 3 片手画排水沟（as="water"）→ 跨沟空地被硬切开且与水体零重叠、沟内 0 放样点。
+4. 叠加第 3 片手画排水沟（as="water"）→ 跨沟空地被硬切开且与水体零重叠、沟内 0 放样点；
+7. 图斑外形规整只改边线：锯齿 / 尖角 / 林中小洞被修掉，但补种点、类别、编号不变，窄沟不消失、不越界。
 
 跑法：.venv/Scripts/python.exe -X utf8 scripts/test_yolo26_engine.py
 """
@@ -22,7 +23,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from pyproj import Transformer
-from shapely.geometry import Point, box, mapping, shape
+from shapely.geometry import Point, Polygon, box, mapping, shape
 from shapely.ops import transform as shp_transform
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -204,6 +205,85 @@ def main() -> int:
         "小苗周边 0 重复补种点，且其余 8 个相邻真缺株位正常保留",
         f"pts_after_1_seedling={n_pts_s}/8, hit_seedling={hit_seedling}",
     )
+
+    # ------------------------------------------------------------------
+    print("\n[7] 图斑外形规整（水体 / 办公区锯齿、单株空缺尖角、野生林小洞）")
+    # 7a. 斜向排水沟按 0.35 m 像素描边 → 阶梯锯齿 + 碎洞；规整后顶点大减、碎洞消失、范围基本不变
+    px = 0.35
+    cells = [box(OX + i * px, OY + j * px, OX + (i + 1) * px, OY + (j + 1) * px)
+             for i in range(110) for j in range(110)
+             if abs((i - j) * px) < 4.0 and not (50 <= i <= 53 and 50 <= j <= 53)]
+    jag = YE.unary_union(cells)
+    area_all = box(OX - 10, OY - 10, OX + 60, OY + 60)
+    tidy = YE.tidy_mask_polygons("water", [jag], target_utm=area_all, min_area_sqm=30.0)
+    n0, n1 = len(jag.exterior.coords), sum(len(q.exterior.coords) for q in tidy)
+    iou = tidy[0].intersection(jag).area / tidy[0].union(jag).area if tidy else 0.0
+    check(len(tidy) == 1 and n1 * 5 < n0 and not tidy[0].interiors and iou > 0.85,
+          "锯齿水沟拉直、碎洞填平，范围基本不变", f"顶点 {n0} → {n1}, IoU={iou:.2f}")
+    # 7b. 0.8 m 宽的细沟会被去刺步骤磨没 —— 必须保留原形；规整结果不越出检测范围
+    thin = box(OX, OY, OX + 60, OY + 0.8)
+    kept = YE.tidy_mask_polygons("water", [thin], target_utm=area_all, min_area_sqm=30.0)
+    # 面积刚过 30 m² 门槛的小水沟：去刺会把它磨到门槛以下，不能因此整块丢掉
+    small = YE.shp_transform(lambda x, y: (x + 0.5 * y - 0.5 * OY, y), box(OX, OY, OX + 1.8, OY + 17.0))
+    small_kept = YE.tidy_mask_polygons("water", [small], target_utm=area_all, min_area_sqm=30.0)
+    clip = box(OX - 10, OY - 10, OX + 20, OY + 60)
+    inside = YE.tidy_mask_polygons("office", [jag], target_utm=clip, min_area_sqm=30.0)
+    check(len(kept) == 1 and kept[0].area > 0.85 * thin.area and len(small_kept) == 1 and all(q.difference(clip).area < 1e-6 for q in inside),
+          "细沟与小水沟不消失，规整后不越出检测范围", f"kept={len(kept)}+{len(small_kept)}, 小水沟 {small.area:.1f} m²")
+    # 7c. 单株空缺：六边形对准原补种点；压不到水体和用户排除区
+    slot = YE.compute_safety_zone_gaps(roi_big, np.array(
+        [[x, y] for ix, iy, x, y in big_pts if (ix, iy) != (8, 8)]), R_SAFE, min_area_sqm=30.0)[0]
+    lab = PI.classify_gaps([PI.gap_geometry(slot, "V1", float(slot.area))], grid)[0]
+    lab = {**lab, "class": "vacant_slot", "class_label": PI.CLASS_LABEL_CN["vacant_slot"]}
+    f_slot = PI._gap_feature("V1", slot, float(slot.area), lab, shp_transform(to_ll, slot))
+    cx, cy = next((x, y) for ix, iy, x, y in big_pts if (ix, iy) == (8, 8))
+    f_slot["properties"]["lattice_origin_utm"] = [cx, cy]      # 正式流程里由局部格网相位写入
+    ditch = box(cx - 10, cy - 9, cx + 10, cy - 3.2)
+    f_water = PI._unplantable_feature("W1", ditch, float(ditch.area), "water", shp_transform(to_ll, ditch))
+    allow = box(cx - 50, cy - 50, cx + 3.4, cy + 50)
+    to_m = Transformer.from_crs("EPSG:4326", PI.work_crs(), always_xy=True).transform
+
+    def one_point(fs):
+        q = PP.generate_planting_points(fs, grid, clearance_m=0.5, target_crs=PI.work_crs())["points"]
+        return (q[0]["utm_x"], q[0]["utm_y"]) if len(q) == 1 else (float("nan"), float("nan"))
+
+    free = YE.tidy_small_gap_shapes([f_slot], grid, "EPSG:4326", say=lambda *a, **k: None)[0]
+    cut = YE.tidy_small_gap_shapes([f_slot, f_water], grid, "EPSG:4326", allowed_utm=allow, say=lambda *a, **k: None)
+    g_free = shp_transform(to_m, shape(free["geometry"]))
+    g_cut = shp_transform(to_m, shape(cut[0]["geometry"]))
+    move = max(math.dist(one_point([f_slot]), one_point([free])), math.dist(one_point([f_slot]), one_point(cut)))
+    check(len(g_free.exterior.coords) - 1 <= 8 < len(slot.exterior.coords) - 1 and move < 0.3
+          and free["properties"]["gap_id"] == "V1" and free["properties"]["class"] == "vacant_slot"
+          and abs(free["properties"]["area_sqm"] - g_free.area) < 0.1,
+          "单株空缺改成六边形，补种点、编号、类别不变", f"顶点 {len(slot.exterior.coords) - 1} → {len(g_free.exterior.coords) - 1}, 点位移 {move:.2f} m")
+    check(g_cut.intersection(ditch).area < 0.05 and g_cut.difference(allow).area < 0.05,
+          "六边形不压水体、不伸进用户排除区", f"压水 {g_cut.intersection(ditch).area:.3f} m²")
+    # 原块其实占了相邻两个株位：不能缩成一个六边形，把另一棵真缺的抹掉
+    pair = [(x, y) for ix, iy, x, y in big_pts if (ix, iy) in ((8, 8), (9, 8))]
+    twin = YE.compute_safety_zone_gaps(roi_big, np.array(
+        [[x, y] for ix, iy, x, y in big_pts if (ix, iy) not in ((8, 8), (9, 8))]), R_SAFE, min_area_sqm=30.0)[0]
+    f_twin = PI._gap_feature("V2", twin, float(twin.area), lab, shp_transform(to_ll, twin))
+    f_twin["properties"]["lattice_origin_utm"] = [cx, cy]
+    g_twin = shp_transform(to_m, shape(YE.tidy_small_gap_shapes(
+        [f_twin], grid, "EPSG:4326", say=lambda *a, **k: None)[0]["geometry"]))
+    check(all(g_twin.contains(Point(*c)) for c in pair) and g_twin.area > 0.8 * twin.area,
+          "占两个株位的空缺不缩成一个六边形", f"面积 {twin.area:.0f} → {g_twin.area:.0f} m²")
+    # 7d. 野生林：小洞填平，大洞与有 GPS 小苗的洞保留，外边界不动
+    ring = lambda x, y, r: list(Point(OX + x, OY + y).buffer(r).exterior.coords)  # noqa: E731
+    wood = Polygon(box(OX, OY, OX + 200, OY + 200).exterior.coords, [ring(40, 40, 6), ring(100, 100, 25), ring(160, 160, 6), ring(40, 160, 9.5)])
+    filled, n_fill = YE.fill_forest_pinholes([wood], target_utm=box(OX, OY, OX + 200, OY + 200),
+                                             tree_points_utm=np.array([[OX + 40.0, OY + 40.0], [OX + 36.0, OY + 160.0],
+                                                                       [OX + 44.0, OY + 160.0], [OX + 40.0, OY + 166.0]]),
+                                             keep_points_utm=np.array([[OX + 160.0, OY + 160.0]]))
+    check(n_fill == 1 and len(filled) == 1 and len(filled[0].interiors) == 3
+          and filled[0].exterior.equals(wood.exterior),
+          "野生林只填小洞：大片空地、3 株以上成片油棕与 GPS 小苗处保留，外边界不变", f"填平 {n_fill} 个, 剩 {len(filled[0].interiors)} 洞")
+    # 7e. 小洞里有一条水沟：沟留着，其余填平，不留碎片
+    brook = box(OX + 30, OY + 39, OX + 50, OY + 41)
+    wet, _n = YE.fill_forest_pinholes([wood], target_utm=box(OX, OY, OX + 200, OY + 200).difference(brook))
+    check(len(wet) == 1 and wet[0].intersection(brook).area < brook.area and wet[0].area > filled[0].area
+          and all(Polygon(r).area >= 1.0 for r in wet[0].interiors) and wet[0].exterior.equals(wood.exterior),
+          "林中小洞里有水沟时只填沟以外的部分，不产生碎片", f"parts={len(wet)}, 洞={len(wet[0].interiors)}")
 
     shutil.rmtree(TMP, ignore_errors=True)
     print(f"\n{'全部通过' if failures == 0 else f'失败 {failures} 项'}")

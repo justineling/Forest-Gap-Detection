@@ -31,6 +31,7 @@ from rasterio.windows import Window
 from scipy.spatial import cKDTree
 from shapely.geometry import Point, Polygon, box, mapping, shape
 from shapely.ops import transform as shp_transform, unary_union
+from shapely.strtree import STRtree
 
 import eval_yolo26_palm as Y26
 from grid_prior import (
@@ -98,6 +99,205 @@ def _polygon_parts(geom) -> list[Polygon]:
     return []
 
 
+# 图斑外形规整的尺寸（米 / 平方米，全部是地面真实尺寸，所有区块共用，不随影像分辨率或区块变）。
+# 水体 / 办公区是像素掩膜直接描边，锯齿约 0.35 m 一级，并带大量几平方米的碎洞：
+#   (外扩补缝, 内收去刺)。水体内收更小，免得把窄沟磨断；办公区多为大块面，可以磨得更干净。
+TIDY_MASK_M = {"water": (1.2, 0.5), "office": (1.5, 1.0)}
+TIDY_MASK_HOLE_SQM = 40.0       # 小于此面积的内部碎洞填平（约半个株位，种不下一棵树）
+TIDY_MASK_SIMPLIFY_M = 0.6
+TIDY_MASK_MIN_COVER = 0.85      # 规整后至少要盖住原范围的比例
+TIDY_GAP_HOLE_SQM = 25.0        # 与 Layer 2 连片空地的针眼洞口径一致
+TIDY_GAP_SIMPLIFY_M = 0.8
+TIDY_SLOT_MAX_SHIFT_M = 0.3     # 单株空缺换外形后，补种点最多允许挪这么远，否则退回原形
+FOREST_PINHOLE_SQM = 350.0      # 一两株孤立“油棕”在林中留下的保护圈约 90~250 m²
+FOREST_PINHOLE_MAX_TREES = 2
+
+
+def _tidy_outline(poly: Polygon, grow_m: float, shrink_m: float,
+                  min_hole_sqm: float, simplify_m: float) -> list[Polygon]:
+    """把锯齿或带尖角的轮廓修成简洁多边形：补窄缝 → 去细刺 → 填碎洞 → 拉直边线。"""
+    g = (poly.buffer(grow_m, quad_segs=4)
+         .buffer(-(grow_m + shrink_m), quad_segs=4)
+         .buffer(shrink_m, quad_segs=4))
+    out: list[Polygon] = []
+    for q in _polygon_parts(g):
+        holes = [r for r in q.interiors if Polygon(r).area >= min_hole_sqm]
+        out.extend(_polygon_parts(Polygon(q.exterior, holes).simplify(simplify_m, preserve_topology=True)))
+    return out
+
+
+def tidy_mask_polygons(cls: str, polys: list[Polygon], *, target_utm, min_area_sqm: float) -> list[Polygon]:
+    """规整一类像素掩膜图斑（水体 / 办公区）的外形，只改边线，不改判别结果。
+
+    每块逐档放轻去刺力度，直到规整后仍盖住原范围的 85%；都不行就保留原形。
+    这一步只管好不好看：细沟、或面积刚过门槛的小水沟一旦被磨到门槛以下，就会整块消失，
+    原位置随即被当成空地排上补种点（WGR08、WGR24 实测各有 1 处）。
+    """
+    if cls not in TIDY_MASK_M or not polys:
+        return polys
+    grow_m, shrink_m = TIDY_MASK_M[cls]
+    tidied: list[Polygon] = []
+    for p in polys:
+        best = [p]
+        for shrink in (shrink_m, shrink_m * 0.5, 0.0):
+            cand = [q for q in _tidy_outline(p, grow_m, shrink, TIDY_MASK_HOLE_SQM, TIDY_MASK_SIMPLIFY_M)
+                    if float(q.area) >= min_area_sqm]
+            if cand and unary_union(cand).intersection(p).area >= TIDY_MASK_MIN_COVER * p.area:
+                best = cand
+                break
+        tidied.extend(best)
+    merged = unary_union(tidied)
+    if target_utm is not None and not target_utm.is_empty:
+        merged = merged.intersection(target_utm)
+    return [q for q in _polygon_parts(merged) if float(q.area) >= min_area_sqm]
+
+
+def fill_forest_pinholes(polys: list[Polygon], *, target_utm, tree_points_utm=None,
+                         keep_points_utm=None) -> tuple[list[Polygon], int]:
+    """填平野生林内部的小洞，返回 (新多边形, 填平个数)。
+
+    洞来自林中零星被认成油棕的树：每株都会留一个保护圈，圈里又被当成空地。
+    只填洞、不动外边界 —— 试过“先删孤立油棕再算野生林”，会把稀疏种植区整片吞进野生林。
+    洞里识别到 3 株以上油棕时不填（成排的多半是真种的，WGR15 实测有这种）；
+    洞里有现场 GPS 小苗（keep_points_utm）时也不填，那是实地确认过的种植位置。
+    """
+    def count_in(h: Polygon, pts) -> int:
+        if pts is None or len(pts) == 0:
+            return 0
+        a = np.asarray(pts, dtype=np.float64)
+        x0, y0, x1, y1 = h.bounds
+        near = a[(a[:, 0] >= x0) & (a[:, 0] <= x1) & (a[:, 1] >= y0) & (a[:, 1] <= y1)]
+        return sum(h.covers(Point(float(x), float(y))) for x, y in near)
+
+    out: list[Polygon] = []
+    n_filled = 0
+    for p in polys:
+        holes, partial = [], []
+        for r in p.interiors:
+            h = Polygon(r)
+            if (float(h.area) > FOREST_PINHOLE_SQM or count_in(h, tree_points_utm) > FOREST_PINHOLE_MAX_TREES
+                    or count_in(h, keep_points_utm) > 0):
+                holes.append(r)
+                continue
+            n_filled += 1
+            if target_utm is not None and not target_utm.is_empty:
+                inside = h.intersection(target_utm)
+                if float(h.area - inside.area) > 0.5:      # 洞里有路 / 水：只填其余部分
+                    holes.append(r)
+                    partial.append(inside)
+        q = Polygon(p.exterior, holes)
+        if partial:
+            # 外扩 5 cm 再合并，免得填进去的部分与林子之间留下发丝宽的缝。
+            # 不能整块再裁回 target_utm：那会把路边的像素锯齿带到林子外边界上
+            q = unary_union([q, *(x.buffer(0.05) for x in partial)])
+            q = unary_union([Polygon(x.exterior, [r for r in x.interiors if Polygon(r).area >= 1.0])
+                             for x in _polygon_parts(q) if float(x.area) >= 30.0])
+        out.extend(_polygon_parts(q))
+    return out, n_filled
+
+
+def tidy_small_gap_shapes(features: list[dict], grid: GridModel, src_crs: str, *,
+                          allowed_utm=None, min_area_sqm: float = 30.0, say=None) -> list[dict]:
+    """规整单株空缺 / 林间空隙 / 不确定三类小块的外形（连片空地已由 Layer 2 规整，不动）。
+
+    这些小块是目标区扣掉一圈圆形树位后的残边，看起来像海星。
+    1. 单株空缺：换成以补种点为中心、对齐种植行的六边形，与连片空地同一种画法；
+    2. 另外两类没有补种点：去尖角、拉直边线；
+    3. 不越进路 / 水 / 办公区 / 野生林，也不越出 allowed_utm（检测范围减去用户排除区）；
+       补种点会被挤到边上或换位置、或面积掉到最小门槛以下时，保留原形；
+    4. 不丢空地：有的块其实占两个株位，缩成一个六边形会把旁边真缺的那棵从图上抹掉
+       （WGR17 实测有这种），这时退一档只去尖角，再不行就保留原形。
+    类别、编号与补种点都不变，只更新几何、面积和质心。
+    """
+    import process_image as PI
+    from planting_points import generate_planting_points
+
+    say = say or PI.log
+    slots = [f for f in features if f["properties"].get("class") == PI.CLASS_VACANT_SLOT]
+    small = slots + [f for f in features
+                     if f["properties"].get("class") in (PI.CLASS_ALLEY_GAP, PI.CLASS_UNCERTAIN)]
+    if not small:
+        return features
+    crs = PI.work_crs()
+    to_utm = Transformer.from_crs(src_crs, crs, always_xy=True).transform
+    to_src = Transformer.from_crs(crs, src_crs, always_xy=True).transform
+    pitch = float(grid.plant_pitch_m)
+
+    def slot_points(fs: list[dict]) -> dict[str, Point]:
+        if not fs:
+            return {}
+        res = generate_planting_points(fs, grid, clearance_m=0.5, target_crs=crs)
+        return {str(q["gap_id"]): Point(q["utm_x"], q["utm_y"]) for q in res["points"]}
+
+    pts = slot_points(slots)
+
+    az = math.radians(float(getattr(grid, "row_azimuth_deg", 0.0)))
+    r_hex = 1.015 * pitch / math.sqrt(3.0)
+    hex_xy = [(r_hex * math.cos(az + math.pi / 6.0 + k * math.pi / 3.0),
+               r_hex * math.sin(az + math.pi / 6.0 + k * math.pi / 3.0)) for k in range(6)]
+    blocked = [shp_transform(to_utm, shape(f["geometry"])).buffer(0) for f in features
+               if f["properties"].get("class") not in PI.PLANTABLE_GAP_CLASSES]
+    tree = STRtree(blocked) if blocked else None
+
+    def clip(geom):
+        """裁到允许范围内并让开路 / 水 / 办公区 / 野生林，取最大的一块。"""
+        if allowed_utm is not None and not allowed_utm.is_empty:
+            geom = geom.intersection(allowed_utm)
+        near = [blocked[int(i)] for i in tree.query(geom)] if tree is not None and not geom.is_empty else []
+        if near:
+            geom = geom.difference(unary_union(near))
+        return max(_polygon_parts(geom), key=lambda z: z.area, default=None)
+
+    def candidates(g, pt):
+        """由整齐到保守逐个给出候选外形：先六边形，再去尖角（力度逐档放轻，
+        免得把哑铃形的块从细腰处磨成两截、只剩一半）。"""
+        if pt is not None:
+            yield Polygon([(pt.x + dx, pt.y + dy) for dx, dy in hex_xy]).intersection(g.buffer(1.0))
+        for shrink in (1.0, 0.5, 0.0):
+            yield unary_union(_tidy_outline(g, 0.6, shrink, TIDY_GAP_HOLE_SQM, TIDY_GAP_SIMPLIFY_M))
+
+    def usable(g, q, pt) -> bool:
+        """规整结果能不能用：面积够、补种点仍在里面，且没有丢掉一块够种的空地。"""
+        if q is None or float(q.area) < min_area_sqm or (pt is not None and not q.buffer(-0.5).contains(pt)):
+            return False
+        rest = g.difference(q).buffer(-1.0, quad_segs=4).buffer(1.0, quad_segs=4)
+        return all(float(p.area) < min_area_sqm for p in _polygon_parts(rest))
+
+    done: dict[int, dict] = {}
+    for f in small:
+        pr = f["properties"]
+        g = shp_transform(to_utm, shape(f["geometry"])).buffer(0)
+        pt = pts.get(str(pr.get("gap_id") or ""))
+        if pt is None and pr["class"] == PI.CLASS_VACANT_SLOT:
+            continue
+        for shaped in candidates(g, pt):
+            q = clip(shaped)
+            if q is not None:
+                q = clip(q.simplify(TIDY_GAP_SIMPLIFY_M, preserve_topology=True))   # 拉直后可能越界，再裁一次
+            if usable(g, q, pt):
+                break
+        else:
+            continue
+        g_src = shp_transform(to_src, q)
+        if not g_src.is_valid:
+            continue
+        npr = dict(pr)
+        npr["area_sqm"] = round(float(q.area), 2)
+        npr["centroid_utm"] = [round(q.centroid.x, 2), round(q.centroid.y, 2)]
+        done[id(f)] = {**f, "properties": npr, "geometry": mapping(g_src)}
+
+    # 交付时补种点是按最终外形重新算的，这里用同一个函数复算一遍，挪了位置的退回原形
+    after = slot_points([done.get(id(f), f) for f in slots])
+    for f in slots:
+        gid = str(f["properties"].get("gap_id") or "")
+        if id(f) in done and (gid not in after or after[gid].distance(pts[gid]) > TIDY_SLOT_MAX_SHIFT_M):
+            del done[id(f)]
+    n_new = len(done)
+    say(f"小块外形规整：单株空缺 / 林间空隙 / 不确定共 {len(small)} 块，规整 {n_new} 块，"
+        f"{len(small) - n_new} 块太窄或受路水限制保留原形")
+    return [done.get(id(f), f) for f in features]
+
+
 def auto_safety_radius_m(plant_pitch_m: float) -> float:
     """按等边三角形株距推导树位安全半径：0.52 × a（夹在 4.0~5.2 m）。
 
@@ -123,6 +323,7 @@ def detect_wild_forest_utm(
     args,
     *,
     target_utm,
+    seedling_utm=None,
     say=None,
 ) -> tuple[list[Polygon], object, dict]:
     """基于「YOLO26 无油棕 + 连续浓密高植被」生成像素级平滑野生林掩膜（替代 100 m 锯齿方块）。
@@ -131,7 +332,8 @@ def detect_wild_forest_utm(
     2. 在 `~1.5 m/px` 低分辨率上，先以 `max(9.5, 1.15 × 株距)` 半径保护所有已识别油棕及林内缺株；
     3. 结合归一化绿度（NDG ≥ 0.06）与高度/冠层粗糙度（优先 `chm.tif`，其次同目录 `dsm.tif`，无高程时回退纯 RGB 浓绿判据），
        剔除清场裸土、平坦草地与低矮幼苗，仅锁定成片（≥ 0.8 ha）天然野生杂树林；
-    4. 经闭/开形态学平滑并避让油棕首行边缘，返回紧贴真实林缘的 UTM 多边形。
+    4. 经闭/开形态学平滑并避让油棕首行边缘，返回紧贴真实林缘的 UTM 多边形；
+    5. 填平林内一两株孤立“油棕”留下的小洞（有 GPS 小苗的洞不填），外边界不变。
     """
     forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
     if forest_mode == "include":
@@ -287,6 +489,9 @@ def detect_wild_forest_utm(
                 if float(part.area) >= 1000.0:
                     forest_polys.append(part)
 
+    forest_polys, n_pinholes = fill_forest_pinholes(
+        forest_polys, target_utm=target_utm, tree_points_utm=tops_utm, keep_points_utm=seedling_utm)
+
     if forest_polys and target_utm is not None and not target_utm.is_empty:
         new_target = target_utm.difference(unary_union(forest_polys))
         if not new_target.is_valid:
@@ -298,13 +503,14 @@ def detect_wild_forest_utm(
     dt = time.perf_counter() - t0
     say(
         f"像素级野生林自动掩膜（{elev_source} · {work_px_m:.2f} m/px · 耗时 {dt:.1f} s）："
-        f"剔除 {len(forest_polys)} 块 / {tot_ha:.2f} ha（不计入种植范围）"
+        f"剔除 {len(forest_polys)} 块 / {tot_ha:.2f} ha（不计入种植范围），填平林内小洞 {n_pinholes} 个"
     )
     return forest_polys, new_target, {
         "mode": "exclude",
         "source": elev_source,
         "work_px_m": round(work_px_m, 2),
         "polygons": len(forest_polys),
+        "pinholes_filled": n_pinholes,
         "area_ha": round(tot_ha, 2),
         "elapsed_s": round(dt, 1),
     }
@@ -383,15 +589,16 @@ def extract_unplantable_utm(
             u = u.buffer(0)
         if target_utm is not None and not target_utm.is_empty:
             u = u.intersection(target_utm)
+        cls_polys: list[Polygon] = []
         for p in _polygon_parts(u):
             if float(p.area) < min_area:
                 continue
             sp = p.simplify(simp_m, preserve_topology=True) if simp_m > 0 else p
-            for part in _polygon_parts(sp):
-                if float(part.area) >= min_area:
-                    unplantable_items.append((cls, part))
-                    cut_geoms.append(part)
-                    area_by_cls[cls] = area_by_cls.get(cls, 0.0) + float(part.area)
+            cls_polys.extend(q for q in _polygon_parts(sp) if float(q.area) >= min_area)
+        for part in tidy_mask_polygons(cls, cls_polys, target_utm=target_utm, min_area_sqm=min_area):
+            unplantable_items.append((cls, part))
+            cut_geoms.append(part)
+            area_by_cls[cls] = area_by_cls.get(cls, 0.0) + float(part.area)
 
     if cut_geoms and target_utm is not None and not target_utm.is_empty:
         new_target = target_utm.difference(unary_union(cut_geoms))
@@ -858,7 +1065,7 @@ def run_yolo26_pipeline(
     forest_mode = str(getattr(args, "forest_mode", "exclude") or "exclude").lower()
     wild_forest_polys, plantable_target_utm, forest_meta = detect_wild_forest_utm(
         ds, in_path, all_palm_guard_utm, work_crs_str, px_m, grid.plant_pitch_m, r_safe, args,
-        target_utm=plantable_target_utm, say=say,
+        target_utm=plantable_target_utm, seedling_utm=seedling_utm, say=say,
     )
     if forest_mode == "include":
         say("森林处理模式 = 计入种植范围（include）：已无视自动野生林掩膜与 --forest-mask，森林区域一并计入可补种范围")
@@ -897,6 +1104,22 @@ def run_yolo26_pipeline(
     # 6. 无缝复用 finalize_features（林区掩膜 / 人工排除区与道路水体 / 局部相位 / Layer 2 六边形裁剪）
     report_stage("finalize", 0.90, "正在执行分区硬切、局部相位与六边形规整…")
     features, counts, area_total = PI.finalize_features(features, grid, args, src_crs, say=say)
+
+    # 6b. 小块空地的圆弧尖角改成规整外形；允许范围要扣掉用户排除区，免得六边形又伸回去
+    allowed_utm = target_utm
+    if getattr(args, "zones", None):
+        try:
+            zones, _notes = PI.load_zones(args.zones, work_crs_str)
+            cut = [g for k in ("exclude", "exclude_water", "exclude_road") for g in (zones.get(k) or [])]
+            if cut:
+                allowed_utm = target_utm.difference(unary_union(cut))
+        except Exception as e:  # noqa: BLE001 —— 分区读不了时 finalize 已提示并跳过排除区，这里口径一致
+            say(f"小块外形规整未读到分区文件，按检测范围处理（{e}）")
+    features = tidy_small_gap_shapes(
+        features, grid, src_crs, allowed_utm=allowed_utm,
+        min_area_sqm=float(getattr(args, "min_area", 30.0)), say=say)
+    area_total = float(sum(f["properties"]["area_sqm"] for f in features
+                           if f["properties"]["class"] in PI.PLANTABLE_GAP_CLASSES))
 
     # 7. 按标准 schema v0.3 落盘输出
     report_stage("export", 0.97, "正在写入检测结果文件…")
