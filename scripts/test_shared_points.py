@@ -17,7 +17,7 @@ TS 试 floor/ceil 两行取近者），交付点与地图点能差一整个株�
   · grid        —— 给 TS `estimate({planting_grid})` 的网格参数与全局锚点
   · clearance_m —— 退让
   · features    —— 同一组 GeoJSON：凸形株位 / 凹形株位 / 改判来的株位 / 带洞多边形
-                    / 无局部相位的连片空地，每块都带 `lattice_origin_utm` 与
+                    / 无局部相位的连片空地 / 被沟切成两块的空地，每块都带 `lattice_origin_utm` 与
                     `lattice_origin_lonlat`（两者由 pyproj 严格互算，不能各写各的）
   · python_points —— Python `generate_planting_points()` 的权威结果
 
@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pyproj import Transformer  # noqa: E402
-from shapely.geometry import Point, Polygon, box, mapping  # noqa: E402
+from shapely.geometry import LineString, Point, Polygon, box, mapping  # noqa: E402
 from shapely.ops import transform as shp_transform  # noqa: E402
 
 import grid_prior as GP  # noqa: E402
@@ -205,6 +205,15 @@ def build_features() -> list[dict]:
     # ⑨ 执行单 15.3：两单元边界近邻交界去重用例 —— 相邻单元相位只差 1.0 m，
     #    专抓「逐块计算时前端漏做块内去重」导致的双点重影（间距 < 5.12 m）。
     feats.append(build_cells_feature("S9-cells-seam-dedup", dx2=0.8, dy2=0.6))
+
+    # ⑩ 被 2 m 宽的排水沟斜着切成两块的连片空地（新引擎避开细水沟，2026-12-29）：
+    #    同一编号、几何是 MultiPolygon，两端都要两块各自排点，且沟里和沟边 0.5 m 内没有点。
+    patch = box(523202.0, 132002.0, 523242.0, 132032.0)
+    ditch = LineString([(523210.0, 132000.0), (523236.0, 132034.0)]).buffer(1.0, cap_style="flat")
+    halves = patch.difference(ditch)
+    assert halves.geom_type == "MultiPolygon" and len(halves.geoms) == 2, "用例要被切成正好两块"
+    feats.append(feature("S10-split-by-ditch", "open_patch", halves,
+                         nearby_node((523222.0, 132017.0))))
 
     return feats
 

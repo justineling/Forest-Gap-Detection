@@ -166,6 +166,7 @@ def _self_test() -> int:
     # YOLO26 引擎、小苗 KML 解析模块与模型权重自检（Slice B4）
     try:
         import eval_yolo26_palm as _y26_eval  # noqa: F401
+        import narrow_ditches as _ditch  # noqa: F401
         import seedling_kml as _skml  # noqa: F401
         import yolo26_engine as _y26
 
