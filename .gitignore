@@ -40,6 +40,8 @@ drone data/
 # 只忽略个人本地 Claude 配置；项目级 .claude/settings.json 与 .claude/dual-explain.json 随仓库跨机同步
 .claude/settings.local.json
 .claude/*.local.*
+# Claude 桌面应用在本机预览用的启动配置：里面有本机影像路径和本地服务的访问口令，不能进公开仓库
+.claude/launch.json
 # Rust 编译产物（desktop/src-tauri/.cargo/config.toml 的 build.target-dir）
 /src-tauri/target/
 *.swp
